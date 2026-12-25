@@ -2507,3 +2507,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Anything placed "evenly between two mapped points" needs the question what is under it: water, a deck, a road.
 - A made-up count (a pier every 30 m) is a guess until a register is asked. NVDB had the length and longest span of 4 800 bridges on this disk all along.
 - The deck "kept its ends as they were" because the brief said so; the old ends were the terrain model's ground at an abutment, up to 14 m under the real road. A survey over all bridges (`-previewBridgeSet all`), not five nice pictures, showed it.
+
+## 2026-12-25
+- **A place kept for later is kept on the map (`Utm33`), never in scene metres.** The origin moves every 2 km. The free-drive start was a `RoutePose` in scene metres: `R` was right in every short test and kilometres
+  off after a long drive. Try anything that goes back to an earlier place after 5 km, not after 500 m.

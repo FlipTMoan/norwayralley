@@ -1708,6 +1708,7 @@ namespace Rally.Gameplay
             car.Repair();
             car.SetRoute(route);
             PlaceAtResume();   // a link's at= is this visit's start line (GameController.Share.cs)
+            PlaceInLane();     // a route driven alone: the right-hand lane (GameController.Assist.cs)
             PlaceOnGrid();     // in a room: our grid slot behind that line (GameController.CarContact.cs)
             actors.Clear();
             if (blood != null) blood.Clear();
@@ -2556,7 +2557,7 @@ namespace Rally.Gameplay
             {
                 if (gp.buttonWest.wasPressedThisFrame) TryRepair(RepairKind.Wheel);      // X: the spare wheel
                 if (gp.buttonNorth.wasPressedThisFrame) TryRepair(RepairKind.Radiator);  // Y: the radiator patch
-                if (gp.selectButton.wasPressedThisFrame) TryRecover();                   // View / Back: RECOVER
+                if (gp.selectButton.wasPressedThisFrame) TryRecover();                   // View / Back: TO ROAD
             }
             if (gp != null && (Hud == null || !Hud.HelpVisible) && gp.dpad.up.wasPressedThisFrame) ToggleTeam();   // d-pad up: TEAM
             var kb = Keyboard.current;
@@ -2586,13 +2587,13 @@ namespace Rally.Gameplay
             // Enter while the stage loads (Update returns before its own Enter check until the car exists): kept, GameFlow.StartWanted.
             if (kb.enterKey.wasPressedThisFrame && flow.Phase == Phase.Loading) StartEngine();
             if (car == null || flow.Phase == Phase.Loading) return;
-            if (kb.backspaceKey.wasPressedThisFrame) TryRecover();   // RECOVER: back onto the road (GameController.Assist.cs)
+            if (kb.backspaceKey.wasPressedThisFrame) TryRecover();   // TO ROAD: back onto the road (GameController.Assist.cs)
             if (kb.tKey.wasPressedThisFrame) TryRepair(RepairKind.Wheel);       // roadside repair: T the spare wheel, F the radiator patch
             if (kb.fKey.wasPressedThisFrame) TryRepair(RepairKind.Radiator);
             // Testing aid, only while the debug window (F10) is open: F8 bursts the front-left tyre and holes the radiator, to try
             // the roadside repair without a crash (it only ever hurts the car).
             if (kb.f8Key.wasPressedThisFrame && Hud != null && Hud.DebugVisible) { car.State.Damage.Puncture(0); car.State.Damage.Radiator = math.max(car.State.Damage.Radiator, 0.3f); RallyLog.Info("dev: F8 flat tyre + radiator leak"); }
-            if (kb.rKey.wasPressedThisFrame) { Restart(); Say("RESTART", 1.5f); }
+            if (kb.rKey.wasPressedThisFrame) Recover();   // as the RECOVER button (GameController.Assist.cs)
             if (kb.nKey.wasPressedThisFrame && flow.Phase != Phase.Intro) ScoutNewStage();
         }
 
@@ -3104,6 +3105,7 @@ namespace Rally.Gameplay
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             SpawnCar();
             PlaceAtResume();
+            PlaceInLane();     // a route driven alone: the right-hand lane (GameController.Assist.cs)
             BeginEarlyCap();                       // GameController.Streaming.cs: a short start (NEAR) holds the car to the ready road
             PlaceOnGrid();                         // in a room: our grid slot (GameController.CarContact.cs)
             LogStartSpot();                        // GameController.StartHere.cs: on a car road, clear of houses and solids

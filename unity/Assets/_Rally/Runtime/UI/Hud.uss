@@ -97,6 +97,8 @@
 .hudButtons { position: absolute; top: 12px; left: 230px; flex-direction: row; align-items: center; }
 .narrow .hudButtons { top: 50px; left: 12px; right: 92px; }   /* right: room for the pace-note arrow (.narrow .turnBox) */
 .menu .hudButtons { top: 12px; left: 12px; }
+.roadButton { display: none; }   /* TO ROAD: only while the car is stuck off the road */
+.roadButton.on { display: flex; }
 .menu .drivingHud { display: none; }
 .quickBar { position: absolute; top: 44px; left: 230px; flex-direction: row; flex-wrap: wrap; align-items: center; display: none;
     padding: 4px 6px; background-color: rgba(0, 0, 0, 0.7); border-radius: 4px; max-width: 760px; right: 116px; }   /* right: never over the pace-note arrow */
@@ -216,11 +218,12 @@
 .helpBar { flex-direction: row; align-items: center; flex-shrink: 0; margin-bottom: 6px; }
 .helpTitle { font-size: 16px; color: rgb(255, 196, 64); margin-right: 12px; }
 .helpHint { font-size: 10px; color: rgb(170, 170, 170); }
+.narrow .helpBar .helpHint { display: none; }   /* a phone has no keys to name, and the red X needs the room */
 .helpScroll { flex-grow: 1; flex-shrink: 1; }
 .helpHead { font-size: 12px; color: rgb(255, 196, 64); margin-top: 10px; margin-bottom: 3px; }
 .helpText { font-size: 11px; color: rgb(225, 225, 225); white-space: normal; }
 .helpRow { flex-direction: row; }
-.helpCell { font-size: 11px; color: rgb(225, 225, 225); width: 22%; padding: 1px 0; }
+.helpCell { font-size: 11px; color: rgb(225, 225, 225); width: 22%; padding: 1px 6px 1px 0; white-space: normal; }
 .helpCellHead { color: rgb(255, 196, 64); font-size: 10px; }
 .helpCol0 { width: 34%; }
 .helpKey.helpCol0 { width: 22%; color: rgb(255, 196, 64); }

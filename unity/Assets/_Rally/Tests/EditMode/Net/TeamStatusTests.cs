@@ -219,7 +219,7 @@ namespace Rally.Tests.Net
             StringAssert.Contains("closeX", (string)Named("knockClose").Attribute("class"));
 
             // The key is in the help and on the help line.
-            Assert.IsTrue(Doc.Descendants().Any(e => (string)e.Attribute("text") == "Y" && ((string)e.Attribute("class") ?? "").Contains("helpKey")));
+            Assert.IsTrue(Doc.Descendants().Any(e => (string)e.Attribute("text") == "Y" && ((string)e.Attribute("class") ?? "").Contains("helpCell")));
             StringAssert.Contains("Y team", (string)Named("helpLine").Attribute("text"));
         }
     }

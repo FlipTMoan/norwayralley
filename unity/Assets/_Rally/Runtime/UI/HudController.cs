@@ -34,8 +34,8 @@ namespace Rally.UI
         public event System.Action LearnerClicked;
         /// <summary>The HUD's MENU button (Esc on a keyboard): back to the start screen.</summary>
         public event System.Action MenuClicked;
-        /// <summary>The HUD's RECOVER button (Backspace / gamepad View): back onto the road. HELP's WELCOME button: the welcome card again.</summary>
-        public event System.Action RecoverClicked, WelcomeHelpClicked;
+        /// <summary>The HUD's RECOVER button (R): repaired and back at the start. TO ROAD (Backspace / gamepad View; shown while stuck): back onto the road here. HELP's WELCOME button: the welcome card again.</summary>
+        public event System.Action RecoverClicked, ToRoadClicked, WelcomeHelpClicked;
         /// <summary>The driving HUD's TIME and WEATHER buttons (GameController.QuickSky.cs opens the quick bar).</summary>
         public event System.Action TimeQuickClicked, WeatherQuickClicked;
         VisualElement quickBar, quickChips, quickSeasons;
@@ -44,7 +44,7 @@ namespace Rally.UI
         System.Action<int> quickChosen;
         VisualElement speedSign, welcomeOverlay, welcomeRows;
         Label speedSignText, welcomeTitle, welcomeGoal, welcomeHint;
-        Button recoverButton;
+        Button roadButton;
         int signShown = -1;
         /// <summary>A roadside repair button: 1 CHANGE WHEEL, 2 PATCH RADIATOR (T / F on a keyboard).</summary>
         public event System.Action<int> RepairClicked;
@@ -115,8 +115,9 @@ namespace Rally.UI
             root.Q<Button>("mapBtn")?.RegisterCallback<ClickEvent>(_ => MapClicked?.Invoke());
             root.Q<Button>("mapButton")?.RegisterCallback<ClickEvent>(_ => MapClicked?.Invoke());
             root.Q<Button>("menuButton")?.RegisterCallback<ClickEvent>(_ => MenuClicked?.Invoke());
-            recoverButton = root.Q<Button>("recoverButton");
-            recoverButton?.RegisterCallback<ClickEvent>(_ => RecoverClicked?.Invoke());
+            root.Q<Button>("recoverButton")?.RegisterCallback<ClickEvent>(_ => RecoverClicked?.Invoke());
+            roadButton = root.Q<Button>("roadButton");
+            roadButton?.RegisterCallback<ClickEvent>(_ => ToRoadClicked?.Invoke());
             root.Q<Button>("timeButton")?.RegisterCallback<ClickEvent>(_ => TimeQuickClicked?.Invoke());
             root.Q<Button>("weatherButton")?.RegisterCallback<ClickEvent>(_ => WeatherQuickClicked?.Invoke());
             raceBox = root.Q("raceBox"); racePos = root.Q<Label>("racePos"); raceGaps = root.Q<Label>("raceGaps");
@@ -411,8 +412,8 @@ namespace Rally.UI
             speedSign.EnableInClassList("pulse", over && kmh > 0 && ((int)(Time.unscaledTime / 0.6f) & 1) == 0);
         }
 
-        /// <summary>RECOVER suggested (stuck off the road): the button lit amber.</summary>
-        public bool RecoverSuggested { set { recoverButton?.EnableInClassList("on", value); } }
+        /// <summary>Stuck off the road: the TO ROAD button shows, lit amber.</summary>
+        public bool ToRoadSuggested { set { roadButton?.EnableInClassList("on", value); } }
 
         /// <summary>The time card at the finish (GameController.FinishCard.cs); it pauses the game like the settings.</summary>
         public FinishCardView FinishView { get; private set; }

@@ -46,28 +46,28 @@ namespace Rally.Gameplay
             InputKind.Touch when tilt => new[]
             {
                 ("Gas", "GAS, the big circle on the right"), ("Hold the speed", "tap GAS twice; GAS or BRAKE ends it"), ("Brake, reverse", "BRAKE, the big circle on the left"), ("Steer", "tilt the phone like a wheel; a tap on the speedometer centres it"),
-                ("Handbrake (drift)", "DRIFT, beside BRAKE"), ("Recover to the road", "RECOVER, top row"), ("Help", "the ? button"),
+                ("Handbrake (drift)", "DRIFT, beside BRAKE"), ("Repaired, back to the start", "RECOVER, top row"), ("Help", "the ? button"),
             },
             InputKind.Gamepad => new[]
             {
                 ("Gas / brake, reverse", "right / left trigger"), ("Hold the speed", "press the left stick"), ("Steer", "left stick"), ("Handbrake (drift)", "B"),
-                ("Gears", "automatic; RB / LB shift by hand"), ("Recover to the road", "View (Back)"), ("Settings", "Start"),
+                ("Gears", "automatic; RB / LB shift by hand"), ("Stuck: back to the road", "View (Back)"), ("Settings", "Start"),
             },
             InputKind.Wheel => new[]
             {
                 ("Gas / brake", "pedals - the first time press GAS, then BRAKE when asked (P learns them again)"), ("Steer", "the wheel"),
                 ("Gears", "automatic; the paddles shift by hand"), ("Handbrake / jump", "cross / triangle"),
-                ("Recover to the road", "RECOVER button or Backspace"), ("Help", "H or the ? button"),
+                ("Repaired, back to the start", "RECOVER button or R"), ("Help", "H or the ? button"),
             },
             InputKind.Touch => new[]
             {
                 ("Gas / brake, reverse", "GAS / BRAKE, bottom right"), ("Hold the speed", "tap GAS twice; GAS or BRAKE ends it"), ("Steer", "the arrows, bottom left"), ("Handbrake (drift)", "DRIFT"),
-                ("Look around", "drag the view"), ("Recover to the road", "RECOVER, top row"), ("Help", "the ? button"),
+                ("Look around", "drag the view"), ("Repaired, back to the start", "RECOVER, top row"), ("Help", "the ? button"),
             },
             _ => new[]
             {
                 ("Gas / brake, reverse", "W / S or Up / Down"), ("Hold the speed", "X; gas or brake ends it"), ("Steer", "A / D or Left / Right"), ("Handbrake (drift)", "Shift"),
-                ("Gears", "automatic; Q / E shift by hand"), ("Recover to the road", "Backspace"), ("Camera / look", "C, or drag with the mouse"),
+                ("Gears", "automatic; Q / E shift by hand"), ("Repaired, back to the start", "R; back to the road: Backspace"), ("Camera / look", "C, or drag with the mouse"),
                 ("Help / menu", "H / Esc"),
             },
         };
@@ -80,11 +80,11 @@ namespace Rally.Gameplay
             _ => "any key drives",
         };
 
-        /// <summary>The key or button named in the "STUCK? RECOVER (...)" hint.</summary>
+        /// <summary>The key or button named in the "STUCK? BACK TO THE ROAD (...)" hint.</summary>
         public static string RecoverKey(InputKind k) => k switch
         {
             InputKind.Gamepad => "VIEW",
-            InputKind.Touch => "TAP RECOVER",
+            InputKind.Touch => "TAP TO ROAD",
             _ => "BACKSPACE",
         };
     }

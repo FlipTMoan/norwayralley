@@ -528,7 +528,7 @@ Starting grid and car contact (2026-12-15, `tasks/plan_20261215_car_contact.md`)
 RESTART, free drive, a stage handed over, the `go`) puts the car on its grid slot (`Net/StartGrid`: the host's join order, host 0;
 a rejoin keeps its slot): on a two-lane road two wide and staggered, even slots in the right lane, odd slots in the left lane 7 m
 further back, 14 m per row; single file 7 m apart on a one-lane road; walked back along the road graph from the start line (or the
-link's `at=`), inside the lanes for a car up to 2.3 m wide. RECOVER moves back a car length at a time while a friend's car stands
+link's `at=`), inside the lanes for a car up to 2.3 m wide. TO ROAD moves back a car length at a time while a friend's car stands
 on the spot. Friends' cars are solid (`Net/CarContact`, `Gameplay/GameController.CarContact`): the other car is an oriented box at
 its drawn pose with its velocity (what you see is what you hit; no PhysX layer, so nothing in
 ProjectSettings). Each client owns its own car: while the boxes overlap its car is pushed out by its mass share and loses its
@@ -941,7 +941,7 @@ EASY / NORMAL / HARD. Saved in localStorage (`rally.mode`, `rally.opp`, `rally.s
   ROUTES WITH A FERRY · FREE DRIVE".
 - **Traffic.** No road traffic while a race runs (a closed road: the AI drivers use its whole width); it comes back after the finish.
 - **Rooms.** No race in a friends room yet ("RACE: NOT IN A ROOM YET · FREE DRIVE"; phase P3).
-- **Rules equal for both.** A stuck AI car (4 s free to go without progress) is put back on the road out of your view, after 10 s in view too (+5 s, as RECOVER costs you); an AI car
+- **Rules equal for both.** A stuck AI car (4 s free to go without progress) is put back on the road out of your view, after 10 s in view too (+5 s, as TO ROAD costs you); an AI car
   that runs a red light gets your 10 s (it does not stop for reds yet).
 
 - **Field.** N of 12 fictional characters (`Runtime/Opponents/Roster.cs`: name, home place, favourite garage car, one paint,
@@ -1240,7 +1240,7 @@ Keys 1 and 2 were not used: they pick the cameras.
 The garage car prefabs have no smoke or spark emitters, so `CarDamageVisual` builds them at start with the exhaust's smoke
 material. `PreviewShots -previewDamage` renders a car with all three kinds of damage.
 
-## Speed-limit sign, RECOVER and the welcome card
+## Speed-limit sign, RECOVER, TO ROAD and the welcome card
 
 Three helpers after coastlinedrive.com (2026-12-10, plan `tasks/hud_coastline_20261210.md`; `GameController.Assist.cs`):
 
@@ -1250,15 +1250,17 @@ Three helpers after coastlinedrive.com (2026-12-10, plan `tasks/hud_coastline_20
   nearest the car within 12 m, the one running along the car's heading winning at a junction; asked 5× a second; a change
   shows after 0.5 s of the same answer; hidden after 1.5 s off the road or without an answer (private roads, data not in yet).
   More than 5 km/h over, the sign pulses gently (scale 1.12, every 0.6 s).
-- **RECOVER** (`Backspace`, gamepad View / Back, the **RECOVER** button in the top row next to MENU / MAP / ?, on touch
-  screens too): the car goes back onto the nearest road, standing still in the middle of the right-hand lane (a one-lane road:
+- **RECOVER** (`R`, the **RECOVER** button in the top row next to MENU / MAP / ?, on touch screens too; owner 2026-12-25): all
+  damage repaired and the car back at the start, the clock at zero (`GameController.Recover`, `Restart`).
+- **TO ROAD** (`Backspace`, gamepad View / Back, the **TO ROAD** button, which shows only while the car is stuck; called RECOVER
+  until 2026-12-25): the damage is kept and the car goes back onto the nearest road, standing still in the middle of the right-hand lane (a one-lane road:
   its centre), with 2 s in which nothing damages it (`CarController.Shield`). On a stage the place is the stage line's nearest
   point, but never more than 30 m past the furthest point reached on the stage road (`Recovery.StageS`: cutting a hairpin
   and recovering is no shortcut), facing the stage's way; in free drive the nearest road within 150 m, facing the way the car
   last drove on a road. Racing only, not during a roadside repair, at most every 2 s. On a stage it
   costs **+5 s** on the clock (`Recovery.PenaltySeconds`, `GameFlow.OnRecover`); free drive is free. Off the road or in
-  water and under 1.5 m/s for 4 s, the status line says `STUCK? RECOVER (BACKSPACE)` (VIEW on a gamepad, TAP RECOVER on
-  touch) and the button lights up (`RecoverHint`). Logged as `recover:` lines. (The car sim keeps the car on its wheels, so
+  water and under 1.5 m/s for 4 s, the status line says `STUCK? BACK TO THE ROAD (BACKSPACE)` (VIEW on a gamepad, TAP TO ROAD on
+  touch) and the button shows (`RecoverHint`). Logged as `recover:` lines. (The car sim keeps the car on its wheels, so
   there is no roof case.) The older automatic rescue stays: 2.5 s with the roof under water fishes the car out onto the
   last dry ground.
 - **Welcome card.** At the first countdown in a browser (localStorage `rally.welcomed` unset) a card shows the goal and the
@@ -1648,7 +1650,7 @@ run by `Vehicle/CarController` around `CarSim.Step` (static `LearnerInput` / `Le
   pointing into the edge is turned along it (60°/s, down to 8°); a wheel that would still cross stops at the edge and the car slides
   on along it. Only speed is ever taken away: no bounce, no launch. Under 1.5 m/s there is no pull, the kerb still holds.
 - **Arming**: once a wheel stands on known drivable ground and none on blocked ground. Every placement (start, `&at=`, R, RECOVER, a
-  new stage) disarms it, so a car started in a field or on a footpath is left alone until it reaches a road (RECOVER puts it on the
+  new stage) disarms it, so a car started in a field or on a footpath is left alone until it reaches a road (TO ROAD puts it on the
   nearest road).
 - **Gentler car**: SLIDING 0 and the automatic box while on (Q/E do not switch to manual; SETTINGS notes the override; the saved
   `rally.sliding` / `rally.gearbox` stay); no damage from walls, houses, animals or rough ground (`CarController.Unhurt`).
@@ -1676,7 +1678,7 @@ skip it). In a race the last row is the place in the race. A retirement has no c
 Tourist Route; ⇄ the other way is another route) keeps the ten best drivers on this device; endless and free drive have none.
 - Each driver once (their best run), by a random player id made once per device (localStorage `rally.playerId`), shown under
   **SETTINGS > NAME** (`rally.name`, at most 16 characters, by default the room callsign; also the name in rooms). Every car counts;
-  the car and the date stand next to the time. RECOVER is allowed (it costs time); a retirement or a run left by MENU does not count.
+  the car and the date stand next to the time. TO ROAD is allowed (it costs time); a retirement or a run left by MENU does not count.
 - **Learner runs** (LEARNER on at any moment of the run): only your own best learner run per route is kept, beside the ten; it takes
   no place, never replaces your normal best, is never sent to friends, and shows (a red **L** on a white square, unnumbered, placed by
   time) only while it is faster than your normal entry or you have none.
@@ -1754,7 +1756,7 @@ opens at the same spot. In the browser it uses `navigator.clipboard`, else a hid
 NATIONAL TOURIST ROUTES and 50 SIGHTS on the CHOOSE ROUTE screen: see "Tourist routes and sights" below.
 | `U` / `V` | Time of day (NOW, DAWN, NOON, DUSK, NIGHT) / weather (LIVE, CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG, RAIN, SNOW): the next one, `Shift` back; while driving also the **TIME** and **WEATHER** buttons in the top row, which open a bar of chips (red X or `Esc` closes it; the game keeps running); TIME also shows SETTINGS → TIME's season band, a month moving the date to the nearest such month with the time of day kept (2026-12-20). The same choices as SETTINGS: remembered, in the link, the host's in a friends room (2026-12-19, `GameController.QuickSky.cs`) |
 | `G` | Automatic / manual gearbox |
-| `R` | Restart the stage (after a route's finish, where the drive carries on as free drive, the route again) |
+| `R` | RECOVER (also the button): all damage repaired, back at the start, the clock at zero (after a route's finish, where the drive carries on as free drive, the route again) |
 | `N` | Scout a new endless stage from where the car is |
 | `1` / `2` / `3`, `C` | Camera: above / chase / driver's seat, `C` cycles |
 | Left mouse button, drag | Look around (the chase and overhead cameras swing around the car, the seat turns the head); from above, dragging up tilts the view all the way down to the horizon; eases back on release |
@@ -1768,7 +1770,7 @@ NATIONAL TOURIST ROUTES and 50 SIGHTS on the CHOOSE ROUTE screen: see "Tourist r
 | `F10` / `F3` | Debug window (phone: three quick taps on the speed); see "Debug window" below |
 | `F9` | Copy the debug snapshot to the clipboard (also the window's **COPY** button), open or not; the status line says DEBUG INFO COPIED |
 | `T` / `F` | Roadside repair when stopped: spare wheel / radiator patch, once each per stage (gamepad X / Y; see "Roadside repair") |
-| `Backspace` | RECOVER: back onto the nearest road, standing in the right-hand lane facing the way to go; +5 s on a stage (gamepad View / Back, the **RECOVER** button; see "Speed-limit sign, RECOVER and the welcome card") |
+| `Backspace` | TO ROAD: back onto the nearest road, standing in the right-hand lane facing the way to go; +5 s on a stage (gamepad View / Back, the **TO ROAD** button while stuck; see "Speed-limit sign, RECOVER, TO ROAD and the welcome card") |
 | `F8` (debug window open) | Testing aid: bursts the front-left tyre and holes the radiator |
 | `F2` | Log window (open / minimise to the LOG bar) |
 | `Esc` | Close the help screen or CHOOSE ROUTE, or back to the start screen (also the **MENU** button); while driving it pauses there and START ENGINE carries on |

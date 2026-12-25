@@ -1806,7 +1806,7 @@ flowchart LR
   SB -->|host relays to 'to' only,<br/>Bump.Decode bounds, 0.2 s/peer| RB[other owner: OnBump<br/>equal and opposite, once per contact]
 ```
 
-RECOVER asks `PeerCarAt` and moves back a car length while a friend's car stands on the spot. No PhysX layer for ghosts: the
+TO ROAD asks `PeerCarAt` and moves back a car length while a friend's car stands on the spot. No PhysX layer for ghosts: the
 contact is pure C# (`Rally.Net`), so ProjectSettings stay untouched and EditMode tests cover it.
 
 ### Unity AI opponents, P0: one AI car on the stage (2026-12-19, `tasks/plan_20261218_ai_opponents.md`)
@@ -1860,7 +1860,7 @@ flowchart LR
   GC --> OR[OpponentRace<br/>Roster.Pick by the start · StartGrid · splits · finish / projected]
   OR --> RT[RaceTraffic.Decide per car<br/>follow · pass · block · courtesy]
   RT --> RD[RaceDriver<br/>SpeedCap · LatTarget]
-  RD --> OC[OpponentCar<br/>CarSim near · kinematic far<br/>RECOVER · DNF · red-light penalty]
+  RD --> OC[OpponentCar<br/>CarSim near · kinematic far<br/>TO ROAD · DNF · red-light penalty]
   OC --> CT[OpponentContact<br/>AI–AI and player–AI]
   OR --> HUD[race box: place, gaps, km left<br/>name tags · result table]
 ```
@@ -1868,7 +1868,7 @@ flowchart LR
 - **Profile rule.** `SpeedProfile.Limits` takes the larger of the smoothed circle (±7.5 m, 5-tap mean) and the line's real
   sharp turn (`Turn`: chords 1 and 2 samples either side, counted from 20°, the sharpest of the sample and its neighbours),
   so a short tight corner is never read as a wide one; the braking envelope brakes back from it.
-- **Rules equal for both.** RECOVER +5 s out of view and > 60 m from the player; a red light run +10 s (a `RedLightWatch`
+- **Rules equal for both.** TO ROAD +5 s out of view and > 60 m from the player; a red light run +10 s (a `RedLightWatch`
   per car where the signals are loaded). The table shows times with penalties.
 - **Endless.** `OpponentRace.Length` (`&len=` km, 10) sets `FinishAt` on every car; the player finishes there too and
   drives on free. `RunToLine` estimates the rest at the car's average where the stage is not built that far yet.

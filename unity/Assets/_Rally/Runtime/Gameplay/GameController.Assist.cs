@@ -12,7 +12,7 @@ namespace Rally.Gameplay
 {
     /// <summary>
     /// Driving helpers after coastlinedrive.com (owner 2026-12-10, plan tasks/hud_coastline_20261210.md): the posted speed limit
-    /// on the HUD (<see cref="SpeedLimitRule"/>), RECOVER back onto the road (<see cref="Recovery"/>, Backspace, gamepad View,
+    /// on the HUD (<see cref="SpeedLimitRule"/>), TO ROAD, back onto the road (<see cref="Recovery"/>, Backspace, gamepad View,
     /// the HUD button; suggested by <see cref="RecoverHint"/>) and the first-drive welcome card (<see cref="WelcomeCard"/>).
     /// GameController.cs only calls the hooks below.
     /// </summary>
@@ -25,10 +25,11 @@ namespace Rally.Gameplay
         double2 roadHeading;       // the car's heading the last time it drove on a road (free-drive recovery)
         bool hintSaid;
 
-        /// <summary>Start: the HUD's RECOVER button and the welcome card's buttons.</summary>
+        /// <summary>Start: the HUD's RECOVER and TO ROAD buttons and the welcome card's buttons.</summary>
         void WireAssist()
         {
-            Hud.RecoverClicked += TryRecover;
+            Hud.RecoverClicked += Recover;
+            Hud.ToRoadClicked += TryRecover;
             Hud.WelcomeHelpClicked += () => ShowWelcome(true);
         }
 
@@ -50,8 +51,8 @@ namespace Rally.Gameplay
             }
             Hud.SetSpeedLimit(flow.Phase == Phase.Countdown || racing || flow.Phase == Phase.Finished ? limitRule.Shown : 0, SpeedLimitRule.Over(math.abs(s.SpeedKmh), limitRule.Shown));
             bool stuck = recoverHint.Update(dt, racing, s.OnRoad, s.WaterDepth, s.Speed);
-            Hud.RecoverSuggested = stuck;
-            if (stuck && !hintSaid) Say($"STUCK? RECOVER ({WelcomeCard.RecoverKey(CurrentInput())})", 5f);
+            Hud.ToRoadSuggested = stuck;
+            if (stuck && !hintSaid) Say($"STUCK? BACK TO THE ROAD ({WelcomeCard.RecoverKey(CurrentInput())})", 5f);
             hintSaid = stuck;
         }
 
@@ -63,7 +64,25 @@ namespace Rally.Gameplay
         }
 
         /// <summary>
-        /// RECOVER (Backspace, gamepad View, the HUD button): the car onto the nearest road's right-hand lane, facing along it, standing
+        /// A route driven alone starts in the right-hand lane (traffic is on by default since 2026-12-24; the route's line is the road's middle).
+        /// Not from a link's <c>at</c> (that spot is exact), not on a grid (a race, a room), not where another road than the route's is nearest.
+        /// </summary>
+        void PlaceInLane()
+        {
+            if (stage == null || resume != null || raceOn || InRoom || car == null) return;
+            var at = FloatingOrigin.ToUtm(car.State.Pos.xz);
+            var way = (double2)CarSim.Forward(car.State.Yaw);
+            if (!StartSnap.InLane(roads, at, way, out var pos, out float yaw)) return;
+            var u = new Utm33(pos.x, pos.y);
+            car.ResetTo(FloatingOrigin.ToWorldXZ(u), yaw, StartSnap.Level(roads, u));
+            RallyLog.Info(FormattableString.Invariant($"start: in the right-hand lane, {math.length(u.Minus(at)):0.0} m from the road's middle"));
+        }
+
+        /// <summary>RECOVER and R (owner 2026-12-25): the car repaired and back at the start, the clock at zero.</summary>
+        void Recover() { Restart(); Say("REPAIRED - BACK AT THE START", 2f); }
+
+        /// <summary>
+        /// TO ROAD (Backspace, gamepad View, the HUD button while stuck): the car onto the nearest road's right-hand lane, facing along it, standing
         /// still, with <see cref="Recovery.ShieldSeconds"/> without damage; +<see cref="Recovery.PenaltySeconds"/> s on a stage. On a
         /// stage the place is the stage line's nearest point (never past where the car left it, <see cref="Recovery.StageS"/>), facing
         /// the stage's way; in free drive the nearest road, facing the car's last heading on a road.
@@ -101,7 +120,7 @@ namespace Rally.Gameplay
             }
             else if (fallback)
                 (pos, dir) = Recovery.Pose(fallbackPos, fallbackDir, route.RoadWidth, guide);
-            else { Say("NO ROAD NEAR - R RESTARTS", 2.5f); return; }
+            else { Say("NO ROAD NEAR - RECOVER GOES TO THE START", 2.5f); return; }
             var xz = FloatingOrigin.ToWorldXZ(new Utm33(pos.x, pos.y));
             if (!world.IsLoaded(xz)) { Say("ROAD NOT LOADED YET", 1.5f); return; }
             var from = s.Pos;
@@ -115,11 +134,11 @@ namespace Rally.Gameplay
             limitRule.Reset(); limitTimer = 0f;
             recoverHint.Clear();
             bool charged = !flow.FreeDrive && !learner;   // learner mode: no penalties (GameFlow.Learner)
-            Say(charged ? FormattableString.Invariant($"RECOVERED +{Recovery.PenaltySeconds:0} S") : "RECOVERED", 2f);
+            Say(charged ? FormattableString.Invariant($"BACK ON THE ROAD +{Recovery.PenaltySeconds:0} S") : "BACK ON THE ROAD", 2f);
             RallyLog.Info(FormattableString.Invariant($"recover: #{flow.Recoveries} from ({from.x:0.0},{from.y:0.0},{from.z:0.0}) {(s.OnRoad ? "on" : "off")} road to ({car.State.Pos.x:0.0},{car.State.Pos.z:0.0}) yaw {math.degrees(car.State.Yaw):0}°{(charged ? $", +{Recovery.PenaltySeconds:0} s" : "")}"));
         }
 
-        /// <summary>The player's input for the welcome card and the RECOVER hint.</summary>
+        /// <summary>The player's input for the welcome card and the stuck hint.</summary>
         InputKind CurrentInput() => WelcomeCard.Pick(BrowserDom.TouchUi(), Gamepad.current != null, car != null && car.WheelSeen);
 
         /// <summary>A phase change: a new run forgets its stage progress; the first countdown of a browser shows the welcome card.</summary>
