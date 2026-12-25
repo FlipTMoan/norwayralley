@@ -16,7 +16,6 @@ Shader "Rally/Props"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "../../Shaders/TerrainGround.hlsl"
-    #include "../../Shaders/DrawnGround.hlsl"
     #include "../../Shaders/SnowSeason.hlsl"
     #include "../../Shaders/AdditionalLights.hlsl"
     #include "../../Shaders/Foliage.hlsl"
@@ -44,7 +43,7 @@ Shader "Rally/Props"
     {
         float3 rootWS = TransformObjectToWorld(float3(v.root.x, 0, v.root.y));
         float found;
-        float ground = DrawnGround(rootWS.xz, found);   // as the ring there draws it: a boulder on a hillside 100-300 m off stood in the air or in the ground
+        float ground = GroundHeight(rootWS.xz, found);
         float3 ws = TransformObjectToWorld(float3(v.positionOS.x, 0, v.positionOS.z));
         float dist = distance(rootWS.xz, _WorldSpaceCameraPos.xz);
         float density = saturate((_Fade.y - dist) / max(_Fade.y - _Fade.x, 1));
