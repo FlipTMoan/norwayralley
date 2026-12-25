@@ -151,6 +151,15 @@ namespace Rally.Editor
                     float g = math.abs(ss[i + 2].RoadY - ss[i].RoadY) / math.max(1, ss[i + 2].S - ss[i].S); if (g > worst) { worst = g; way = l.Id; }
                 }
             }
+            string near = "";
+            if (way == 0)   // none measured: what is drawn there, its height over the survey's end
+                foreach (var l in lines)
+                    if (l.Samples != null) foreach (var x in l.Samples)
+                    {
+                        var d = (float2)(x.P - end); float along = math.dot(d, dir); if (math.length(d) > 60 || math.abs(d.x * dir.y - d.y * dir.x) > 12) continue;
+                        near += FormattableString.Invariant($" [{l.Id} {l.Kind}{(x.Bridge ? " bridge" : x.Tunnel ? " tunnel" : "")} {along:0}: {x.RoadY - b.RoadY(east ? b.Length : 0):0.0}]"); if (near.Length > 1500) break;
+                    }
+            if (near != "") n.Text.AppendLine($"  no road on, {b.Name} {(east ? "east" : "west")}:{near}");
             n.Ends.Add((worst, 0, b.Name + (east ? " east" : " west"))); return FormattableString.Invariant($"{worst * 100:0.0} % (way {way})");
         }
 

@@ -178,7 +178,15 @@ namespace Rally.Roads
                     Face(P(sa, -a[0].x, a[0].y), P(sb, -b[0].x, b[0].y), P(sb, b[0].x, b[0].y), P(sa, a[0].x, a[0].y), col);
                     sa = sb; ra = rb; for (int k = 0; k < 4; k++) a[k] = b[k];
                 }
-                bool Tight(float from, float to) { var m = P((from + to) / 2, 0, 0); return Roads.Nearest(new Utm33(B.Origin.x + m.x, B.Origin.y + m.z), Half + (to - from) / 2 + 12, RoadLayer.Deck, out var h) && h.RoadY < Top((from + to) / 2) - 1; }   // another deck beside or under it
+                bool Tight(float from, float to)   // another deck beside or under it
+                {
+                    for (float at = from; ; at += 5)
+                    {
+                        float x = math.min(at, to), t = Top(x);
+                        for (int k = -3; k <= 3; k++) { var m = P(x, k * Half / 3, 0); if (Roads.Nearest(new Utm33(B.Origin.x + m.x, B.Origin.y + m.z), 12, RoadLayer.Deck, out var h) && h.Distance < h.Flat && h.RoadY < t - 1.5f) return true; }
+                        if (x >= to) return false;
+                    }
+                }
                 void Cap(float s, Span<float2> q, int to)
                 {
                     for (int k = 0; k < 3; k++) { float3 l0 = P(s, -q[k].x, q[k].y), r0 = P(s, q[k].x, q[k].y), l1 = P(s, -q[k + 1].x, q[k + 1].y), r1 = P(s, q[k + 1].x, q[k + 1].y); if (to > 0) Face(l0, r0, r1, l1, col); else Face(l1, r1, r0, l0, col); }
