@@ -21,7 +21,7 @@ _Updated 2026-12-25 (Unity: streams and waterfalls on the ground, no jumps in th
   Now each square goes over to the next one little by little before it ends. Nothing within 48 m of the camera goes over, so the ground at the car is as before.
 - **Slits between the squares are closed**: where two of them met on a steep hillside the sky could show through. The outermost square also goes over to the far mountains' own shape at 4 km, where such a slit could open.
 - On phones (DETAIL RANGE NEAR) only the edges of the squares meet: no slits, but a strip of hillside still changes shape at once. Going over was too dear there.
-- **Known**: on a sharp cliff 50 to 60 m from the car the edge can look serrated while it goes over. **Dearer than wanted**: driving Rv13 with phone settings the graphics card does about a tenth more
+- **Known**: on a sharp cliff 50 to 60 m from the car the edge can look serrated while it goes over. **Dearer than wanted**: driving Rv13 with phone settings the graphics card does about 14 % more
   work a frame than before (the limit is 5 %); on a PC measured once only, also about a tenth. Not looked at: a phone, WebGPU.
 - To compare, in the address: `&morph=0` as before, `&morph=edge` only the edges, `&morph=full` all of it.
 - Calculated by the same survey from the game's own heights: on 500 m of Rv13 by Låtefossen the ground ahead jumped more than 0.5 m in 72 of 500 one-metre steps (up to 12.9 m), now in none (at most 0.2 m a metre). By calculation none in seven other valleys either; at Vøringsfossen the
