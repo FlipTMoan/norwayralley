@@ -102,7 +102,8 @@ namespace Rally.Roads
         }
 
         /// <summary>Everything that never moves, in one mesh: the dug-up strip, stop lines, lorry, roller, heap, trailers, legs, the excavator's tracks.</summary>
-        public static void Static(Builder b, RoadworksSite s, Func<double2, float, float> ground)
+        /// <param name="snow">height (m) of the snowbank past the shoulder: the lights' stands are set on it</param>
+        public static void Static(Builder b, RoadworksSite s, Func<double2, float, float> ground, float snow = 0f)
         {
             Patch(b, s, ground);
             StopLine(b, s, ground, 1); StopLine(b, s, ground, -1);
@@ -118,7 +119,7 @@ namespace Rally.Roads
                     case WorksSolid.Excavator: Tracks(b, f, w); break;
                     case WorksSolid.Panel: PanelFrame(b, f, w); break;
                     case WorksSolid.BarrierIn: case WorksSolid.BarrierOut: Legs(b, f, w); break;
-                    default: LightStand(b, f); break;
+                    default: LightStand(b, f.At(0, snow, 0)); break;
                 }
             }
         }

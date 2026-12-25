@@ -167,7 +167,8 @@ namespace Rally.Roads
             p.Mesh = null; p.Glow = null; p.Go = null; p.B = null;
         }
 
-        float CoverAt(float y) { float t = math.min(snow.x + snow.y * math.max(y, 0f), snow.z); t = math.saturate(t); return t * t * (3f - 2f * t); }
+        /// <summary>The banks' share of their full height at a height over the sea (0 no snow).</summary>
+        public float CoverAt(float y) { float t = math.min(snow.x + snow.y * math.max(y, 0f), snow.z); t = math.saturate(t); return t * t * (3f - 2f * t); }
 
         /// <summary>Once per frame: drop what is out of range or season, continue the nearest wanted mesh while the budget lasts.</summary>
         public void Update(Utm33 car)
