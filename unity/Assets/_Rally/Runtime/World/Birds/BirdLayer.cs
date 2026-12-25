@@ -334,8 +334,17 @@ namespace Rally.World
                     if (world.Sea(q) == 1) sea++;
                 }
             var ll = Proj.ToLatLon(c);
+            float hi = g, lo = g, deep = g;   // the shape of the land round it: eight heights at 300 m, eight at 600 m, those that are loaded
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * (math.PI / 4f), r = i < 8 ? 300f : 600f, q = world.Natural(c + new double2(r * math.sin(a), r * math.cos(a)));
+                if (float.IsNaN(q)) continue;
+                if (i < 8) { hi = math.max(hi, q); lo = math.min(lo, q); }
+                deep = math.min(deep, q);
+            }
             site = new BirdSite
             {
+                SteepM = hi - lo, DropM = g - deep,
                 WaterShare = wet / 9f, SeaShare = math.min(sea, wet) / 9f, Reserve = ReserveAt != null ? ReserveAt(ll.Lat, ll.Lon) : ReserveKind.None,
                 Lat = ll.Lat, Lon = ll.Lon, GroundM = g, TreeLineM = world.TreeLine(c), SeaM = SeaDistance(c), Forest = forest,
                 Houses = houses, HousesAround = around, BuiltShare = area / (9f * BirdRules.Cell * BirdRules.Cell), Field = field, Water = world.Wet(c),
@@ -386,7 +395,10 @@ namespace Rally.World
             BirdSpecies.Fulmar => (60f, 160f, 5f, 10f, 13f),
             BirdSpecies.ArcticSkua => (40f, 110f, 6f, 20f, 13f),
             BirdSpecies.SandMartin => (15f, 40f, 3f, 12f, 11f),
-            BirdSpecies.ShortEaredOwl => (40f, 90f, 4f, 10f, 6f),   // quartering low, slow beats
+            BirdSpecies.ShortEaredOwl or BirdSpecies.LongEaredOwl => (40f, 90f, 4f, 10f, 6f),   // quartering low, slow beats
+            BirdSpecies.EagleOwl or BirdSpecies.SnowyOwl => (60f, 140f, 6f, 18f, 9f),
+            BirdSpecies.UralOwl or BirdSpecies.GreatGreyOwl => (40f, 100f, 4f, 12f, 7f),
+            BirdSpecies.TengmalmsOwl => (25f, 60f, 4f, 10f, 7f),
             BirdSpecies.Peregrine => (60f, 150f, 30f, 70f, 16f),
             BirdSpecies.Woodcock => (80f, 180f, 16f, 24f, 8f),
             BirdSpecies.Snipe => (40f, 90f, 25f, 45f, 14f),
@@ -527,7 +539,7 @@ namespace Rally.World
         /// </summary>
         static float OnCrown(BirdSpecies s, float crown, float height, ref float up)
         {
-            float low = s == BirdSpecies.Raven || s == BirdSpecies.HawkOwl || s == BirdSpecies.PygmyOwl || s == BirdSpecies.GreatGreyOwl || s == BirdSpecies.Cuckoo || s == BirdSpecies.Goshawk || s == BirdSpecies.GreatGreyShrike || s == BirdSpecies.Whinchat || s == BirdSpecies.ReedBunting ? 0.97f : s == BirdSpecies.Waxwing || s == BirdSpecies.Starling ? 0.74f : 0.55f;
+            float low = s == BirdSpecies.Raven || s == BirdSpecies.HawkOwl || s == BirdSpecies.PygmyOwl || s == BirdSpecies.GreatGreyOwl || s == BirdSpecies.UralOwl || s == BirdSpecies.EagleOwl || s == BirdSpecies.Cuckoo || s == BirdSpecies.Goshawk || s == BirdSpecies.GreatGreyShrike || s == BirdSpecies.Whinchat || s == BirdSpecies.ReedBunting ? 0.97f : s == BirdSpecies.Waxwing || s == BirdSpecies.Starling ? 0.74f : 0.55f;
             up = math.lerp(low, 0.98f, up);
             float k = (up - 0.5f) / 0.5f;
             return crown * (crown > 0.2f * height ? 0.3f * math.sqrt(1f - k * k) : 0.8f * (1f - up) / 0.4f);   // well in from the dome: the drawn birches are thin, and a bird past the last twig hangs in the air; TileBirdWorld.Tree: 0.24 × the height for a broadleaf tree, 0.14–0.16 for a conifer
@@ -923,8 +935,9 @@ namespace Rally.World
                     float u = BirdRules.Unit(BirdRules.Hash((ulong)step, g.G.Seed + (ulong)(m.Phase * 1000f)));
                     float yaw = m.Yaw + (u - 0.5f) * 2.4f;
                     bool big = BirdRules.Length(sp) >= 0.5f;   // crows, gulls, geese, herons, cranes, grouse walk; small birds hop
-                    float peck = sp == BirdSpecies.GreyHeron ? 0f : math.frac(t * 0.9f + m.Phase) < 0.25f ? (big ? 0.35f : 0.5f) : 0f;   // a heron stands still
-                    if (sp == BirdSpecies.GreyHeron) yaw = m.Yaw + 0.15f * (u - 0.5f);
+                    bool still = sp == BirdSpecies.GreyHeron || BirdRules.Owl(sp);
+                    float peck = still ? 0f : math.frac(t * 0.9f + m.Phase) < 0.25f ? (big ? 0.35f : 0.5f) : 0f;   // a heron stands still, an owl sits
+                    if (still) yaw = m.Yaw + 0.15f * (u - 0.5f);
                     float hop = big ? 0f : 0.03f * math.max(0f, math.sin(t * 6f + m.Phase * 5f));
                     pos = FloatingOrigin.ToWorld(new Utm33(m.Pos.x, m.Pos.y), m.Y + hop);
                     rot = math.mul(quaternion.RotateY(yaw), quaternion.RotateX(peck));

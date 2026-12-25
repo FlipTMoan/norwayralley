@@ -1154,6 +1154,10 @@ sparrowhawk, hawk owl, peregrine and the buzzards have rates of their own (`Bird
 half, pairs in spring, more females and brown young birds after the summer. A click on one says "bokfink (hunn)", "chaffinch (female)". Eagles, buzzards, hawks, harrier and osprey soar on wings that end in
 separate finger feathers, as do raven, crows, crane and heron; falcons have pointed wings, owls round ones.
 
+**Owls, 161 species** (owner 2026-12-25): eagle owl (hubro), Ural owl (slagugle), Tengmalm's owl (perleugle), long-eared owl (hornugle) and snowy owl (snøugle) join the five there were, each in its part of the country and
+rare: the eagle owl on the coast's crags and, more rarely, on the steep sides of the big valleys, the Ural owl in eastern Hedmark only, the great grey owl in Hedmark first, the snowy owl on the northern fells. By day the night
+owls sit still in a tree or on a rock; in the dusk and at night they fly. More of them in good vole years.
+
 **51 more, 150 species** (owner 2026-12-23: "make 50 more species", "Make it 150 species"): coast — razorbill (alke), shag (toppskarv), common scoter (svartand), fulmar (havhest), common tern
 (makrellterne), lesser black-backed gull (sildemåke), Arctic skua (tyvjo), ringed plover (sandlo), rock pipit (skjærpiplerke), dunlin (myrsnipe), brent goose (ringgås), in winter little auk (alkekonge),
 king eider (praktærfugl), glaucous gull (polarmåke), great northern diver (islom); lakes and brooks — teal (krikkand), great crested grebe (toppdykker), Slavonian grebe (horndykker), coot (sothøne),
