@@ -37,7 +37,7 @@ namespace Rally.World
         readonly List<BirdLayer.NightOwl> owls = new List<BirdLayer.NightOwl>();
         readonly HashSet<string> told = new HashSet<string>();
         double last = double.NaN;
-        float level, silent;
+        float level, silent, listening;
         int uses;
 
         /// <summary>Sounding now; sounds in memory.</summary>
@@ -59,6 +59,8 @@ namespace Rally.World
                 return;
             }
             silent = 0f;
+            float before = listening; listening = ear >= 1f ? listening + dt : 0f;
+            if (before < 8f && listening >= 8f) Tell(time, OwlSong.Calm(cloud, time.PrecipMmH, time.Fog, windMs), birds.OwlSquares);
             foreach (var v in voices)
             {
                 if (v.Left <= 0f) continue;
@@ -70,6 +72,16 @@ namespace Rally.World
             if (seconds - last < Tick) return;
             if (!Hoot(birds, at, turn, last, seconds, time, OwlSong.Calm(cloud, time.PrecipMmH, time.Fog, windMs))) Begin(birds, at, turn, last, seconds, time);
             last = seconds;
+        }
+
+        /// <summary>One line for the log once the engine has been off for some seconds: who could be heard here.</summary>
+        void Tell(in BirdTime time, float calm, int squares)
+        {
+            var kinds = new SortedDictionary<string, int>();
+            foreach (var s in near) { string n = BirdRules.Name(s.Species); kinds.TryGetValue(n, out int k); kinds[n] = k + 1; }
+            string here = ""; foreach (var kv in kinds) here += $" {kv.Key} {kv.Value},";
+            string night = ""; foreach (var o in owls) night += $" {BirdRules.Name(o.Kind)},";
+            RallyLog.Info(FormattableString.Invariant($"birdsong: listening, level {level:0.00}, sun {time.SunDeg:0}, birds in hearing {near.Count}:{here} owls within 3 km {owls.Count}:{night} calm {calm:0.0}, {squares} squares looked at"));
         }
 
         void Begin(BirdLayer birds, float3 at, quaternion turn, double from, double to, in BirdTime time)

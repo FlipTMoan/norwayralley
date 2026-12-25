@@ -20,6 +20,8 @@ namespace Rally.World
         }
 
         readonly Dictionary<long, NightOwl[]> owls = new Dictionary<long, NightOwl[]>();
+        /// <summary>Squares looked at this night (the log).</summary>
+        public int OwlSquares => owls.Count;
         static readonly NightOwl[] NoOwl = new NightOwl[0];
         ulong night;
 
@@ -39,9 +41,9 @@ namespace Rally.World
                         if (!owls.TryGetValue(key, out var here))
                         {
                             if (look <= 0) continue;
-                            look--;
                             here = OwlsOf(cx, cy, local.AddHours(-12).Year);
-                            if (here == null) continue;   // the map there is not in yet
+                            if (here == null) continue;   // the map there is not in yet: the next square is looked at
+                            look--;
                             owls[key] = here;
                         }
                         into.AddRange(here);
