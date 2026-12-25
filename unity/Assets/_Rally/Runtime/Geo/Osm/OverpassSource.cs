@@ -485,8 +485,26 @@ namespace Rally.Geo
             return tags.ContainsKey("highway") && way && points >= 2 ? RoadPart.Way : RoadPart.None;
         }
 
+        /// <summary>
+        /// The longest road bridge there is (m), and the longest on a small road (Nerlandsøybrua, 419 m): a longer way with a bridge tag is a road tagged by
+        /// mistake (seen from the Dokka delta 2026-12-25: farm roads of 2 to 14 km up the hillside with bridge=yes on the whole way; the deck is lifted
+        /// until it clears the land under it, so it stood 60 to 140 m over the valley).
+        /// </summary>
+        public const double LongestBridge = 2000, LongestSmallBridge = 550;
+
+        /// <summary>Whether a way's bridge tag can be true for its length and class.</summary>
+        public static bool CanBeBridge(Dictionary<string, string> tags, List<Utm33> nodes)
+        {
+            double length = 0; for (int i = 1; i < nodes.Count; i++) length += System.Math.Sqrt((nodes[i].E - nodes[i - 1].E) * (nodes[i].E - nodes[i - 1].E) + (nodes[i].N - nodes[i - 1].N) * (nodes[i].N - nodes[i - 1].N));
+            string c = Tag(tags, "highway");
+            return length <= (c == "unclassified" || c == "residential" || c == "service" || c == "track" || c == "living_street" || c == "road" ? LongestSmallBridge : LongestBridge);
+        }
+
         static void AddLine(RoadGraphData roads, RoadPart part, long id, Dictionary<string, string> tags, List<Utm33> nodes)
-            => (part == RoadPart.Rail ? roads.Rails : part == RoadPart.Path ? roads.Paths : roads.Ways).Add(new RoadWay { Id = id, Tags = tags, Nodes = nodes });
+        {
+            if (part == RoadPart.Way && tags.ContainsKey("bridge") && !CanBeBridge(tags, nodes)) tags.Remove("bridge");
+            (part == RoadPart.Rail ? roads.Rails : part == RoadPart.Path ? roads.Paths : roads.Ways).Add(new RoadWay { Id = id, Tags = tags, Nodes = nodes });
+        }
 
         static void AddArea(RoadGraphData roads, Dictionary<string, object> el, string type, Dictionary<string, string> tags)
         {

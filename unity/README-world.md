@@ -428,6 +428,10 @@ Package 1 of `tasks/plan_20261223_tourist_sites.md` (owner: "The top 50 tourist 
 - **A/B and survey:** `&bridges=0`; `PreviewShots -previewBridges` (bridges.txt: `foot_on_road`, `foot_in_house`, `in_car_space` = 0), `-previewBridgeSet cables|all|NAMES` (the same for the table's bridges all over
   the country from the bundle, 25 minutes for all, with grades of decks and approaches), `-previewBridgesOff`. Tests: `LargeBridgeTests`.
 
+### Roads tagged as bridges by mistake (2026-12-25)
+`OverpassSource.AddLine` drops the bridge tag of a way longer than any bridge (`CanBeBridge`: 2 000 m, small roads 550 m). In `RoadNetwork.DeckProfile` a deck over land that stands higher than the line between
+its ends, with no water, road or railway under it, follows the ground (`Bridges.OverLand`), and so does any deck over 40 m from that line or with a height that is no number (`Bridges.Impossible`, logged).
+
 ### Piers of ordinary bridges (2026-12-25)
 Owner: "this bridge is a suspension bridge so no pilars underneath. Try to work this out for other bridges in norway". `Bridges.MarkSpans` put a pier about every 30 m under every deck over 24 m.
 - `bake/gen_bridge_piers.py WORK` → `Roads/Resources/Bridges/Piers.bytes` (35 kB, 4 085 OSM ways): NVDB 60's length and longest span ("Lengste spenn") give the number, ceil(length / longest span − 0.05) − 1,
