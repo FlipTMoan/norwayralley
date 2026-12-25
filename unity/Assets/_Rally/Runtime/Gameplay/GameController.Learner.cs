@@ -2,6 +2,7 @@ using System;
 using Rally.Core;
 using Rally.Geo;
 using Rally.World;
+using Rally.Vehicle;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -62,6 +63,14 @@ namespace Rally.Gameplay
         {
             if (world == null || !TileReady(TileKey.At(TileKind.Coarse, FloatingOrigin.ToUtm(xz)))) return LearnerGround.Unknown;
             return world.CarMayDrive(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
+        }
+
+        /// <summary>The side of the road under a wheel, for its dust and snow (Vehicle/CarPowder): past the carriageway, out to a little beyond the shoulder.</summary>
+        RoadVerge RoadEdgeAt(float2 xz)
+        {
+            if (world == null || roads == null || !world.RoadUnder(xz, 12, out var h) || h.Tunnel || h.Bridge) return RoadVerge.None;
+            if (h.Distance < h.Half - 0.15 || h.Distance > h.Flat + 0.5) return RoadVerge.None;
+            return roads.Kerbed(h.Id) ? RoadVerge.Kerb : RoadVerge.Shoulder;
         }
 
         /// <summary>The gearbox and sliding notes in SETTINGS while LEARNER overrides them (null: the usual notes).</summary>

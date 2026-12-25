@@ -961,7 +961,7 @@
       // ---- The car while driving (owner 2026-12-17): the in-game position and heading from C# (GameController.MapCars.cs),
       // never the device's GPS, kept only in these markers. Friends in a room in their grid paint. Not clickable: a click
       // there sets a pin like anywhere else; ◎ (upper left) centres the map on the car.
-      var CAR_ME = '#e6007e', carMarks = [], carMe = null, carBtn = null;
+      var CAR_ME = '#e6007e', carMarks = [], carMe = null, carBtn = null, birdPin = null;
       function carIcon(c, color, size) {
         return L.divIcon({ className: 'map-car', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
           html: '<svg viewBox="0 0 24 24" style="transform:rotate(' + (+c.heading || 0).toFixed(1) + 'deg)">' +
@@ -1603,6 +1603,13 @@
           ensure();
           options = options || {};
           setCars(options.cars);   // while driving: the map opens on the car
+          if (birdPin) birdPin.remove();
+          birdPin = null;
+          var bird = options.bird;   // MY BIRDS, SHOW ON MAP: { lat, lon, name }
+          if (bird) {
+            var birdName = document.createElement('span'); birdName.textContent = bird.name;
+            birdPin = L.marker([bird.lat, bird.lon], { alt: bird.name, keyboard: false, icon: L.divIcon({ className: 'sight-pin on', iconSize: [14, 14] }) }).bindTooltip(birdName, { permanent: true, direction: 'top', offset: [0, -8] }).addTo(map);
+          }
           if (options.center && !pins[0] && !pins[1] && !options.world && !carMe) setTimeout(function () { map.setView([options.center.lat, options.center.lon], Math.max(map.getZoom(), 9)); }, 60);
           [options.start, options.finish].forEach(function (p, which) {
             if (!p) return;
@@ -1620,7 +1627,7 @@
           loadLists();
           showTab(tab || firstTab(), true);
           resolveEnds();
-          setTimeout(function () { map.invalidateSize(); if (carMe) centreOnCar(); else if (pins[0] && !options.world) map.setView(pins[0].getLatLng(), Math.max(map.getZoom(), 11)); }, 50);
+          setTimeout(function () { map.invalidateSize(); if (bird) map.setView([bird.lat, bird.lon], Math.max(map.getZoom(), 13)); else if (carMe) centreOnCar(); else if (pins[0] && !options.world) map.setView(pins[0].getLatLng(), Math.max(map.getZoom(), 11)); }, 50);
         },
         close: function () { overlay.classList.remove('open'); },
         status: function (text) { statusEl.textContent = text; },
