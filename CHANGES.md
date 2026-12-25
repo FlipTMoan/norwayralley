@@ -15,7 +15,7 @@ _Updated 2026-12-25 (Unity: Norway's bridges as they are built; no power poles i
 - Towers, cables and girders keep out of the room over every road, ramp and lane, and towers and piers stand off the roads, railways and houses in the map.
 - A deck mapped in several pieces no longer stands on a wall in the fjord where two pieces meet (Hardangerbrua, 222 m from its north end).
 - **Not exact:** tower heights are from sources for Hardangerbrua, Askøybrua, Skarnsundbrua, Helgelandsbrua and Grenlandsbrua; elsewhere a rule by the span. Where the main span stands along the bridge is worked out
-  from the water and the road's crest, not surveyed. Whether a truss stands beside or under the road is read from the type number. On 52 mostly short bridges the road is as before (too few surveyed heights, or no room for the road behind to come up to them), and 10 longer ones keep one end as it was (Askøybrua west, Sandesund east ...).
+  from the water and the road's crest, not surveyed. Whether a truss stands beside or under the road is read from the type number. On 56 mostly short bridges the road is as before (too few surveyed heights, or no room for the road behind to come up to them: Sandesundbrua ...), and 5 longer ones keep one end as it was (Askøybrua west ...).
 
 ## 2026-12-25 — Unity: a route starts in the right-hand lane
 

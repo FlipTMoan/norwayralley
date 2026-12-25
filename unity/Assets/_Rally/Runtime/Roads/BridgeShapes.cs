@@ -107,6 +107,12 @@ namespace Rally.Roads
                 }
                 return float.NaN;
             }
+            /// <summary>The half width a leg may have across the bridge: as asked, or down to 0.4 of it where a carriageway beside it leaves no more.</summary>
+            public float Slim(float s, float off, float y0, float y1, float2 h)
+            {
+                for (float k = 1; k >= 0.4f; k -= 0.1f) if (!LegHits(s, off, y0, off, y1, new float2(h.x * k, h.y))) return h.x * k;
+                return h.x;
+            }
             bool FaceHits(float3 a, float3 b, float3 c, float3 d)
             {
                 int n = math.clamp((int)math.ceil(math.max(math.distance(a, b), math.distance(d, c))), 1, 30), m = math.clamp((int)math.ceil(math.max(math.distance(a, d), math.distance(b, c))), 1, 30);
@@ -432,13 +438,13 @@ namespace Rally.Roads
             float th = math.clamp(span / 75, 0.8f, 2.2f), hw = w.Half * web;
             foreach (float at in b.Supports)
             {
-                float s = w.Free(at, 0, new float2(hw * 1.02f, th * 1.15f), x => w.Top(x) - D(x) + 0.3f); if (float.IsNaN(s)) continue;
+                float s = w.Free(at, 0, new float2(hw * 1.02f, (b.Form & 1) != 0 ? 3.4f : th * 1.15f), x => w.Top(x) - D(x) + 0.3f); if (float.IsNaN(s)) continue;
                 float y1 = w.Top(s) - D(s) + 0.3f, y0 = w.Foot(s, 0);
                 if (y1 - y0 < 1) continue;
                 if ((b.Form & 1) != 0)   // Tromsøbrua: two leaves on a caisson at the water
                 {
                     for (int k = -1; k <= 1; k += 2) w.Leg(s + k * 2.6f, 0, y0, 0, y1, new float2(hw, 0.75f), new float2(hw, 0.6f), w.Col);
-                    var d = w.Dir(s); float g = math.max(y0 + 2, 0); w.Beam(w.P(s, 0, y0), w.P(s, 0, g + 1.6f), new float3(-d.y, 0, d.x), new float2(hw + 2.2f, 6), new float2(hw + 2.2f, 6), w.Col);
+                    var d = w.Dir(s); float g = math.max(y0 + 2, 0); if (!w.LegHits(s, 0, y0, 0, g + 1.6f, new float2(hw + 2.2f, 6))) w.Beam(w.P(s, 0, y0), w.P(s, 0, g + 1.6f), new float3(-d.y, 0, d.x), new float2(hw + 2.2f, 6), new float2(hw + 2.2f, 6), w.Col);
                 }
                 else w.Leg(s, 0, y0, 0, y1, new float2(hw * 1.02f, th * 1.15f), new float2(hw, th), w.Col);
             }
@@ -521,8 +527,8 @@ namespace Rally.Roads
             foreach (float s in b.Supports)
             {
                 float top = pos == 2 ? w.Top(s) - girder : spring;
-                if (pos != 2) for (int k = -1; k <= 1; k += 2) { w.Leg(s, k * off, math.min(w.Foot(s, k * off), spring - 3), k * off, spring + 0.5f, new float2(rw + 0.8f, rd + 1.4f), new float2(rw + 0.4f, rd + 0.8f), w.Col); if (single) break; }
-                if (s > 6 && s < b.Length - 6 || pos == 2) { float y0 = w.Foot(s, 0); if (w.Top(s) - girder - y0 > 2.4f) w.Leg(s, 0, y0, 0, w.Top(s) - girder + 0.1f, new float2(w.Half * (pos == 2 ? 0.95f : 0.5f), 0.8f), new float2(w.Half * (pos == 2 ? 0.95f : 0.5f), 0.7f), w.Col); }
+                if (pos != 2) for (int k = -1; k <= 1; k += 2) { float y0 = math.min(w.Foot(s, k * off), spring - 3), hx = w.Slim(s, k * off, y0, spring + 0.5f, new float2(rw + 0.8f, rd + 1.4f)); w.Leg(s, k * off, y0, k * off, spring + 0.5f, new float2(hx, rd + 1.4f), new float2(math.min(hx, rw + 0.4f), rd + 0.8f), w.Col); if (single) break; }
+                if (s > 6 && s < b.Length - 6 || pos == 2) { float hw = w.Half * (pos == 2 ? 0.95f : 0.5f), at = w.Free(s, 0, new float2(hw, 0.8f), x => w.Top(x) - girder + 0.1f); if (float.IsNaN(at)) { hw *= 0.5f; at = w.Free(s, 0, new float2(hw, 0.8f), x => w.Top(x) - girder + 0.1f); } float y0 = float.IsNaN(at) ? 0 : w.Foot(at, 0); if (!float.IsNaN(at) && w.Top(at) - girder - y0 > 2.4f) w.Leg(at, 0, y0, 0, w.Top(at) - girder + 0.1f, new float2(hw, 0.8f), new float2(hw, 0.7f), w.Col); }
             }
             w.Girder(0, b.Length, _ => girder, 0.72f, w.Near ? 15 : 40, w.Col);
             Piers(w, _ => girder);
@@ -556,7 +562,7 @@ namespace Rally.Roads
             var stone = Lin(0x9a978f);
             foreach (float s in b.Supports)
             {
-                if (s < 4 || s > b.Length - 4) continue;
+                if (s < 4 || s > b.Length - 4 || w.LegHits(s, 0, w.Foot(s, 0), 0, w.Top(s) - deep(s), new float2(w.Half * 0.95f, 1.1f))) continue;
                 float y1 = w.Top(s) - deep(s) + 0.1f, y0 = w.Foot(s, 0);
                 if (Pontoon(w, s, y0, y1)) continue;
                 if (y1 - y0 > 1) w.Leg(s, 0, y0, 0, y1, new float2(w.Half * 0.95f, 1.1f), new float2(w.Half * 0.9f, 0.9f), stone);
