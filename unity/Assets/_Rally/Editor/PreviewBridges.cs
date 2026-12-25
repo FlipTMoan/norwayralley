@@ -23,17 +23,19 @@ namespace Rally.Editor
     /// and shoulder). Per bridge also the deck's height against the survey in the middle and at the ends, and its steepest grade. Writes DIR/bridges.txt.
     /// <c>-previewBridgeSet cables|all|NAME,NAME…</c> (2026-12-25): the same for the table's cable-carried bridges, all of them or the named ones, wherever they
     /// are: their tiles' roads built from the bundle as the game does it, one bridge after another, no pictures and no houses. Writes DIR/bridgeset.txt.
+    /// <c>-previewPierSet FILE</c> (2026-12-25): the ordinary bridges in FILE (a line each: way, E, N, length, longest span), their region's roads built twice, with the old rule and
+    /// with the register's piers: how many have a pier inside their longest span. Writes DIR/pierset.txt.
     /// <c>-previewPower</c>: the power lines of the coarse tiles within 3 km of the start placed again: poles in the sea, a lake or a river (must be 0; and as it was
     /// before 2026-12-25), the longest span and the lowest wire over water, spans left out over bridge decks. Writes DIR/power.txt.
     /// <c>-previewBridgesOff</c>: decks graded and drawn as before (BridgeTable.On).
     /// </summary>
     public static partial class PreviewShots
     {
-        static bool bridgeSurvey, powerSurvey; static string bridgeSet; static IEnumerator bridgeRun;
+        static bool bridgeSurvey, powerSurvey; static string bridgeSet, pierSet; static IEnumerator bridgeRun;
 
         static void BridgeArgs(string[] args)
         {
-            bridgeSurvey = Array.IndexOf(args, "-previewBridges") >= 0; powerSurvey = Array.IndexOf(args, "-previewPower") >= 0; bridgeSet = Arg(args, "-previewBridgeSet");
+            bridgeSurvey = Array.IndexOf(args, "-previewBridges") >= 0; powerSurvey = Array.IndexOf(args, "-previewPower") >= 0; bridgeSet = Arg(args, "-previewBridgeSet"); pierSet = Arg(args, "-previewPierSet");
             BridgeTable.On = BridgePiers.On = Array.IndexOf(args, "-previewBridgesOff") < 0;
         }
 
@@ -157,10 +159,42 @@ namespace Rally.Editor
         /// <summary>One tick of -previewBridgeSet; true when it is done.</summary>
         static bool BridgeSetTick()
         {
-            bridgeRun ??= BridgeSet();
+            bridgeRun ??= pierSet != null ? PierSet() : BridgeSet();
             var sw = System.Diagnostics.Stopwatch.StartNew();
             while (sw.ElapsedMilliseconds < 200) { WorkBudget.Reset(); if (!bridgeRun.MoveNext()) return true; if (bridgeRun.Current != null) return false; }   // something to wait for
             return false;
+        }
+
+        static IEnumerator PierSet()
+        {
+            T Of<T>(string field) => (T)typeof(GameController).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(game);
+            var regions = Of<RoadRegions>("roadRegions"); var dem = new BundleDem(Of<BundleSource>("bundle"), new NoTerrain()); var ct = CancellationToken.None; var wait = new object(); var iv = System.Globalization.CultureInfo.InvariantCulture;
+            var sb = new StringBuilder(); int n = 0, left = 0; var bad = new int[2]; var count = new int[2];
+            foreach (var line in File.ReadAllLines(pierSet))
+            {
+                var v = line.Split(' '); long way = long.Parse(v[0]); var p = new double2(double.Parse(v[1], iv), double.Parse(v[2], iv)); float length = float.Parse(v[3], iv), span = float.Parse(v[4], iv);
+                var r = RegionKey.Of(p); using var ground = new RoadGround((x, cell, c) => dem.Fetch(x, cell, c));
+                var region = regions.Region(new RoadRegions.Key(r.I, r.J), ct); while (!region.IsCompleted) yield return wait;
+                var data = region.Status == TaskStatus.RanToCompletion ? region.Result : null; if (data == null) { left++; continue; }
+                var under = RoadGraph.GroundTilesFor(r, data, null); var sw = System.Diagnostics.Stopwatch.StartNew(); bool ok = true;
+                while (!ground.Ready(under, ct)) { if (sw.ElapsedMilliseconds > 20000) { ok = false; break; } yield return wait; }
+                if (!ok) { left++; continue; }
+                ground.Hold(under); var said = new string[2]; bool whole = true; var gaps = new float[2]; var some = new int[2];
+                for (int pass = 0; pass < 2 && whole; pass++)
+                {
+                    BridgePiers.On = pass == 1; RoadNetwork net = null;
+                    for (var build = RoadNetwork.BuildSteps(r, data, ground.HeightAt, new WaterProbe(null, ground.HeightAt).Wet, x => net = x, 50); build.MoveNext();) yield return null;
+                    var at = new List<float> { 0 }; float seen = 0;
+                    if (net != null) foreach (var pc in net.Pieces) if (pc.Way == way) { seen += pc.S[pc.S.Length - 1] - pc.S[0]; for (int i = 0; i < pc.S.Length; i++) if (pc.Pier[i]) at.Add(pc.S[i]); }
+                    if (seen < length - 3) { whole = false; break; }   // not all of it in this region
+                    at.Sort(); at.Add(length); some[pass] = at.Count - 2; for (int i = 1; i < at.Count; i++) gaps[pass] = math.max(gaps[pass], at[i] - at[i - 1]); said[pass] = string.Join(",", at.GetRange(1, at.Count - 2).ConvertAll(x => x.ToString("0", iv)));
+                }
+                BridgePiers.On = true; if (!whole) { left++; continue; }
+                n++; for (int pass = 0; pass < 2; pass++) { count[pass] += some[pass]; if (gaps[pass] < 0.9f * span - 2.5f) bad[pass]++; }   // (piers stand on samples 5 m apart)
+                sb.AppendLine(FormattableString.Invariant($"{way} {length:0} m, longest span {span:0} m: before [{said[0]}], now [{said[1]}]{(gaps[1] < 0.9f * span - 2.5f ? "  PIER IN THE LONGEST SPAN" : "")}"));
+                if (n % 20 == 0) Debug.Log($"PreviewShots pierset: {n} done, {bad[0]} before, {bad[1]} now");
+            }
+            File.WriteAllText(Path.Combine(outDir, "pierset.txt"), $"bridges {n} (left out {left}) with a pier in the longest span before {bad[0]} now {bad[1]}; piers before {count[0]} now {count[1]}\n{sb}");
         }
 
         static IEnumerator BridgeSet()

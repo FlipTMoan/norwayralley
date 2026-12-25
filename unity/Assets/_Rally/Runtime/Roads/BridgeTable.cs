@@ -179,6 +179,20 @@ namespace Rally.Roads
         }
         static double Fade(double t) { t = 1 - math.saturate(t); return t * t * (3 - 2 * t); }
 
+        /// <summary>The surveyed road height at a large bridge's end when <paramref name="p"/> is that end (either carriageway's), else NaN.</summary>
+        public static double EndY(double2 p)
+        {
+            var l = On ? Near(p) : null;
+            if (l != null)
+                foreach (var b in l)
+                {
+                    if ((b.Form & 256) != 0) continue;
+                    if (math.distance(p, b.Origin + (double2)b.Axis[0]) < b.Sep / 2 + 1.5f) return b.RoadY(0);
+                    if (math.distance(p, b.Origin + (double2)b.Axis[b.Axis.Length - 1]) < b.Sep / 2 + 1.5f) return b.RoadY(b.Length);
+                }
+            return double.NaN;
+        }
+
         /// <summary>The surveyed road height at a node inside a large bridge (a split of its deck there), else NaN.</summary>
         public static double InsideY(double2 p)
         {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Rally.Core;
+using Rally.Geo;
 using Rally.Roads;
 using Unity.Mathematics;
 
@@ -87,6 +88,21 @@ namespace Rally.Tests.World
             Assert.AreEqual(53, h[0], 1e-9); Assert.AreEqual(53, h[n], 1e-9); Assert.AreEqual(b.RoadY(b.Length / 2), h[(i0 + i1) / 2], 0.3);
             Assert.AreEqual(b.RoadY(b.Length), h[i1], 0.4, "the viaduct beyond comes up to the bridge");
             for (int i = 1; i <= n; i++) Assert.Less(math.abs(h[i] - h[i - 1]), 0.5, "at " + st[i]);
+        }
+
+        /// <summary>The road up to a bridge: ground 8 m under the deck's end 10 m behind it (a washed-out embankment) pulls the road down no faster than 6 %, in the piece on either side of a region border.</summary>
+        [Test]
+        public void TheRoadUpToABridge_ComesUpToItsEnd()
+        {
+            var b = Named("Storseisundbrua"); b.At(0, out var dir); var end = b.Origin + (double2)b.At(0, out _); float y = b.RoadY(0);
+            RoadWay Way(long id, float from, float to) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "secondary"; foreach (float d in new[] { from, to }) { var p = end - (double2)(dir * d); w.Nodes.Add(new Utm33(p.x, p.y)); } return w; }
+            NetPiece Piece(RoadWay w, float s0, float s1, float len) { int n = (int)((s1 - s0) / 5) + 1; var pc = new NetPiece { Way = w.Id, Raw = w, S = new float[n], Points = new List<double2>(new double2[n]), RawLength = len }; for (int i = 0; i < n; i++) pc.S[i] = s0 + i * 5; return pc; }
+            var near = Way(1, 0, 100); var on = Way(2, 100, 400); var aside = Way(3, 300, 420);
+            var pieces = new List<NetPiece> { Piece(near, 0, 50, 100), Piece(near, 50, 100, 100), Piece(on, 0, 300, 300), Piece(aside, 0, 120, 120) };
+            var target = new List<double[]>(); var fixedH = new List<double[]>(); foreach (var p in pieces) { var g = new double[p.S.Length]; var x = new double[g.Length]; for (int i = 0; i < g.Length; i++) { g[i] = y - 8; x[i] = double.NaN; } target.Add(g); fixedH.Add(x); }
+            var found = RoadNetwork.BridgeApproaches(pieces, target, fixedH);
+            Assert.AreEqual(y, target[0][0], 1e-3); Assert.AreEqual(y - 3, target[0][10], 1e-3); Assert.AreEqual(target[0][10], target[1][0], 1e-6, "both sides of the border"); Assert.AreEqual(y - 6, target[2][0], 1e-3);
+            Assert.AreEqual(y - 8, target[2][8], 1e-3, "the ground, once it is within the slope"); Assert.AreEqual(y - 8, target[3][0], 1e-3); Assert.IsFalse(found.ContainsKey(3));
         }
 
         [Test]
