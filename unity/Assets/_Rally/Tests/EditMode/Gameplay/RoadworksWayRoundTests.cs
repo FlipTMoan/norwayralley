@@ -10,6 +10,7 @@ using Rally.Tests.Edit.Opponents;
 using Rally.Tests.World;
 using Rally.Track;
 using Rally.Vehicle;
+using Rally.World;
 using Unity.Mathematics;
 
 namespace Rally.Tests.Edit.Gameplay
@@ -206,6 +207,24 @@ namespace Rally.Tests.Edit.Gameplay
                 Assert.Greater(blade.y, -0.05f, $"the blade bites into the gravel, no more, at {t:0.0}"); Assert.Less(blade.y, 1.1f);
                 foreach (var a in new[] { p.Arm[0], p.Arm[1] }) Assert.IsTrue(math.all(math.isfinite(a)));
             }
+        }
+
+        [Test]
+        public void EverybodyInARoomSeesTheSamePhase()
+        {
+            var s = Site();
+            // a guest whose page has been open 47.3 minutes less than the host's, answered over a line of 40 to 90 ms
+            const double ahead = 47.3 * 60000; var clock = new Rally.Net.ClockSync(); var r = new RallyRandom(5);
+            for (int i = 0; i < 16; i++) { double sent = 10000 + i * 1000, there = r.Range(20f, 45f), back = r.Range(20f, 45f); clock.OnReply(sent, sent + there + ahead, sent + there + back); }
+            int same = 0, asked = 0;
+            for (double now = 30000; now < 400000; now += 97)
+            {
+                double host = GameController.RoomSeconds(true, default, now + ahead), guest = GameController.RoomSeconds(false, clock, now);
+                Assert.AreEqual(host, guest, 0.02);
+                asked++; if (SignalCycle.Vehicle(s.LightA, 0, host) == SignalCycle.Vehicle(s.LightA, 0, guest)) same++;
+            }
+            Assert.Greater(same, asked - 5, "but for the instant of a change");
+            Assert.AreEqual(Site().LightA.Offset, s.LightA.Offset, "the same site, the same place in the cycle");
         }
 
         [Test]
