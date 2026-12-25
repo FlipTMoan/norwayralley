@@ -157,6 +157,7 @@ namespace Rally.UI
             root.Q<Button>("debugCopy")?.RegisterCallback<ClickEvent>(_ => DebugCopyClicked?.Invoke());
             root.Q<Button>("debugClose")?.RegisterCallback<ClickEvent>(_ => DebugVisible = false);
             touchControls = root.Q("touchControls");
+            driftButtons = new[] { root.Q<Button>("touchDrift"), root.Q<Button>("tiltDrift") };
             Touch("touchLeft", v => Rally.Core.TouchInput.Left = v);
             Touch("touchRight", v => Rally.Core.TouchInput.Right = v);
             DrawArrow(root.Q("touchLeft"), -1); DrawArrow(root.Q("touchRight"), 1);
@@ -233,6 +234,18 @@ namespace Rally.UI
         public bool StartScreenVisible => menu;
 
         /// <summary>A held touch button: pressed while the pointer is down on it, released on up, leave or cancel.</summary>
+        Button[] driftButtons;
+        int driftSays = -1;
+
+        /// <summary>The drift button's word: 0 DRIFT, 1 STOP ENGINE (the car stands), 2 START ENGINE (EngineSwitch).</summary>
+        public void DriftButton(int says)
+        {
+            if (says == driftSays || driftButtons == null) return;
+            driftSays = says;
+            foreach (var b in driftButtons)
+                if (b != null) { b.text = says == 0 ? "DRIFT" : says == 1 ? "STOP\nENGINE" : "START\nENGINE"; b.EnableInClassList("ignition", says != 0); }
+        }
+
         void Touch(string name, System.Action<bool> set)
         {
             var b = root.Q<Button>(name);
