@@ -2531,3 +2531,6 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - A height taken from one terrain (coarse tile) was drawn on another (1 m tile, and a ring's long triangles far off). Any mesh that lies on the ground needs the drawn ground, at draw time.
 - The survey said 0 in the air while the first pictures showed water and boulders in the sky: it checked the CPU twin, not the shader. A global (`_ClipView`) was overwritten by the far terrain's own clipmap. A survey of something the graphics card
   works out must read back the card's own numbers (`PreviewFalls.GpuCheck`), and the pictures are looked at before the numbers are believed.
+- "I saw no holes" came from films at half a second a picture; twelve pictures from one place, with the change on and off, showed slits of sky at once. To compare two versions: the same camera, the same moment, only the switch changed.
+- A saving in one pass must be looked at in the picture too: a cheaper shadow pass gave shadows that are not there, twice.
+- Graphics card milliseconds from its load are worth nothing unless its clock is written down with them: on a busy PC the clock drops and every build looks dearer.
