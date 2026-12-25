@@ -2514,5 +2514,5 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **The theme colours what my own style sheet forgets**: ListView rows and buttons turned light grey under the mouse, with light text. Rule: move the mouse over a new list in the web build before calling it done.
 - **A test road that is too tidy proves nothing.** The first fix of the sticky roadsides passed 72 drives on clean geometry and failed at once on real roads. Put the real thing's faults (notches, steps, mouths) into
   the test, check that the old code fails it, and drive the build before saying it is fixed.
-- **Two clocks drift apart when frames get long.** The traffic took at most 0.05 s a frame, the lights ran on the real clock: on a busy PC (10 frames a second) cars came out of the one lane into the other way's green, though an hour of
+- **Two clocks drift apart when frames get long.** The traffic took at most 0.05 s a frame, the lights ran on the real clock: at 10 frames a second 41 of 50 greens came with a car still coming out of the one lane into the other way's green, though an hour of
   simulation at a steady step had none. Rule: what must agree with a real clock takes the whole frame, in steps; try such a thing in a slow browser too.

@@ -11,7 +11,7 @@ Not published yet. Tests, editor pictures by day, night and in winter, and drive
   of two to four in high-visibility clothes on workdays from 7 to 16. Most in summer, few in winter. Never two within 2 km, and never in junctions, tunnels, on bridges, steep or blind bends, near a start or finish, or
   near real traffic lights. Friends in a room meet the same sites.
 - **Signs after Statens vegvesen's handbook N301** (plan 2.03): roadworks and traffic lights ahead, a lower limit and its end, "Ved rødt lys stopp her", the free lane 3.5 m wide.
-- **Temporary lights at both ends** let one direction through at a time. A red one run costs +10 s, as at a junction. Traffic queues and takes turns; the AI drivers of a race pay for a red as they do at real lights.
+- **Temporary lights at both ends** let one direction through at a time. A red one run costs +10 s, as at a junction. Traffic queues and takes turns, on slow devices too; the AI drivers of a race pay for a red as they do at real lights.
 - LEARNER, the arrow on the road, the pace notes (the distance to the lights, then the arrow over to the left), the AI drivers and TO ROAD all lead round the closed lane; the speed limit sign on the screen shows the lowered limit.
 - Cones and marker boards fly off when hit. Machines and barriers are solid. Hitting one of the crew costs 60 s, as other people by the road; he rolls clear and gets up.
 - In a friends' room every traffic light, the real ones too, now shows the same phase for everybody (the host's clock). Before, each player had his own.

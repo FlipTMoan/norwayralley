@@ -99,6 +99,29 @@ namespace Rally.Tests.Traffic
             Assert.AreEqual(0, n.Met); Assert.Greater(n.East, 40); Assert.Greater(n.West, 40); Assert.Less(n.EmptiestEast, 600); Assert.Less(n.EmptiestWest, 600);
         }
 
+        /// <summary>The lights keep the real clock, so the traffic must take a long frame in full (GameController steps it): with one 0.05 s step
+        /// a frame at 10 frames a second, 41 of 50 greens came with an oncoming car still in the one lane.</summary>
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(5)]
+        public void NobodyComesOutAgainstAGreenLightWhenFramesAreLong(int steps)
+        {
+            var sim = Sim(out var w, "6", 60f); int greens = 0, bad = 0, seen = 0; bool wasA = true, wasB = true; double frame = steps * 0.05;
+            for (int f = 0; f * frame < 1800.0; f++)
+            {
+                double t = sim.SignalTime = f * frame;
+                for (int k = 0; k < steps; k++) sim.Step(0.05f, new double2(1000, 1500), new double2(0, 1), null);
+                bool a = SignalCycle.Vehicle(w.LightA, 0, t) == SignalState.Green, b = SignalCycle.Vehicle(w.LightB, 1, t) == SignalState.Green;
+                int lane = sim.InLane(w); seen |= lane;
+                if (a && !wasA) { greens++; if ((lane & 2) != 0) bad++; }
+                if (b && !wasB) { greens++; if ((lane & 1) != 0) bad++; }
+                wasA = a; wasB = b;
+            }
+            Assert.AreEqual(3, seen, "both ways were in the lane at some time");
+            Assert.Greater(greens, 40);
+            Assert.AreEqual(0, bad, "greens with an oncoming car in the lane");
+        }
+
         [Test]
         public void ADriverWhoRanTheRedStopsTheOthersAtTheirLineAndThenTheyGo()
         {
