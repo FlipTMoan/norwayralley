@@ -13,9 +13,12 @@ namespace Rally.Tests.Traffic
     /// <summary>Traffic at a roadworks site: both ways get through for hours, one way at a time, round the closed lane.</summary>
     public class RoadworksTrafficTests
     {
-        static TrafficSim Sim(out RoadworksSite site, string width = "6.5", float length = 60f, float density = 6f)
+        static TrafficSim Sim(out RoadworksSite site, string width = "6.5", float length = 60f, float density = 6f, bool joints = false)
         {
-            var g = RoadworksTests.Graph(null, RoadworksTests.Straight("primary", "80", width));
+            // joints: OSM often cuts a road into ways where a limit or a surface changes, also inside a site and just before a stop line
+            var g = !joints ? RoadworksTests.Graph(null, RoadworksTests.Straight("primary", "80", width))
+                : RoadworksTests.Graph(null, RoadworksTests.Way(1, "primary", "80", width, 50, 1000, 500, 1000, 935, 1000), RoadworksTests.Way(2, "primary", "70", width, 935, 1000, 1010, 1000),
+                    RoadworksTests.Way(3, "primary", "80", width, 1010, 1000, 1500, 1000, 2000, 1000));
             site = RoadworksTests.Site(g, length);
             var net = new TrafficNet(); net.Build(g);
             var sim = new TrafficSim(net) { Density = density };
@@ -57,12 +60,12 @@ namespace Rally.Tests.Traffic
             n.InSiteMax = math.max(n.InSiteMax, with + against);
         }
 
-        [TestCase("6", 40f)]
-        [TestCase("6.5", 60f)]
-        [TestCase("8.5", 120f)]
-        public void BothWaysGetThroughForAnHourAndNoneMeetInTheLane(string width, float length)
+        [TestCase("6", 40f, false)]
+        [TestCase("6.5", 60f, true)]
+        [TestCase("8.5", 120f, false)]
+        public void BothWaysGetThroughForAnHourAndNoneMeetInTheLane(string width, float length, bool joints)
         {
-            var sim = Sim(out var w, width, length);
+            var sim = Sim(out var w, width, length, joints: joints);
             var n = new Counts();
             const float dt = 1f / 15;
             for (int f = 0; f < 3600 * 15; f++)
@@ -76,6 +79,24 @@ namespace Rally.Tests.Traffic
             Assert.AreEqual(0, n.InClosed, "nobody drives through the works");
             Assert.Greater(n.East, 50); Assert.Greater(n.West, 50);
             Assert.Less(n.EmptiestEast, 600); Assert.Less(n.EmptiestWest, 600);
+            Assert.Less(3600 - n.LastEast, 400, "still going at the hour's end"); Assert.Less(3600 - n.LastWest, 400);
+        }
+
+        [Test]
+        public void ASideRoadRightBeforeTheStopLineLocksNothing()
+        {
+            // the queue at the red stands over a junction 36 m behind the line
+            var g = RoadworksTests.Graph(null, RoadworksTests.Way(1, "primary", "80", "6.5", 50, 1000, 500, 1000, 905, 1000), RoadworksTests.Way(3, "primary", "80", "6.5", 905, 1000, 1500, 1000, 2000, 1000),
+                RoadworksTests.Way(2, "tertiary", "60", "6.5", 905, 1000, 905, 1400, 905, 1900));
+            var w = RoadworksTests.Site(g);
+            var net = new TrafficNet(); net.Build(g);
+            var sim = new TrafficSim(net) { Density = 6f };
+            sim.Works.Add(w); sim.Plants.Add(w.LightA); sim.Plants.Add(w.LightB);
+            var n = new Counts();
+            for (int f = 0; f < 3600 * 15; f++) { sim.SignalTime = f / 15.0; sim.Step(1f / 15, new double2(1000, 1500), new double2(0, 1), null); if (f % 4 == 0) Watch(sim, w, n, f / 15.0); }
+            System.Console.WriteLine($"side road: east {n.East}, west {n.West} in 1 h, longest wait east {n.EmptiestEast:0} s, west {n.EmptiestWest:0} s, met {n.Met}");
+            Assert.Less(3600 - n.LastEast, 400, "still going at the hour's end"); Assert.Less(3600 - n.LastWest, 400);
+            Assert.AreEqual(0, n.Met); Assert.Greater(n.East, 40); Assert.Greater(n.West, 40); Assert.Less(n.EmptiestEast, 600); Assert.Less(n.EmptiestWest, 600);
         }
 
         [Test]

@@ -464,14 +464,19 @@ namespace Rally.Traffic
         /// <summary>Distance before a node from which its box is asked for: a firm stop (4 m/s²) to the stop point, at least <see cref="JunctionReach"/>.</summary>
         public static float BoxReach(float v, float length) => math.max(JunctionReach, v * v / (2f * 4f) + StopShort) + length;
 
-        /// <summary>Take node <paramref name="node"/>'s box for the path (in, out): free, or held for the same path (a vehicle following).</summary>
+        /// <summary>The same stretch of road the other way.</summary>
+        bool Back(int a, int b) { var x = Net.Lanes[a].Link; var y = Net.Lanes[b].Link; return x.Id == y.Id && x.From == y.To && x.To == y.From; }
+
+        bool Straight(int a, int b) { var x = Net.Lanes[a]; x.Pose(x.Length, out _, out var t0); Net.Lanes[b].Pose(0f, out _, out var t1); return math.dot(t0, t1) > 0.95; }
+
+        /// <summary>Take node <paramref name="node"/>'s box for the path (in, out): free, or held for the same path (a vehicle following) or, straight on, for the same path the other way (they pass each other in their own lanes; before 2026-12-25 a queue at a red light over a joint of two ways shut the road for those coming out).</summary>
         bool TakeBox(int i, long node, int inLane, int outLane)
         {
             ref var c = ref Cars[i];
             if (c.HeldNode == node) return true;
             if (boxes.TryGetValue(node, out var b))
             {
-                if (b.inLane != inLane || b.outLane != outLane) return false;
+                if ((b.inLane != inLane || b.outLane != outLane) && !(Back(b.inLane, outLane) && Back(b.outLane, inLane) && Straight(inLane, outLane))) return false;
                 boxes[node] = (b.owner, b.inLane, b.outLane, b.count + 1);
             }
             else boxes[node] = (c.Id, inLane, outLane, 1);
@@ -566,6 +571,9 @@ namespace Rally.Traffic
             if (red < gap) { gap = red; dv = c.V; }
             bool waits = red < float.PositiveInfinity && red < toEnd;
             if (waits && c.HeldNode == l.Link.To) ReleaseBox(i);
+            // Standing in the queue at a site's light with its tail still in a junction: those who come out of the one lane may turn off there, or nobody
+            // gets on (they wait for the junction, the queue for them).
+            if (works != null && red < float.PositiveInfinity && c.V < 0.3f) ReleaseBox(i);
             if (c.Next == -2)
             {
                 float g = toEnd - type.Length * 0.5f;   // the front stops s0 short of the road's end

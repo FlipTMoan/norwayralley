@@ -1088,7 +1088,7 @@ Owner: "We need to add the odd bicyclist and pedestrians along smaller roads. If
 Owner: "There should be odd roadworks crews blocking one lane. Setting up temporary traffic lights." One lane closed, the other shared in turns, laid out after Statens vegvesen's handbook N301, plan 2.03 "Fast arbeid med bruk av
 trafikklyssignaler".
 
-- **Where:** two-way, two-lane, paved trunk, primary, secondary and tertiary roads from 6 m of carriageway with a limit of 50 to 90 km/h, where 40–120 m of works and the lights fit: no junction between the lights, no bridge, tunnel, level
+- **Where:** two-way, two-lane, paved trunk, primary, secondary and tertiary roads from 6 m of carriageway with a limit of 50 to 90 km/h, where 40–120 m of works and the lights fit: no junction between the lights nor within 35 m of a stop line, no bridge, tunnel, level
   crossing or path, no road beside it, at most 6 % steep (N301 3.4.3.1), no bend under 150 m radius, the lights seen from 110 m, no real traffic lights within 250 m, 500 m from the start and the finish.
 - **How often:** at most one 2 km map tile in nine has a site in a week, and only if a place in it will do; the share follows the month (June–August all, May and September 90 %, April and October about half, November to March 10–25 %). Two sites are 2 km or more
   apart. Road, map tile and week (Monday to Sunday) are the seed: the same for everybody in a room, and it stands for the whole visit.

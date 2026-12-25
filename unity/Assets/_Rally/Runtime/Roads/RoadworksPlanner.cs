@@ -21,6 +21,8 @@ namespace Rally.Roads
         public const float MinLength = 40f, MaxLength = 120f, MaxGrade = 0.06f;
         /// <summary>No real light within this distance (m) of the works' middle, no start or finish within that, no other road or path this near the lane.</summary>
         public const double LightsClear = 250, StartClear = 500, RoadClear = 14;
+        /// <summary>No junction this near a stop line (m): room for a queue of five.</summary>
+        public const float JunctionClear = 35f;
         /// <summary>A marked lane each way: 6 m and more of carriageway; not much more than two lanes.</summary>
         public const float MinHalf = RoadConstants.TwoLaneMin, MaxHalf = 4.75f;
         const int MaxTries = 80;
@@ -127,7 +129,7 @@ namespace Rally.Roads
             var s = new RoadworksSite { Length = length, Seed = seed, Id = (long)(seed >> 2 | 0x2000000000000000UL) & ~1L, Mid = p };
             float coreA = s.LineA - 12f, coreB = s.LineB + 12f;
             if (!Axis(s, link, p, way, back, on, out float junctionBefore, out float junctionAfter, out var ways)) return No("road ends");
-            if (junctionBefore > coreA || junctionAfter < coreB) return No("junction");
+            if (junctionBefore > s.LineA - JunctionClear || junctionAfter < s.LineB + JunctionClear) return No("junction");
             if (s.From > coreA || s.To < coreB) return No("road ends");
             foreach (var q in s.P) s.Reach = math.max(s.Reach, (float)math.distance(q, s.Mid));
             s.Reach += 6f;
