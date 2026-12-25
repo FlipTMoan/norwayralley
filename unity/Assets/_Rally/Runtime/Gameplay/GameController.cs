@@ -1841,7 +1841,7 @@ namespace Rally.Gameplay
                 // Nothing loaded yet (GameController.StartChoice.cs): the start screen's line (what START loads, asking where you are) and
                 // Enter as START ENGINE; ShowHud waits for a world.
                 Hud?.SetStartInfo(Time.time < transientUntil ? transient : status);
-                if (pendingQuery != null && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible))) StartEngine();
+                if (pendingQuery != null && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible && !Hud.BirdsVisible))) StartEngine();
                 return;
             }
             float dt = Time.deltaTime;
@@ -1883,7 +1883,7 @@ namespace Rally.Gameplay
             DrawBehindPicture();     // GameController.StartChoice.cs
             if (car == null) { long tPre = FrameProbe.Start(); UpdateStreamBeforeCar(); ParkCamera(); ShowHud(RouteQuery.None(float2.zero)); FrameProbe.Stop("precar", tPre); return; }
 
-            if (flow.Phase == Phase.Intro && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible))) StartEngine();
+            if (flow.Phase == Phase.Intro && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible && !Hud.BirdsVisible))) StartEngine();
             ref var s = ref car.State;
             flow.Update(dt * UpdateGovernor(ref s, dt));   // the road ahead loading: a soft top speed, the slower stretch costs no time (GameController.Streaming.cs)
             var q = route.Nearest(s.Pos.xz, 120f);
@@ -2528,6 +2528,14 @@ namespace Rally.Gameplay
                 if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame || gp != null && gp.buttonEast.wasPressedThisFrame) Hud.AnswerAsk(false);
                 return;
             }
+            if (Hud != null && Hud.BirdsVisible)
+            {
+                // MY BIRDS (GameController.BirdBook.cs): Esc or gamepad B go from a species to the list and from the list to the game, unless a text field has the keys.
+                var tk = Keyboard.current;
+                if ((tk != null && !Hud.IsTyping && tk.escapeKey.wasPressedThisFrame) || (gp != null && gp.buttonEast.wasPressedThisFrame))
+                { if (Hud.Birds.SpeciesOpen) Hud.Birds.ShowList(); else Hud.BirdsVisible = false; }
+                return;
+            }
             if (Hud != null && Hud.TopTenVisible)
             {
                 // The top 10 panel (the finish screen, SETTINGS > TOP 10 LISTS): Esc or gamepad B close it (GameController.TopTen.cs).
@@ -2713,7 +2721,10 @@ namespace Rally.Gameplay
         /// CHOOSE ROUTE (web template): the Leaflet map with the place search, MY ROUTES and the national tourist routes on one
         /// screen; opens on the current start/finish with the stage line drawn.
         /// </summary>
-        void OpenMap()
+        void OpenMap() => OpenMap(null, null);
+
+        /// <param name="bird">MY BIRDS' SHOW ON MAP: the place a bird was seen, marked and in the middle; null: none</param>
+        void OpenMap(LatLon? bird, string birdName)
         {
             if (Application.platform != RuntimePlatform.WebGLPlayer) { Say("CHOOSE ROUTE needs the web build", 3f); RallyLog.Info("map: the route screen (Leaflet map, MY ROUTES, tourist routes) only exists in the web build"); return; }
             mapOpen = true;
@@ -2724,6 +2735,7 @@ namespace Rally.Gameplay
             if (router == null) CreateSources();   // nothing loaded yet (GameController.StartChoice.cs): the pins snap through the router
             o["center"] = new Dictionary<string, object> { { "lat", here.Lat }, { "lon", here.Lon } };
             o["cars"] = MapCars();   // GameController.MapCars.cs: the car icon (and friends') while driving; the map centres on it
+            if (bird is LatLon b) o["bird"] = o["center"] = new Dictionary<string, object> { { "lat", b.Lat }, { "lon", b.Lon }, { "name", birdName } };
             BrowserDom.MapOpen(Json.Stringify(o));
             ShowRoutes();
             if (stage != null) BrowserDom.MapSetRoute(StageLineJson());

@@ -27,8 +27,10 @@ namespace Rally.World
             var sp = g.G.Species;
             if (!asked.Near(at, BirdRules.Length(sp) * 0.5f, out float score)) return;
             var (no, en) = NamesOf(sp);
-            if (BirdRules.Female(sp, k, g.G.Seed, date)) { no += " (hunn)"; en += " (female)"; }
-            asked.Take(score, no, en, at, () => PoseMember(g, ref g.M[k], (float)(lastSeconds % 100000.0), out var p, out _, out _) ? p : (float3?)null);
+            char sex = ' ';
+            if (BirdRules.Female(sp, k, g.G.Seed, date)) { sex = 'f'; no += " (hunn)"; en += " (female)"; }
+            else if (BirdNames.HenOf(sp) != sp && BirdRules.ModelOf(sp, k, g.G.Seed, date) == sp) sex = 'm';   // a drake in his brown late-summer dress: not told
+            asked.Take(score, no, en, at, () => PoseMember(g, ref g.M[k], (float)(lastSeconds % 100000.0), out var p, out _, out _) ? p : (float3?)null, (int)BirdNames.SpeciesOf(sp), sex);
         }
 
         /// <summary>A soaring eagle; followed as the nearest one drawn.</summary>
@@ -42,7 +44,7 @@ namespace Rally.World
                 foreach (var e in EaglesDrawn) { float d = math.distancesq(e, at); if (d < best) { best = d; to = e; } }
                 if (to.HasValue) at = to.Value;
                 return to;
-            });
+            }, (int)BirdNames.SpeciesOf(sp));
         }
     }
 }

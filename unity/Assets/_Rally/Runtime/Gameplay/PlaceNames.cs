@@ -23,7 +23,10 @@ namespace Rally.Gameplay
         static List<Place> all;
 
         /// <summary>The nearest place's name, as mapped ("Grünerløkka").</summary>
-        public static string Nearest(LatLon p)
+        public static string Nearest(LatLon p) => Nearest(p, out _);
+
+        /// <summary>The nearest place's name and how far off it is (km).</summary>
+        public static string Nearest(LatLon p, out double km)
         {
             if (all == null)
             {
@@ -31,11 +34,13 @@ namespace Rally.Gameplay
                 all = Parse(asset != null ? asset.text : "");
                 if (asset != null) Resources.UnloadAsset(asset);
             }
-            return Nearest(all, p);
+            return Nearest(all, p, out km);
         }
 
         /// <summary>The name of the place nearest to a point; null for an empty list.</summary>
-        public static string Nearest(List<Place> places, LatLon p)
+        public static string Nearest(List<Place> places, LatLon p) => Nearest(places, p, out _);
+
+        public static string Nearest(List<Place> places, LatLon p, out double km)
         {
             double k = Math.Cos(p.Lat * Math.PI / 180.0), best = double.MaxValue;   // degrees of longitude shrink northwards
             string name = null;
@@ -44,6 +49,7 @@ namespace Rally.Gameplay
                 double dy = q.Lat - p.Lat, dx = (q.Lon - p.Lon) * k, d = dx * dx + dy * dy;
                 if (d < best) { best = d; name = q.Name; }
             }
+            km = Math.Sqrt(best) * 111.2;
             return name;
         }
 
