@@ -439,9 +439,10 @@ namespace Rally.World
             var origin = new double2(cell.Cx * (double)BirdRules.Cell, cell.Cy * (double)BirdRules.Cell);
             var mode = g.Mode;
             bool shore = BirdRules.Shore(g.Species) || g.Place && cell.Site.WaterShare > 0f && BirdRules.Wader(g.Species);   // a bird site's waders too
-            for (int attempt = 0; attempt < (shore || BirdRules.OverWater(g.Species) ? 10 : 4); attempt++)
+            if (g.Place) SpotsInView(cell, g, origin, ref r);
+            for (int attempt = 0; attempt < (g.Place || shore || BirdRules.OverWater(g.Species) ? spots.Length : 4); attempt++)
             {
-                double2 a = origin + (attempt == 0 ? new double2(g.U, g.V) : new double2(r.NextFloat(), r.NextFloat())) * BirdRules.Cell;
+                double2 a = g.Place ? spots[attempt] : origin + (attempt == 0 ? new double2(g.U, g.V) : new double2(r.NextFloat(), r.NextFloat())) * BirdRules.Cell;
                 var at = new Utm33(a.x, a.y);
                 var grp = new Group { G = g, Mode = mode, Anchor = a };
                 switch (mode)
@@ -534,6 +535,23 @@ namespace Rally.World
                 return grp;
             }
             return null;
+        }
+
+        static readonly double2[] spots = new double2[10];
+
+        /// <summary>A bird watching site's group tries ten places in its cell, the nearest to the viewpoint first (but not within 25 m of it): a duck is a speck at 150 m.</summary>
+        static void SpotsInView(Cell cell, in BirdGroup g, double2 origin, ref RallyRandom r)
+        {
+            var place = BirdRules.PlaceAt(cell.Site.Lat, cell.Site.Lon, out _);
+            var view = Proj.ToUtm(new LatLon(place.Lat, place.Lon));
+            double Far(double2 q) { double d = math.distance(q, new double2(view.E, view.N)); return d < 25.0 ? 1000.0 : d; }
+            for (int i = 0; i < spots.Length; i++)
+            {
+                double2 q = origin + (i == 0 ? new double2(g.U, g.V) : new double2(r.NextFloat(), r.NextFloat())) * BirdRules.Cell;
+                int k = i;
+                for (; k > 0 && Far(spots[k - 1]) > Far(q); k--) spots[k] = spots[k - 1];
+                spots[k] = q;
+            }
         }
 
         /// <summary>
