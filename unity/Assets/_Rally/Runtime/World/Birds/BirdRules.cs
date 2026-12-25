@@ -315,9 +315,10 @@ namespace Rally.World
         public static bool FreshWater(BirdSpecies s) => s == BirdSpecies.Mallard || s == BirdSpecies.GreylagGoose || s == BirdSpecies.WhooperSwan
             || s == BirdSpecies.Goldeneye || s == BirdSpecies.BlackThroatedDiver || s == BirdSpecies.RedThroatedDiver || s == BirdSpecies.Goosander || s == BirdSpecies.TuftedDuck
             || s == BirdSpecies.Wigeon || s == BirdSpecies.MuteSwan || s == BirdSpecies.CanadaGoose || s == BirdSpecies.BarnacleGoose || s == BirdSpecies.BlackHeadedGull || s == BirdSpecies.CommonGull
-            || s == BirdSpecies.Teal || s == BirdSpecies.RedNeckedPhalarope || s == BirdSpecies.GreatCrestedGrebe || s == BirdSpecies.SlavonianGrebe || s == BirdSpecies.Coot || s == BirdSpecies.Moorhen;
-        /// <summary>The diver keeps to lakes here (it is only drawn in the breeding season).</summary>
-        public static bool LakeOnly(BirdSpecies s) => s == BirdSpecies.BlackThroatedDiver || s == BirdSpecies.RedThroatedDiver
+            || s == BirdSpecies.Teal || s == BirdSpecies.RedNeckedPhalarope || s == BirdSpecies.GreatCrestedGrebe || s == BirdSpecies.SlavonianGrebe || s == BirdSpecies.Coot || s == BirdSpecies.Moorhen
+            || s == BirdSpecies.Merganser || s == BirdSpecies.CommonScoter || s == BirdSpecies.VelvetScoter;   // these on their breeding lakes
+        /// <summary>The black-throated diver keeps to lakes here (it is only drawn in the breeding season); the red-throated fishes and winters at sea.</summary>
+        public static bool LakeOnly(BirdSpecies s) => s == BirdSpecies.BlackThroatedDiver
             || s == BirdSpecies.RedNeckedPhalarope || s == BirdSpecies.GreatCrestedGrebe || s == BirdSpecies.SlavonianGrebe || s == BirdSpecies.Coot || s == BirdSpecies.Moorhen;
         /// <summary>The terns: they hang over the shallows and drop to the water.</summary>
         public static bool Tern(BirdSpecies s) => s == BirdSpecies.ArcticTern || s == BirdSpecies.CommonTern;
@@ -400,13 +401,13 @@ namespace Rally.World
             { BirdSpecies.Chaffinch, new Stay(false, (3, 20), (4, 10), (9, 20), (10, 20), 2.5f, 2f, 1.5f, 1.5f) },
             { BirdSpecies.Wagtail, new Stay(false, (4, 1), (4, 20), (8, 28), (10, 1), 2.5f, 2f, 1.5f, 1.5f) },
             { BirdSpecies.Fieldfare, new Stay(false, (3, 28), (4, 18), (10, 12), (11, 18), 2.5f, 2f, 2f, 2f) },
-            { BirdSpecies.GreylagGoose, new Stay(false, (3, 1), (3, 18), (9, 12), (10, 28), 3f, 2f, 3.5f, 2f) },
+            { BirdSpecies.GreylagGoose, new Stay(false, (2, 20), (3, 14), (9, 12), (10, 28), 3f, 2f, 3.5f, 2f) },
             { BirdSpecies.Oystercatcher, new Stay(false, (3, 1), (3, 20), (8, 10), (9, 20), 2.5f, 2f, 0.5f, 0f) },
             { BirdSpecies.Crane, new Stay(false, (4, 3), (4, 20), (8, 28), (10, 1), 2.5f, 1.5f, 2f, 1f) },
             { BirdSpecies.GoldenPlover, new Stay(false, (4, 14), (5, 5), (8, 25), (9, 20), 1.5f, 1.5f, 1f, 1f) },
             { BirdSpecies.ArcticTern, new Stay(false, (5, 1), (5, 14), (7, 28), (8, 25), 1.2f, 1.5f, 0f, 0f) },
             { BirdSpecies.Puffin, new Stay(false, (4, 1), (4, 20), (7, 28), (8, 20), 0.5f, 0f, 0f, 0f) },
-            { BirdSpecies.Kittiwake, new Stay(false, (2, 25), (3, 25), (8, 10), (9, 10), 0.5f, 0f, 0f, 0f) },
+            { BirdSpecies.Kittiwake, new Stay(false, (2, 25), (3, 25), (8, 10), (9, 15), -2.5f, 0f, 0f, 0f) },
             { BirdSpecies.Starling, new Stay(false, (3, 8), (3, 30), (9, 25), (10, 31), 3f, 3f, 3f, 3f) },
             { BirdSpecies.Lapwing, new Stay(false, (3, 8), (3, 28), (7, 20), (9, 25), 3f, 3f, 1f, 1f) },
             { BirdSpecies.Curlew, new Stay(false, (4, 1), (4, 18), (7, 10), (9, 5), 2.5f, 2f, 0f, 0f) },
@@ -429,16 +430,16 @@ namespace Rally.World
             { BirdSpecies.HouseMartin, new Stay(false, (4, 30), (5, 18), (8, 22), (9, 22), 1.8f, 1.2f, 1f, 1f) },
             { BirdSpecies.CommonGull, new Stay(false, (3, 10), (4, 5), (9, 10), (10, 31), 2.5f, 2f, 1.5f, 1f) },
             // the typical birds (2026-12-23, night); woodpeckers, jays, crossbill, nuthatch, hawk owl, goshawk, dipper, black guillemot, mute swan stay
-            { BirdSpecies.Gannet, new Stay(false, (2, 15), (3, 25), (9, 10), (10, 31), 0.5f, 0f, 0f, 0f) },
-            { BirdSpecies.Shelduck, new Stay(false, (3, 1), (3, 25), (7, 15), (9, 1), 2.5f, 2f, 0f, 0f) },
+            { BirdSpecies.Gannet, new Stay(false, (2, 15), (3, 25), (10, 5), (11, 30), 0.5f, 0f, 0f, 0f) },
+            { BirdSpecies.Shelduck, new Stay(false, (2, 22), (3, 20), (7, 15), (9, 1), 2.5f, 2f, 0f, 0f) },
             { BirdSpecies.CanadaGoose, new Stay(false, (3, 1), (3, 25), (10, 15), (11, 30), 2.5f, 2f, 2f, 2f) },
             { BirdSpecies.Osprey, new Stay(false, (4, 5), (4, 25), (8, 20), (9, 20), 2f, 1.5f, 1f, 1f) },
             { BirdSpecies.RedThroatedDiver, new Stay(false, (4, 15), (5, 8), (8, 20), (9, 25), 1.8f, 2f, 0.5f, 1f) },
             { BirdSpecies.TuftedDuck, new Stay(false, (4, 1), (4, 25), (10, 1), (11, 10), 2f, 2f, 1f, 1f) },
             { BirdSpecies.Wigeon, new Stay(false, (4, 5), (4, 28), (9, 25), (11, 10), 2f, 2f, 1f, 1f) },
-            { BirdSpecies.BlackHeadedGull, new Stay(false, (3, 15), (4, 5), (7, 25), (9, 30), 2.5f, 2f, 0f, 1f) },
-            { BirdSpecies.RingOuzel, new Stay(false, (4, 5), (4, 25), (9, 5), (10, 10), 1.8f, 1.2f, 1f, 1f) },
-            { BirdSpecies.RoughLeggedBuzzard, new Stay(false, (4, 10), (5, 1), (9, 1), (10, 15), 1.5f, 0.8f, 0.5f, 0.5f) },
+            { BirdSpecies.BlackHeadedGull, new Stay(false, (3, 5), (3, 28), (7, 25), (10, 15), 2.5f, 2f, 0f, 1f) },
+            { BirdSpecies.RingOuzel, new Stay(false, (4, 1), (4, 18), (9, 5), (10, 10), 1.8f, 1.2f, 1f, 1f) },
+            { BirdSpecies.RoughLeggedBuzzard, new Stay(false, (4, 3), (4, 22), (9, 1), (10, 15), 1.5f, 0.8f, 0.5f, 0.5f) },
             { BirdSpecies.CommonBuzzard, new Stay(false, (3, 15), (4, 8), (9, 15), (10, 31), 2f, 1.5f, 1f, 1f) },
             { BirdSpecies.LongTailedSkua, new Stay(false, (5, 8), (5, 22), (8, 1), (8, 28), 0.8f, 0.5f, 0f, 0f) },
             { BirdSpecies.Dotterel, new Stay(false, (5, 5), (5, 20), (8, 5), (9, 5), 1f, 0.7f, 0f, 0f) },
@@ -474,7 +475,7 @@ namespace Rally.World
             { BirdSpecies.Linnet, new Stay(false, (3, 25), (4, 18), (9, 20), (10, 25), 2f, 2f, 1f, 1f) },
             { BirdSpecies.Whinchat, new Stay(false, (4, 30), (5, 14), (8, 12), (9, 15), 1.5f, 1.2f, 0.5f, 0.5f) },
             { BirdSpecies.YellowWagtail, new Stay(false, (4, 28), (5, 12), (8, 10), (9, 12), 1.5f, 1f, 0.5f, 0.5f) },
-            { BirdSpecies.Blackcap, new Stay(false, (4, 24), (5, 10), (8, 25), (10, 1), 1.6f, 1.5f, 1f, 1f) },
+            { BirdSpecies.Blackcap, new Stay(false, (4, 22), (5, 8), (8, 25), (10, 20), 1.6f, 1.5f, 1f, 1f) },
             { BirdSpecies.SpottedFlycatcher, new Stay(false, (5, 8), (5, 20), (8, 12), (9, 10), 1.5f, 1.2f, 0.5f, 0.5f) },
             { BirdSpecies.LittleAuk, new Stay(true, (2, 10), (3, 15), (10, 25), (11, 25), 0.5f, 0f, 1f, 0f) },
             { BirdSpecies.GlaucousGull, new Stay(true, (3, 20), (4, 30), (10, 25), (11, 25), 0.5f, 0f, 1f, 0f) },
@@ -484,8 +485,8 @@ namespace Rally.World
             // the snow bunting on the fell (its passage through the lowland: SnowBuntingPassage)
             { BirdSpecies.SnowBunting, new Stay(false, (4, 5), (4, 28), (8, 25), (9, 25), 1.5f, 1f, 1f, 0.5f) },
             // winter visitors: last leave in spring, come in autumn. The waxwings come from the north-east and eat their way south
-            // through the rowans: the north has them first and is empty by midwinter.
-            { BirdSpecies.Waxwing, new Stay(true, (1, 5), (2, 20), (10, 15), (11, 5), -6f, -1f, 2f, 1f) },
+            // through the rowans: the north has them first; they thin out everywhere from New Year to March (2026-12-25: records in Tromsø until then).
+            { BirdSpecies.Waxwing, new Stay(true, (1, 1), (3, 31), (10, 15), (11, 5), -1f, -1f, 2f, 1f) },
             { BirdSpecies.LongTailedDuck, new Stay(true, (4, 10), (5, 10), (10, 10), (11, 5), 1f, 0f, 1.5f, 0f) },
         };
 
@@ -503,8 +504,8 @@ namespace Rally.World
 
         static float Ramp(float day, float from, float to) => math.saturate((day - from) / math.max(1f, to - from));
 
-        /// <summary>Share of a species' full numbers at a place and date (0..1; residents 1): the ramps of its arrival and departure there.</summary>
-        public static float Season(BirdSpecies sp, in BirdSite s, DateTime local)
+        /// <summary>The ramps of a species' arrival and departure at a place (0..1; residents 1). With those that stay the winter: <see cref="Season"/>.</summary>
+        static float Travels(BirdSpecies sp, in BirdSite s, DateTime local)
         {
             if (sp == BirdSpecies.Ptarmigan) return PtarmiganWhiteSeason(s, local) ? 0f : 1f;
             if (sp == BirdSpecies.PtarmiganWhite) return PtarmiganWhiteSeason(s, local) ? 1f : 0f;
@@ -516,7 +517,7 @@ namespace Rally.World
             float day = local.DayOfYear, spring = north * y.SLat + up * y.SUp - (y.Winter ? 0f : mild), autumn = north * y.ALat + up * y.AUp;
             float inS = Ramp(day, y.S0 + spring, y.S1 + spring), outA = Ramp(day, y.A0 - autumn, y.A1 - autumn);
             if (!y.Winter) return math.max(math.min(inS, 1f - outA), sp == BirdSpecies.Starling && Jaeren(s) ? 0.3f : sp == BirdSpecies.LongEaredOwl && s.SeaM <= 3000f && s.Lat < 60.5 ? 0.1f : 0f);   // some starlings stay the winter on Jæren, single long-eared owls along the snowless coast
-            return day < 182f ? 1f - inS : math.min(outA, 1f - Ramp(day - 365f, y.S0 + spring, y.S1 + spring));   // the north's waxwings are gone before New Year
+            return day < 182f ? 1f - inS : math.min(outA, 1f - Ramp(day - 365f, y.S0 + spring, y.S1 + spring));
         }
 
         /// <summary>
@@ -597,6 +598,7 @@ namespace Rally.World
         public static BirdSpecies ModelOf(BirdSpecies sp, int member, ulong seed, DateTime local)
         {
             if (sp == BirdSpecies.RockPtarmigan) return local.DayOfYear < 135 || local.DayOfYear >= 290 ? BirdSpecies.PtarmiganWhite : sp;   // white as the willow ptarmigan in winter, a little longer
+            if (sp == BirdSpecies.RedThroatedDiver && (local.Month >= 10 || local.Month <= 3)) return BirdSpecies.GreatNorthernDiver;   // grey and white in winter too, drawn at its own size (BirdLayer)
             if (sp == BirdSpecies.GreatNorthernDiver) return local.Month >= 4 && local.Month <= 9 ? BirdSpecies.GreatNorthernDiverSummer : sp;   // in its summer dress before it leaves in May
             return Eclipse(sp, local) || Female(sp, member, seed, local) ? BirdNames.HenOf(sp) : sp;
         }
@@ -666,15 +668,16 @@ namespace Rally.World
         // Who shares whose groups: the common birds of 2026-12-23 (evening) under the older species they live beside.
         static readonly (BirdSpecies host, BirdSpecies[] kin)[] Kinship =
         {
-            (BirdSpecies.HoodedCrow, new[] { BirdSpecies.Jackdaw, BirdSpecies.Jay, BirdSpecies.SiberianJay, BirdSpecies.BlackWoodpecker, BirdSpecies.HawkOwl, BirdSpecies.Cuckoo, BirdSpecies.Osprey, BirdSpecies.Rook, BirdSpecies.Nutcracker, BirdSpecies.TawnyOwl, BirdSpecies.GreenWoodpecker, BirdSpecies.GreatGreyShrike }),
+            (BirdSpecies.HoodedCrow, new[] { BirdSpecies.Jackdaw, BirdSpecies.Jay, BirdSpecies.SiberianJay, BirdSpecies.BlackWoodpecker, BirdSpecies.HawkOwl, BirdSpecies.Cuckoo, BirdSpecies.Osprey, BirdSpecies.Rook, BirdSpecies.Nutcracker, BirdSpecies.TawnyOwl, BirdSpecies.GreenWoodpecker, BirdSpecies.GreatGreyShrike, BirdSpecies.WoodPigeon }),
             (BirdSpecies.Pigeon, new[] { BirdSpecies.WoodPigeon, BirdSpecies.CollaredDove }),
             (BirdSpecies.Sparrow, new[] { BirdSpecies.Yellowhammer, BirdSpecies.Greenfinch, BirdSpecies.TreeSparrow, BirdSpecies.Goldfinch }),
             (BirdSpecies.Tit, new[] { BirdSpecies.BlueTit, BirdSpecies.WillowTit, BirdSpecies.Goldcrest, BirdSpecies.Greenfinch, BirdSpecies.Siskin, BirdSpecies.Redpoll, BirdSpecies.Blackbird, BirdSpecies.Wren,
-                BirdSpecies.SpottedWoodpecker, BirdSpecies.Crossbill, BirdSpecies.Nuthatch, BirdSpecies.Treecreeper, BirdSpecies.CrestedTit, BirdSpecies.LongTailedTit }),
-            (BirdSpecies.Gull, new[] { BirdSpecies.CommonGull, BirdSpecies.GreatBlackBackedGull, BirdSpecies.BlackHeadedGull, BirdSpecies.Gannet, BirdSpecies.PurpleSandpiper, BirdSpecies.BarnacleGoose, BirdSpecies.LesserBlackBackedGull, BirdSpecies.Dunlin, BirdSpecies.GlaucousGull, BirdSpecies.Fulmar }),
+                BirdSpecies.SpottedWoodpecker, BirdSpecies.Crossbill, BirdSpecies.Nuthatch, BirdSpecies.Treecreeper, BirdSpecies.CrestedTit, BirdSpecies.LongTailedTit, BirdSpecies.Robin }),
+            (BirdSpecies.Gull, new[] { BirdSpecies.CommonGull, BirdSpecies.GreatBlackBackedGull, BirdSpecies.BlackHeadedGull, BirdSpecies.Gannet, BirdSpecies.PurpleSandpiper, BirdSpecies.BarnacleGoose, BirdSpecies.LesserBlackBackedGull, BirdSpecies.Dunlin, BirdSpecies.GlaucousGull, BirdSpecies.Fulmar, BirdSpecies.RockPipit, BirdSpecies.Turnstone, BirdSpecies.Redshank }),
             (BirdSpecies.Kittiwake, new[] { BirdSpecies.Gannet, BirdSpecies.Fulmar }),
-            (BirdSpecies.Eider, new[] { BirdSpecies.Merganser, BirdSpecies.VelvetScoter, BirdSpecies.Guillemot, BirdSpecies.BlackGuillemot, BirdSpecies.Razorbill, BirdSpecies.CommonScoter, BirdSpecies.LittleAuk, BirdSpecies.KingEider, BirdSpecies.GreatNorthernDiver }),
-            (BirdSpecies.Mallard, new[] { BirdSpecies.TuftedDuck, BirdSpecies.Wigeon, BirdSpecies.Goosander, BirdSpecies.MuteSwan, BirdSpecies.Teal, BirdSpecies.RedNeckedPhalarope, BirdSpecies.GreatCrestedGrebe, BirdSpecies.SlavonianGrebe, BirdSpecies.Coot, BirdSpecies.Moorhen }),
+            (BirdSpecies.Eider, new[] { BirdSpecies.Merganser, BirdSpecies.VelvetScoter, BirdSpecies.Guillemot, BirdSpecies.BlackGuillemot, BirdSpecies.Razorbill, BirdSpecies.CommonScoter, BirdSpecies.LittleAuk, BirdSpecies.KingEider, BirdSpecies.GreatNorthernDiver, BirdSpecies.RedThroatedDiver }),
+            (BirdSpecies.Mallard, new[] { BirdSpecies.TuftedDuck, BirdSpecies.Wigeon, BirdSpecies.Goosander, BirdSpecies.MuteSwan, BirdSpecies.Teal, BirdSpecies.RedNeckedPhalarope, BirdSpecies.GreatCrestedGrebe, BirdSpecies.SlavonianGrebe, BirdSpecies.Coot, BirdSpecies.Moorhen,
+                BirdSpecies.CommonScoter, BirdSpecies.VelvetScoter, BirdSpecies.Merganser }),
             (BirdSpecies.WhooperSwan, new[] { BirdSpecies.MuteSwan }),
             (BirdSpecies.GreylagGoose, new[] { BirdSpecies.CanadaGoose, BirdSpecies.BarnacleGoose, BirdSpecies.BrentGoose }),
             (BirdSpecies.Oystercatcher, new[] { BirdSpecies.Redshank, BirdSpecies.Turnstone, BirdSpecies.Shelduck, BirdSpecies.RingedPlover }),
@@ -720,28 +723,29 @@ namespace Rally.World
                 case BirdSpecies.Jackdaw:   // lowland towns, farms and church towers to Trøndelag
                     return s.GroundM > 400f ? 0f : South(s, 63.5f, 65f) * (farm || town ? 0.15f : city ? 0.12f : 0f);
                 case BirdSpecies.WoodPigeon:
-                    return here * South(s, 64.5f, 67f) * (1f - 0.8f * b) * (host == BirdSpecies.Pigeon ? 0.12f : farm || forest ? 0.15f : town ? 0.1f : 0f);
+                    if (host == BirdSpecies.HoodedCrow) return winter && (farm || town || forest) ? 0.06f * Mild(s) * South(s, 63.5f, 65f) : 0f;   // a few stay the winter
+                    return here * math.max(South(s, 64.5f, 67f) * (1f - 0.8f * b), Taiga(s) ? 0.2f : 0f) * (host == BirdSpecies.Pigeon ? 0.12f : farm || forest ? 0.15f : town ? 0.1f : 0f);
                 case BirdSpecies.Yellowhammer:   // farmland's hedges and edges, all year
-                    return s.GroundM > 700f || !farm ? 0f : South(s, 63.5f, 66f) * (host == BirdSpecies.Sparrow ? 0.12f : 0.08f);
+                    return s.GroundM > 700f || !farm ? 0f : South(s, 64.5f, 68.5f) * (host == BirdSpecies.Sparrow ? 0.12f : 0.08f);
                 case BirdSpecies.Greenfinch:
-                    return South(s, 65f, 68.5f) * (town || city ? 0.08f : farm ? 0.06f : 0f);
-                case BirdSpecies.BlueTit:   // gardens and broadleaf woods of the south, thinning out through Nordland
-                    return s.GroundM > 600f ? 0f : South(s, 63.5f, 68.5f) * (town || city ? 0.32f : farm ? 0.25f : forest ? 0.1f : 0.15f);
+                    return South(s, 68f, 73f) * (town || city ? 0.08f : farm ? 0.06f : 0f);
+                case BirdSpecies.BlueTit:   // gardens and broadleaf woods of the south, thinning out along the coast to Tromsø
+                    return s.GroundM > 700f || InnerNorth(s) ? 0f : South(s, 63.5f, 71f) * (town || city ? 0.32f : farm ? 0.25f : forest ? 0.1f : 0.15f);
                 case BirdSpecies.WillowTit:   // the woods' tit, all there is of tits in the far north's inland
                     return forest || open ? math.lerp(0.35f, 0.7f, b) : town || farm ? math.lerp(0.04f, 0.3f, b) : 0f;
                 case BirdSpecies.Goldcrest:   // spruce and pine
-                    return forest && s.Forest >= 0.5f ? 0.22f * South(s, 65f, 68.5f) * (1f - b) : 0f;
+                    return forest && s.Forest >= 0.5f ? 0.22f * South(s, 66f, 71f) * (1f - (s.SeaM < FarSea ? 0.6f : 1f) * b) : 0f;
                 case BirdSpecies.Siskin:
                     if (host == BirdSpecies.Tit) return winter ? South(s, 62f, 64.5f) * (forest || farm ? 0.04f : town ? 0.015f : 0f) : 0f;
-                    return forest ? 0.07f * (1f - b) : town ? 0.04f * (1f - b) : 0f;
+                    return forest ? 0.07f * (1f - 0.7f * b) : town ? 0.04f * (1f - b) : 0f;
                 case BirdSpecies.Redpoll:   // the birch belt and the north; winter flocks everywhere
                     if (host == BirdSpecies.Tit) return winter ? (forest || open ? 0.06f : farm ? 0.03f : town ? 0.015f : 0f) : 0f;
                     return forest || open ? math.lerp(0.02f, 0.13f, b) : town ? 0.1f * b : 0f;
                 case BirdSpecies.Blackbird:   // gardens and woods; a part stays the winter in the south's coastal towns
-                    if (host == BirdSpecies.Tit) return (1f - here) * (town || city ? 0.05f : 0f) * (s.SeaM < FarSea || s.Lat < 60.6 ? 1f : 0.3f) * South(s, 62f, 66.5f);
-                    return here * South(s, 64f, 68.5f) * (1f - 0.7f * b) * (town ? 0.4f : forest ? 0.25f : farm ? 0.12f : 0f);
+                    if (host == BirdSpecies.Tit) return (1f - here) * (town || city ? 0.05f : 0f) * (s.SeaM < FarSea || s.Lat < 60.6 ? 1f : 0.3f) * South(s, 65f, 71f);
+                    return here * South(s, 65f, 70.5f) * (1f - 0.7f * b) * (town ? 0.4f : forest ? 0.25f : farm ? 0.12f : 0f);
                 case BirdSpecies.SongThrush:
-                    return here * South(s, 66f, 69.5f) * (host == BirdSpecies.Redwing ? (forest ? 0.35f : town || farm ? 0.2f : 0f) : forest ? 0.12f : 0f);
+                    return here * South(s, 67f, 72f) * (host == BirdSpecies.Redwing ? (forest ? 0.35f : town || farm ? 0.2f : 0f) : forest ? 0.12f : 0f);
                 case BirdSpecies.Wren:   // the coast's woods and gardens keep it in winter
                     if (host == BirdSpecies.Tit) return winter && s.SeaM <= 1500f && s.Lat < 64 && !city ? 0.03f : 0f;
                     return winter ? 0f : South(s, 65f, 68.5f) * (forest ? 0.04f : town ? 0.02f : 0f);
@@ -749,8 +753,13 @@ namespace Rally.World
                     return here * (forest ? math.lerp(0.26f, 0.34f, b) : open ? 0.45f : town ? 0.18f : farm ? 0.25f : 0f);
                 case BirdSpecies.Brambling:   // the chaffinch of the birch belt and the north; flocks on the lowland's fields in autumn
                     if (host == BirdSpecies.Fieldfare) return farm && b < 0.5f && Leaving(s, local) ? 0.15f : 0f;
-                    return here * (forest || open ? 0.25f * b : town ? 0.2f * b : 0f);
+                    if (winter && Season(host, s, local) <= 0.15f) return town || farm ? 0.3f : 0f;   // with the chaffinches that stay
+                {
+                    float far = InnerNorth(s) || Varanger(s) ? math.saturate(((float)s.Lat - 68f) / 1.3f) : 0f;   // inner Finnmark has hardly a chaffinch
+                    return here * (forest ? (0.22f + 0.13f * far) * b : open ? 0.25f * b : town ? 0.2f * b + 0.3f * far : farm ? 0.1f * b + 0.4f * far : 0f);
+                }
                 case BirdSpecies.Robin:
+                    if (host == BirdSpecies.Tit) return winter && (town || forest) ? 0.03f * Mild(s) * South(s, 64f, 67f) : 0f;   // some stay the winter in the coast's gardens
                     return here * South(s, 66f, 69f) * (forest ? 0.09f : town ? 0.14f : farm ? 0.06f : 0f) * (1f - 0.5f * b);
                 case BirdSpecies.Dunnock:
                     return here * (forest ? 0.04f : open ? 0.06f : 0f);
@@ -781,90 +790,94 @@ namespace Rally.World
 
                 // the typical birds (2026-12-23, night)
                 case BirdSpecies.Jay:   // spruce and oak woods of the south
-                    return forest && s.GroundM < 700f ? 0.28f * South(s, 63.5f, 66f) * (1f - 0.7f * b) : 0f;
+                    return forest && s.GroundM < 700f ? (0.28f * South(s, 63.5f, 66f) * (1f - 0.7f * b) + (s.Lat > 63.5 && s.Lat < 70 && !InnerNorth(s) ? 0.05f : 0f)) * (OuterWest(s) || Jaeren(s) ? 0.4f : 1f) : 0f;
                 case BirdSpecies.SiberianJay:   // old spruce and pine inland, from Hedmark north
-                    return forest && s.Forest >= 0.4f && s.SeaM >= FarSea && s.Lat > 60.5 ? 0.3f * b : 0f;
+                    return forest && s.Forest >= 0.4f && s.SeaM >= FarSea && s.Lat > 59.9 ? 0.3f * b : 0f;
                 case BirdSpecies.BlackWoodpecker:
-                    return forest && s.Forest >= 0.4f ? 0.12f * South(s, 64f, 67.5f) * (1f - 0.7f * b) : 0f;
+                    return forest && s.Forest >= 0.4f && !OuterWest(s) ? 0.12f * math.max(South(s, 64f, 67.5f) * (1f - 0.7f * b), Taiga(s) ? 0.25f : 0f) : 0f;
                 case BirdSpecies.HawkOwl:   // by day on a treetop, in some winters further south
                     return (forest || open) && s.SeaM >= FarSea ? 0.06f * b * (open ? 0.4f : 1f) : 0f;
                 case BirdSpecies.Cuckoo:
                     return here * (forest ? 0.06f : open ? 0.05f : 0f);
                 case BirdSpecies.Osprey:   // over the lakes of the east and the south
-                    return here * (h == BirdHabitat.Water && s.SeaShare == 0f ? 0.1f * South(s, 63f, 66f) * (s.GroundM < 700f ? 1f : 0f) : 0f);
+                    return here * (h == BirdHabitat.Water && s.SeaShare == 0f ? 0.1f * (Taiga(s) ? 1f : South(s, 63f, 66f)) * (s.GroundM < 700f ? 1f : 0f) * (OuterWest(s) || Jaeren(s) ? 0.1f : 1f) : 0f);
                 case BirdSpecies.SpottedWoodpecker:
                     return South(s, 68.8f, 70f) * (forest ? 0.03f : town ? 0.012f : 0f);
                 case BirdSpecies.Crossbill:   // where the spruces have cones, winter and summer
-                    return forest && s.Forest >= 0.5f ? 0.04f * South(s, 66f, 69f) : 0f;
+                    return forest && s.Forest >= 0.5f ? 0.04f * South(s, 68f, 72f) : 0f;
                 case BirdSpecies.Nuthatch:   // old broadleaf trees and feeders to Trøndelag
                     return South(s, 62.5f, 64.5f) * (s.GroundM < 400f ? 1f : 0f) * (town ? 0.04f : forest ? 0.02f : 0f);
-                case BirdSpecies.BlackHeadedGull:   // lakes, fields and harbours of the south and Trøndelag, spring and summer
-                    return here * South(s, 63.8f, 66f) * (s.GroundM < 500f ? 1f : 0f) * (s.SeaM > 1500f ? 0.4f : city ? 0.12f : 0.07f);
+                case BirdSpecies.BlackHeadedGull:   // lakes, fields and harbours of the south and Trøndelag, spring and summer; fewer on to Varanger's coast
+                    return here * (InnerNorth(s) ? 0f : math.lerp(0.35f, 1f, South(s, 63.8f, 68f))) * (s.GroundM < 500f ? 1f : 0f) * (s.SeaM > 1500f ? 0.4f : city ? 0.12f : 0.07f);
                 case BirdSpecies.Gannet:   // out from its four or five cliffs, a few along the outer coast
                 {
                     float near = NearOne(s, GannetCliffs, 60f);
                     if (h != BirdHabitat.Water || s.SeaShare < 0.7f) return 0f;
-                    return here * (host == BirdSpecies.Kittiwake ? 0.12f * near : 0.01f + 0.05f * near) * (s.Lon > 9.0 && s.Lat < 62 ? 0f : 1f);
+                    return here * (host == BirdSpecies.Kittiwake ? 0.12f * near : 0.02f + 0.05f * near) * (s.Lon > 9.0 && s.Lat < 62 ? 0f : 1f);
                 }
                 case BirdSpecies.PurpleSandpiper:   // the winter shores' little flocks, on the wave-washed rocks
                     return here * (open || town && s.SeaM <= 150f ? (s.SeaM <= 300f ? 0.035f : 0f) : 0f);
                 case BirdSpecies.BarnacleGoose:   // the Oslofjord's parks and shores; Helgeland's meadows on the way to Svalbard
                     if (OsloFjord(s)) return Winter(s, local) || h == BirdHabitat.Water ? 0f : host == BirdSpecies.GreylagGoose ? 0.4f : s.SeaM <= 1500f ? 0.05f : 0f;
-                    return host == BirdSpecies.GreylagGoose && s.Lat > 65 && s.Lat < 69.4 && local.DayOfYear >= 110 && local.DayOfYear < 142 ? 0.45f : 0f;
-                case BirdSpecies.Merganser: return 0.09f;
-                case BirdSpecies.VelvetScoter: return winter ? 0.08f : 0.015f;
+                    if (host == BirdSpecies.GreylagGoose && Jaeren(s)) return 0.12f;
+                    if (host == BirdSpecies.GreylagGoose && s.Lat < 58.95 && s.Lon > 7 && s.SeaM <= 1500f) return local.Month >= 4 && local.Month <= 9 ? 0.2f : 0f;   // the Skagerrak's islands
+                    return host == BirdSpecies.GreylagGoose && s.Lat > 65 && s.Lat < 69.4 && s.Lon < 17 && local.DayOfYear >= 110 && local.DayOfYear < 142 ? 0.45f : 0f;
+                case BirdSpecies.Merganser: return host == BirdSpecies.Mallard ? (s.SeaShare == 0f && s.Lat > 60 ? 0.05f * FellLakes(local) : 0f) : 0.09f;   // breeds on lakes too
+                case BirdSpecies.VelvetScoter: return host == BirdSpecies.Mallard ? FellLake(s) * 0.06f * FellLakes(local) : winter ? 0.08f : 0.015f;
                 case BirdSpecies.Guillemot:   // under its cliffs in spring and summer; along the coast in winter
-                    return winter ? 0.05f : local.Month > 8 ? 0f : 0.2f * math.max(NearOne(s, PuffinCliffs, 20f), 0.6f * NearOne(s, KittiwakeCliffs, 12f));
+                    return winter ? 0.05f : local.Month > 8 ? 0.03f : 0.2f * math.max(NearOne(s, PuffinCliffs, 20f), 0.6f * NearOne(s, KittiwakeCliffs, 12f));
                 case BirdSpecies.BlackGuillemot: return math.lerp(0.02f, 0.1f, math.saturate(((float)s.Lat - 61f) / 3f));
                 case BirdSpecies.TuftedDuck: return here * (s.SeaShare > 0.3f ? 0f : 0.14f);
-                case BirdSpecies.Wigeon: return here * (s.SeaShare > 0.3f ? 0.03f : math.lerp(0.06f, 0.16f, b));
-                case BirdSpecies.Goosander: return s.SeaShare > 0.3f ? 0.04f : 0.12f;
+                case BirdSpecies.Wigeon: return here * (s.Lat < 60.2 && s.Lon > 4 && local.Month >= 6 && local.Month <= 8 ? 0.25f : 1f) * (s.SeaShare > 0.3f ? 0.03f : math.lerp(0.06f, 0.16f, b));
+                case BirdSpecies.Goosander: return (s.SeaShare > 0.3f ? 0.04f : 0.12f) * (OuterWest(s) && !winter ? 0.3f : 1f);
                 case BirdSpecies.MuteSwan:   // the south's lowland lakes and sheltered bays, all year
                     return s.GroundM > 200f ? 0f : South(s, 60.2f, 61.5f) * (host == BirdSpecies.WhooperSwan ? 0.4f : 0.1f);
                 case BirdSpecies.CanadaGoose: return here * South(s, 63.8f, 65.5f) * (h == BirdHabitat.Water || farm ? 0.25f : 0f);
-                case BirdSpecies.Redshank: return here * 0.18f;
-                case BirdSpecies.Turnstone: return here * (s.SeaM <= 300f ? math.lerp(0.04f, 0.14f, math.saturate(((float)s.Lat - 61f) / 3f)) : 0f);
-                case BirdSpecies.Shelduck: return here * South(s, 63.8f, 65f) * (s.SeaM <= 300f ? 0.1f : 0f);
-                case BirdSpecies.RedThroatedDiver: return here * math.lerp(0.3f, 0.6f, b);
+                case BirdSpecies.Redshank: return host == BirdSpecies.Gull ? (s.SeaM <= 300f && (open || farm) ? 0.01f * (1f - here) * Mild(s) * (Skagerrak(s) ? 0f : South(s, 63.5f, 65f)) : 0f) : here * 0.18f;
+                case BirdSpecies.Turnstone: return host == BirdSpecies.Gull ? (s.SeaM <= 300f && open ? 0.015f * (1f - here) * (Skagerrak(s) ? 0f : Mild(s) * South(s, 63.5f, 66f)) : 0f) : here * (s.SeaM <= 300f ? math.lerp(0.04f, 0.14f, math.saturate(((float)s.Lat - 61f) / 3f)) : 0f);
+                case BirdSpecies.Shelduck: return here * South(s, 69.5f, 71.5f) * (s.SeaM <= 300f ? 0.1f : 0f);
+                case BirdSpecies.RedThroatedDiver: return host == BirdSpecies.Eider ? 0.04f * math.max(1f - here, 0.25f) * South(s, 69f, 71f) * (s.Lon > 9 && s.Lat < 60.2 ? 0.4f : 1f) :   // fishes at sea, and winters there
+                    here * math.lerp(0.3f, 0.6f, b);
                 case BirdSpecies.Dotterel: return here * (fell && s.GroundM > s.TreeLineM + 150f ? 0.13f : 0f);
                 case BirdSpecies.LongTailedSkua: return here * (fell && s.Lat > 60 ? 0.12f : 0f);
                 case BirdSpecies.RoughLeggedBuzzard: return here * (fell || open && b > 0.5f ? 0.55f : 0f);
-                case BirdSpecies.CommonBuzzard: return here * South(s, 61f, 62.5f) * (farm ? 0.4f : 0f);
+                case BirdSpecies.CommonBuzzard: return here * South(s, 61f, 62.5f) * (farm ? OuterWest(s) ? 0.1f : 0.4f : 0f);
                 case BirdSpecies.Goshawk: return forest ? 0.12f : 0f;
                 case BirdSpecies.RingOuzel:   // stony slopes at and over the tree line, and the outer coast's hills
+                    if (open && s.SeaM <= 3000f && s.Lat > 60 && s.Lat < 69 && s.GroundM <= s.TreeLineM - 200f) return here * 0.03f;
                     return here * (fell && s.GroundM < s.TreeLineM + 350f ? 0.1f : open && s.GroundM > s.TreeLineM - 200f ? 0.08f : 0f);
 
                 // 51 more (2026-12-23, late)
                 case BirdSpecies.Razorbill:   // with the guillemots: by the cliffs in spring and summer, along the coast in winter
-                    return winter ? 0.04f : local.Month > 8 ? 0f : 0.12f * math.max(NearOne(s, PuffinCliffs, 20f), 0.6f * NearOne(s, KittiwakeCliffs, 12f));
-                case BirdSpecies.CommonScoter: return winter ? 0.05f : 0.01f;
-                case BirdSpecies.Shag:   // the outer coast from Rogaland north; few on the Skagerrak
-                    return s.Lon > 7.5 && s.Lat < 60.2 ? 0.1f : 0.4f;
+                    return winter ? 0.04f : local.Month > 8 ? 0.03f : 0.12f * math.max(NearOne(s, PuffinCliffs, 20f), 0.6f * NearOne(s, KittiwakeCliffs, 12f));
+                case BirdSpecies.CommonScoter: return host == BirdSpecies.Mallard ? FellLake(s) * 0.09f * FellLakes(local) : winter ? 0.05f : 0.01f;
+                case BirdSpecies.Shag:   // the outer coast from Rogaland north; fewer on the Skagerrak, few in the Oslofjord and the Trondheimsfjord
+                    return s.Lon > 9.5 && s.Lat < 64.3 ? 0.1f : s.Lon > 7.5 && s.Lat < 60.2 ? 0.25f : 0.4f;
                 case BirdSpecies.Teal: return here * (s.SeaShare > 0.3f ? 0f : 0.14f);
                 case BirdSpecies.RedNeckedPhalarope:   // pools and small lakes of the fell and the north
                     return here * (s.SeaShare == 0f ? 0.12f * math.saturate((b - 0.5f) * 3f) : 0f);
                 case BirdSpecies.CommonTern:   // the south's tern, on the lakes too; the Arctic tern takes over northward
-                    return here * South(s, 60.5f, 67f) * (s.Lon > 9.0 ? 0.65f : 0.45f);
+                    return here * (InnerNorth(s) ? 0f : South(s, 60.5f, 71f)) * (s.Lon > 9.0 && s.Lat < 62 ? 0.65f : 0.45f);
                 case BirdSpecies.LesserBlackBackedGull:   // the Skagerrak and the west coast in summer, a few in Trøndelag and on Helgeland
-                    return s.SeaM > 1500f ? 0f : here * math.lerp(0.03f, 0.1f, South(s, 62.5f, 64f)) * South(s, 67f, 69f);
+                    return s.SeaM > 1500f ? 0f : here * math.lerp(0.03f, 0.1f, South(s, 62.5f, 64f)) * South(s, 69f, 71f);
                 case BirdSpecies.Dunlin:   // flocks on the shores from late July to September; pairs on the high bogs
                     if (host == BirdSpecies.GoldenPlover) return fell && s.Lat > 60 ? 0.12f : 0f;
                     return open && s.SeaM <= 300f ? 0.04f * math.min(Ramp(local.DayOfYear, 200f, 212f), 1f - Ramp(local.DayOfYear, 262f, 285f)) : 0f;
                 case BirdSpecies.RockPtarmigan:   // above the willows, up to the snow
                     return fell ? 0.4f * math.saturate((s.GroundM - s.TreeLineM - 100f) / 200f) : 0f;
                 case BirdSpecies.LaplandBunting:   // damp heath over the birches, most in the north
-                    return here * (fell ? 0.12f : open && s.GroundM > s.TreeLineM - 100f ? 0.1f : 0f);
+                    return here * (fell ? 0.12f : open && (s.GroundM > s.TreeLineM - 100f || Varanger(s)) ? 0.1f : 0f);
                 case BirdSpecies.HazelGrouse:   // dense damp spruce, not in the west
-                    return forest && s.Forest >= 0.5f && s.GroundM < s.TreeLineM - 150f && s.SeaM >= FarSea && !(s.Lon < 7.5 && s.Lat < 62.5) ? 0.35f : 0f;
+                    return forest && s.Forest >= 0.5f && s.GroundM < s.TreeLineM - 150f && (s.SeaM >= FarSea || s.SeaM >= 1500f && s.Lon > 8 && s.Lat > 63 && s.Lat < 67) && !(s.Lon < 7.5 && s.Lat < 62.5) ? 0.35f : 0f;
                 case BirdSpecies.CollaredDove:   // gardens and silos along the southern coast to Trøndelag
-                    return s.SeaM > 3000f || s.GroundM > 200f ? 0f : South(s, 63.6f, 65f) * (city ? 0.04f : town ? 0.06f : farm ? 0.03f : 0f);
+                    return s.SeaM > 3000f && !Mjosa(s) || s.GroundM > 250f ? 0f : South(s, 63.6f, 70f) * (Mjosa(s) ? 0.6f : 1f) * (city ? 0.04f : town ? 0.06f : farm ? 0.03f : 0f);
                 case BirdSpecies.Rook:   // its few districts: the inner Trondheimsfjord and Hedmarken
-                    return RookLand(s) ? (farm ? 0.25f : town ? 0.12f : 0f) : 0f;
+                    return RookLand(s) ? (farm ? 0.25f : town ? 0.12f : 0f) : Jaeren(s) && farm ? (local.Month >= 10 || local.Month <= 4 ? 0.07f : 0.03f) : 0f;
                 case BirdSpecies.Sparrowhawk:   // after the small birds: woods, farms, and the gardens with feeders
                     return South(s, 68f, 70.5f) * (host == BirdSpecies.Magpie ? (town || farm ? 0.015f : 0f) : town || farm ? 0.3f : forest ? 0.15f : 0f);
                 case BirdSpecies.TawnyOwl:   // old broadleaf trees of the lowland, out at dusk only (Activity)
                     return s.GroundM < 400f ? South(s, 62.8f, 64.6f) * (forest ? 0.08f : farm ? 0.012f : town ? 0.006f : 0f) : 0f;
-                case BirdSpecies.Treecreeper: return forest && s.Forest >= 0.4f ? 0.02f * South(s, 65f, 68.5f) : 0f;
+                case BirdSpecies.Treecreeper: return forest && s.Forest >= 0.4f ? 0.02f * (InnerNorth(s) ? 0f : South(s, 66f, 72f)) : 0f;
                 case BirdSpecies.Nutcracker:   // spruce by hazel: the south-east and the fjords of the west
                     return South(s, 63.5f, 65f) * (s.GroundM < 700f ? 1f : 0f) * (forest ? 0.1f : town ? 0.015f : 0f);
                 case BirdSpecies.Skylark:   // open fields of the lowland, singing over them
@@ -872,27 +885,29 @@ namespace Rally.World
                 case BirdSpecies.LittleAuk:   // from the Arctic, in the fjords too after a storm
                     return here * math.lerp(0.02f, 0.05f, math.saturate(((float)s.Lat - 60f) / 4f));
                 case BirdSpecies.KingEider: return here * 0.12f * math.saturate(((float)s.Lat - 68f) / 2f);   // the north's winter sea, most in Varanger
-                case BirdSpecies.GreatNorthernDiver: return here * (s.Lon > 7.5 && s.Lat < 62 ? 0.01f : 0.03f);
+                case BirdSpecies.GreatNorthernDiver: return here * (s.Lon > 9 && s.Lat < 62 ? 0f : s.Lon > 7.5 && s.Lat < 62 ? 0.01f : 0.03f);
                 case BirdSpecies.GlaucousGull: return s.SeaM > 1500f ? 0f : here * 0.05f * math.saturate(((float)s.Lat - 66f) / 3f);
                 case BirdSpecies.Fulmar:   // the outer coast's glider, more by the bird cliffs
                 {
                     if (h != BirdHabitat.Water || s.SeaShare < 0.7f || s.Lon > 7.5 && s.Lat < 62) return 0f;
                     float near = NearOne(s, PuffinCliffs, 40f);
-                    return host == BirdSpecies.Kittiwake ? 0.08f * near : 0.01f + 0.03f * near;
+                    return (winter ? 0.3f : 1f) * (host == BirdSpecies.Kittiwake ? 0.08f * near : 0.01f + 0.03f * near);   // most are out on the ocean in winter
                 }
                 case BirdSpecies.ArcticSkua:   // over the shores and islands from Stad north, after the terns
                     return here * (s.SeaM <= 1500f ? 0.12f * math.saturate(((float)s.Lat - 61.5f) / 2f) : 0f);
                 case BirdSpecies.RingedPlover: return here * (s.SeaM <= 300f ? 0.12f : 0.05f);
                 case BirdSpecies.RockPipit:   // the outer shore's rocks
+                    if (host == BirdSpecies.Gull) return s.SeaM <= 300f && (open || town) ? 0.03f * (1f - here) * Mild(s) : 0f;   // many stay the winter
                     return here * (s.SeaM <= 300f ? (open ? 0.3f : town ? 0.08f : 0f) : 0f);
-                case BirdSpecies.BrentGoose:   // between Denmark and Svalbard along the west coast: the last days of May, September
-                    return s.Lat < 66 && s.Lon < 11 && s.SeaM <= 1500f && !(s.Lon > 7.5 && s.Lat < 62) && (local.DayOfYear >= 138 && local.DayOfYear < 152 || local.DayOfYear >= 246 && local.DayOfYear < 270) ? 0.3f : 0f;
-                case BirdSpecies.GreatCrestedGrebe: return s.SeaShare > 0f || s.GroundM > 200f ? 0f : here * 0.1f * South(s, 60.9f, 61.6f);   // Østfold to Mjøsa, and Jæren
-                case BirdSpecies.SlavonianGrebe: return s.SeaShare > 0f || s.GroundM > 400f ? 0f : here * 0.08f * math.saturate(((float)s.Lat - 62.5f) / 1f) * South(s, 69f, 70f);
-                case BirdSpecies.Coot: return s.SeaShare > 0f || s.GroundM > 200f ? 0f : math.max(here, Jaeren(s) ? 0.4f : 0f) * 0.12f * South(s, 60.4f, 61.6f);
+                case BirdSpecies.BrentGoose:   // between Denmark and Svalbard along the west coast: the last days of May, September and October
+                    return s.Lat < 66 && s.Lon < 11 && s.SeaM <= 1500f && !(s.Lon > 7.5 && s.Lat < 62) && (local.DayOfYear >= 138 && local.DayOfYear < 152 || local.DayOfYear >= 246 && local.DayOfYear < (Jaeren(s) ? 310 : 290)) ? 0.3f : 0f;
+                case BirdSpecies.GreatCrestedGrebe: return s.SeaShare > 0f || s.GroundM > 200f ? 0f : here * 0.1f * South(s, 60.9f, 61.6f) * (s.Lon > 9 || Jaeren(s) ? 1f : 0.1f);   // Østfold to Mjøsa, and Jæren
+                case BirdSpecies.SlavonianGrebe: return s.SeaShare > 0f || s.GroundM > 1000f || OuterWest(s) ? 0f : here * 0.08f * (s.Lon > 4 && s.Lon < 8 ? 0.2f : 1f) * math.saturate(((float)s.Lat - 60.3f) / 2f) * South(s, 69f, 70f);   // Mjøsa's country and Hallingdal to Troms
+                case BirdSpecies.Coot: return s.SeaShare > 0f || s.GroundM > 200f ? 0f : here * 0.12f * South(s, 60.4f, 61.6f);
                 case BirdSpecies.Moorhen: return s.SeaShare > 0f || s.GroundM > 200f ? 0f : here * 0.05f * South(s, 60.4f, 61.6f);
                 case BirdSpecies.GreyWagtail: return here * 0.35f * South(s, 63f, 65.5f) * (s.GroundM < 700f ? 1f : 0f);   // the same rushing brooks as the dipper
-                case BirdSpecies.Greenshank: return here * (forest || open ? 0.25f * b : 0f);
+                case BirdSpecies.Greenshank: return s.SeaM <= 300f && s.Lat < 64.5 ? (local.DayOfYear >= 190 ? here * 0.25f : 0f) : here *   // on the south's shores from July, on the way
+                    (forest || open ? 0.25f * math.max(b, s.Lat > 60.5 && s.Lon > 10.5 ? 0.3f : 0f) : 0f);
                 case BirdSpecies.Whimbrel: return here * math.lerp(0.05f, 0.6f, math.saturate(((float)s.Lat - 62f) / 5f));
                 case BirdSpecies.Snipe: return here * (open ? 0.15f : 0f);   // drumming over the bog
                 case BirdSpecies.Whinchat: return here * (host == BirdSpecies.Redwing ? (open ? 0.15f : 0f) : farm ? 0.04f : 0f) * South(s, 68f, 70.5f);
@@ -900,17 +915,17 @@ namespace Rally.World
                     return s.Lon < 7.5 && s.Lat < 63 ? 0f : here * (host == BirdSpecies.Redwing ? (open ? 0.12f : 0f) : farm ? 0.05f : 0f);
                 case BirdSpecies.ReedBunting: return here * (open ? 0.3f : 0f);
                 case BirdSpecies.Woodcock:   // over the woods at dusk (Activity)
-                    return here * (forest ? (host == BirdSpecies.Redwing ? 0.03f : 0.15f) * South(s, 66f, 69f) : 0f);
+                    return here * (forest ? (host == BirdSpecies.Redwing ? 0.03f : 0.15f) * South(s, 69f, 72f) : 0f);
                 case BirdSpecies.SandMartin: return here * (farm ? 0.1f : h == BirdHabitat.Water ? 0.2f : 0f);
                 case BirdSpecies.ShortEaredOwl: return here * (fell || open ? 0.2f : farm ? 0.05f : 0f);   // by day, low over fell and heath
-                case BirdSpecies.Peregrine: return s.SeaM <= 2500f ? 0.12f : farm || open ? 0.05f : 0f;
+                case BirdSpecies.Peregrine: return (winter ? South(s, 63f, 66f) : 1f) * (s.SeaM <= 2500f ? 0.12f : farm || open ? 0.05f : 0f);   // the north's leave for the winter
                 case BirdSpecies.GreatGreyShrike:   // alone on the top of a tree over a bog; by the fields in winter
-                    return open ? (winter ? 0.02f : 0.04f * b) : farm && winter ? 0.01f : 0f;
+                    return open ? (winter ? 0.02f * South(s, 64f, 67f) : s.SeaM >= FarSea ? 0.04f * b : 0f) : farm && winter ? 0.01f * South(s, 64f, 67f) : 0f;
                 case BirdSpecies.GreenWoodpecker: return s.GroundM > 500f ? 0f : South(s, 63f, 65f) * (forest ? 0.06f : farm ? 0.012f : town ? 0.01f : 0f);
-                case BirdSpecies.TreeSparrow: return s.GroundM > 400f ? 0f : South(s, 62f, 64.6f) * (farm ? 0.2f : town ? 0.05f : 0f);
+                case BirdSpecies.TreeSparrow: return s.GroundM > 400f ? 0f : South(s, 62.5f, 66.5f) * (farm ? 0.2f : town ? 0.05f : 0f);
                 case BirdSpecies.Goldfinch: return s.GroundM > 400f ? 0f : South(s, 62f, 64.6f) * (farm ? 0.05f : town ? 0.04f : 0f);
-                case BirdSpecies.Linnet: return s.GroundM > 400f ? 0f : here * South(s, 60.6f, 63.5f) * (farm ? 0.06f : 0f);
-                case BirdSpecies.Blackcap: return here * South(s, 64f, 67f) * (1f - b) * (forest ? 0.04f : town ? 0.06f : 0f);   // not in the birch belt (Dovre survey)
+                case BirdSpecies.Linnet: return s.GroundM > 400f ? 0f : here * South(s, 61.5f, 65.5f) * (farm ? 0.06f : 0f);
+                case BirdSpecies.Blackcap: return here * South(s, 65f, 70f) * (1f - (s.SeaM < FarSea ? 0.6f : 1f) * b) * (forest ? 0.04f : town ? 0.06f : 0f);   // not in the birch belt (Dovre survey)
                 case BirdSpecies.SpottedFlycatcher: return here * (forest ? math.lerp(0.05f, 0.015f, b) : town ? 0.03f : 0f);
                 case BirdSpecies.CrestedTit: return forest && s.Forest >= 0.5f ? 0.045f * South(s, 63.5f, 65.5f) * (1f - 0.5f * b) : 0f;   // pine and spruce
                 case BirdSpecies.LongTailedTit: return South(s, 66f, 69f) * (1f - 0.7f * b) * (forest ? 0.02f : town ? 0.01f : 0f);
@@ -918,6 +933,11 @@ namespace Rally.World
             }
         }
 
+        /// <summary>1 on lakes at the tree line and over it and in inner Finnmark, where the scoters breed; the weeks they are there.</summary>
+        static float FellLake(in BirdSite s) => s.SeaShare == 0f && s.Lat > 60 && (s.GroundM > s.TreeLineM - 150f || Taiga(s)) ? 1f : 0f;
+        static float FellLakes(DateTime local) => math.min(Ramp(local.DayOfYear, 130f, 150f), 1f - Ramp(local.DayOfYear, 235f, 265f));
+        /// <summary>The country round Mjøsa: lowland farms and towns far inland.</summary>
+        static bool Mjosa(in BirdSite s) => s.Lat > 60.4 && s.Lat < 61.2 && s.Lon > 10.3 && s.Lon < 11.7;
         /// <summary>The districts with rooks, from general knowledge: round the inner Trondheimsfjord and Hedmarken by Mjøsa.</summary>
         static bool RookLand(in BirdSite s) => s.GroundM < 350f && (s.Lat > 63.1 && s.Lat < 64.1 && s.Lon > 9.8 && s.Lon < 12.0 || s.Lat > 60.6 && s.Lat < 61.0 && s.Lon > 10.7 && s.Lon < 11.5);
         static bool OsloFjord(in BirdSite s) => s.Lat > 58.9 && s.Lat < 60.05 && s.Lon > 10.2 && s.Lon < 11.2;
@@ -1004,9 +1024,9 @@ namespace Rally.World
                     return !winter && (h == BirdHabitat.Town || h == BirdHabitat.City || h == BirdHabitat.Farm) ? 0.3f : 0f;
                 }
                 case BirdSpecies.Kestrel:   // hovers over open farmland, verges and moorland; uncommon
-                    return here * (h switch { BirdHabitat.Farm => 0.1f, BirdHabitat.Open => 0.08f, BirdHabitat.Mountain => 0.05f, _ => 0f });
+                    return here * (OuterWest(s) || Jaeren(s) ? 0.3f : 1f) * (h switch { BirdHabitat.Farm => 0.1f, BirdHabitat.Open => 0.08f, BirdHabitat.Mountain => 0.05f, _ => 0f });
                 case BirdSpecies.Chaffinch:   // Norway's commonest bird in the woods; gardens too
-                    return here * (h switch { BirdHabitat.Forest => 12f, BirdHabitat.Town => 6f, BirdHabitat.Farm => 4f, BirdHabitat.Open => 2f, BirdHabitat.City => 2f, _ => 0f });
+                    return here * (h switch { BirdHabitat.Forest => here > 0.15f ? 12f : 4f, /* those that stay the winter are at the feeders */ BirdHabitat.Town => 6f, BirdHabitat.Farm => 4f, BirdHabitat.Open => 2f, BirdHabitat.City => 2f, _ => 0f });
                 case BirdSpecies.Fieldfare:   // flocks on fields and lawns, birch woods up to the tree line; fewer, larger flocks as they leave
                     return here * (Flocking(sp, s, local) ? 0.5f : 1f) * (h switch { BirdHabitat.Farm => 5f, BirdHabitat.Town => 3f, BirdHabitat.Open => 3f, BirdHabitat.Forest => 1.5f, BirdHabitat.Mountain => 0.5f, _ => 0f });
                 case BirdSpecies.Wagtail:   // farmyards, roads, shores
@@ -1026,9 +1046,9 @@ namespace Rally.World
                 }
                 case BirdSpecies.Eider:   // the coast all year: rafts on the sea near the shore
                     return 5f * s.SeaShare;
-                case BirdSpecies.GreylagGoose:   // breeds by the coast and lakes to Nordland; grazes the fields near water
+                case BirdSpecies.GreylagGoose:   // breeds by the coast to Finnmark and lowland lakes; grazes the fields near water
                 {
-                    if (s.Lat > 69.5) return 0f;
+                    if (InnerNorth(s) || s.GroundM > 700f) return 0f;
                     float fresh = math.max(0f, s.WaterShare - s.SeaShare);
                     if (h == BirdHabitat.Water) return here * (1.5f * fresh + 0.8f * s.SeaShare);
                     if (h != BirdHabitat.Farm) return 0f;
@@ -1040,13 +1060,13 @@ namespace Rally.World
                     int m = local.Month;
                     float fresh = math.max(0f, s.WaterShare - s.SeaShare);
                     bool north = s.Lat >= 65.0 || s.GroundM > s.TreeLineM - 200f;
-                    if (m >= 11 || m <= 3) return s.Lat < 66.0 ? 1.2f * fresh + 0.5f * s.SeaShare : 0f;
+                    if (m >= 11 || m <= 3) return s.Lat < 66.0 ? 1.2f * fresh + 0.5f * s.SeaShare : s.Lat < 69.5 && s.SeaM < FarSea ? 0.6f * fresh + 0.3f * s.SeaShare : 0f;
                     if (m >= 5 && m <= 9) return north ? 0.8f * fresh : 0f;
                     return 0.5f * fresh + 0.2f * s.SeaShare;   // April, October: on the way
                 }
-                case BirdSpecies.GreyHeron:   // stands at the water's edge: all year on the coast to Nordland, lakes and rivers in summer
+                case BirdSpecies.GreyHeron:   // stands at the water's edge: all year on the coast to Troms, lakes and rivers in summer
                 {
-                    if (s.Lat > 67.5 || h == BirdHabitat.City || h == BirdHabitat.Mountain || h == BirdHabitat.Water) return 0f;
+                    if (s.Lat > 70 || InnerNorth(s) || h == BirdHabitat.City || h == BirdHabitat.Mountain || h == BirdHabitat.Water) return 0f;
                     if (s.SeaM <= 300f) return 0.35f;
                     return s.WaterShare > 0f && local.Month >= 4 && local.Month <= 10 ? 0.3f : 0f;
                 }
@@ -1063,19 +1083,21 @@ namespace Rally.World
                 {
                     if (s.Lat > 70.0 || s.GroundM > s.TreeLineM + 100f) return 0f;
                     float r = h switch { BirdHabitat.Open => 0.15f, BirdHabitat.Farm => 0.08f, _ => 0f };
+                    if ((OuterWest(s) || Jaeren(s)) || s.Lat > 68 && s.SeaM < FarSea) r *= 0.15f;   // hardly any on the outer coast
                     return here * (h == BirdHabitat.Farm && Migrating(sp, s, local) ? r * 3f : r);
                 }
                 case BirdSpecies.BlackGrouse:   // forest edges, bogs and the birch belt below the tree line
                 {
                     if (s.GroundM > s.TreeLineM + 50f) return 0f;
-                    return h switch { BirdHabitat.Forest => 0.35f, BirdHabitat.Open => 0.45f, BirdHabitat.Farm => 0.08f, _ => 0f };
+                    float land = Jaeren(s) ? 0.1f : Varanger(s) ? 0.05f : OuterWest(s) ? 0.4f : math.lerp(0.3f, 1f, South(s, 67.5f, 69.5f));   // thinly spread in Troms and Finnmark
+                    return land * (h switch { BirdHabitat.Forest => 0.35f, BirdHabitat.Open => 0.45f, BirdHabitat.Farm => 0.08f, _ => 0f });
                 }
                 case BirdSpecies.Capercaillie:   // old coniferous forest
-                    return h == BirdHabitat.Forest && s.Forest >= 0.5f && s.GroundM < s.TreeLineM - 150f ? 0.25f : 0f;
+                    return h == BirdHabitat.Forest && s.Forest >= 0.5f && s.GroundM < s.TreeLineM - 150f ? 0.25f * (OuterWest(s) || s.Lat > 68.3 && !Taiga(s) ? 0.08f : s.Lon > 4 && s.Lon < 8 && s.Lat >= 62.2 && s.Lat < 63.5 ? 0.4f : 1f) : 0f;
                 case BirdSpecies.Ptarmigan:
-                case BirdSpecies.PtarmiganWhite:   // the mountain birch and the heath above it, all year (white in winter)
+                case BirdSpecies.PtarmiganWhite:   // the mountain birch and the heath above it, all year (white in winter); down to the shore in Finnmark
                 {
-                    if (s.GroundM < s.TreeLineM - 150f) return 0f;
+                    if (s.GroundM < s.TreeLineM - 150f && !Taiga(s) && !Varanger(s)) return 0f;
                     return h switch { BirdHabitat.Mountain => 1.2f, BirdHabitat.Open => 0.6f, BirdHabitat.Forest => 0.4f, _ => 0f };
                 }
                 case BirdSpecies.GoldenPlover:   // mountain heath in summer; fields on the way in spring and autumn
@@ -1092,10 +1114,10 @@ namespace Rally.World
                                      : h switch { BirdHabitat.Forest => 0.25f, BirdHabitat.Town => 0.1f, _ => 0f };
                     return s.Lat > 69 ? r * 0.3f : r;
                 }
-                case BirdSpecies.Waxwing:   // flocks in the towns' rowans from October until the berries are gone
+                case BirdSpecies.Waxwing:   // flocks in the towns' rowans from October until the berries are gone; half of them have gone on over the border by New Year
                 {
                     if (s.GroundM > s.TreeLineM) return 0f;
-                    return here * (h switch { BirdHabitat.Town => 0.6f, BirdHabitat.City => 0.6f, BirdHabitat.Farm => 0.08f, _ => 0f });
+                    return here * (local.Month <= 4 ? 0.55f : 1f) * (h switch { BirdHabitat.Town => 0.6f, BirdHabitat.City => 0.6f, BirdHabitat.Farm => 0.08f, BirdHabitat.Forest => Taiga(s) ? 0.4f : 0f, _ => 0f });   // breeds in Pasvik's woods
                 }
                 case BirdSpecies.SnowBunting:   // the high fell in summer; flocks on fields and shores in spring and autumn; a few winter in the south-west
                 {
@@ -1108,8 +1130,8 @@ namespace Rally.World
                 case BirdSpecies.Goldeneye:   // forest lakes in summer; open rivers, lakes and sheltered sea in winter
                 {
                     float fresh = math.max(0f, s.WaterShare - s.SeaShare);
-                    if (winter) return 0.6f * fresh + 0.5f * s.SeaShare;
-                    return s.GroundM < s.TreeLineM ? 0.6f * fresh : 0f;
+                    if (winter) return 0.6f * fresh + math.lerp(0.1f, 0.5f, South(s, 67.5f, 69.5f)) * s.SeaShare;
+                    return s.GroundM < s.TreeLineM ? 0.6f * fresh * (OuterWest(s) ? 0.1f : 1f) : 0f;
                 }
                 case BirdSpecies.ArcticTern:   // the coast from May to August, more to the north; a few at mountain and northern lakes
                 {
@@ -1131,19 +1153,19 @@ namespace Rally.World
                     if (s.GroundM > 700f) return 0f;
                     float r = h switch { BirdHabitat.Farm => 1.2f, BirdHabitat.Town => 0.8f, BirdHabitat.City => 0.3f, BirdHabitat.Open => 0.1f, _ => 0f };
                     if (Flocking(sp, s, local)) r *= 0.4f;   // the same birds in fewer, larger flocks
-                    r *= s.Lat > 68.5 ? 0.3f : 1f;
+                    r *= InnerNorth(s) ? 0.1f : s.Lat > 68.5 ? 0.3f : 1f;
                     return here * (Jaeren(s) ? r * 1.3f : r);
                 }
                 case BirdSpecies.Lapwing:   // scarce now: flat fields, Jæren first, up to Nordland's coast
                 {
-                    if (h != BirdHabitat.Farm || s.Lat > 69.5 || s.GroundM > 500f) return 0f;
+                    if (h != BirdHabitat.Farm || s.Lat > 70 || InnerNorth(s) || s.GroundM > 700f) return 0f;
                     return here * (Jaeren(s) ? 0.6f : s.SeaM <= 5000f && s.SeaM < FarSea ? 0.15f : 0.08f);
                 }
                 case BirdSpecies.Curlew:   // fields and coastal heath, shores in late summer
                 {
                     if (s.GroundM > 600f) return 0f;
                     bool coast = s.SeaM < 3000f;
-                    if (h == BirdHabitat.Farm) return here * (coast ? 0.2f : 0.1f);
+                    if (h == BirdHabitat.Farm) return here * (coast ? 0.2f : InnerNorth(s) ? 0.02f : 0.1f);
                     return h == BirdHabitat.Open && coast ? here * 0.15f : 0f;
                 }
                 case BirdSpecies.Redwing:   // birch and mixed woods to the tree line; flocks on fields and in berry trees in autumn
@@ -1154,7 +1176,7 @@ namespace Rally.World
                 case BirdSpecies.BlackThroatedDiver:   // a pair on a large clear lake
                 {
                     float fresh = s.WaterShare - s.SeaShare;
-                    return fresh > 0.7f && s.GroundM > 100f ? here * 0.2f * fresh : 0f;
+                    return fresh > 0.7f && (s.GroundM > 100f || s.Lat > 63) && !OuterWest(s) ? here * 0.3f * fresh : 0f;
                 }
                 case BirdSpecies.PinkFootedGoose:
                     return h == BirdHabitat.Farm ? PinkFeet(s, local) : 0f;
@@ -1170,30 +1192,35 @@ namespace Rally.World
                     return South(s, 68f, 70.5f) * (h switch { BirdHabitat.Town => winter ? 0.14f : 0.05f, BirdHabitat.Farm => winter ? 0.16f : 0.08f, BirdHabitat.Forest => winter ? 0.03f : 0.08f, BirdHabitat.City => winter ? 0.08f : 0.02f, _ => 0f });
                 case BirdSpecies.PygmyOwl: case BirdSpecies.HawkOwl: case BirdSpecies.GreatGreyOwl: case BirdSpecies.EagleOwl: case BirdSpecies.UralOwl: case BirdSpecies.TengmalmsOwl: case BirdSpecies.LongEaredOwl: case BirdSpecies.SnowyOwl:
                     return OwlRate(sp, s, h, winter, here, local);
-                case BirdSpecies.HenHarrier: return here * (h == BirdHabitat.Mountain || h == BirdHabitat.Open && Boreal(s) > 0.3f ? 0.06f : h == BirdHabitat.Farm && (local.Month is 4 or 5 or 9 or 10) ? 0.05f : 0f);
+                case BirdSpecies.HenHarrier: return here * (h == BirdHabitat.Mountain || h == BirdHabitat.Open && Boreal(s) > 0.3f && s.SeaM >= FarSea ? (s.SeaM < FarSea ? 0.01f : 0.06f)
+                    : h == BirdHabitat.Farm && ((local.Month is 4 or 5 or 9 or 10) || Jaeren(s) && winter) ? (s.Lat > 62 || OuterWest(s) ? 0.01f : 0.05f) : 0f);   // some winter on Jæren
                 case BirdSpecies.Merlin:   // the fell's small falcon; on the outer coast's fields in winter
-                    return local.Month >= 4 && local.Month <= 9 ? (h == BirdHabitat.Mountain || h == BirdHabitat.Open ? 0.07f : 0f) : s.SeaM <= 1500f && s.Lat < 64 && (h == BirdHabitat.Farm || h == BirdHabitat.Open) ? 0.04f : 0f;
+                    return local.Month >= 4 && local.Month <= 9 ? (h == BirdHabitat.Mountain || h == BirdHabitat.Open ? 0.07f : 0f) : s.SeaM <= 1500f && s.Lat < 64 && s.Lon < 7.5 && (h == BirdHabitat.Farm || h == BirdHabitat.Open) ? 0.04f : 0f;
                 case BirdSpecies.Gyrfalcon:   // the fell all year; the young ones by the coast in winter
                     return h == BirdHabitat.Mountain ? 0.05f : winter && s.SeaM <= 1500f && h != BirdHabitat.City && h != BirdHabitat.Town ? 0.02f * math.saturate(((float)s.Lat - 62f) / 4f) : 0f;
                 case BirdSpecies.Hobby: return here * South(s, 60.8f, 61.8f) * (s.Lon > 8 && s.GroundM < 400f && (h == BirdHabitat.Farm || h == BirdHabitat.Water && s.SeaShare == 0f) ? 0.09f : 0f);
-                case BirdSpecies.CommonBuzzard: return here * South(s, 61f, 62.5f) * (h == BirdHabitat.Farm ? 0.14f : h == BirdHabitat.Forest ? 0.04f : 0f);
-                case BirdSpecies.RoughLeggedBuzzard: return here * (h == BirdHabitat.Mountain ? 0.08f : 0f);
-                case BirdSpecies.Peregrine: return h == BirdHabitat.City || h == BirdHabitat.Forest ? 0f : s.SeaM <= 2500f ? 0.05f : 0f;
+                case BirdSpecies.CommonBuzzard: return here * South(s, 61f, 62.5f) * (OuterWest(s) ? 0.3f : 1f) * (h == BirdHabitat.Farm ? 0.14f : h == BirdHabitat.Forest ? 0.04f : 0f);
+                case BirdSpecies.RoughLeggedBuzzard: return h == BirdHabitat.Farm ? (Passage(sp, s, local, 0f, out _) ? 0.02f : 0f) : here * (h == BirdHabitat.Mountain ? 0.08f : 0f);   // over the lowland's fields on the way
+                case BirdSpecies.Peregrine: return h == BirdHabitat.City || h == BirdHabitat.Forest ? 0f : s.SeaM <= 2500f ? 0.05f * (winter ? South(s, 63f, 66f) : 1f) : 0f;
                 default: return 0f;   // eagles: EagleChance; the other common birds share the groups above
             }
         }
 
         /// <summary>
         /// Pink-footed geese between Denmark and Svalbard: thousands rest on the fields round the inner Trondheimsfjord from mid April to
-        /// mid May and from mid September to mid October, some in Vesterålen in May; in autumn they fly on over Jæren and the west coast.
+        /// mid May and from mid September to mid October, some in Vesterålen in May; in autumn they fly on over Jæren and the west coast,
+        /// others by the Glomma and Mjøsa; a few stay on Jæren.
         /// </summary>
         static float PinkFeet(in BirdSite s, DateTime local)
         {
             float day = local.DayOfYear;
             float spring = math.min(Ramp(day, 102f, 112f), 1f - Ramp(day, 130f, 140f)), autumn = math.min(Ramp(day, 252f, 262f), 1f - Ramp(day, 283f, 295f));
             if (s.Lat > 63.1 && s.Lat < 64.4 && s.Lon > 9.5 && s.Lon < 12.3 && s.SeaM < FarSea) return 0.6f * math.max(spring, autumn);
-            if (s.Lat > 68.4 && s.Lat < 69.4 && s.Lon > 14 && s.Lon < 16.5) return 0.4f * math.min(Ramp(day, 122f, 130f), 1f - Ramp(day, 140f, 148f));
-            if (s.Lat < 62.5 && s.Lon > 4.5 && s.Lon < 6.5 && s.SeaM < FarSea) return 0.15f * math.min(Ramp(day, 262f, 272f), 1f - Ramp(day, 298f, 310f));
+            if (s.Lat > 68.4 && s.Lat < 69.4 && s.Lon > 14 && s.Lon < 16.5) return math.max(0.4f * math.min(Ramp(day, 112f, 126f), 1f - Ramp(day, 140f, 148f)), 0.15f * math.min(Ramp(day, 252f, 260f), 1f - Ramp(day, 270f, 280f)));
+            if (s.Lat > 65 && s.Lat < 67.5 && s.SeaM < FarSea) return 0.06f * math.max(math.min(Ramp(day, 115f, 122f), 1f - Ramp(day, 135f, 143f)), math.min(Ramp(day, 252f, 260f), 1f - Ramp(day, 275f, 285f)));   // Helgeland
+            if (s.Lat < 62.5 && s.Lon > 4.5 && s.Lon < 6.5 && s.SeaM < FarSea) return math.max(0.15f * math.min(Ramp(day, 262f, 272f), 1f - Ramp(day, 298f, 310f)), Jaeren(s) && (day >= 298f || day < 90f) ? 0.04f : 0f);   // some winter on Jæren
+            if (s.Lat > 59.2 && s.Lat < 62 && s.Lon > 10 && s.Lon < 12.6 && s.GroundM < 400f)   // the eastern way, by the Glomma and Mjøsa
+                return 0.1f * math.max(math.min(Ramp(day, 90f, 98f), 1f - Ramp(day, 112f, 120f)), math.min(Ramp(day, 256f, 266f), 1f - Ramp(day, 288f, 298f)));
             return 0f;
         }
 

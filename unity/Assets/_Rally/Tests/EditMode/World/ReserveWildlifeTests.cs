@@ -125,7 +125,7 @@ namespace Rally.Tests.World
             Assert.Greater(BirdRules.Rate(BirdSpecies.GreyHeron, Shore, January), 0f, "herons on the coast all year");
             Assert.AreEqual(0f, BirdRules.Rate(BirdSpecies.GreyHeron, Mountain, June));
             Assert.AreEqual(0f, BirdRules.Rate(BirdSpecies.GreyHeron, Forest, June), "no water: no heron");
-            Assert.AreEqual(0f, BirdRules.Rate(BirdSpecies.GreyHeron, Site(lat: 70, ground: 5, sea: 100), June), "not in the far north");
+            Assert.AreEqual(0f, BirdRules.Rate(BirdSpecies.GreyHeron, Site(lat: 70.5, ground: 5, sea: 100), June), "not in the far north");
             Assert.Greater(BirdRules.Rate(BirdSpecies.Capercaillie, Forest, January), 0f, "capercaillie in the forest all year");
             Assert.AreEqual(0f, BirdRules.Rate(BirdSpecies.Capercaillie, Bog, June), "not on the open bog");
             Assert.Greater(BirdRules.Rate(BirdSpecies.BlackGrouse, Bog, June), 0f);

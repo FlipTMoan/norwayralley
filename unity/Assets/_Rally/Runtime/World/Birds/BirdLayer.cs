@@ -859,6 +859,7 @@ namespace Rally.World
                         {
                             // a phone draws the common gull as a small herring gull and the lesser black-backed as a small great one: no draw calls of their own
                             var model = BirdRules.ModelOf(sp, k, g.G.Seed, date); float scale = 1f;
+                            if (sp == BirdSpecies.RedThroatedDiver && model != sp) scale = BirdRules.Length(sp) / BirdRules.Length(model);
                             if (Near && sp == BirdSpecies.CommonGull) { model = BirdSpecies.Gull; scale = 0.75f; }
                             else if (Near && sp == BirdSpecies.LesserBlackBackedGull) { model = BirdSpecies.GreatBlackBackedGull; scale = 0.8f; }
                             else if (Near && sp == BirdSpecies.GlaucousGull) model = BirdSpecies.Gull;

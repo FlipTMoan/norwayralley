@@ -2529,3 +2529,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-25 — birds: a fact read before its part of the map is in
 - A bird cell was planned when its own tile was ready, but it also read the sea, houses and heights of the tiles round it and the trees: at Reine none of seven white-tailed eagles came, and no survey count showed it, because every
   bird that was there was right. Rule: what reads beyond its own tile remembers how much was loaded and reads again when more is; and survey a streamed layer against one built from nothing at the same moment, not only for wrong things.
+## 2026-12-25 — bird counts from GBIF: which name, which key, which season
+- Moved genera: a name that is a synonym (Gulosus aristotelis, Corvus monedula, Eudromias morinellus) can give a key with no records at all, and the bird looks absent. Rule: take the accepted key from
+  `species/match`, and list the most recorded keys that no species of the game uses.
+- Kinship: a bird that shares a summer visitor's groups is gone with it. One that stays the winter needs a winter host (robin with the tits), or a winter part of its own (`Winterers`).
+- Compare shares of all bird records there and then, not counts; feeder counts in January and hidden records (gyrfalcon) still bend them: a factor of three is noise.
+- Before a bird is put somewhere new, look whether its model is in the dress of that season (red-throated diver in winter: the great northern diver's model, smaller).
