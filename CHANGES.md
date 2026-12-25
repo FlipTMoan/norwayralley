@@ -12,6 +12,11 @@ _Updated 2026-12-25 (Unity: Norway's bridges as they are built; roadworks with t
 
 ## 2026-12-25 — Unity: Norway's bridges as they are built
 
+Released: unity-web 2026-12-25 (build 1a9a09a; rollback 0d20495), live 17:23 UTC, with every entry dated 2026-12-25 below, and the map data `rel10-data` (17:27 UTC; before it rel9-data). The two were sent one right after the other,
+so the site was built while the map file was being replaced and had no map data of its own for some four minutes (the game then asks the live services). Suite 2,144 passed, 0 failed, 3 skipped. Driven in the browser: LEARNER's
+roadsides at four places, six bridges, Dokka, roadworks, STOP ENGINE at phone size, dust and snow, the right-lane start; frame time as before (Hamar 54 and 55 ms, Oslo 80 and 81, phone settings 32 and 32, new and old).
+Known: a car that rubs along a railing still loses speed, and it can stop at the end of Nydalsbrua's railing (both as before). No real phone tried.
+
 - Owner: "The top 50 tourist destinations should be implemented with nice 3d rendering", and "this bridge is a suspension bridge so no pilars underneath. Try to work this out for other bridges in norway".
 - **360 large bridges have their real structure** (Statens vegvesen's bridge register, NVDB: kind, main span, width): suspension bridges (Hardangerbrua, Askøybrua, Hålogalandsbrua, Lysefjordbrua ...),
   cable-stayed ones (Skarnsundbrua, Helgelandsbrua ...), girders that are deeper over the piers (Tromsøbrua, Saltstraumen, Stolmabrua, Storseisundbrua ...), arches (Svinesund new and old,
@@ -40,7 +45,7 @@ _Updated 2026-12-25 (Unity: Norway's bridges as they are built; roadworks with t
 
 ## 2026-12-25 — Unity: the odd cyclist and pedestrian along smaller roads
 
-Not published yet. Tests, editor pictures (summer, winter, night) and drives in the web build on a PC; frame time and a real phone not tried yet.
+Tests, editor pictures (summer, winter, night) and drives in the web build on a PC; a real phone not tried yet.
 
 - Owner: "We need to add the odd bicyclist and pedestrians along smaller roads. If any are hit add significant time penalty."
 - **Now and then somebody rides or walks along a smaller road**, most in towns and villages by day; few in the open country, almost none at night or in heavy rain or snow, cyclists rarely in winter. Never on main roads, in tunnels, or
@@ -112,7 +117,7 @@ Not published yet. Tests, editor pictures (summer, winter, night) and drives in 
 
 ## 2026-12-24 — Map data: false hills out of the lakes, new ground where roads were built, 1 m ground along more main roads
 
-Not published yet (data folder rel10-data, `verify_bundle.py` ALL OK). Not looked at in the game.
+Released: map data 2026-12-25 (folder rel10-data; before it rel9-data), live 17:27 UTC. `verify_bundle.py` ALL OK; eight areas surveyed against the old data, places driven.
 
 - Kartverket's height models have hills standing in water: 412 in DTM 10 (72 of them over 30 m, one of 453 m in a lake at 60.3221 N 10.3756 E) and 54 in the 1 m model, slabs and pillars
   drawn over gaps between two laser surveys. They now lie at the water's level. Near the car most lakes hid them already (the ground inside a

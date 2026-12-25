@@ -2524,3 +2524,5 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **A made-up queue finds the locks a drive never shows.** An hour of simulated traffic at a roadworks light, on a road cut into two ways and with a side road 36 m behind the line, stood still for good twice: the queue held the junction
   those coming out needed. Rule: anything that makes traffic wait is tried with a joint and a junction inside the queue, and the test asks that cars still pass at the hour's end, not only how many did.
 - **"No place found" must say why.** The first two test starts had no roadworks and one line in the log. Counting the refusals by reason and listing the places that would do turned guessing into choosing.
+- **Two publishes one right after the other leave a hole.** The site is built from both release files; sending the map data while the game's build started meant the map file was away just then, and the live
+  game had no map data of its own for four minutes. Send the map first, wait until its file is up, then the game: one build of the site with both.
