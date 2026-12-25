@@ -653,7 +653,7 @@ namespace Rally.Tests.World
                 }
                 int village = GardenBirds(1f), sea = GardenBirds(-1f);
                 TestContext.WriteLine($"garden birds drawn: {village} looking at the village, {sea} looking out to sea");
-                Assert.Greater(village, sea + 10);
+                Assert.Greater(village, 2 * sea + 4);
             }
             finally { layer.Dispose(); }
         }

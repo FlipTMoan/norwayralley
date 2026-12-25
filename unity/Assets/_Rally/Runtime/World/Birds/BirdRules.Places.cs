@@ -156,7 +156,7 @@ namespace Rally.World
                 (RedThroatedDiver, "000011120000"), (Lapwing, "000310000000")),
         };
 
-        /// <summary>The bird watching site a place belongs to, and how near: 6 at its viewpoint, where one sees a small bird from the car, 1.5 at 300 m, 0.3 at its edge; null: none.</summary>
+        /// <summary>The bird watching site a place belongs to, and how near: 12 at its viewpoint (a duck is seen from the car to 100 m or so, a small bird to 50), 2 at 200 m, 1 at 500 m, 0.3 at its edge; null: none.</summary>
         public static BirdPlace PlaceAt(double lat, double lon, out float near)
         {
             foreach (var p in Places)
@@ -164,7 +164,7 @@ namespace Rally.World
                 double y = (lat - p.Lat) * 111200.0, x = (lon - p.Lon) * 111200.0 * math.cos(math.radians(p.Lat)), d2 = x * x + y * y;
                 if (d2 > PlaceRadius * PlaceRadius) continue;
                 float d = (float)math.sqrt(d2);
-                near = d < 300f ? math.lerp(6f, 1.5f, d / 300f) : math.lerp(1.5f, 0.3f, (d - 300f) / (PlaceRadius - 300f));
+                near = d < 200f ? math.lerp(12f, 2f, d / 200f) : d < 500f ? math.lerp(2f, 1f, (d - 200f) / 300f) : math.lerp(1f, 0.3f, (d - 500f) / (PlaceRadius - 500f));
                 return p;
             }
             near = 0f;
@@ -183,17 +183,17 @@ namespace Rally.World
         /// <summary>The waders and terns that feed along the water's edge, though some of them nest and rest on open ground too.</summary>
         public static bool Wader(BirdSpecies s) => Shore(s) || Tern(s) || s == Redshank || s == Dunlin || s == Curlew || s == Whimbrel;
 
-        /// <summary>How much of a cell a species can use (0..1), the water's edge counted twice: it is a narrow strip and the best of the site.</summary>
+        /// <summary>How much of a cell a species can use, the water and its edge counted twice: they are a part of what one sees and the best of the site.</summary>
         static float Room(BirdSpecies s, in BirdSite site, BirdHabitat h)
         {
             float land = h == BirdHabitat.Water || h == BirdHabitat.City ? 0f : 1f, open = h == BirdHabitat.Forest || h == BirdHabitat.Town ? 0.2f * land : land;
             bool edge = site.WaterShare > 0f && site.WaterShare < 1f;
             if (Wader(s)) return edge ? 2f : s == Curlew || s == Whimbrel || !Shore(s) && !Tern(s) && site.SeaM >= FarSea ? 0.5f * open : 0f;   // dunlins and redshanks on the bogs of the fell, not on a field by the sea
             if (s == PinkFootedGoose) return open;
-            if (Vee(s) && s != Crane || s == CanadaGoose || s == BarnacleGoose || s == MuteSwan) return s == WhooperSwan || s == MuteSwan ? site.WaterShare : math.max(site.WaterShare, open);
-            if (LakeOnly(s)) return site.WaterShare - site.SeaShare;
-            if (FreshWater(s) && s != BlackHeadedGull) return site.WaterShare;
-            if (Swimmer(s) || OverWater(s) || s == Cormorant || s == Shag || s == GlaucousGull) return site.SeaShare;
+            if (Vee(s) && s != Crane || s == CanadaGoose || s == BarnacleGoose || s == MuteSwan) return s == WhooperSwan || s == MuteSwan ? 2f * site.WaterShare : math.max(2f * site.WaterShare, open);
+            if (LakeOnly(s)) return 2f * (site.WaterShare - site.SeaShare);
+            if (FreshWater(s) && s != BlackHeadedGull) return 2f * site.WaterShare;
+            if (Swimmer(s) || OverWater(s) || s == Cormorant || s == Shag || s == GlaucousGull) return 2f * site.SeaShare;
             return s == BlackHeadedGull || s == ArcticSkua ? 1f : s == ReedBunting || s == Bluethroat ? land : open;
         }
 
