@@ -107,6 +107,9 @@ namespace Rally.Roads
             return !tags.TryGetValue("tunnel", out var t) || t == "no";
         }
 
+        /// <summary>A/B switch for previews: false lifts no deck over dry land under it, only over water (and, in KeepHeadroom, over roads and railways).</summary>
+        public static bool LiftOverLand = true;
+
         /// <summary>How far (m) a deck may rise or hang from the straight line between its ends: Hålogalandsbrua, the most in Norway, 33 m.</summary>
         public const double FarthestOffLine = 40;
 
@@ -284,6 +287,7 @@ namespace Rally.Roads
                     roadY[i] = hermite + arch * 16 * t2 * (1 - t) * (1 - t);
                     if (i == i0 || i == i1) continue;   // the abutments stand on the bank
                     double g = ground(pts[i]);
+                    if (!wetAt[i] && !LiftOverLand) continue;
                     double req = wetAt[i] ? math.max(g, Water.SeaLevel) + WaterClearance : g + DryClearance;
                     need = math.max(need, req - roadY[i]);
                 }

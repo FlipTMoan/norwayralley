@@ -143,11 +143,10 @@ def free(ax, s, half, r, reach, lo, hi):
             if lo <= t <= hi and clear(ax, t, half, r): return t
     return None
 
-# Ends that keep the height the deck had (from -previewBridgeSet all, 2026-12-25): the road behind them runs into another bridge, a junction or a tunnel
-# too soon to climb to the survey; it became 10-44 % steep where it was 3-10 %.
-KEEP = {("Loftesnesbrui", "west"), ("Sarpsbrua", "west"), ("Åbrua", "west"), ("Kallefoss I", "east"), ("Åmot", "west"),
-        ("Askøybrua", "west"), ("Evanger V", "west"), ("Fetsund", "east"), ("Stavanger Bybru", "east"), ("Engøy", "east"), ("Brattsund", "east"), ("Uttianbrua", "east")}
-WHOLE = {"Sandesund Øst", "Sandesund Vest", "Lepsøysundet", "Kvellandsbrua - Østgående"}   # with an end kept the deck or the road got steeper still: all of it as graded
+# Ends that keep the height the deck had, and bridges that stay as graded altogether: where the roads behind them still cannot come up to the survey
+# (from -previewBridgeSet all). Empty since the decks beside a large bridge come up to it too (RoadNetwork.ReachOf).
+KEEP = set()
+WHOLE = {"Kvellandsbrua - Østgående"}   # (the survey is the road in the valley under it)
 def form_float(kn): return kn.get("form", 0) & 32
 def code(b):
     m = re.search(r"\((\d+)\)", b["type"] or ""); return int(m[1]) if m else 0
