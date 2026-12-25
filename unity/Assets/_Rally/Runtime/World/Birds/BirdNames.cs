@@ -17,7 +17,7 @@ namespace Rally.World
             (BirdSpecies.Crossbill, BirdSpecies.CrossbillHen), (BirdSpecies.Yellowhammer, BirdSpecies.YellowhammerHen), (BirdSpecies.ReedBunting, BirdSpecies.ReedBuntingHen), (BirdSpecies.SnowBunting, BirdSpecies.SnowBuntingHen),
             (BirdSpecies.LaplandBunting, BirdSpecies.LaplandBuntingHen), (BirdSpecies.Blackbird, BirdSpecies.BlackbirdHen), (BirdSpecies.RingOuzel, BirdSpecies.RingOuzelHen), (BirdSpecies.Redstart, BirdSpecies.RedstartHen),
             (BirdSpecies.Wheatear, BirdSpecies.WheatearHen), (BirdSpecies.Whinchat, BirdSpecies.WhinchatHen), (BirdSpecies.Bluethroat, BirdSpecies.BluethroatHen), (BirdSpecies.PiedFlycatcher, BirdSpecies.PiedFlycatcherHen),
-            (BirdSpecies.Blackcap, BirdSpecies.BlackcapHen), (BirdSpecies.GreyWagtail, BirdSpecies.GreyWagtailHen), (BirdSpecies.YellowWagtail, BirdSpecies.YellowWagtailHen),
+            (BirdSpecies.Blackcap, BirdSpecies.BlackcapHen), (BirdSpecies.GreyWagtail, BirdSpecies.GreyWagtailHen), (BirdSpecies.YellowWagtail, BirdSpecies.YellowWagtailHen), (BirdSpecies.SnowyOwl, BirdSpecies.SnowyOwlHen),
         };
         static readonly BirdSpecies[] speciesOf = Table(false), henOf = Table(true);
         static BirdSpecies[] Table(bool hens)
@@ -28,6 +28,10 @@ namespace Rally.World
             if (!hens) { t[(int)BirdSpecies.PtarmiganWhite] = BirdSpecies.Ptarmigan; t[(int)BirdSpecies.GreatNorthernDiverSummer] = BirdSpecies.GreatNorthernDiver; }
             return t;
         }
+
+        /// <summary>How many species there are.</summary>
+        public static readonly int Count = CountSpecies();
+        static int CountSpecies() { int n = 0; for (int k = 0; k < speciesOf.Length; k++) if ((int)speciesOf[k] == k) n++; return n; }
 
         /// <summary>The species a model value stands for (itself but for the white ptarmigan, the summer diver and the hens).</summary>
         public static BirdSpecies SpeciesOf(BirdSpecies s) => speciesOf[(int)s];
@@ -190,6 +194,11 @@ namespace Rally.World
             BirdSpecies.GreenWoodpecker => ("grønnspett", "green woodpecker"),
             BirdSpecies.Blackcap => ("munk", "blackcap"),
             BirdSpecies.SpottedFlycatcher => ("grå fluesnapper", "spotted flycatcher"),
+            BirdSpecies.EagleOwl => ("hubro", "eagle owl"),
+            BirdSpecies.UralOwl => ("slagugle", "Ural owl"),
+            BirdSpecies.TengmalmsOwl => ("perleugle", "Tengmalm's owl"),
+            BirdSpecies.LongEaredOwl => ("hornugle", "long-eared owl"),
+            BirdSpecies.SnowyOwl => ("snøugle", "snowy owl"),
             BirdSpecies.PygmyOwl => ("spurveugle", "pygmy owl"),
             BirdSpecies.GreatGreyOwl => ("lappugle", "great grey owl"),
             BirdSpecies.HenHarrier => ("myrhauk", "hen harrier"),

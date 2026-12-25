@@ -2703,6 +2703,16 @@ screen-wide, one path for WebGPU and WebGL 2.
   month with a 0) × nearness (1 at the viewpoint, 0.4 at 1.5 km) × `Room` (the share of the cell the species can use; the water's edge counts three times). `BirdGroup.Place` marks them: waders of a
   site are placed at the water. The digits do not go through `Season`: they are the place's own months. Not in the list: species without a model (ruff, bar-tailed godwit, Steller's eider, twite),
   and birds that cannot swim on that water in the game (grebes and small divers on the sea, scoters and cormorants on lakes). Tests: `BirdPlaceTests`; survey: `-previewBirds` says what the site added.
+- **Where and when the others live** (2026-12-25, `BirdRules.Range.cs`; the shares and rates stay in `BirdRules.cs`): parts of the country (`OuterWest`, `InnerNorth`, `Varanger`, `Taiga`, `Mild`) and `Winterers`, the migrants of which a
+  part stays the winter on the mild coast. `Season` = the ramps of arrival and departure (`Travels`) or, if more, that part. In winter robin, wood pigeon, rock pipit, turnstone and redshank share the groups of tits, crows and gulls, as their
+  summer hosts are gone. `BirdRangeTests` holds 148 species against a table by month and 15 parts of the country made from GBIF's counts (share of all bird records there and then): `x` must be there, `.` must be all but gone, `m` and `g` are
+  known differences let be. A change that moves a bird out of its season fails there. Older numbers of single shares in this file may be a little off since then: the code is right.
+- **Owls** (2026-12-25, `BirdRules.Owls.cs`; values after the hens). `OwlRegion(owl, lat, lon, sea)` is the one place for where an owl lives (0..1 by region, also for the voices); `EagleOwlGround` its land from the terrain:
+  on the coast 0.3 on low ground to 1 on crags (70 m of relief within 300 m); inland at most 0.5, only with 70-140 m of relief within 300 m and 60-150 m of fall within 600 m, 50 m under the tree line
+  (`BirdSite.SteepM` / `DropM`, 16 heights a cell). `RodentYear`: 0.25..1 over 3.75 years with the peaks of Hedmark (2007 ... 2022), the north set later by a guess. Rates in groups per km² before region and year: eagle owl 0.03, Ural owl 0.008,
+  great grey 0.014 (was 0.07), Tengmalm's 0.05, long-eared 0.05 on farms, snowy 0.03 on the fell, pygmy 0.1, in winter 0.2 (was 0.16 and 0.35), hawk owl as before; the tawny and the short-eared owl keep their shares of crows
+  and kestrels, times `OwlPart`; what they do not take stays the host's, so the other birds are where they were (`ThePlans...`). Compared with pairs: eagle owl 451-681, Ural owl about 20, great grey under 70 in 2015.
+  `Out`: a `NightOwl` planned on the wing is out only with the sun under 2 degrees; `OwlActivity` 0.25 by day, 1 in the dusk, 0.6 in the dark. The figures, regions and sources are in the file. Never finds or nest places.
 - **Females, fingers and flecks** (2026-12-25). 33 hens and `GreatNorthernDiverSummer` follow the 159 values that can be planned (`BirdRules.Planned`), models only. `BirdNames.HenOf` / `SpeciesOf` pair them;
   `BirdModels.Hens.cs` builds a hen from the male's `Form` in her own paint. `BirdRules.Female(species, member, group seed, date)` says who is one: `HenShare` 0.5 alternates (pairs), other shares are spread through the
   flock by the golden ratio; winter: goldeneye 0.6, scoters 0.4, blackbird 0.35, siskin, redpoll and crossbill 0.6 (but April to June), goosander and merganser 0.6 from October; songbirds 0.65 July to September
@@ -2764,7 +2774,7 @@ screen-wide, one path for WebGPU and WebGL 2.
   1000 m), `Winter` by place (November–March in the south's lowland, to 10 October–30 April), fieldfares in flocks of 5–20 while they leave.
 - `Passage`: arrival to some weeks past full numbers, and the departure; geese and cranes then fly over in a V.
 - Placement: the new species never stand on a road or deck (`IBirdWorld.OnRoad`) nor land there; perched waxwings only in a broadleaf tree
-  (`Tree(…, broadleaf)`), none without one; perched birds in the outer crown (`OnTheCrown`), not hidden in it; divers on lakes only; `ClearLoop` lifts every flying loop, the
+  (`Tree(…, broadleaf)`), none without one; perched birds in the outer crown (`OnTheCrown`), not hidden in it; the black-throated diver on lakes only (the red-throated at sea too since 2026-12-25); `ClearLoop` lifts every flying loop, the
   older species' too, over the ground, bridge decks and roofs it crosses, and terns and puffins fly only where their loop is open water.
 - `Resnap` (a cell a frame) places a group again when the map under it has changed since it was planned (`Stale`): a tile scatters its trees
   anew when its houses and roads land, water and houses come in late; birds were left in the air, in water and flying through roofs

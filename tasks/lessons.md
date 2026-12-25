@@ -2504,3 +2504,10 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-25
 - **A place kept for later is kept on the map (`Utm33`), never in scene metres.** The origin moves every 2 km. The free-drive start was a `RoutePose` in scene metres: `R` was right in every short test and kilometres
   off after a long drive. Try anything that goes back to an earlier place after 5 km, not after 500 m.
+
+## 2026-12-25 — bird counts from GBIF: which name, which key, which season
+- Moved genera: a name that is a synonym (Gulosus aristotelis, Corvus monedula, Eudromias morinellus) can give a key with no records at all, and the bird looks absent. Rule: take the accepted key from
+  `species/match`, and list the most recorded keys that no species of the game uses.
+- Kinship: a bird that shares a summer visitor's groups is gone with it. One that stays the winter needs a winter host (robin with the tits), or a winter part of its own (`Winterers`).
+- Compare shares of all bird records there and then, not counts; feeder counts in January and hidden records (gyrfalcon) still bend them: a factor of three is noise.
+- Before a bird is put somewhere new, look whether its model is in the dress of that season (red-throated diver in winter: the great northern diver's model, smaller).
