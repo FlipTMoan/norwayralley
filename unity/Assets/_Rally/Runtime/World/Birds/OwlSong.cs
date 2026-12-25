@@ -16,7 +16,7 @@ namespace Rally.World
         /// <summary>A square an owl may sing in (m), and how far off any is heard (m).</summary>
         public const float Cell = 1024f, Farthest = 2200f;
         /// <summary>No square has a greater chance than this.</summary>
-        public const float MostChance = 0.2f;
+        public const float MostChance = 0.12f;
         /// <summary>It sings for a stretch of this long (s), or is silent for one.</summary>
         public const float Bout = 420f;
 
@@ -37,9 +37,9 @@ namespace Rally.World
             float land = s.Water ? 0f : o switch
             {
                 // old deciduous and mixed woods, parks, gardens and farms in the lowlands
-                BirdSpecies.TawnyOwl => s.GroundM > 400f || below < 200f ? 0f : s.Forest >= 0.2f && !conifer ? 0.16f : s.Forest >= 0.08f && (s.HousesAround >= 3 || fields) ? 0.1f : 0f,
-                BirdSpecies.TengmalmsOwl => wild && s.GroundM > 100f ? 0.09f : 0f,
-                BirdSpecies.PygmyOwl => woods && s.HousesAround < 8 ? 0.14f : 0f,
+                BirdSpecies.TawnyOwl => s.GroundM > 400f || below < 200f ? 0f : s.Forest >= 0.2f && !conifer ? 0.09f : s.Forest >= 0.08f && (s.HousesAround >= 3 || fields) ? 0.05f : 0f,
+                BirdSpecies.TengmalmsOwl => wild && s.GroundM > 100f ? 0.05f : 0f,
+                BirdSpecies.PygmyOwl => woods && s.HousesAround < 8 ? 0.1f : 0f,
                 BirdSpecies.EagleOwl => s.HousesAround > 0 ? 0f : 0.05f * BirdRules.EagleOwlGround(s.SeaM, s.GroundM, s.TreeLineM, s.SteepM, s.DropM),
                 BirdSpecies.LongEaredOwl => fields && s.Forest >= 0.1f && s.GroundM < 350f && s.HousesAround < 25 ? 0.12f : 0f,   // farmland with groves
                 BirdSpecies.GreatGreyOwl => wild ? 0.08f : 0f,

@@ -48,6 +48,7 @@ namespace Rally.World
         /// <summary>Every frame: <paramref name="ear"/> 0..1 from BirdSong.Ear, the listener's place and turn, the scene clock and the frame's time.</summary>
         public void Update(BirdLayer birds, float ear, float3 at, quaternion turn, double seconds, in BirdTime time, float cloud, float windMs, float dt)
         {
+            if (dt <= 0f) { last = seconds; return; }   // the Help is open: the sound is paused, nothing begins
             float target = ear * BirdSong.Weather(time.PrecipMmH, windMs);
             level = math.lerp(level, target, 1f - math.exp(-dt / (target > level ? 0.8f : 0.35f)));
             if (target <= 0f && level < 0.01f)
