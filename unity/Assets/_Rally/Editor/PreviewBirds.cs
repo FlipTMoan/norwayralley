@@ -21,9 +21,9 @@ namespace Rally.Editor
     /// </summary>
     public static partial class PreviewShots
     {
-        static bool birdSurvey;
+        static bool birdSurvey, birdNoShots;
 
-        static void BirdArgs(string[] args) => birdSurvey = Array.IndexOf(args, "-previewBirds") >= 0;
+        static void BirdArgs(string[] args) { birdSurvey = Array.IndexOf(args, "-previewBirds") >= 0; birdNoShots = Array.IndexOf(args, "-previewBirdsOnly") >= 0; }   // the second: the survey without the pictures
 
         static void BirdAudit()
         {
@@ -41,8 +41,10 @@ namespace Rally.Editor
             var time = new BirdTime(local, (float)SunPosition.At(ll.Lat, ll.Lon, utc).Apparent, w.PrecipMmH, w.Fog);
             double sec = (utc - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
             var focus = FloatingOrigin.ToUtm(c);
+            RunningAgainstFresh("at once", layer, focus, sec, local, sb);
             layer.Update(focus, sec, focus, 0f, timed: false);   // every ready cell now
             for (int i = 8 * layer.CellCount; i > 0; i--) layer.Update(focus, sec, focus, 0f, timed: false);   // and the layer's own look at what the map has changed since, as some seconds of driving give it
+            RunningAgainstFresh("some seconds on", layer, focus, sec, local, sb);
 
             // independent checks against the tile world
             var tw = new TileBirdWorld(world);
@@ -142,6 +144,7 @@ namespace Rally.Editor
             File.WriteAllText(file, sb.ToString());
             Debug.Log("[birds] " + sb.ToString().Split('\n')[1] + " / " + sb.ToString().Split('\n')[sb.ToString().Split('\n').Length > 9 ? 2 : 1]);
 
+            if (birdNoShots) { Finish(0); return; }
             // shots: a wide view, then the nearest bird of each species from close by
             if (blur == null && game.Style != null && game.Style.PostProfile != null && game.Style.PostProfile.TryGet<UnityEngine.Rendering.Universal.MotionBlur>(out var mb))
             { blur = mb; blurWasActive = mb.active; mb.active = false; }
@@ -222,6 +225,43 @@ namespace Rally.Editor
                         if (glass) cam.fieldOfView = 10f;
                     }));
             step = 2;
+        }
+
+        /// <summary>
+        /// What the running game has planned, against a layer planned from nothing now that the map is in: groups only in the one or the other by species, eagles, and which facts of the cells' sites differ.
+        /// The difference should be 0; what is missing in the running game was hidden by facts read before their part of the map was in.
+        /// </summary>
+        static void RunningAgainstFresh(string when, BirdLayer layer, Utm33 focus, double sec, DateTime local, StringBuilder sb)
+        {
+            var fresh = new BirdLayer(new TileBirdWorld(world)) { Density = layer.Density, Near = layer.Near, ReserveAt = layer.ReserveAt };
+            fresh.SetDate(local); fresh.Update(focus, sec, focus, 0f, timed: false);
+            Dictionary<(long, long), BirdSite> a = new Dictionary<(long, long), BirdSite>(), b = new Dictionary<(long, long), BirdSite>(); layer.Sites(a); fresh.Sites(b);
+            var shared = new HashSet<(double, double)>();   // the cells in both, by their middle: a group belongs to its cell, also when its tree stands in the next
+            int both = 0, sea = 0, water = 0, ground = 0, houses = 0, cover = 0, shape = 0, other = 0;
+            foreach (var (k, s) in b)
+            {
+                if (!a.TryGetValue(k, out var r)) continue;
+                both++; shared.Add((s.Lat, s.Lon));
+                if (r.SeaM != s.SeaM) sea++;
+                if (r.WaterShare != s.WaterShare || r.SeaShare != s.SeaShare || r.Water != s.Water) water++;
+                if (math.abs(r.GroundM - s.GroundM) > 0.01f) ground++;
+                if (r.Houses != s.Houses || r.HousesAround != s.HousesAround || r.BuiltShare != s.BuiltShare) houses++;
+                if (r.Forest != s.Forest || r.Field != s.Field || r.TreeLineM != s.TreeLineM) cover++;
+                if (r.SteepM != s.SteepM || r.DropM != s.DropM) shape++;
+                if (r.Reserve != s.Reserve) other++;
+            }
+            var count = new SortedDictionary<string, (int run, int fresh)>(StringComparer.Ordinal);
+            void Add(string name, int run, int now) { count.TryGetValue(name, out var c); count[name] = (c.run + run, c.fresh + now); }
+            var l = new List<(BirdSpecies species, BirdMode mode, double2 anchor, BirdHabitat habitat, BirdSite site, double2[] pos, float[] y)>();
+            layer.Groups(l); foreach (var g in l) if (shared.Contains((g.site.Lat, g.site.Lon))) Add(BirdRules.Name(g.species), 1, 0);
+            l.Clear(); fresh.Groups(l); foreach (var g in l) if (shared.Contains((g.site.Lat, g.site.Lon))) Add(BirdRules.Name(g.species), 0, 1);
+            var e = new List<(long cx, long cy, EaglePlan plan, BirdSite site)>();
+            layer.Eagles(e); foreach (var x in e) Add(BirdRules.Name(x.plan.Species), 1, 0);
+            e.Clear(); fresh.Eagles(e); foreach (var x in e) Add(BirdRules.Name(x.plan.Species), 0, 1);
+            fresh.Dispose();
+            int apart = 0; var text = new StringBuilder();
+            foreach (var (name, (run, now)) in count) if (run != now) { apart += math.abs(run - now); text.Append($"; {name} {run} of {now}"); }
+            sb.AppendLine($"running against fresh, {when}: {both} cells in both, {apart} groups apart{text}; sites that differ by sea {sea}, water {water}, ground {ground}, houses {houses}, cover {cover}, shape {shape}, reserve {other}");
         }
 
         /// <summary>A camera place <paramref name="dist"/> m from a bird with no tree or house between, the sun behind it where it can be.</summary>

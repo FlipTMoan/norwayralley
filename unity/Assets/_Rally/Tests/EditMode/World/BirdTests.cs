@@ -383,12 +383,14 @@ namespace Rally.Tests.World
                 for (double n = 256 + 12.5; n < 1280; n += 25) for (double e = 12.5; e < 1024; e += 25) Houses.Add(new FootprintBox { Centre = new double2(e, n), HalfLength = 7.5f, HalfWidth = 7.5f, Height = 9f });
                 for (double n = 200; n < 1400; n += 30) for (double e = 1100; e < 1600; e += 30) Trees.Add(new double2(e, n));
             }
-            public bool Ready(Utm33 p) => true;
+            /// <summary>The tiles in the south, with the sea, are still loading.</summary>
+            public bool SouthLate;
+            public bool Ready(Utm33 p) => !(SouthLate && p.N < 0);
             /// <summary>The heights have not come: all is sea.</summary>
             public bool Flooded;
             public float Top(Utm33 p) => p.N < 0 || Flooded ? 0f : 10f;
             public float Natural(Utm33 p) => p.N < 0 || Flooded ? 0f : 10f;
-            public int Sea(Utm33 p) => p.N < 0 || Flooded ? 1 : 0;
+            public int Sea(Utm33 p) => !Ready(p) ? -1 : p.N < 0 || Flooded ? 1 : 0;
             public int Alpine(Utm33 p) => 0;
             public bool Wet(Utm33 p) => p.N < 0 || Flooded || InLake(p);
             public bool OpenWater(Utm33 p, out float surface, out bool sea)
@@ -1274,6 +1276,41 @@ namespace Rally.Tests.World
                 Assert.Greater(perched, 20);
             }
             finally { layer.Dispose(); }
+        }
+
+        /// <summary>Cells and eagles planned before the tile with the sea was in: when it comes they are as if it had been there at once, and the birds that were right stay (Reine 2026-12-25: no sea eagles).</summary>
+        [Test]
+        public void TheSeaInTheNextTileBringsItsBirdsWhenItComes()
+        {
+            var w = new TestWorld { SouthLate = true };
+            BirdLayer late = new BirdLayer(w) { Density = 30f }, right = new BirdLayer(new TestWorld()) { Density = 30f };
+            try
+            {
+                var focus = new Utm33(3500, 500);
+                List<string> Keys(BirdLayer layer)
+                {
+                    var l = new List<(BirdSpecies species, BirdMode mode, double2 anchor, BirdHabitat habitat, BirdSite site, double2[] pos, float[] y)>(); layer.Groups(l);
+                    var k = new List<string>(); foreach (var g in l) if (g.anchor.y > 0.0) k.Add($"{g.species} {g.mode} {g.anchor.x:0.0},{g.anchor.y:0.0}");
+                    var e = new List<(long cx, long cy, EaglePlan plan, BirdSite site)>(); layer.Eagles(e); foreach (var x in e) k.Add($"{x.plan.Species} {x.cx},{x.cy}");
+                    k.Sort(StringComparer.Ordinal); return k;
+                }
+                Plan(late, focus); Plan(right, focus);
+                var before = Keys(late); var want = Keys(right);
+                CollectionAssert.AreNotEqual(want, before, "without the sea");
+                w.SouthLate = false;
+                for (int i = 0; i < 4 * right.CellCount; i++) late.Update(focus, 1000, new Utm33(-99999, -99999), 0f, timed: false);
+                CollectionAssert.AreEqual(want, Keys(late), "as if the sea had been there at once");
+                int eagles = 0;
+                for (int slot = 1; slot <= 60; slot++)
+                {
+                    foreach (var l in new[] { late, right }) l.Update(focus, 1000 + slot * BirdRules.EagleSlot, new Utm33(-99999, -99999), 0f, timed: false);
+                    CollectionAssert.AreEqual(Keys(right), Keys(late), $"half hour {slot}"); if (Keys(late).Exists(x => x.StartsWith("WhiteTailedEagle"))) eagles++;
+                }
+                Assert.Greater(eagles, 0, "sea eagles by the sea");
+                int planned = late.Stats.Cells; for (int i = 0; i < 2 * right.CellCount; i++) late.Update(focus, 1000, new Utm33(-99999, -99999), 0f, timed: false);
+                Assert.AreEqual(planned, late.Stats.Cells, "and no cell is planned over and over");
+            }
+            finally { late.Dispose(); right.Dispose(); }
         }
 
         /// <summary>Cells planned as sea before the real heights came are planned again as the land they are (Værøy survey 2026-12-23).</summary>

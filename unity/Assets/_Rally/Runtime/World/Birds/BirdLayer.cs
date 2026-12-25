@@ -13,6 +13,8 @@ namespace Rally.World
     {
         /// <summary>The coarse tile's map data (cover, water, houses) is in.</summary>
         bool Ready(Utm33 p);
+        /// <summary>The 1 m ground is in there: heights and shores differ a little from the coarse tile's.</summary>
+        bool Fine(Utm33 p) => true;
         /// <summary>What a bird stands on: the drawn top (road, deck, ground; the ground over a tunnel); NaN unknown.</summary>
         float Top(Utm33 p);
         /// <summary>Natural ground a.s.l. (the loaded tile's DTM); NaN unknown.</summary>
@@ -75,6 +77,8 @@ namespace Rally.World
     {
         public const float PlanRadius = 480f, NearPlanRadius = 350f, Drop = 200f;
         public const int MaxDrawn = 160, NearMaxDrawn = 70;
+        /// <summary>A group with no place is tried again at this many visits of its cell (one cell a frame: about a minute).</summary>
+        const int WaitVisits = 60;
         /// <summary>Models (species × pose) kept in memory at most: the ones longest out of sight go first and are built again when needed.</summary>
         public const int MaxMeshes = 64;
         /// <summary>Building new models stops for the frame after this long (ms); the rest follow in the next frames, so a new place is no hitch.</summary>
@@ -100,13 +104,19 @@ namespace Rally.World
         {
             public long Cx, Cy;
             public BirdSite Site;
+            /// <summary>How much of the map was in when the site was read (<see cref="SeenByCell"/>).</summary>
+            public int Seen;
             public BirdHabitat Habitat;
             public readonly List<Group> Groups = new List<Group>();
+            /// <summary>Planned, but there was no place for them (yet: a tile's trees are scattered after its water and houses); tried again at the cell's next visits.</summary>
+            public readonly List<BirdGroup> Waiting = new List<BirdGroup>();
+            public int Tries;
         }
 
         sealed class EagleCell
         {
             public long Cx, Cy, Slot = long.MinValue;
+            public int Seen;
             public BirdSite Site;
             public float TopY;
             public bool Has;
@@ -117,7 +127,7 @@ namespace Rally.World
         readonly Material material;
         readonly Dictionary<long, Cell> cells = new Dictionary<long, Cell>();
         readonly Dictionary<long, EagleCell> eagles = new Dictionary<long, EagleCell>();
-        readonly Dictionary<long, float> seaCache = new Dictionary<long, float>();
+        readonly Dictionary<long, (float distance, int seen)> seaCache = new Dictionary<long, (float, int)>();
         readonly List<long> drop = new List<long>();
         readonly List<BirdGroup> planned = new List<BirdGroup>();
         readonly Mesh[] meshes = new Mesh[BirdRules.SpeciesCount * BirdMesh.Poses];
@@ -145,6 +155,8 @@ namespace Rally.World
         /// reserve multiplies its guilds' rates (Core/NatureReserve); the draw cap stays, nearest first.
         /// </summary>
         public Func<double, double, ReserveKind> ReserveAt;
+        /// <summary>The bundle's protected areas are loaded; they may come after the first cells are planned (null: nothing to wait for).</summary>
+        public Func<bool> ReservesIn;
         public readonly BirdStats Stats = new BirdStats();
         public int DrawnLast { get; private set; }
         public int BatchesLast { get; private set; }
@@ -243,13 +255,22 @@ namespace Rally.World
                     cells.Remove(Key(c.Cx, c.Cy));
                     break;
                 }
+                int seen = SeenByCell(mid);
+                if (seen > c.Seen) Reread(c, mid, seen);
+                if (c.Waiting.Count > 0 && c.Tries++ < WaitVisits)
+                    for (int wi = c.Waiting.Count - 1; wi >= 0; wi--)
+                    {
+                        var late = Place(c, c.Waiting[wi]);
+                        if (late == null) continue;
+                        c.Groups.Add(late); Count(late); Stats.Unplaced--; c.Waiting.RemoveAt(wi);
+                    }
                 for (int gi = c.Groups.Count - 1; gi >= 0; gi--)
                 {
                     var g = c.Groups[gi];
                     if (Stale(g))
                     {
                         var again = Place(c, g.G);
-                        if (again != null) c.Groups[gi] = again; else c.Groups.RemoveAt(gi);
+                        if (again != null) c.Groups[gi] = again; else { c.Groups.RemoveAt(gi); c.Waiting.Add(g.G); c.Tries = 0; Stats.Unplaced++; }
                         continue;
                     }
                     if (g.Mode != BirdMode.Ground) continue;
@@ -262,6 +283,55 @@ namespace Rally.World
                     }
                 }
                 break;
+            }
+        }
+
+        /// <summary>
+        /// How many of the 25 map tiles round a place are in with their water and houses. A site is read as soon as its own tile is in, while its neighbours are still loading: the sea 300 m off
+        /// in the next tile, the houses across the border and the land's shape may be unknown then. When more are in, it is read again (owner 2026-12-25; Reine: no sea eagles beside the sea).
+        /// </summary>
+        int Seen(Utm33 p)
+        {
+            int n = ReservesIn != null && ReservesIn() ? 1 : 0;
+            for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) if (world.Ready(p + new double2(i * (double)TileScheduler.CoarseSize, j * (double)TileScheduler.CoarseSize))) n++;
+            return n;
+        }
+
+        void Count(Group g) { Stats.Groups[(int)g.G.Species]++; Stats.Birds[(int)g.G.Species] += g.M.Length; }
+
+        /// <summary>The same for a cell, with the 1 m ground at the 25 points where its site reads heights and water.</summary>
+        int SeenByCell(Utm33 c)
+        {
+            int n = Seen(c);
+            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (world.Fine(c + new double2(i * BirdRules.Cell / 3.0, j * BirdRules.Cell / 3.0))) n++;
+            for (int i = 0; i < 16; i++) if (world.Fine(c + Around(i))) n++;
+            return n;
+        }
+
+        /// <summary>Eight points 300 m round a cell's middle, then eight at 600 m.</summary>
+        static double2 Around(int i) { float a = i * (math.PI / 4f), r = i < 8 ? 300f : 600f; return new double2(r * math.sin(a), r * math.cos(a)); }
+
+        /// <summary>Reads a cell's site again. Groups the new site plans as before stay as they are, in the air or on the ground; only the others go or come.</summary>
+        void Reread(Cell c, Utm33 mid, int seen)
+        {
+            if (!SiteAt(c.Cx, c.Cy, mid, out var site)) return;
+            c.Seen = seen;
+            if (site.Equals(c.Site)) return;
+            c.Site = site; c.Habitat = BirdRules.HabitatOf(site);
+            planned.Clear();
+            BirdRules.PlanCell(c.Cx, c.Cy, site, date, Density, planned);
+            var had = new List<Group>(c.Groups);
+            Stats.Unplaced -= c.Waiting.Count; c.Groups.Clear(); c.Waiting.Clear(); c.Tries = 0;
+            foreach (var g in planned)
+            {
+                var same = had.Find(h => h.G.Seed == g.Seed && h.G.Species == g.Species && h.G.Mode == g.Mode && h.G.Count == g.Count);
+                if (same == null)
+                {
+                    same = Place(c, g);
+                    if (same == null) { c.Waiting.Add(g); Stats.Unplaced++; continue; }
+                    Count(same);
+                }
+                c.Groups.Add(same);
             }
         }
 
@@ -296,16 +366,15 @@ namespace Rally.World
             var c = new Utm33((cx + 0.5) * BirdRules.Cell, (cy + 0.5) * BirdRules.Cell);
             if (!world.Ready(c)) return false;
             if (!SiteAt(cx, cy, c, out var site)) return false;
-            var cell = new Cell { Cx = cx, Cy = cy, Site = site, Habitat = BirdRules.HabitatOf(site) };
+            var cell = new Cell { Cx = cx, Cy = cy, Site = site, Seen = SeenByCell(c), Habitat = BirdRules.HabitatOf(site) };
             planned.Clear();
             BirdRules.PlanCell(cx, cy, site, date, Density, planned);
             foreach (var g in planned)
             {
                 var grp = Place(cell, g);
-                if (grp == null) { Stats.Unplaced++; continue; }
+                if (grp == null) { cell.Waiting.Add(g); Stats.Unplaced++; continue; }
                 cell.Groups.Add(grp);
-                Stats.Groups[(int)g.Species]++;
-                Stats.Birds[(int)g.Species] += grp.M.Length;
+                Count(grp);
             }
             cells[key] = cell;
             Stats.Cells++;
@@ -337,7 +406,7 @@ namespace Rally.World
             float hi = g, lo = g, deep = g;   // the shape of the land round it: eight heights at 300 m, eight at 600 m, those that are loaded
             for (int i = 0; i < 16; i++)
             {
-                float a = i * (math.PI / 4f), r = i < 8 ? 300f : 600f, q = world.Natural(c + new double2(r * math.sin(a), r * math.cos(a)));
+                float q = world.Natural(c + Around(i));
                 if (float.IsNaN(q)) continue;
                 if (i < 8) { hi = math.max(hi, q); lo = math.min(lo, q); }
                 deep = math.min(deep, q);
@@ -358,9 +427,10 @@ namespace Rally.World
         public float SeaDistance(Utm33 p)
         {
             long k = Key(CellOf(p.E, 512f), CellOf(p.N, 512f));
-            if (seaCache.TryGetValue(k, out float d)) return d;
             var c = new Utm33((CellOf(p.E, 512f) + 0.5) * 512.0, (CellOf(p.N, 512f) + 0.5) * 512.0);
-            d = BirdRules.FarSea;
+            int seen = Seen(c);
+            if (seaCache.TryGetValue(k, out var known) && known.seen >= seen) return known.distance;
+            float d = BirdRules.FarSea;
             foreach (float r in SeaRings)
             {
                 int n = r == 0f ? 1 : 12;
@@ -372,7 +442,7 @@ namespace Rally.World
                 }
                 if (found) { d = math.max(0f, r - 256f); break; }
             }
-            seaCache[k] = d;
+            seaCache[k] = (d, seen);
             return d;
         }
 
@@ -595,10 +665,12 @@ namespace Rally.World
                 for (int i = -1; i <= 1; i++)
                 {
                     long cx = ex + i, cy = ey + j, key = Key(cx, cy);
-                    if (!eagles.TryGetValue(key, out var e))
+                    bool known = eagles.TryGetValue(key, out var e);
+                    int seen = !known || (resnap + 3 * j + i) % 9 == 0 ? Seen(new Utm33((cx + 0.5) * BirdRules.EagleCell, (cy + 0.5) * BirdRules.EagleCell)) : 0;   // one of the nine a frame
+                    if (!known || seen > e.Seen)
                     {
                         if (!EagleSite(cx, cy, out var site, out float top)) continue;
-                        eagles[key] = e = new EagleCell { Cx = cx, Cy = cy, Site = site, TopY = top };
+                        eagles[key] = e = new EagleCell { Cx = cx, Cy = cy, Site = site, TopY = top, Seen = seen };
                     }
                     if (e.Slot == slot) continue;
                     e.Slot = slot;
@@ -993,6 +1065,9 @@ namespace Rally.World
                 }
         }
 
+        /// <summary>Every planned cell and its site (survey).</summary>
+        public void Sites(Dictionary<(long, long), BirdSite> output) { foreach (var c in cells.Values) output[(c.Cx, c.Cy)] = c.Site; }
+
         /// <summary>The eagles planned for the current slot (survey).</summary>
         public void Eagles(List<(long cx, long cy, EaglePlan plan, BirdSite site)> output) { foreach (var e in eagles.Values) if (e.Has) output.Add((e.Cx, e.Cy, e.Plan, e.Site)); }
 
@@ -1021,6 +1096,7 @@ namespace Rally.World
         public TileBirdWorld(TileWorld world) { this.world = world; verge = new TileVergeWorld(world, null, null); }
 
         public bool Ready(Utm33 p) => world.FeaturesIn(p) && world.BuildingsAt(p) != null;
+        public bool Fine(Utm33 p) => world.FineIn(p);
 
         bool Loaded(Utm33 p) => world.IsLoaded(FloatingOrigin.ToWorldXZ(p));
 
