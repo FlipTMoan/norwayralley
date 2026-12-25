@@ -38,6 +38,18 @@ namespace Rally.Tests.Edit.Gameplay
             => StartSnap.Find(g, new Utm33(e, n), radius, guide, out pos, out yaw, out hit);
 
         [Test]
+        public void ARouteStartsInTheRightHandLane()
+        {
+            var g = Graph(Way(1, "secondary", 1000, 0, 400), Way(2, "residential", 1300, 0, 400));
+            Assert.IsTrue(StartSnap.InLane(g, new Utm33(1000, 200), new double2(0.05, 1), out var north, out _));
+            Assert.IsTrue(StartSnap.InLane(g, new Utm33(1000, 200), new double2(0.05, -1), out var south, out _));
+            Assert.Greater(north.x, 1000.8, "northwards: the lane east of the middle"); Assert.Less(south.x, 999.2, "southwards: the lane west of it");
+            Assert.AreEqual(200, north.y, 0.1); Assert.AreEqual(200, south.y, 0.1);
+            Assert.IsFalse(StartSnap.InLane(g, new Utm33(1000, 200), new double2(1, 0), out _, out _), "the nearest road crosses the route: stay on the route's line");
+            Assert.IsFalse(StartSnap.InLane(g, new Utm33(1010, 200), new double2(0, 1), out _, out _), "no road under the start");
+        }
+
+        [Test]
         public void TheFreeStartStaysOnTheMapWhenTheOriginMoves()
         {
             // 2026-12-25: RECOVER after 5 km of free drive put the car in a field: the start was kept in scene metres and the origin moves every 2 km.

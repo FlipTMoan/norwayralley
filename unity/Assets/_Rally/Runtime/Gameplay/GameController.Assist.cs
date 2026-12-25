@@ -63,6 +63,21 @@ namespace Rally.Gameplay
             return SpeedLimitRule.KmhAt(d.Signs.SpeedLimits, p, heading);
         }
 
+        /// <summary>
+        /// A route driven alone starts in the right-hand lane (traffic is on by default since 2026-12-24; the route's line is the road's middle).
+        /// Not from a link's <c>at</c> (that spot is exact), not on a grid (a race, a room), not where another road than the route's is nearest.
+        /// </summary>
+        void PlaceInLane()
+        {
+            if (stage == null || resume != null || raceOn || InRoom || car == null) return;
+            var at = FloatingOrigin.ToUtm(car.State.Pos.xz);
+            var way = (double2)CarSim.Forward(car.State.Yaw);
+            if (!StartSnap.InLane(roads, at, way, out var pos, out float yaw)) return;
+            var u = new Utm33(pos.x, pos.y);
+            car.ResetTo(FloatingOrigin.ToWorldXZ(u), yaw, StartSnap.Level(roads, u));
+            RallyLog.Info(FormattableString.Invariant($"start: in the right-hand lane, {math.length(u.Minus(at)):0.0} m from the road's middle"));
+        }
+
         /// <summary>RECOVER and R (owner 2026-12-25): the car repaired and back at the start, the clock at zero.</summary>
         void Recover() { Restart(); Say("REPAIRED - BACK AT THE START", 2f); }
 
