@@ -35,6 +35,29 @@ namespace Rally.Tests.World
             return math.distance(p, s.A + t * ab);
         }
 
+        /// <summary>Owner 2026-12-25, Hardangerfjorden: a line mapped with a tower on each shore, 1.4 km apart, had three made-up towers standing in the fjord.</summary>
+        [Test]
+        public void NoPoleInTheFjord_TheWiresHangFromShoreToShore_AndClearADeck()
+        {
+            var f = new Features(); var line = new PowerLine { Id = 1, Kind = "line" }; var o = new Utm33(0, 0);
+            foreach (float x in new[] { 60f, 100f, 800f, 1500f, 1540f }) line.Points.Add(new Utm33(x, 1000));   // the middle one is a bend in the water
+            f.PowerLines.Add(line); bool Water(float2 p) => p.x > 150 && p.x < 1450; var poles = new List<PowerPole>(); var wires = new List<WireSpan>();
+            PowerLines.Build(f, o, 2048, poles, wires);
+            Assert.Greater(poles.FindAll(p => Water(p.Pos)).Count, 2, "as it was");
+            PowerLines.Build(f, o, 2048, poles, wires, null, Water, p => 20);
+            Assert.AreEqual(4, poles.Count); Assert.IsEmpty(poles.FindAll(p => Water(p.Pos)));
+            var across = wires.FindAll(w => math.distance(w.A, w.B) > 1000); Assert.AreEqual(3, across.Count, "one span over the fjord, three conductors");
+            foreach (var w in across) Assert.Greater(20 + w.Ha - w.Sag, 10, "not in the water");
+            // A bridge under the line: over a low deck the wires pass as they are, over one 28 m up they are drawn tight, at their own height they are left out.
+            List<WireSpan> Over(float deck)
+            {
+                var roads = new List<CarveSegment> { new CarveSegment { A = new float2(800, 900), B = new float2(800, 1100), Ha = deck, Hb = deck, HalfWidth = 6, Flags = CarveSegment.DeckOnly } };
+                PowerLines.Build(f, o, 2048, poles, wires, roads, Water, p => 20); return wires.FindAll(w => math.distance(w.A, w.B) > 1000);
+            }
+            Assert.AreEqual(across[0].Sag, Over(5)[0].Sag, 1e-3f); var tight = Over(28); Assert.AreEqual(3, tight.Count); Assert.Less(tight[0].Sag, across[0].Sag);
+            Assert.GreaterOrEqual(20 + tight[0].Ha - tight[0].Sag, 28 + PowerLines.OverDeck - 0.01f); Assert.IsEmpty(Over(38)); Assert.AreEqual(1, PowerLines.SpansOverDecks); Assert.AreEqual(3, Over(80).Count, "far under a high deck");
+        }
+
         [Test]
         public void HPoleOnPrimaryRoad_Rv2_SlidesOffTheRoad()
         {

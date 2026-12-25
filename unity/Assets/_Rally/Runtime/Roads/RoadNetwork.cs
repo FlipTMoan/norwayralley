@@ -678,7 +678,9 @@ namespace Rally.Roads
                 double EndAt(Utm33 p)
                 {
                     double y = JoinAt(p); long k = RoadGraph.NodeKey(p);
-                    return double.IsNaN(y) && splits && DeckSplit(k, deckEnds, nodeCount) ? SplitY(k) : y;
+                    if (!double.IsNaN(y)) return y;
+                    if (!splits) return BridgeTable.InsideY(new double2(p.E, p.N));   // a split on a large bridge: its surveyed height
+                    return DeckSplit(k, deckEnds, nodeCount) ? SplitY(k) : y;
                 }
                 var chain = DeckChain(way, deckEnds, nodeCount);
                 if (chain.Count < 2) return DeckProfile(raw, ground, wet, UnderPasses(way, raw), EndAt(way.Nodes[0]), EndAt(way.Nodes[way.Nodes.Count - 1]));
@@ -825,7 +827,10 @@ namespace Rally.Roads
                         if (tagged)
                         {
                             var core = new bool[n]; for (int i = 0; i < n; i++) core[i] = true;
-                            Bridges.MarkSpans(arc, core, piece.Bridge, piece.Pier, PierBlocked(way, samples, spec.Half, piece.Min, piece.Max, out var lines));
+                            var blocked = PierBlocked(way, samples, spec.Half, piece.Min, piece.Max, out var lines);
+                            Bridges.MarkSpans(arc, core, piece.Bridge, piece.Pier, blocked);
+                            if (BridgePiers.For(way.Id, out var register)) BridgePiers.Place(register, S, piece.Pier, blocked);   // as many as the register's longest span leaves room for
+                            if (BridgeTable.Of(samples, out int b0, out int b1) != null) Array.Clear(piece.Pier, b0, b1 - b0 + 1);   // a large bridge: its towers and piers are BridgeShapes'
                             piece.PierAxis = PierAxes(samples, piece.Pier, lines);
                             for (int i = 0; i < n; i++) piece.Bridge[i] = true;
                         }
@@ -868,6 +873,7 @@ namespace Rally.Roads
                     if (Over()) { Mark(); yield return null; sw.Restart(); }
                 }
             }
+            var approaches = BridgeTable.On ? BridgeApproaches(net.Pieces, target, fixedH) : null;
             Phase(1);
             // ---- Border pins: both regions fit the way alone over the same raw window.
             for (int pi = 0; pi < net.Pieces.Count; pi++)
@@ -878,7 +884,7 @@ namespace Rally.Roads
                     if (e == 0 ? pc.StartsWayEnd : pc.EndsWayEnd) continue;
                     int i = e == 0 ? 0 : pc.Points.Count - 1;
                     if (!double.IsNaN(fixedH[pi][i])) continue;   // a deck or a tube: its own profile
-                    fixedH[pi][i] = BorderPin(pc.Raw, pc.S[i], pc.Class, ground);
+                    fixedH[pi][i] = BorderPin(pc.Raw, pc.S[i], pc.Class, ground, approaches != null && approaches.TryGetValue(pc.Way, out var up) ? up : null);
                 }
                 if (Over()) { Mark(); yield return null; sw.Restart(); }
             }
@@ -1487,6 +1493,64 @@ namespace Rally.Roads
             return core;
         }
 
+        /// <summary>How far (m) the roads beyond a large bridge's end are looked at (<see cref="BridgeApproaches"/>), and the steepest their ground may fall or rise from it.</summary>
+        internal const double ApproachReach = 160, ApproachGrade = 0.06;
+
+        /// <summary>
+        /// The roads up to a large bridge (2026-12-25). Its ends stand at the surveyed height (<see cref="BridgeTable.Crown"/>); the terrain model
+        /// has the real embankment beside the water half washed out, metres lower, and the fit pulled the road down to it: 10-40 % right behind
+        /// the deck. The ground the fit pulls towards lies within <see cref="ApproachGrade"/> of the deck's end along every road that runs on from
+        /// it. Found from the table and the ways alone, so a region that does not hold the bridge does the same with a road it shares.
+        /// Returns per way the ends it runs on from: at its start or end, the deck's height, and the metres from the deck to there.
+        /// </summary>
+        public static Dictionary<long, List<(bool start, double y, double d)>> BridgeApproaches(List<NetPiece> pieces, List<double[]> target, List<double[]> fixedH)
+        {
+            Dictionary<long, List<(bool start, double y, double d)>> found = null; Dictionary<long, List<(NetPiece way, bool start)>> ends = null;
+            var from = new List<(long node, double y)>(); var ways = new HashSet<long>(LongKeys.Comparer);
+            bool Road(NetPiece pc) => pc.Tunnel == TunnelKind.None && !Bridges.IsBridgeTag(pc.Raw.Tags) && pc.Raw.Nodes.Count > 1;
+            foreach (var pc in pieces)
+                if (Road(pc) && ways.Add(pc.Way))
+                    for (int e = 0; e < 2; e++)
+                    {
+                        var p = pc.Raw.Nodes[e == 0 ? 0 : pc.Raw.Nodes.Count - 1]; double y = BridgeTable.EndY(new double2(p.E, p.N)); long k = RoadGraph.NodeKey(p);
+                        if (!double.IsNaN(y) && !from.Exists(x => x.node == k)) from.Add((k, y));
+                    }
+            if (from.Count == 0) return null;
+            ends = new Dictionary<long, List<(NetPiece, bool)>>(LongKeys.Comparer); ways.Clear(); found = new Dictionary<long, List<(bool, double, double)>>(LongKeys.Comparer);
+            foreach (var pc in pieces)
+                if (Road(pc) && ways.Add(pc.Way))
+                    for (int e = 0; e < 2; e++) { long k = RoadGraph.NodeKey(pc.Raw.Nodes[e == 0 ? 0 : pc.Raw.Nodes.Count - 1]); if (!ends.TryGetValue(k, out var l)) ends[k] = l = new List<(NetPiece, bool)>(2); l.Add((pc, e == 0)); }
+            foreach (var (node0, y) in from)
+            {
+                var seen = new HashSet<long>(LongKeys.Comparer); var next = new Queue<(long node, double d)>(); next.Enqueue((node0, 0));
+                while (next.Count > 0)
+                {
+                    var (node, d) = next.Dequeue();
+                    if (ends.TryGetValue(node, out var here))
+                        foreach (var (pc, start) in here)
+                        {
+                            if (!seen.Add(pc.Way)) continue;
+                            if (!found.TryGetValue(pc.Way, out var l)) found[pc.Way] = l = new List<(bool, double, double)>(1);
+                            l.Add((start, y, d)); double far = d + pc.RawLength;
+                            if (far < ApproachReach) next.Enqueue((RoadGraph.NodeKey(pc.Raw.Nodes[start ? pc.Raw.Nodes.Count - 1 : 0]), far));
+                        }
+                }
+            }
+            for (int pi = 0; pi < pieces.Count; pi++)
+                if (found.TryGetValue(pieces[pi].Way, out var l))
+                    for (int i = 0; i < target[pi].Length; i++)
+                        if (double.IsNaN(fixedH[pi][i])) target[pi][i] = Approach(target[pi][i], pieces[pi].S[i], pieces[pi].RawLength, l);
+                        else if (pieces[pi].Bridge != null && pieces[pi].Bridge[i]) fixedH[pi][i] = Approach(fixedH[pi][i], pieces[pi].S[i], pieces[pi].RawLength, l);   // a causeway the terrain model has under water, spanned like a bridge (Lepsøybrua: the road began 16 m under the deck's end)
+            return found;
+        }
+
+        /// <summary>The ground <paramref name="g"/> at a way's station <paramref name="s"/>, kept within <see cref="ApproachGrade"/> of the large bridges' ends the way runs on from.</summary>
+        static double Approach(double g, double s, double len, List<(bool start, double y, double d)> from)
+        {
+            if (from != null) foreach (var (start, y, d0) in from) { double d = d0 + (start ? s : len - s); if (d < ApproachReach) g = math.clamp(g, y - ApproachGrade * d, y + ApproachGrade * d); }
+            return g;
+        }
+
         /// <summary>A tagged bridge's deck over its whole raw line: the existing deck grading (bank to bank, smoothed, arch, clearance).</summary>
         static (double[] st, double[] h) DeckProfile(List<double2> raw, Func<Utm33, float> ground, Func<double2, bool> wet, List<(double s, double ground, double reach)> under,
             double y0 = double.NaN, double y1 = double.NaN)
@@ -1512,6 +1576,7 @@ namespace Rally.Roads
                 return gg;
             }
             Bridges.ApplyProfile(pts, st, h, spans, wetAt, Under);
+            BridgeTable.Crown(pts, st, h, !double.IsNaN(y0), !double.IsNaN(y1));   // a large bridge: the road's surveyed vertical curve (2026-12-24)
             Bridges.KeepHeadroom(st, h, under);   // over the roads passing under it (2026-12-09)
             return (st, h);
         }
@@ -1521,7 +1586,7 @@ namespace Rally.Roads
 
         /// <summary>The height where a way crosses a region border: the way alone fitted over ±PinWindow of its raw line, sampled every
         /// 5 m from the crossing (the same samples, ground and weights whichever region asks).</summary>
-        static double BorderPin(RoadWay way, double sX, byte cls, Func<Utm33, float> ground)
+        static double BorderPin(RoadWay way, double sX, byte cls, Func<Utm33, float> ground, List<(bool start, double y, double d)> approach = null)
         {
             var raw = new List<double2>(way.Nodes.Count);
             foreach (var p in way.Nodes) raw.Add(new double2(p.E, p.N));
@@ -1542,7 +1607,7 @@ namespace Rally.Roads
                 while (seg > 0 && rawSt[seg] > s) seg--;
                 double t = math.saturate((s - rawSt[seg]) / math.max(1e-9, rawSt[seg + 1] - rawSt[seg]));
                 var p = math.lerp(raw[seg], raw[seg + 1], t);
-                g.Add(math.max(RoadGraph.MinGradeGround, ground(new Utm33(p.x, p.y))) + mound); at.Add(k * step);
+                g.Add(Approach(math.max(RoadGraph.MinGradeGround, ground(new Utm33(p.x, p.y))) + mound, s, len, approach)); at.Add(k * step);
             }
             if (g.Count < 3) return g[zero];
             return NetworkFit.FitLine(g, at, Lambda(cls), GroundWeight)[zero];

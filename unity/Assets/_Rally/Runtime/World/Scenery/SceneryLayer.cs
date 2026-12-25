@@ -45,6 +45,8 @@ namespace Rally.World
             public GameObject Go;
             public Mesh Props, Wires;
             public Features Features;
+            /// <summary>A pole beyond the tile whose water was not known when this was built.</summary>
+            public Utm33? Unknown;
         }
 
         readonly Transform parent;
@@ -68,6 +70,8 @@ namespace Rally.World
         readonly List<CarveSegment> powerRoads = new List<CarveSegment>();
         /// <summary>The roads a power tile's poles keep off are read this far (m) beyond the tile (a span starting in it ends at a pole outside).</summary>
         const double PowerRoadMargin = 100;
+        /// <summary>A power tile's spans can end this far (m) outside it: a fjord's width.</summary>
+        const float PowerNear = 2048;
         public int Boulders { get; private set; }
 
         public SceneryLayer(Transform parent, ISceneryWorld source)
@@ -399,7 +403,7 @@ namespace Rally.World
                     if (k.RectDistance(focus) > PowerRadius) continue;
                     var f = source.FeaturesAt(k.Origin + new double2(k.SizeM / 2, k.SizeM / 2));
                     if (f == null) continue;
-                    if (power.TryGetValue(k, out var t) && t.Features == f) continue;
+                    if (power.TryGetValue(k, out var t) && t.Features == f && (t.Unknown == null || source.FeaturesAt(t.Unknown.Value) == null)) continue;
                     jobIsPower = true; powerKey = k; building = null;
                     job = PowerSteps(k, f);
                     return true;
@@ -412,10 +416,14 @@ namespace Rally.World
             powerRoads.Clear();
             source.Segments(new Bounds25833(k.Origin.E - PowerRoadMargin, k.Origin.N - PowerRoadMargin, k.Origin.E + k.SizeM + PowerRoadMargin, k.Origin.N + k.SizeM + PowerRoadMargin), k.Origin, powerRoads);
             yield return null;
-            var steps = PowerLines.Steps(f, k.Origin, k.SizeM, poles, spans, powerRoads);
+            // Poles beyond this tile decide its spans too: where such a pole's tile is not in yet, the tile is built again when it is.
+            Utm33? unknown = null;
+            Utm33 At(float2 p) => k.Origin + new double2(p.x, p.y);
+            bool Water(float2 p) { var u = At(p); if (unknown == null && source.FeaturesAt(u) == null && math.all(p > -PowerNear) && math.all(p < k.SizeM + PowerNear)) unknown = u; return source.InWater(u); }
+            var steps = PowerLines.Steps(f, k.Origin, k.SizeM, poles, spans, powerRoads, Water, p => source.Ground(At(p)));
             while (steps.MoveNext()) yield return null;
             yield return null;
-            var t = new PowerTile { Features = f };
+            var t = new PowerTile { Features = f, Unknown = unknown };
             if (poles.Count > 0)
             {
                 float lo = float.PositiveInfinity, hi = float.NegativeInfinity;
@@ -435,7 +443,7 @@ namespace Rally.World
                 var pr = Part(t.Go.transform, null, t.Props, powerProps, 1);
                 if (pr != null) pr.shadowCastingMode = ShadowCastingMode.On;
                 Part(t.Go.transform, null, t.Wires, powerWires, 2);
-                RallyLog.Info($"scenery: {k} power lines: {poles.Count} poles, {spans.Count} wire spans");
+                RallyLog.Info($"scenery: {k} power lines: {poles.Count} poles, {spans.Count} wire spans{(PowerLines.SpansOverDecks > 0 ? $", {PowerLines.SpansOverDecks} left out over bridge decks" : "")}");
             }
             if (power.TryGetValue(k, out var old)) DestroyPower(old);
             power[k] = t;
@@ -493,6 +501,7 @@ namespace Rally.World
         public void Obstacles(Bounds25833 bounds, List<double3> output) => verge.Obstacles(bounds, output);
         public void Houses(Bounds25833 bounds, List<FootprintBox> output) => verge.Houses(bounds, output);
         public Features FeaturesAt(Utm33 p) => world.FeaturesAt(p);
+        public bool InWater(Utm33 p) => world.InMappedWater(p) || world.FeaturesAt(p) != null && world.BaseHeightAt(p) < 0.1f;   // the terrain model's sea is 0
 
         public void Shores(Bounds25833 b, Utm33 anchor, List<ShoreEdge> output)
         {

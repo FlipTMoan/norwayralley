@@ -98,6 +98,7 @@ namespace Rally.Editor
             floatSurvey = Array.IndexOf(args, "-previewFloat") >= 0; floatAt = Arg(args, "-previewFloatAt");   // PreviewFloat.cs: no house hanging in the air (2026-12-16)
             boatSurvey = Array.IndexOf(args, "-previewBoats") >= 0;   // PreviewBoats.cs: boats off land, roads, ferry lines and each other (2026-12-16)
             BirdArgs(args);   // PreviewBirds.cs: birds where they belong, their cost, close-ups (2026-12-17)
+            BridgeArgs(args);   // PreviewBridges.cs: large bridges: feet, towers and cables off every road, rail and house (2026-12-24)
             SportsArgs(args);   // PreviewSports.cs: sports areas drawn, none on a road (2026-12-17)
             scenerySpec = Arg(args, "-previewScenery");   // PreviewForest.cs
             forestSurvey = Array.IndexOf(args, "-previewForest") >= 0;   // PreviewForest.cs: the drawn crowns against the forest map (2026-12-23)
@@ -250,7 +251,10 @@ namespace Rally.Editor
                         if (boatSurvey) { BoatAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBoats
                         if (windLevels != null) { WindPlan(); step = 80; return; }   // -previewWind: the water and trees in each wind (PreviewWind.cs)
                         if (birdSurvey) { BirdAudit(); return; }   // -previewBirds (PreviewBirds.cs): the survey, then its own shots
-                        if (worksShots) { step = 95; return; }   // -previewWorks (PreviewWorks.cs)
+                        if (worksShots) { step = 96; return; }   // -previewWorks (PreviewWorks.cs)
+                        if (bridgeSet != null || pierSet != null) { step = 95; return; }   // -previewBridgeSet: large bridges anywhere, from the bundle (PreviewBridges.cs)
+                        if (powerSurvey) { PowerAudit(); if (!bridgeSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewPower (PreviewBridges.cs)
+                        if (bridgeSurvey) { BridgeAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBridges (PreviewBridges.cs)
                         if (sportsSurvey) { SportsAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSports (PreviewSports.cs)
                         if (forestSurvey) { ForestAudit(); if (!bench && scenerySpec == null && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewForest
                         if (cemeterySurvey) { CemeteryAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewCemetery
@@ -297,10 +301,13 @@ namespace Rally.Editor
                         BenchPlan();
                         step = 10;
                         return;
+                    case 95:   // -previewBridgeSet (PreviewBridges.cs)
+                        if (BridgeSetTick()) Finish(0);
+                        return;
                     case 90:   // -previewInside (PreviewInside.cs)
                         InsideTick(now);
                         return;
-                    case 95:   // -previewWorks (PreviewWorks.cs)
+                    case 96:   // -previewWorks (PreviewWorks.cs)
                         WorksTick(now);
                         return;
                     case 80:   // -previewWind (PreviewWind.cs)
