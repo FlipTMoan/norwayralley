@@ -134,7 +134,7 @@ namespace Rally.Editor
             sb.AppendLine(FormattableString.Invariant($"birds at {ll.Lat:0.0000},{ll.Lon:0.0000}, {local:yyyy-MM-dd HH:mm} local, sun {time.SunDeg:0.0} deg, rain {time.PrecipMmH:0.0} mm/h, fog {time.Fog:0.00}, density x{layer.Density:0.#}, {(layer.Near ? "NEAR" : "FULL")}"));
             sb.AppendLine("layer: " + layer.Stats);
             sb.AppendLine($"cells {layer.CellCount}; habitats: city {habitats[0]}, town {habitats[1]}, farm {habitats[2]}, forest {habitats[3]}, open {habitats[4]}, mountain {habitats[5]}, water {habitats[6]} (groups)");
-            for (int k = 0; k < BirdRules.SpeciesCount; k++) if (!BirdRules.Eagle((BirdSpecies)k)) sb.AppendLine($"  {BirdRules.Name((BirdSpecies)k)}: {gcount[k]} groups, {birds[k]} birds");
+            for (int k = 0; k < BirdRules.Planned; k++) if (!BirdRules.Eagle((BirdSpecies)k)) sb.AppendLine($"  {BirdRules.Name((BirdSpecies)k)}: {gcount[k]} groups, {birds[k]} birds");
             foreach (var e in eagleList) sb.AppendLine(FormattableString.Invariant($"  eagle: {BirdRules.Name(e.plan.Species)} in 2 km cell {e.cx},{e.cy} (sea {e.site.SeaM:0} m, ground {e.site.GroundM:0} m, relief {e.site.ReliefM:0} m, lat {e.site.Lat:0.00}){(e.plan.Pair ? ", a pair" : "")}"));
             sb.AppendLine($"survey: in_house {inHouse}, in_water {inWater}, off_ground {offGround}, perched_no_tree {noTree}, pigeon_outside_city {pigeonOut}, sparrow_not_built_up {sparrowOut}, gull_where_none {gullInland}, duck_or_gull_not_on_open_water {offWater}, not_here_or_not_now {outOfSeason}, new_species_on_road {onRoad}, flying_through {through} of {loops.Count}, waxwing_not_in_broadleaf {waxwingNoLeaf}, eagle_wrong_place {eagleWrong}");
             sb.AppendLine(FormattableString.Invariant($"cost: update+pose {poseMs:0.000} ms/frame (editor, {frames} frames), drawn {drawn} birds in {batches} draw calls; plan from nothing {planMs:0.0} ms for {cells} cells; managed {(m1 - m0) / 1024.0:0} KB for the planned cells; meshes {meshBytes / 1024.0:0.0} KB ({BirdRules.SpeciesCount * BirdMesh.Poses} when all are built); a model built in {buildSum / (BirdRules.SpeciesCount * BirdMesh.Poses):0.000} ms on average, worst {buildWorst:0.00} ms ({worstModel}), {over1} over 1 ms"));
@@ -151,7 +151,7 @@ namespace Rally.Editor
             shots.Enqueue(("01_chase_capture", () => { if (rig != null) rig.enabled = false; }));
             float2 fwd = math.normalizesafe(((float3)car.forward).xz);
             shots.Enqueue(("40_birds_wide", () => Look(c.xz - fwd * 8f, 3f, c.xz + fwd * 120f, 6f)));
-            for (int k = 0; k < BirdRules.SpeciesCount; k++)
+            for (int k = 0; k < BirdRules.Planned; k++)
             {
                 var sp = (BirdSpecies)k;
                 if (BirdRules.Eagle(sp)) continue;
@@ -210,6 +210,17 @@ namespace Rally.Editor
                     cam.transform.position = p;
                     cam.transform.rotation = Quaternion.LookRotation(new Vector3(e.x, e.y, e.z) - p, Vector3.up);
                 }));
+            if (eagleList.Count > 0)   // as the driver sees it: from the ground 80 m to its side, and the same through a 6x glass (last: the field of view stays)
+                foreach (bool glass in new[] { false, true })
+                    shots.Enqueue((glass ? "41_birds_eagle_ground_6x" : "41_birds_eagle_ground", () =>
+                    {
+                        if (layer.EaglesDrawn.Count == 0) return;
+                        var e = layer.EaglesDrawn[0]; var xz = new float2(e.x - 56f, e.z - 56f);
+                        var p = new Vector3(xz.x, world.HeightAt(xz) + 1.4f, xz.y);
+                        cam.transform.position = p;
+                        cam.transform.rotation = Quaternion.LookRotation(new Vector3(e.x, e.y, e.z) - p, Vector3.up);
+                        if (glass) cam.fieldOfView = 10f;
+                    }));
             step = 2;
         }
 

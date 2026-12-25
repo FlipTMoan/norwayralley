@@ -2697,6 +2697,12 @@ screen-wide, one path for WebGPU and WebGL 2.
   | black-throated diver (1–2) | – | – | – | – | – | – | lakes over 100 m a.s.l. 0.2 | 20 Apr–8 May … 1 Sep–5 Oct |
   | pink-footed goose (20–50), 40 % in a V | – | – | inner Trondheimsfjord 0.6, Vesterålen 0.4, west coast 0.15 | – | – | – | – | 12 Apr–20 May, 9 Sep–22 Oct; Vesterålen 2–28 May; west coast 19 Sep–6 Nov |
 
+- **Females, fingers and flecks** (2026-12-25). 33 hens and `GreatNorthernDiverSummer` follow the 159 values that can be planned (`BirdRules.Planned`), models only. `BirdNames.HenOf` / `SpeciesOf` pair them;
+  `BirdModels.Hens.cs` builds a hen from the male's `Form` in her own paint. `BirdRules.Female(species, member, group seed, date)` says who is one: `HenShare` 0.5 alternates (pairs), other shares are spread through the
+  flock by the golden ratio; winter: goldeneye 0.6, scoters 0.4, blackbird 0.35, siskin, redpoll and crossbill 0.6 (but April to June), goosander and merganser 0.6 from October; songbirds 0.65 July to September
+  (young birds look like hens), migrants 0.3 in April. `Eclipse`: when the drakes are brown. The shares are general knowledge, not counts. The plans did not move by a bit (`ThePlansAreAsTheyWereBeforeTheFemales`).
+  `Form.Fingers` / `FingerLong`: feathers a side and their length (share of the half span; the wing ends before them, `Tip` wide), five vertices each; `Round`: a rounded end. `Flecks`: small triangles on breast and neck, squares on the
+  closed wing. Legs are two crossed strips. At most 200 vertices still.
 - **The 25 common birds** (2026-12-23, evening, `tasks/plan_20261223_common_birds.md`; values after `EiderHen`) are not planned beside the others but share their
   groups: `PlanCell` plans the hosts as before (`HostRate`), then `KinFor` turns a seeded share of a host's groups (`Share`: by habitat, latitude, height, season)
   into its neighbours, in the same place, with their own mode and flock size (`Kinship`):

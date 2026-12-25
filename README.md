@@ -40,6 +40,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | Reindeer herding areas and seasonal pastures | **Landbruksdirektoratet** (Reindrift) | NLOD | bundle |
 | Wild reindeer areas, carnivore management areas (bear, wolf) | **Miljødirektoratet** | NLOD 2.0 / NLOD | bundle |
 | Protected areas — national parks, nature reserves, bird sanctuaries, landscape protection areas: more birds and animals there (2026-12-21) | **Miljødirektoratet** Naturbase, Naturvernområder (ArcGIS REST, fetched once) | NLOD 2.0 | bundle (`wildlife/areas.gtwa`, layer `protected`) |
+| How the females of ducks and songbirds and the wing ends of birds of prey look (2026-12-25, Unity): read, models built in code | **Wikipedia**, the species' articles (en.wikipedia.org) | CC BY-SA 4.0 (facts only, no text or pictures) | in the build |
 | Glaciers | **NVE** glacier inventory 2018–19 (Bre2) | NLOD | bundle |
 | Place names on the status line: towns, villages, cities, city districts and suburbs (2026-12-21) | **© OpenStreetMap contributors** (Geofabrik extract, `place=*` nodes and areas, Oslo's bydeler `admin_level=9`) | ODbL | bundle |
 | Norway's land borders and economic zone (route map) | **© OpenStreetMap contributors** (Geofabrik extract) | ODbL | bundle |

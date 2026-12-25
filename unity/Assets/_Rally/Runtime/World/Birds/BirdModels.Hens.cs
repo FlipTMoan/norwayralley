@@ -88,7 +88,7 @@ namespace Rally.World
                 }
                 case BirdSpecies.KingEiderHen:   // a warm rusty brown, the bill dark and without the shield
                 {
-                    Color rust = C(0.50f, 0.33f, 0.20f), bark = C(0.30f, 0.19f, 0.12f), fawn = C(0.60f, 0.43f, 0.28f);
+                    Color rust = C(0.42f, 0.30f, 0.20f), bark = C(0.27f, 0.19f, 0.13f), fawn = C(0.50f, 0.38f, 0.27f);
                     Duck(bark, rust, rust, bark, fawn, fawn, bark, C(0.22f, 0.21f, 0.20f));
                     f.Inner = rust; f.Band = none; f.Bar = C(0.70f, 0.62f, 0.52f); f.Bill = 0.09f; f.BillDeep = 0.036f;
                     break;
