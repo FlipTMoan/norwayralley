@@ -94,7 +94,7 @@ namespace Rally.Roads
                 for (int k = -2; k <= 2; k++)
                 {
                     var p = P(s, k * Half / 2, 0);
-                    if (Roads.Nearest(new Utm33(B.Origin.x + p.x, B.Origin.y + p.z), 14, RoadLayer.Ground, out var h) && !h.Tunnel && !h.Bridge && h.Distance < h.Flat + 1.5f) room = math.min(room, top - h.RoadY - RoadConstants.OverpassClearance - 0.3f);
+                    if (Roads.Nearest(new Utm33(B.Origin.x + p.x, B.Origin.y + p.z), 14, RoadLayer.Ground, out var h) && !h.Tunnel && !h.Bridge && h.Distance < h.Flat + 1.5f) room = math.min(room, top - h.RoadY - RoadConstants.OverpassClearance - 0.5f);
                 }
                 return math.max(1.1f, room);
             }

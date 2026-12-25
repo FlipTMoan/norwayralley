@@ -38,6 +38,8 @@ namespace Rally.World
         public const float OverDeck = 8f, UnderDeck = 5f;
         /// <summary>Spans left without wires in the last <see cref="Steps"/>: they would hang across a bridge deck.</summary>
         public static int SpansOverDecks;
+        /// <summary>A conductor hangs at least this far (m) over water.</summary>
+        public const float OverWater = 5f;
 
         /// <summary>
         /// No pole in the water (owner 2026-12-25, Hardangerfjorden: towers evenly between two mapped ones stood in the fjord): the wires hang
@@ -62,6 +64,19 @@ namespace Rally.World
                 if (line - sag * hang > deck + OverDeck || line < deck - UnderDeck) continue;
                 if (line < deck + OverDeck) return float.NaN;
                 sag = math.min(sag, (line - deck - OverDeck) / math.max(hang, 1e-3f));
+            }
+            return sag;
+        }
+
+        /// <summary>The sag a span may have to hang <see cref="OverWater"/> over the water it crosses, or NaN when it cannot, however tight.</summary>
+        static float SagOverWater(float2 a, float2 b, float ya, float yb, float sag, Func<float2, bool> water, Func<float2, float> ground)
+        {
+            int n = math.clamp((int)(math.distance(a, b) / 40f), 1, 40); if (n < 3) return sag;   // an ordinary span: its poles are high enough
+            for (int i = 1; i < n; i++)
+            {
+                float t = i / (float)n; var p = math.lerp(a, b, t); if (!water(p)) continue;
+                float room = math.lerp(ya, yb, t) - ground(p) - OverWater; if (room < 0) return float.NaN;
+                sag = math.min(sag, room / (4 * t * (1 - t)));
             }
             return sag;
         }
@@ -107,6 +122,8 @@ namespace Rally.World
                     {
                         sag = SagOverDecks(pts[i], pts[i + 1], ground(pts[i]) + h, ground(pts[i + 1]) + h, sag, roads);
                         if (float.IsNaN(sag)) { SpansOverDecks++; continue; }
+                        if (water != null) sag = SagOverWater(pts[i], pts[i + 1], ground(pts[i]) + h, ground(pts[i + 1]) + h, sag, water, ground);
+                        if (float.IsNaN(sag)) continue;
                     }
                     int segs = math.clamp((int)math.ceil(span / 12f), 2, 16);
                     foreach (float o in offsets)
