@@ -2504,3 +2504,5 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-25
 - **A place kept for later is kept on the map (`Utm33`), never in scene metres.** The origin moves every 2 km. The free-drive start was a `RoutePose` in scene metres: `R` was right in every short test and kilometres
   off after a long drive. Try anything that goes back to an earlier place after 5 km, not after 500 m.
+- **Something that lives along a road needs a survey of its whole way, not pictures of where it starts.** The first walkers looked right in every picture; the survey of 170 km of their ways found shoulders 3 m over the ground
+  by bridges and shoulders on the next road's carriageway. Ask the ground at every 5 m when the way is built, and keep the survey (`-previewPeople`).

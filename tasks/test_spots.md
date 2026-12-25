@@ -154,3 +154,12 @@ Found by comparing the coarse ground (`dem/`, Kartverket DTM 10 2021) with the f
 | 61.37598, 10.27122 | Losna by the E6 | `dem/` was right (181 m); the 1 m tile had a slope up to 254 m over the lake | the same, in `fine/` | the same | fixed in the data (rel10) |
 | 60.53506, 9.15570 | Hallingdalselva by road 7 | `dem/` was right (152 m); the 1 m tile had a hill of 190 m over the river | the same | the same | fixed in the data (rel10) |
 | 60.14503, 11.39563 | pit by the E16 | `dem/` had a pit of 142 m, filled in since (173 m) | Where the two models differ by more than 6 m over 60 m or more on land, `dem/` takes the 1 m model | the same | fixed in the data (rel10) |
+
+## Cyclists and pedestrians (2026-12-25)
+
+Survey: `-previewPeople` with `&people=near` (people.txt): the ways of both kinds every 60 m of the small roads round a start; all fault counts must be 0.
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 61.11916, 10.45843 | by a bridge, Lillehammer | the walker's shoulder was 2.8 m over the ground (the road below the bridge) | the ground where somebody goes is his road's own banked surface within 0.35 m, else he takes the carriageway's edge or stops | the survey | fixed |
+| 58.14200, 7.99673 | Kristiansand | the shoulder lay on another road's carriageway alongside | nobody goes on a neighbouring carriageway; where the road goes on in a wider way he follows that one's edge | the survey | fixed |
