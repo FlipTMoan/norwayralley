@@ -84,8 +84,40 @@ namespace Rally.Editor
             float rise = 0f; for (float x = -60; x < s.Length + 60; x += 10) rise = math.max(rise, math.abs(s.RoadY(x + 10) - s.RoadY(x)) / 10f);
             sb.Insert(0, $"works: length {s.Length:0} m, road {s.Half * 2:0.0} m, free lane {RoadworksSite.FreeWidth:0.0} m, {s.PostedKmh} to {s.Kmh} km/h, steepest {rise * 100:0.0} %, cycle {s.Timing.Cycle:0.0} s, clearing {s.Timing.AllRed:0.0} s; samples {samples} in_free_lane {hits.Count + loose} posts {posts} posts_on_road {onRoad}\n");
             foreach (var h in hits) sb.AppendLine("  in the free lane: " + h);
+            WorksPlaces(sb);
             File.WriteAllText(Path.Combine(outDir, "works.txt"), sb.ToString());
             Debug.Log("PreviewShots roadworks: " + sb.ToString().TrimEnd());
+        }
+
+        /// <summary>How many of the loaded map tiles have a place for a site at all, on which class of road, and the road that is fit for one: with one tile
+        /// in nine chosen a week in summer this gives how often a driver meets one.</summary>
+        static void WorksPlaces(StringBuilder sb)
+        {
+            if (!(world.Roads is RoadGraph g)) return;
+            int tiles = 0, found = 0; var classes = new int[6]; double ms = 0, worst = 0, eligible = 0, main = 0;
+            var refused = new SortedDictionary<string, int>();
+            foreach (var key in new List<TileKey>(world.Tiles.Keys))
+            {
+                if (key.Kind != TileKind.Coarse || !g.HasTile(key)) continue;
+                tiles++;
+                var b = key.Bounds;
+                foreach (long node in g.LinkNodes) foreach (var l in g.LinksFrom(node))
+                {
+                    if (l.From > l.To || l.RoadClass > 3) continue;
+                    for (int i = 0; i + 1 < l.Points.Count; i++) if (b.Contains(new Utm33(l.Points[i].x, l.Points[i].y))) { double d = math.distance(l.Points[i], l.Points[i + 1]); main += d; if (RoadworksPlanner.RoadFits(l)) eligible += d; }
+                }
+                var plan = new RoadworksPlanner(g);
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var site = plan.Plan(key, 1384);
+                ms += watch.Elapsed.TotalMilliseconds; worst = math.max(worst, watch.Elapsed.TotalMilliseconds);
+                foreach (var kv in plan.Refused) { refused.TryGetValue(kv.Key, out int n); refused[kv.Key] = n + kv.Value; }
+                if (site == null) continue;
+                found++;
+                var near = g.NearestLink(new Utm33(site.Mid.x, site.Mid.y), 5, out _, true); if (near != null) classes[math.min(5, (int)near.RoadClass)]++;
+            }
+            sb.Append($"places: tiles {tiles}, with a place {found} (trunk {classes[0]}, primary {classes[1]}, secondary {classes[2]}, tertiary {classes[3]}); roads down to tertiary {main / 1000:0.0} km, fit for a site {eligible / 1000:0.0} km; planning {ms / math.max(1, tiles):0.0} ms a tile, worst {worst:0.0}; refused:");
+            foreach (var kv in refused) sb.Append($" {kv.Key} {kv.Value}");
+            sb.AppendLine();
         }
     }
 }
