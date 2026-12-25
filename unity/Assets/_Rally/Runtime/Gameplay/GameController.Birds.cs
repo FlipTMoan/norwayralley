@@ -5,6 +5,7 @@ using Rally.Core;
 using Rally.Geo;
 using Rally.World;
 using Unity.Mathematics;
+using UnityEngine;
 
 namespace Rally.Gameplay
 {
@@ -21,6 +22,7 @@ namespace Rally.Gameplay
     {
         BirdLayer birds;
         TileBirdWorld birdWorld;
+        BirdChoir choir;
         float nextBirdScene, nextBirdLog = 60f;
         BirdTime birdTime;
         static readonly DateTime BirdEpoch = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -74,9 +76,20 @@ namespace Rally.Gameplay
             birds.Update(FloatingOrigin.ToUtm(cameraPos), sec, FloatingOrigin.ToUtm(carPos), car != null ? math.abs(car.State.Speed) : 0f);
             birds.Draw(cameraPos, sec, birdTime);
             FrameProbe.Stop("birds.update", t0);
+            UpdateBirdsong(cameraPos, sec);
         }
 
-        void DisposeBirds() { birds?.Dispose(); birds = null; birdWorld?.Dispose(); birdWorld = null; }
+        /// <summary>The birds near the car are heard with its engine off, faintly over an idling one (World/Birds/BirdSong, BirdChoir); from the first tap on, as the engine.</summary>
+        void UpdateBirdsong(float3 cameraPos, double sec)
+        {
+            if (audio == null || !audio.Started) return;
+            choir ??= new BirdChoir();
+            choir.Near = birds.Near;
+            float ear = BirdSong.Ear(car.EngineOff, math.abs(car.State.Speed), audio.InTunnel);
+            choir.Update(birds, ear, cameraPos, Camera.main != null ? (quaternion)Camera.main.transform.rotation : quaternion.identity, sec, birdTime, Sky.Weather.Cloud, Sky.Weather.WindMs, UnityEngine.Time.deltaTime);
+        }
+
+        void DisposeBirds() { choir?.Dispose(); choir = null; birds?.Dispose(); birds = null; birdWorld?.Dispose(); birdWorld = null; }
 
         /// <summary>The birds layer (review shots, surveys); null when off.</summary>
         public BirdLayer Birds => birds;

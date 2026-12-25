@@ -1,0 +1,256 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using Rally.Core;
+using Rally.World;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Rally.Tests.World
+{
+    /// <summary>
+    /// The birds heard with the engine off (owner 2026-12-25): how far, when, who and how often; the sounds' format; and the player in the made-up world of
+    /// BirdTests with tones in place of the recordings.
+    /// </summary>
+    public class BirdSongTests
+    {
+        static BirdTime At(int month, int hour, float sun, float rain = 0f) => new BirdTime(new DateTime(2026, month, 10, hour, 0, 0), sun, rain);
+
+        /// <summary>The format's writer, as Tools/birdsong.py: for each block the predictor and the step that miss least.</summary>
+        static byte[] Encode(float[] x, int rate)
+        {
+            var d = new List<byte> { (byte)(rate / 1000) };
+            int px1 = 0, px2 = 0;
+            for (int b = 0; b + BirdSong.Block <= x.Length; b += BirdSong.Block)
+            {
+                double best = double.MaxValue; byte[] take = null; int t1 = 0, t2 = 0;
+                for (int f = 0; f < 16; f++)
+                    for (int shift = 0; shift < 13; shift++)
+                    {
+                        var o = new byte[1 + BirdSong.Block / 2]; o[0] = (byte)(shift << 4 | f);
+                        int x1 = px1, x2 = px2; double miss = 0;
+                        for (int i = 0; i < BirdSong.Block && miss < best; i++)
+                        {
+                            int want = (int)(x[b + i] * 32767f), guess = (BirdSong.A1[f] * x1 + BirdSong.A2[f] * x2) >> 6;
+                            int q = math.clamp((int)math.round((want - guess) / (float)(1 << shift)), -8, 7);
+                            int v = math.clamp((q << shift) + guess, -32768, 32767);
+                            miss += (double)(want - v) * (want - v);
+                            x2 = x1; x1 = v;
+                            o[1 + i / 2] |= (byte)((q & 15) << (4 * (i & 1)));
+                        }
+                        if (miss < best) { best = miss; take = o; t1 = x1; t2 = x2; }
+                    }
+                d.AddRange(take); px1 = t1; px2 = t2;
+            }
+            return d.ToArray();
+        }
+
+        static float[] Tone(float hz, float seconds, int rate = 22050)
+        {
+            var x = new float[(int)(seconds * rate)];
+            for (int i = 0; i < x.Length; i++) x[i] = 0.7f * math.sin(2f * math.PI * hz * i / rate) * math.saturate(i / 400f);
+            return x;
+        }
+
+        static readonly byte[] Placeholder = Encode(Tone(3000f, 1.5f), 22050);
+
+        [Test]
+        public void TheFormatKeepsAWhistle([Values(400f, 1000f, 2500f, 4000f, 6500f, 8000f)] float hz)
+        {
+            var x = Tone(hz, 0.4f);
+            var y = BirdSong.Decode(Encode(x, 22050), out int rate);
+            Assert.AreEqual(22050, rate);
+            double s = 0, n = 0;
+            for (int i = 0; i < y.Length; i++) { s += x[i] * x[i]; n += (x[i] - y[i]) * (x[i] - y[i]); }
+            Assert.Greater(10 * Math.Log10(s / n), 25, $"{hz} Hz");
+            Assert.AreEqual(11025, Rate(Encode(Tone(400f, 0.1f, 11025), 11025)));
+        }
+
+        static int Rate(byte[] d) { BirdSong.Decode(d, out int rate); return rate; }
+
+        [Test]
+        public void QuieterWithDistanceToNothing()
+        {
+            Assert.AreEqual(1f, BirdSong.Gain(0f, 150f));
+            for (float d = 0; d < 150f; d += 10f) Assert.Greater(BirdSong.Gain(d, 150f), BirdSong.Gain(d + 10f, 150f));
+            Assert.AreEqual(0f, BirdSong.Gain(150f, 150f)); Assert.AreEqual(0f, BirdSong.Gain(400f, 150f));
+            foreach (var far in new[] { BirdSpecies.Crane, BirdSpecies.BlackThroatedDiver, BirdSpecies.Cuckoo, BirdSpecies.WhiteTailedEagle })
+                Assert.Greater(BirdSong.Voice(far).Range, 2.5f * BirdSong.Usual, $"{far} carries far");
+        }
+
+        [Test]
+        public void HeardWithTheEngineOff()
+        {
+            Assert.AreEqual(1f, BirdSong.Ear(true, 0f, false));
+            Assert.That(BirdSong.Ear(false, 0f, false), Is.InRange(0.05f, 0.3f), "faint over an idling engine");
+            Assert.AreEqual(0f, BirdSong.Ear(false, 8f, false), "driving");
+            Assert.AreEqual(0f, BirdSong.Ear(true, 0f, true), "in a tunnel");
+            Assert.AreEqual(1f, BirdSong.Weather(0f, 3f)); Assert.AreEqual(0f, BirdSong.Weather(3f, 3f), "heavy rain"); Assert.AreEqual(0f, BirdSong.Weather(0f, 15f), "strong wind");
+        }
+
+        [Test]
+        public void MostSongAtDawnInSpring()
+        {
+            var v = BirdSong.Voice(BirdSpecies.Chaffinch);
+            float dawn = BirdSong.Share(v, At(5, 5, 5f)), noon = BirdSong.Share(v, At(5, 13, 45f)), evening = BirdSong.Share(v, At(5, 20, 5f)), october = BirdSong.Share(v, At(10, 13, 20f));
+            Assert.Greater(dawn, evening); Assert.Greater(evening, noon); Assert.Greater(noon, october); Assert.Greater(october, 0f);
+            Assert.IsFalse(v.Sings(10)); Assert.IsTrue(v.Sings(5));
+        }
+
+        // --- owls (owner 2026-12-25: "early spring owl hooting based on realistic locations on clear quiet nights") ----------------
+
+        static OwlSite Site(double lat, double lon, float ground = 200, float sea = 60000, float forest = 0.6f, bool conifer = true, bool fields = false, int houses = 0, float steep = 8, float treeLine = 900)
+            => new OwlSite { Lat = lat, Lon = lon, GroundM = ground, SeaM = sea, Forest = forest, Conifer = conifer, Fields = fields, Houses = houses, Steep = steep, TreeLineM = treeLine };
+
+        [Test]
+        public void OwlsWhereTheyLive()
+        {
+            var eastForest = Site(60.8, 11.4, 350); var westForest = Site(60.8, 6.4, 350); var park = Site(59.92, 10.72, 40, 2000, 0.3f, false, false, 20); var farm = Site(59.6, 10.9, 60, 9000, 0.15f, false, true, 3);
+            var cliff = Site(64.2, 10.2, 40, 200, 0.05f, false, false, 0, 70, 350); var plateau = Site(60.3, 7.6, 1200, 60000, 0f, false);
+            Assert.Greater(OwlSong.Chance(Owl.Tengmalm, eastForest), 3f * OwlSong.Chance(Owl.Tengmalm, westForest), "the conifer forests of the east first");
+            Assert.Greater(OwlSong.Chance(Owl.Pygmy, eastForest), 0f);
+            Assert.Greater(OwlSong.Chance(Owl.Tawny, park), 0f, "old trees in a town"); Assert.Greater(OwlSong.Chance(Owl.Tawny, farm), 0f);
+            var northPark = park; northPark.Lat = 69.6; northPark.Lon = 18.9; Assert.AreEqual(0f, OwlSong.Chance(Owl.Tawny, northPark), "no tawny owls in the north");
+            Assert.Greater(OwlSong.Chance(Owl.LongEared, farm), 0f); Assert.AreEqual(0f, OwlSong.Chance(Owl.LongEared, eastForest));
+            Assert.Greater(OwlSong.Chance(Owl.Eagle, cliff), 0f, "cliffs by the sea");
+            var flat = cliff; flat.Steep = 5; Assert.AreEqual(0f, OwlSong.Chance(Owl.Eagle, flat)); Assert.AreEqual(0f, OwlSong.Chance(Owl.Eagle, eastForest));
+            var oslofjord = cliff; oslofjord.Lat = 59.1; oslofjord.Lon = 10.5; Assert.AreEqual(0f, OwlSong.Chance(Owl.Eagle, oslofjord), "not on the Oslofjord");
+            Assert.Greater(OwlSong.Chance(Owl.GreatGrey, eastForest), 0f, "Hedmark"); Assert.AreEqual(0f, OwlSong.Chance(Owl.GreatGrey, Site(59.6, 9.2, 350)), "not in Telemark");
+            Assert.AreEqual(0f, OwlSong.Chance(Owl.Ural, eastForest)); Assert.That(OwlSong.Chance(Owl.Ural, Site(61.2, 12.4, 400)), Is.InRange(0.001f, 0.03f), "very rare, along the border");
+            foreach (Owl o in Enum.GetValues(typeof(Owl)))
+            {
+                Assert.AreEqual(0f, OwlSong.Chance(o, plateau), $"{o} above the tree line");
+                foreach (var s in new[] { eastForest, westForest, park, farm, cliff }) Assert.LessOrEqual(OwlSong.Chance(o, s), OwlSong.MostChance);
+            }
+            Assert.AreEqual(OwlSong.Count, Enum.GetValues(typeof(Owl)).Length);
+        }
+
+        [Test]
+        public void OwlsInEarlySpringOnStillClearNights()
+        {
+            foreach (Owl o in Enum.GetValues(typeof(Owl)))
+            {
+                Assert.Greater(OwlSong.Season(o, 60.5, new DateTime(2026, 3, 20)), 0.9f, $"{o} in March");
+                foreach (int month in new[] { 6, 7, 8, 11, 12 }) Assert.AreEqual(0f, OwlSong.Season(o, 60.5, new DateTime(2026, month, 15)), $"{o} month {month}");
+                Assert.AreEqual(0f, OwlSong.Hours(o, 25f), $"{o} by day");
+            }
+            Assert.AreEqual(1f, OwlSong.Hours(Owl.Tengmalm, -30f)); Assert.AreEqual(0f, OwlSong.Hours(Owl.Pygmy, -30f), "the pygmy owl at dusk"); Assert.AreEqual(1f, OwlSong.Hours(Owl.Pygmy, -4f));
+            Assert.Greater(OwlSong.Hours(Owl.Eagle, -8f), 0.9f);
+            Assert.AreEqual(1f, OwlSong.Calm(0.1f, 0f, 0f, 2f));
+            Assert.AreEqual(0f, OwlSong.Calm(0.9f, 0f, 0f, 2f), "clouds"); Assert.AreEqual(0f, OwlSong.Calm(0.1f, 0.5f, 0f, 2f), "rain or snow"); Assert.AreEqual(0f, OwlSong.Calm(0.1f, 0f, 0f, 6f), "wind"); Assert.AreEqual(0f, OwlSong.Calm(0.1f, 0f, 0.9f, 1f), "fog");
+        }
+
+        [Test]
+        public void OwlsAreRareAndTheSameForAll()
+        {
+            FloatingOrigin.Set(new Utm33(600, 640));
+            var a = new BirdLayer(new BirdTests.TestWorld()); var b = new BirdLayer(new BirdTests.TestWorld());
+            try
+            {
+                var la = new List<BirdLayer.NightOwl>(); var lb = new List<BirdLayer.NightOwl>();
+                int nights = 0, second = 0, all = 0;
+                for (int d = 0; d < 60; d++)
+                {
+                    var evening = new DateTime(2026, 3, 1, 22, 0, 0).AddDays(d);
+                    a.Owls(new Utm33(1300, 700), evening, la, 99);
+                    b.Owls(new Utm33(1400, 800), evening.AddHours(4), lb, 99);   // another player, after midnight
+                    Assert.AreEqual(la.Count, lb.Count);
+                    foreach (var o in la) Assert.IsTrue(lb.Exists(x => x.Seed == o.Seed && x.At.Equals(o.At) && x.Answer.Equals(o.Answer)));
+                    if (la.Count > 0) nights++;
+                    foreach (var o in la) { all++; if (o.Answers) second++; }
+                }
+                Debug.Log($"owls in the made-up world: {nights} of 60 nights, {all} owls, {second} answered");
+                Assert.Less(nights, 60, "some nights are silent");
+            }
+            finally { a.Dispose(); b.Dispose(); }
+            int on = 0;
+            for (int i = 0; i < 2000; i++) if (OwlSong.Singing(77, i * 60.0, 1f)) on++;
+            Assert.That(on / 2000f, Is.InRange(0.3f, 0.8f), "stretches of song and long pauses");
+            Assert.IsFalse(OwlSong.Singing(77, 1e6, 0f));
+        }
+
+        [Test]
+        public void PhrasesDoNotHangOnTheFrameRate()
+        {
+            for (ulong seed = 1; seed < 20; seed++)
+            {
+                int Count(double step) { int n = 0; for (int i = 0; i * step < 600.0; i++) if (BirdSong.Begins(seed * 7919, 9f, 0.8f, 1e8 + i * step, 1e8 + (i + 1) * step)) n++; return n; }
+                int fast = Count(0.25), slow = Count(1.0);
+                Assert.AreEqual(fast, slow, "the same phrases at four ticks a second and at one");
+                Assert.That(fast, Is.InRange(30, 75), "some 53 of the 67 nine second stretches in ten minutes");
+            }
+        }
+
+        [Test]
+        public void NeverWhollyInOneEar()
+        {
+            var right = BirdChoir.Heard(new float3(50f, 0f, 0f)); var left = BirdChoir.Heard(new float3(-50f, 0f, 1f)); var behind = BirdChoir.Heard(new float3(1f, 0f, -80f));
+            Assert.That(right.x, Is.InRange(0.8f, 0.9f)); Assert.That(left.x, Is.InRange(-0.9f, -0.8f)); Assert.Less(behind.z, -0.9f);
+            Assert.AreEqual(1f, math.length(BirdChoir.Heard(new float3(3f, 40f, 9f))), 1e-3f);
+        }
+
+        /// <summary>Every sound in the game belongs to a bird with a voice, and all together they are small.</summary>
+        [Test]
+        public void TheSoundsAreOfBirdsWithAVoice()
+        {
+            long bytes = 0;
+            foreach (var t in Resources.LoadAll<TextAsset>("Birdsong"))
+            {
+                bytes += t.bytes.Length;
+                var name = t.name.Split('_');
+                bool owl = name[0].EndsWith("Owl") && Enum.TryParse(name[0].Substring(0, name[0].Length - 3), out Owl _);
+                Assert.IsTrue((owl || (Enum.TryParse(name[0], out BirdSpecies s) && BirdSong.Voice(s).Range > 0f)) && (name[1] == "song" || name[1] == "call"), t.name);
+                var x = BirdSong.Decode(t.bytes, out int rate);
+                Assert.That(x.Length / (float)rate, Is.InRange(0.2f, 12f), t.name + " length");
+                float peak = 0f; foreach (float v in x) peak = math.max(peak, math.abs(v));
+                Assert.That(peak, Is.InRange(0.2f, 1f), t.name + " peak");
+            }
+            Assert.LessOrEqual(bytes, 2 * 1024 * 1024, "2 MB for all");
+        }
+
+        [Test]
+        public void TheBirdsNearAreHeardAndFadeWhenDriving()
+        {
+            FloatingOrigin.Set(new Utm33(600, 640));
+            var world = new BirdTests.TestWorld();
+            var layer = new BirdLayer(world) { Density = 20f };
+            var choir = new BirdChoir();
+            var asked = new HashSet<string>();
+            choir.Load = name => { asked.Add(name); return Placeholder; };
+            try
+            {
+                var here = new Utm33(600, 640); var ear = new float3(0f, 12f, 0f); var time = At(5, 6, 8f);
+                layer.SetDate(time.Local);
+                double t = 1000;
+                int most = 0;
+                void Run(float level, float seconds)
+                {
+                    for (float s = 0; s < seconds; s += 0.05f, t += 0.05)
+                    {
+                        layer.Update(here, t, here, 0f, false);
+                        layer.Draw(ear, t, time, null, false);
+                        choir.Update(layer, level, ear, quaternion.identity, t, time, 0.2f, 2f, 0.05f);
+                        most = math.max(most, choir.Sounding);
+                    }
+                }
+                Run(0f, 5f);
+                Assert.AreEqual(0, asked.Count, "driving: nothing is read");
+                Run(1f, 60f);
+                Assert.Greater(asked.Count, 2, "a town in May: several species");
+                Assert.That(most, Is.InRange(2, BirdChoir.MaxVoices));
+                Assert.LessOrEqual(choir.Clips, BirdChoir.MaxClips);
+                var singers = new List<BirdLayer.Singer>(); layer.Singers(ear, singers);
+                foreach (var s in singers) Assert.Less(s.Distance, BirdSong.Voice(s.Species).Range);
+                foreach (var name in asked) Assert.Greater(layer.Stats.Groups[(int)(BirdSpecies)Enum.Parse(typeof(BirdSpecies), name.Split('_')[0])], 0, name + ": only birds that are there");
+                Run(0f, 4f);
+                Assert.AreEqual(0, choir.Sounding, "driving off");
+                Run(0f, 25f);
+                Assert.AreEqual(0, choir.Clips, "nothing is held on the drive");
+                choir.Near = true; most = 0;
+                Run(1f, 60f);
+                Assert.That(most, Is.InRange(1, BirdChoir.NearMaxVoices)); Assert.LessOrEqual(choir.Clips, BirdChoir.NearMaxClips);
+            }
+            finally { choir.Dispose(); layer.Dispose(); }
+        }
+    }
+}

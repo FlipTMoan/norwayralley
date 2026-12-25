@@ -370,7 +370,7 @@ namespace Rally.Tests.World
             Assert.AreEqual(BirdLayer.NearMaxDrawn / 2, BirdLayer.DrawCap(true, 0.5f));
         }
 
-        sealed class TestWorld : IBirdWorld
+        internal sealed class TestWorld : IBirdWorld
         {
             public readonly List<FootprintBox> Houses = new List<FootprintBox>();
             public readonly List<double2> Trees = new List<double2>();
@@ -398,6 +398,7 @@ namespace Rally.Tests.World
             }
             public float TreeLine(Utm33 p) => 900f;
             public float Forest(Utm33 p, out bool field) { field = p.E > 2000; return p.E > 1100 && p.E < 1600 ? 0.5f : 0.05f; }
+            public int Stand(Utm33 p) => LandcoverSplat.SpeciesSpruce;
             public bool HouseCell(long cx, long cy, out int count, out float area)
             {
                 count = 0; area = 0f;
