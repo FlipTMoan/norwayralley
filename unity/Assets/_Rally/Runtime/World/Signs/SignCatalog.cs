@@ -755,6 +755,46 @@ namespace Rally.World
             return new SignDesign { Key = "930", Shape = PlateShape.Rect, WidthMm = widthMm, HeightMm = h, CornerMm = 10, Paint = c => BarrierFields(c) };
         }
 
+        /// <summary>The fluorescent yellow-green of temporary signs at roadworks (N301 3.1.1.3: "gul bunnfarge" means this colour).</summary>
+        public static readonly Color Fluorescent = Hex(0xD6E80E);
+
+        /// <summary>A design as it stands at roadworks: yellow-green where the permanent sign is white (warning signs, 362, the plates under them, 930).</summary>
+        public static SignDesign Temporary(SignDesign d)
+            => new SignDesign { Key = "T" + d.Key, Shape = d.Shape, WidthMm = d.WidthMm, HeightMm = d.HeightMm, CornerMm = d.CornerMm, Supplementary = d.Supplementary, Paint = c => { d.Paint(c); c.WhiteTo(Fluorescent); } };
+
+        /// <summary>
+        /// The faces of a roadworks site's boards and cones on one sheet (one atlas cell, so one material): two temporary 906 marker boards
+        /// (red with yellow-green stripes falling to the side the traffic passes on: left, then right), a cone's (940) side unrolled with its two white
+        /// bands, and the red and yellow-green fields of the temporary 930 barrier. Where each lies: the rects below (mm: x, y, w, h).
+        /// </summary>
+        public static SignDesign WorksSheet()
+            => new SignDesign { Key = "Tworks", Shape = PlateShape.Rect, WidthMm = 960, HeightMm = 1040, CornerMm = 0, Paint = c =>
+            {
+                WorksStripes(c, 0, true); WorksStripes(c, 320, false);
+                c.Rect(620, 0, 340, 1040, 0, Hex(0xE8401C)); c.Rect(620, 140, 170, 150, 0, White); c.Rect(620, 400, 170, 110, 0, White);
+                c.Rect(790, 0, 170, 520, 0, Red); c.Rect(790, 520, 170, 520, 0, Fluorescent);
+            } };
+        public static readonly float4 SheetLeft = new float4(20, 20, 250, 1000), SheetRight = new float4(340, 20, 250, 1000), SheetCone = new float4(660, 20, 80, 750),
+            SheetRed = new float4(830, 40, 90, 440), SheetYellow = new float4(830, 560, 90, 440);
+
+        static void WorksStripes(SignCanvas c, float x, bool passLeft)
+        {
+            const float w = 290, step = 180;
+            float fall = passLeft ? -w : w;
+            c.Rect(x, 0, w, 1040, 0, Red);
+            for (float y = -w * 2; y < 1040 + w * 2; y += step * 2)
+                c.Polygon(new[] { new float2(x, y), new float2(x + w, y + fall), new float2(x + w, y + fall + step), new float2(x, y + step) }, Fluorescent);
+        }
+
+        /// <summary>560.615 "Ved rødt lys stopp her" with an arrow to the place, about 5 m before temporary lights (N301 3.4.3.2).</summary>
+        public static SignDesign StopHere()
+            => new SignDesign { Key = "T560.615", Shape = PlateShape.Rect, WidthMm = 800, HeightMm = 800, CornerMm = 30, Paint = c =>
+            {
+                c.Fill(Black); c.Rect(18, 18, 764, 764, 20, Fluorescent);
+                c.Text("Ved rødt lys", 400, 150, 100, Black, true, 700); c.Text("stopp her", 400, 310, 100, Black, true, 700);
+                c.Arrow(new[] { new float2(560, 430), new float2(250, 700) }, 60, 150, Black);
+            } };
+
         static void BarrierFields(SignCanvas c)
         {
             float w = c.WidthMm, h = c.HeightMm;

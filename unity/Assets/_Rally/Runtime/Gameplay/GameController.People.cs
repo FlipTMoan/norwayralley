@@ -150,7 +150,7 @@ namespace Rally.Gameplay
                 float when = float.TryParse(peopleLink, NumberStyles.Float, CultureInfo.InvariantCulture, out _) ? 1f : PeopleRules.When(w.Plan.Kind, PeopleNow(w.At));
                 if (w.Plan.Keep * PeopleRules.MaxPerKm >= rate * when) continue;
                 var path = peopleRoads.Build(w.Plan.Kind, l, at);
-                if (path != null) ComeOut(w.Plan, path);
+                if (path != null && !PathInWorks(path)) ComeOut(w.Plan, path);   // GameController.Roadworks.cs: nobody walks or rides through a closed lane
             }
         }
 

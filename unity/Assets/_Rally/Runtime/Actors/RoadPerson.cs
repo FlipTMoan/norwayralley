@@ -41,6 +41,9 @@ namespace Rally.Actors
 
     public enum PersonState : byte { Go, Wait, Tumble, Down, Sit, Stand }
 
+    /// <summary>What somebody of a roadworks crew does where he stands: nothing (walks, waits), digs with a shovel, points the way for the digger, watches.</summary>
+    public enum PersonWork : byte { None, Dig, Direct, Watch }
+
     /// <summary>
     /// A cyclist riding along the right edge with the traffic, or a walker on the left shoulder facing it (the Norwegian rules of the road): pure C#,
     /// positions in EPSG:25833 (no floating origin to follow). He looks round and steps or steers to the edge when a car comes fast, wobbles when it
@@ -64,6 +67,7 @@ namespace Rally.Actors
         public readonly PersonPlan Plan;
         public readonly RoadPath Path;
         public PersonState State;
+        public PersonWork Work;
         /// <summary>Seconds in this state, and the clock of the legs' movement (m gone).</summary>
         public float T, Gone;
         public float S, Speed;

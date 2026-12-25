@@ -23,6 +23,10 @@ namespace Rally.Actors
         static Material material;
 
         public RoadPerson Person;
+        /// <summary>The person's own space (feet, facing +z): a tool goes under it.</summary>
+        public Transform Body => skin.transform;
+        /// <summary>Drawn at this distance (a tool follows it).</summary>
+        public bool Shown => skin.enabled;
         /// <summary>EPSG:25833 → world x, z; the ground's height there for somebody on a road at a graded height.</summary>
         public Func<double2, float2> ToWorld;
         public Func<float2, float, float> Ground;

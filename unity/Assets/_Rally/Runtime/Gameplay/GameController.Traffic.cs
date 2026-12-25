@@ -158,6 +158,8 @@ namespace Rally.Gameplay
             // The signals the AI obeys (plan P2): the plants within the ring, on the signals' own clock.
             trafficSim.Plants.Clear();
             if (trafficSignals != null) { trafficSignals.PlantsNear(new double2(me.E, me.N), trafficSim.SpawnRadius + 200f, trafficSim.Plants); trafficSim.SignalTime = trafficSignals.Clock(); }
+            trafficSim.Works.Clear();   // their lights are among the plants
+            foreach (var w in works) if (math.distance(w.Site.Mid, new double2(me.E, me.N)) < trafficSim.SpawnRadius + 600f) trafficSim.Works.Add(w.Site);
             trafficSim.Step(math.min(dt, 0.05f), new double2(me.E, me.N), view, trafficObstacles);
             foreach (var hit in trafficSim.Hits)
             {

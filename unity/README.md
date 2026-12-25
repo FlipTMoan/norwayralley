@@ -291,7 +291,7 @@ legacy-js reads too; the rest follows in this order (`&` between them):
   as `link: ignored w=sunnyish`; what a link set is logged as `link: car volvo240, manual gearbox, … (for this visit, not
   saved)`. Other keys (`gl=`, `bench`, `probe`, `log=`, `opp=`, `loadview` (the 3D view keeps drawing behind the start picture while the first stage loads: an A/B switch), `moose`, `muskox`, `reindeer`, `bear`, `wolf`, `sheep`, `lynx`, `fox`, `rudolph`, `xmas=` …) are left alone. `&xmas=1` shows the Christmas
   lights (window candles and stars, lit garden spruces; README-world "Christmas lights") whatever the date, `&xmas=0` hides them.
-  `&mode=race&opp=N&skill=easy|normal|hard` races N AI cars on a stage (see "AI opponents"). `&planes=0` hides the planes in the sky (`live`: see Weather). `&fireworks=0` hides the New Year fireworks, `&fireworks=N` fires N times as many (Fireworks, see Weather). `&trout=0` hides the trout (README-world "Trout"). `&birds=0` hides the birds, `&birds=N` shows N times as many (Birds). `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
+  `&works=N` sets a roadworks site N m ahead, `&works=0` none (see "Roadworks"). `&mode=race&opp=N&skill=easy|normal|hard` races N AI cars on a stage (see "AI opponents"). `&planes=0` hides the planes in the sky (`live`: see Weather). `&fireworks=0` hides the New Year fireworks, `&fireworks=N` fires N times as many (Fireworks, see Weather). `&trout=0` hides the trout (README-world "Trout"). `&birds=0` hides the birds, `&birds=N` shows N times as many (Birds). `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
   hides the poles (README-world "Flagpoles and flag days").
 - **Address bar**: checked once a second and replaced (`history.replaceState`) only when the stage or a setting changed —
   never with the car's position, so driving does not touch it. A start without a link (where you are, or Oslo) writes the
@@ -686,7 +686,7 @@ head shows red or red+amber — from 0.5 s after the amber turned red — at 1 m
 (`GameFlow.RedLightPenaltySeconds`, the one constant) to the clock: the HUD says `RAN A RED LIGHT +10s` with a short red
 flash, and the finish line shows how many were run. A flashing red counts the same; amber, creeping over the line under
 1 m/s and the other direction do not; one penalty per plant per 8 s (a main head and its repeater are one approach).
-Rules apply on stages and in free drive (racing phase). The poles are solid (prop capsules).
+Rules apply on stages and in free drive (racing phase). The temporary lights of roadworks follow the same rule. In a friends' room all lights run on the host's clock (2026-12-25). The poles are solid (prop capsules).
 
 Coverage: NVDB has ~5 600 plants nationwide; most state and county plants have their poles and heads, but most municipal
 plants (Oslo: ~330 of ~390) are registered without them — their poles are mostly in NVDB without a plant beside them and
@@ -1082,6 +1082,27 @@ Owner: "We need to add the odd bicyclist and pedestrians along smaller roads. If
 - **Switch:** SETTINGS > TRAFFIC (OFF none, LOW half as many). **Friends** in a room meet the same people starting from the same places that day (they come from the road and the game's date); how far each has walked or ridden, and
   who has been hit, is each player's own.
 - **Links:** `&people=0` nobody, `&people=5` five times as many at any hour, `&people=near` two cyclists and a pair of walkers just ahead of the start, `&people=lane` a cyclist and a walker in the way near the middle of the road, to try a hit.
+
+## Roadworks (2026-12-25)
+
+Owner: "There should be odd roadworks crews blocking one lane. Setting up temporary traffic lights." One lane closed, the other shared in turns, laid out after Statens vegvesen's handbook N301, plan 2.03 "Fast arbeid med bruk av
+trafikklyssignaler".
+
+- **Where:** two-way, two-lane, paved trunk, primary, secondary and tertiary roads from 6 m of carriageway with a limit of 50 to 90 km/h (trunk roads up to 80, no motor roads), where 40–120 m of works and the lights fit: no junction between the lights nor within 35 m of a stop line, no bridge, tunnel, level
+  crossing or path, no road beside it, at most 6 % steep (N301 3.4.3.1), no bend under 150 m radius, the lights seen from 110 m, no real traffic lights within 250 m, 500 m from the start and the finish.
+- **How often:** at most one 2 km map tile in nine has a site in a week, and only if a place in it will do; the share follows the month (June–August all, May and September 90 %, April and October about half, November to March 10–25 %). Two sites are 2 km or more
+  apart. Road, map tile and week (Monday to Sunday) are the seed: the same for everybody in a room, and it stands for the whole visit.
+- **The lights** stand 25 m before the works and 50 m after them and run red+amber 1.5 s, green 12 s, amber 3 s, then red both ways until the lane is empty: the length between the stop lines at 35 km/h (25 at a limit of 30) + 5 s (N301 fig. 3.4.2), 17 to
+  26 s. A whole cycle is 68–84 s. Real sites change by the traffic; here the clock decides, so friends see the same phase.
+- **They are lights like the others:** a red one run is +10 s by the same rule; traffic cars stop at the line, go in turn at 36 km/h and stay out while anybody comes the other way, whatever the lights say. The AI drivers of a RACE pay for a red
+  as at real lights, keep to the free lane and pass at about 60 km/h.
+- **Signs:** 110 over 132 and "200 m" at 200 m, the lowered 362 (50 km/h; 30 where the road has 50) on both sides, "Ved rødt lys stopp her" at the line, and the end: 364, or the road's own 362 where that is not 80 or 50. Temporary warning signs, limits and
+  plates have the fluorescent yellow-green ground.
+- **Solid or not:** lorry, digger, roller, heap, trailers and barriers are solid; cones and 906 marker boards fly off when touched and stay down. The crew: GameController.People's figures, +60 s and up again.
+- **Hours:** the crew works Monday to Friday 7–16, not on public holidays; else the site stands alone and its lights go on.
+- **LEARNER** has the closed lane as a kerb; the road arrow, the pace note (metres to the light, then the arrow over to the left where our lane is the closed one), TO ROAD (before the stop line) and the limit on the HUD know the site.
+- **Links:** `&works=0` none, `&works=400` a site at the first good place from 400 m ahead of the start, our lane closed (`&works=-400`: the oncoming one); with none within 3 km, the nearest place in the loaded tiles (the log has its position). TRAFFIC OFF does not remove them. Surveys and pictures in the editor have none unless the link asks.
+- Code: `Roads/RoadworksRules`, `RoadworksPlanner`, `RoadworksSite` (all pure), `RoadworksSigns`, `RoadworksMesh`, `RoadworksView`; `Gameplay/RoadworksCrew`, `GameController.Roadworks`. Details: README-world.md, "Roadworks".
 
 ## Birds (2026-12-17)
 

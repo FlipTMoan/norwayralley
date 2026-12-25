@@ -133,9 +133,43 @@ namespace Rally.Actors
 
         static PersonPose Rest() => new PersonPose { Body = quaternion.identity, Head = quaternion.identity };
 
+        /// <summary>The shovel at <paramref name="t"/> s of digging (person's space): the upper hand's grip and the blade. Down into the gravel, up, thrown aside, back.</summary>
+        public static (float3 grip, float3 blade) Shovel(float t)
+        {
+            float u = t / 3.4f % 1f, down = math.smoothstep(0f, 0.22f, u) - math.smoothstep(0.3f, 0.48f, u), toss = math.smoothstep(0.5f, 0.66f, u) - math.smoothstep(0.76f, 0.98f, u);
+            var grip = new float3(-0.17f, 1.12f - 0.16f * down, 0.26f - 0.04f * down);
+            var to = math.normalize(new float3(0.30f + 0.35f * toss, -0.60f - 0.22f * down + 0.22f * toss, 0.52f - 0.12f * toss));
+            return (grip, grip + to * ShovelLength);
+        }
+        public const float ShovelLength = 1.22f;
+
+        /// <summary>A roadworker at his place: digging (both hands on the shaft), pointing now and then, or hands on his hips.</summary>
+        public static PersonPose Working(PersonWork work, float t, float look)
+        {
+            var p = Walking(0f, 0f, look);
+            if (work == PersonWork.Dig)
+            {
+                var (grip, blade) = Shovel(t);
+                float bend = math.saturate((1.14f - grip.y) * 3f), lean = 0.16f + 0.26f * bend, side = math.saturate(blade.x - 0.45f);
+                p.Body = math.mul(quaternion.RotateY(0.5f * side), quaternion.RotateX(lean));
+                p.Lift += new float3(0f, -0.05f * bend, -0.08f);
+                for (int s = 0; s < 2; s++) p.LimbTo(s, true, new float3(0f, 0.02f, s == 0 ? 0.20f : -0.12f), 0f);
+                p.LimbTo(0, false, grip, lean); p.LimbTo(1, false, math.lerp(grip, blade, 0.45f), lean);
+                p.Head = math.mul(quaternion.RotateX(0.28f), quaternion.RotateY(math.clamp(look, -1.3f, 1.3f)));
+                return p;
+            }
+            float u = t / 9f % 1f, point = work == PersonWork.Direct ? math.smoothstep(0.1f, 0.18f, u) - math.smoothstep(0.42f, 0.5f, u) : 0f;
+            float wave = point * 0.18f * math.sin(t * 5f);
+            p.Arm[1] = math.lerp(new float2(0.35f, -1.35f), new float2(-1.45f + wave, -0.12f), point);
+            p.Arm[0] = new float2(0.35f, -1.35f);   // a hand on the hip
+            p.Head = math.mul(quaternion.RotateX(0.05f), quaternion.RotateY(math.clamp(look + 0.35f * math.sin(t * 0.7f) * (1f - point), -1.3f, 1.3f)));
+            return p;
+        }
+
         /// <summary>The pose for a person now.</summary>
         public static PersonPose Of(RoadPerson a)
         {
+            if (a.Work != PersonWork.None && a.OnFeet && a.Speed < 0.05f) return Working(a.Work, a.T, a.Look);
             switch (a.State)
             {
                 case PersonState.Tumble: return Tumbling(a.T / RoadPerson.TumbleS);

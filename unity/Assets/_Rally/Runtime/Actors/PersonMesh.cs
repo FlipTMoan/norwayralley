@@ -11,6 +11,8 @@ namespace Rally.Actors
     /// <summary>Build and clothes of one person, from his plan's Look: adults only, plain outdoor clothes without a mark, a reflective vest in the dark.</summary>
     public struct PersonLook
     {
+        /// <summary>The tape goes on the jacket itself (a worker's), not on a yellow vest over it.</summary>
+        public bool VestOwn;
         public bool Cyclist, Woman, Winter, Vest, Helmet, Hat, Backpack, LongHair;
         public float Height;      // m, 1.58..1.92
         public float Broad;       // 0.92..1.12 of the usual width
@@ -42,6 +44,18 @@ namespace Rally.Actors
             l.Vest = dark || v % 3 == 2;                              // some by day too
             l.Bike = C(new[] { 0x23262a, 0x8c2420, 0x2c4a6e, 0x3f5a44, 0xb9bcbc, 0x5a3f2a }[v % 6]);
             l.Key = ((v * 2 + (int)kind) * 2 + (winter ? 1 : 0)) * 2 + (l.Vest ? 1 : 0);
+            return l;
+        }
+
+        /// <summary>One of a roadworks crew: a hard hat, high-visibility jacket and trousers in orange or yellow, tape round both. No firm's name.</summary>
+        public static PersonLook Worker(uint look, bool winter)
+        {
+            var l = Of(PersonKind.Walker, look, winter, true);
+            int v = (int)(look % Variants);
+            var hiVis = C(v % 3 == 0 ? 0xd2e02a : 0xf0601c);
+            l.Jacket = hiVis; l.Trousers = v % 2 == 0 ? hiVis : C(0x23262b); l.Shoes = C(0x4a3826);
+            l.Vest = true; l.VestOwn = true; l.Helmet = true; l.Hat = l.Backpack = false; l.Head = C(v % 4 == 1 ? 0xe8c21c : 0xe6e8e6);
+            l.Key = 200 + v * 2 + (winter ? 1 : 0);
             return l;
         }
     }
@@ -127,7 +141,7 @@ namespace Rally.Actors
                     float w = (y < 1.1f ? (l.Woman ? 0.142f : 0.155f) : 0.165f) * b + puff + 0.009f, d = (y < 1.1f ? 0.10f : 0.112f) + puff + 0.009f, f = (y < 1.1f ? 0.106f : l.Woman ? 0.13f : 0.118f) + puff + 0.009f;
                     m.Loft(Part.Tape, new[] { new Ring(0f, y, 0f, w, d, f), new Ring(0f, y + 0.05f, 0f, w + 0.002f, d + 0.001f, f) }, 12, 1, Body, capStart: false, capEnd: false);
                 }
-            var vest = new Color32(0xd6, 0xe8, 0x2a, 0);
+            var vest = l.VestOwn ? l.Jacket : new Color32(0xd6, 0xe8, 0x2a, 0);
             var s = m.Build((in AnimalMesh.Spot at) =>
             {
                 var c = at.Part switch
