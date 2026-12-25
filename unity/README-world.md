@@ -2784,7 +2784,7 @@ screen-wide, one path for WebGPU and WebGL 2.
 
 - `World/Birds/BirdSong` (pure): per species how far it is heard, seconds between phrases, months of song and hours (`Day`, `Early`: also in the twilight and light nights, `Dusk`); `Ear` (engine off 1,
   idling 0.18, driving or in a tunnel 0), `Weather`, `Share` (dawn 1, evening 0.7, day 0.4; calls 0.2), `Gain` ((1 − d/range)²), `Begins` (one chance in each stretch of the scene clock, by the bird's
-  seed: the same at any frame rate). `BirdLayer.Singers` lists the placed groups that are awake and in range, drawn or not. With them their unseen fellows: each cell is planned once more by the same rules, 8 times as many (`UnseenShare`), small birds only and only of the species placed near by.
+  seed: the same at any frame rate). `BirdLayer.Singers` lists the placed groups that are awake and in range, drawn or not. With them their unseen fellows: each cell is planned once more by the same rules, 4 times as many (`UnseenShare`), small birds only and only of the species placed near by.
 - `World/Birds/OwlSong` (pure) and `BirdLayer.Owls`: for each km² and night (noon to noon) a seed says whether an owl of a kind sings there and where; `BirdRules.OwlRegion` × `RodentYear` × habitat (`Chance`), `Season`, `Hours`,
   `Calm` (clouds, rain, fog, wind), 7 min stretches of song and silence. Two new km² are looked at in a tick. A phone judges places beyond its map by the bioclimate zone. Never from finds or nests.
 - `World/Birds/BirdChoir` plays: 5 voices (NEAR 3), 10 unpacked sounds (NEAR 5), four ticks a second and one new sound a tick; all let go after 20 s of driving. The web player's panner gives the

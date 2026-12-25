@@ -7,7 +7,7 @@ namespace Rally.World
 {
     /// <summary>
     /// The birds one could hear (BirdChoir): the placed groups themselves, drawn or not, the eagles drawn, and their unseen fellows. The placed birds are those one sees from
-    /// a car, some twenty groups to the km²; a May morning has hundreds of singers in the leaves (web test by Hamar 2026-12-25: over a minute without a sound). So the small birds
+    /// a car: by a farm road near Hamar in May 14 groups with a voice to the km², so less than one is in hearing on average and at nearly half the stops none; real fields and woods have many more singers in the leaves. So the small birds
     /// of a cell are planned once more by the same rules (its place, day and season), <see cref="UnseenShare"/> times as many, and only of the species that are placed near by.
     /// </summary>
     public sealed partial class BirdLayer
@@ -15,7 +15,7 @@ namespace Rally.World
         /// <summary>Only the small birds' voices (heard to at most this far, m) come from the leaves: a crane or a crow is seen.</summary>
         public const float UnseenM = 250f;
         /// <summary>Heard for each one seen.</summary>
-        public const float UnseenShare = 8f;
+        public const float UnseenShare = 4f;
         readonly HashSet<BirdSpecies> placed = new HashSet<BirdSpecies>();
 
         /// <summary>A bird with a voice near the ear: one of its group.</summary>

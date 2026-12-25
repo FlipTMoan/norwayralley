@@ -214,7 +214,7 @@ namespace Rally.Tests.World
                     Assert.IsTrue(Resources.Load<TextAsset>($"Birdsong/{BirdSong.SoundOf(s)}_song") != null || Resources.Load<TextAsset>($"Birdsong/{BirdSong.SoundOf(s)}_call") != null, $"{s} has a sound");
         }
 
-        /// <summary>The placed birds alone left a May morning silent for over a minute (web build, by Hamar): their fellows in the leaves sing too, of the same species only.</summary>
+        /// <summary>The birds one sees are too few to fill a May morning (BirdLayer.Song): their fellows in the leaves sing too, of the same species only.</summary>
         [Test]
         public void AMayMorningIsFullOfSong()
         {
