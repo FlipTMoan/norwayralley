@@ -10,6 +10,14 @@ Not published yet.
   10 frames a second). Near a site it now takes as many steps as the time asks for, at most 5 a frame: 0 of 50. Test: `RoadworksTests`.
 - In winter the lights stand on the snowbank and the crew on the ground that is drawn.
 
+## 2026-12-26 — Unity: a light touch of a railing costs next to nothing
+
+Not published yet. Not driven yet.
+
+- A car dragging along a bridge railing at about 1 km/h into it went from 60 to 20 km/h in 15 s with the gas down (Storseisundbrua, 63.01655, 7.35100), with and without LEARNER: the scrape was taken again every
+  frame of the contact. It now goes by the square of how hard the touch is; a real hit costs as before. (Tried and taken out: keeping LEARNER 0.4 m from the edge on bridges and in tunnels. It made a step
+  at the bridge's end that held the car at 7 km/h.)
+
 ## 2026-12-25 — Unity: birds where and when they live
 
 - Owner: "Make sure other species are distributed approximately correctly according to season". 148 species (the owls: below) were held against GBIF's counts by month in 15 parts of the country, mostly from
@@ -42,14 +50,6 @@ Not published yet.
 - **Faces** ("The great gray owl should have the charactistic face"): the great grey owl has its large round disc with dark rings, white crescents between small yellow eyes, a black chin and a white bow tie; the other
   owls have flat faces of their own too: Tengmalm's white and square with a dark edge, the hawk owl's black side bars, the Ural owl's plain pale one with dark eyes, orange eyes for eagle and long-eared owl.
 - The night owls sit still by day (one in four is seen) and fly in the dusk and the night. The other birds are where they were.
-
-## 2026-12-26 — Unity: a light touch of a railing costs next to nothing
-
-Not published yet. Not driven yet.
-
-- A car dragging along a bridge railing at about 1 km/h into it went from 60 to 20 km/h in 15 s with the gas down (Storseisundbrua, 63.01655, 7.35100), with and without LEARNER: the scrape was taken again every
-  frame of the contact. It now goes by the square of how hard the touch is; a real hit costs as before. (Tried and taken out: keeping LEARNER 0.4 m from the edge on bridges and in tunnels. It made a step
-  at the bridge's end that held the car at 7 km/h.)
 
 ## 2026-12-25 — Unity: no road in the sky by Dokka
 
