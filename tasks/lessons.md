@@ -2535,3 +2535,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Kinship: a bird that shares a summer visitor's groups is gone with it. One that stays the winter needs a winter host (robin with the tits), or a winter part of its own (`Winterers`).
 - Compare shares of all bird records there and then, not counts; feeder counts in January and hidden records (gyrfalcon) still bend them: a factor of three is noise.
 - Before a bird is put somewhere new, look whether its model is in the dress of that season (red-throated diver in winter: the great northern diver's model, smaller).
+- **Listen to the web build's own output, not only to the log.** The birds were "played" by every log line and test, but Unity's web player runs a directional (3D) source at pitch × clip rate / 44100: clips of
+  22,050 Hz sang an octave low at half speed and were cut in the middle. Engine, wind and tyres (2D) are right. Rule: a clip for a 3D source says 44,100 Hz and carries its own rate in `AudioSource.pitch`
+  (`BirdChoir`); for a new sound tap the page's AudioContext, record it and compare the spectrogram with the source.
+- **Silence is not yet a fault, and not yet proof either.** Before "fixing" a quiet place count what should be heard there (rate × area × range) and let the game log the same numbers.

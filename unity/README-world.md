@@ -2857,3 +2857,16 @@ screen-wide, one path for WebGPU and WebGL 2.
 - `BuildMs`: once 0.7 ms of a frame has gone into building new models, the rest wait for the next frames (a flock appears a frame or two later), so arriving in a new place is no hitch.
 - Cost: same cap (160, NEAR 70, half with QUALITY's full-birds step), same material; a flock of another kind is one draw call per pose. Simulated
   over 600 places each: +0–1 draw call on average (sea towns 6.5 → 7.5 in June), 95 % under 13, by a bird cliff 6 → 9.
+
+### The birds' voices (2026-12-25)
+
+- `World/Birds/BirdSong` (pure): per species how far it is heard, seconds between phrases, months of song and hours (`Day`, `Early`: also in the twilight and light nights, `Dusk`); `Ear` (engine off 1,
+  idling 0.18, driving or in a tunnel 0), `Weather`, `Share` (dawn 1, evening 0.7, day 0.4; calls 0.2), `Gain` ((1 − d/range)²), `Begins` (one chance in each stretch of the scene clock, by the bird's
+  seed: the same at any frame rate). `BirdLayer.Singers` lists the placed groups that are awake and in range, drawn or not. With them their unseen fellows: each cell is planned once more by the same rules, 4 times as many (`UnseenShare`), small birds only and only of the species placed near by.
+- `World/Birds/OwlSong` (pure) and `BirdLayer.Owls`: for each km² and night (noon to noon) a seed says whether an owl of a kind sings there and where; `BirdRules.OwlRegion` × `RodentYear` × habitat (`Chance`), `Season`, `Hours`,
+  `Calm` (clouds, rain, fog, wind), 7 min stretches of song and silence. Two new km² are looked at in a tick. A phone judges places beyond its map by the bioclimate zone. Never from finds or nests.
+- `World/Birds/BirdChoir` plays: 5 voices (NEAR 3), 10 unpacked sounds (NEAR 5), four ticks a second and one new sound a tick; all let go after 20 s of driving. The web player's panner gives the
+  direction (never wholly in one ear), the loudness is ours. A missing sound is silence. It plays a directional clip at pitch × rate / 44100, so the clips say 44,100 Hz and
+  the pitch holds their own rate. Eight seconds after the engine stops the log says who is in hearing (`birdsong: listening`).
+- Sounds: `World/Resources/Birdsong/<species>_song|_call.bytes`, the owls among them, made by `Tools/birdsong.py` from a list of cuts: a rate byte, then blocks of 64 samples (step and predictor,
+  4 bits a sample), decoded by `BirdSong.Decode`; 11 KB a second at 22 kHz. Not Unity's AudioClip import: that needs the browser's AAC decoder.

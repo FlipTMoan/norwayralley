@@ -175,6 +175,7 @@ namespace Rally.Tests.World
             public bool OpenWater(Utm33 p, out float surface, out bool sea) { surface = Rally.World.Water.SeaLevel; return sea = p.N < -200; }
             public float TreeLine(Utm33 p) => 900f;
             public float Forest(Utm33 p, out bool field) { field = p.E < 0; return p.E > 200 ? 0.5f : 0.05f; }
+            public int Stand(Utm33 p) => LandcoverSplat.SpeciesSpruce;
             public bool HouseCell(long cx, long cy, out int count, out float area) { count = 0; area = 0f; return true; }
             public bool InHouse(Utm33 p, float margin) => false;
             public float RoofsOnRing(Utm33 centre, float radius, float half) => float.MinValue;

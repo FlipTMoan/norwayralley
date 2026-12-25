@@ -30,6 +30,8 @@ namespace Rally.World
         float TreeLine(Utm33 p);
         /// <summary>Crown cover 0..1 and whether OSM maps fields / meadow there.</summary>
         float Forest(Utm33 p, out bool field);
+        /// <summary>What grows there: LandcoverSplat's species (none, spruce, pine, deciduous).</summary>
+        int Stand(Utm33 p);
         /// <summary>Houses with their centre in the 128 m cell (cx, cy) and their footprint area (m²); false while unknown.</summary>
         bool HouseCell(long cx, long cy, out int count, out float area);
         bool InHouse(Utm33 p, float margin);
@@ -84,14 +86,14 @@ namespace Rally.World
         /// <summary>Building new models stops for the frame after this long (ms); the rest follow in the next frames, so a new place is no hitch.</summary>
         public const double BuildMs = 0.7;
 
-        struct Member
+        internal struct Member
         {
             public double2 Pos, From, To;
             public float Y, FromY, ToY, Yaw, Phase, FlushT, Dur, Lift;
             public bool Gone;
         }
 
-        sealed class Group
+        internal sealed class Group
         {
             public BirdGroup G;
             public BirdMode Mode;
@@ -111,6 +113,8 @@ namespace Rally.World
             /// <summary>Planned, but there was no place for them (yet: a tile's trees are scattered after its water and houses); tried again at the cell's next visits.</summary>
             public readonly List<BirdGroup> Waiting = new List<BirdGroup>();
             public int Tries;
+            /// <summary>Its birds that are heard but not seen (BirdLayer.Song); null until one listens.</summary>
+            public List<BirdGroup> Unseen;
         }
 
         sealed class EagleCell
@@ -162,6 +166,7 @@ namespace Rally.World
         public int BatchesLast { get; private set; }
         /// <summary>Where the eagles were drawn last frame (world space; review shots).</summary>
         public readonly List<float3> EaglesDrawn = new List<float3>();
+        readonly List<BirdSpecies> eagleKinds = new List<BirdSpecies>();
 
         public BirdLayer(IBirdWorld world)
         {
@@ -321,7 +326,7 @@ namespace Rally.World
             planned.Clear();
             BirdRules.PlanCell(c.Cx, c.Cy, site, date, Density, planned);
             var had = new List<Group>(c.Groups);
-            Stats.Unplaced -= c.Waiting.Count; c.Groups.Clear(); c.Waiting.Clear(); c.Tries = 0;
+            Stats.Unplaced -= c.Waiting.Count; c.Groups.Clear(); c.Waiting.Clear(); c.Tries = 0; c.Unseen = null;   // those only heard too: by the facts now in
             foreach (var g in planned)
             {
                 var same = had.Find(h => h.G.Seed == g.Seed && h.G.Species == g.Species && h.G.Mode == g.Mode && h.G.Count == g.Count);
@@ -831,7 +836,7 @@ namespace Rally.World
         {
             foreach (var l in batches) l.Clear();
             Array.Clear(Stats.Drawn, 0, Stats.Drawn.Length);
-            DrawnLast = 0; BatchesLast = 0; EaglesDrawn.Clear();
+            DrawnLast = 0; BatchesLast = 0; EaglesDrawn.Clear(); eagleKinds.Clear();
             lastEye = cameraWorld; lastSeconds = sceneSeconds; lastTime = time;
             if (!dateSet) return;
             int cap = DrawCap(Near, Share);
@@ -888,7 +893,7 @@ namespace Rally.World
                     if (math.distancesq(pos.xz, cameraWorld.xz) > BirdRules.DrawM(e.Plan.Species) * BirdRules.DrawM(e.Plan.Species)) continue;
                     float heading = ang + (w > 0 ? math.PI * 0.5f : -math.PI * 0.5f);
                     var rot = quaternion.Euler(0f, heading, w > 0 ? -math.radians(18f) : math.radians(18f));   // banked into the circle (clockwise from above = a right turn)
-                    Add(e.Plan.Species, BirdPose.Glide, pos, rot); n++; EaglesDrawn.Add(pos);
+                    Add(e.Plan.Species, BirdPose.Glide, pos, rot); n++; EaglesDrawn.Add(pos); eagleKinds.Add(e.Plan.Species);
                     if (asked != null) OfferEagle(e.Plan.Species, pos);
                 }
             }
@@ -1163,6 +1168,8 @@ namespace Rally.World
             field = cls == LandcoverSplat.Field || cls == LandcoverSplat.Pasture;
             return cls == LandcoverSplat.Forest ? math.max(crown, 0.3f) : crown;
         }
+
+        public int Stand(Utm33 p) => LandcoverSplat.Decode(verge.Cover(p)).species;
 
         HouseGrid GridOf(BuildingSet set)
         {
