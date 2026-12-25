@@ -201,10 +201,11 @@ namespace Rally.UI
             return row;
         }
 
-        /// <summary>Enter and Esc leave a text field; what stands in it counts.</summary>
+        /// <summary>Enter keeps what is typed, Esc puts back what was there (the text field's own rule); both leave it, a moment later: the field takes the focus back on these keys, and
+        /// the game must still see it typing in this frame, or Esc would close the popup too.</summary>
         static void LeaveOnKey(TextField f) => f.RegisterCallback<KeyDownEvent>(e =>
         {
-            if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || e.keyCode == KeyCode.Escape) f.Blur();
+            if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || e.keyCode == KeyCode.Escape) f.schedule.Execute(() => f.Blur());
         }, TrickleDown.TrickleDown);
     }
 }

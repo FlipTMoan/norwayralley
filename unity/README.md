@@ -1705,7 +1705,7 @@ Owner: "Add a checklist of birds seen and clicked which is stored locally. List 
 - **The popup** (`Hud.uxml` birdOverlay, `UI/BirdListView`): SETTINGS > MY BIRDS. The species in the six groups of the owner's review figures, with tick, number of sightings, first date
   (real) and last place; ALL / SEEN / NOT SEEN; the search finds Norwegian and English names and places. A click on a species: its sightings, newest first, with PLACE (at most 60
   characters) and NOTE (200) to type in and DELETE. The tick box ticks a species by hand (a sighting without a place until one is typed) or unticks it (asks when that deletes
-  more than a bare tick). DELETE ALL asks YES / NO. Esc goes from the species to the list to the game; red X or a click outside close. Rows are 40 px high on a phone.
+  more than a bare tick). DELETE ALL asks YES / NO. Enter keeps what is typed, Esc takes it back. Esc goes from the species to the list to the game; red X or a click outside close. Rows are 40 px high on a phone.
 - **SHOW ON MAP** opens the route screen on the place with a named pin (`rallyMap.open({bird})`). **DRIVE THERE** starts free drive on the nearest road (`?drive=`), as for the 50 sights; not
   offered in a friends' room, where it would move everybody there. Ticks by hand have no position, so neither.
 - **Stored** in localStorage `rally.birds` only: `{"v":1,"s":[{"b":"Waxwing","n":"Dombås","p":[62.075,9.125],"g":"2026-06-10 14:00","d":"2026-12-25","x":"mf","c":"Porsche 911","k":2,"t":"note"}]}`,
