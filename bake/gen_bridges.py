@@ -143,6 +143,10 @@ def free(ax, s, half, r, reach, lo, hi):
             if lo <= t <= hi and clear(ax, t, half, r): return t
     return None
 
+# Ends that keep the height the deck had (from -previewBridgeSet all, 2026-12-25): the road behind them runs into another bridge, a junction or a tunnel
+# too soon to climb to the survey; it became 10-44 % steep where it was 3-10 %.
+KEEP = {("Sandesund Øst", "east"), ("Sandesund Vest", "east"), ("Loftesnesbrui", "west"), ("Sarpsbrua", "west"), ("Lepsøysundet", "east"), ("Åbrua", "west"), ("Kallefoss I", "east"), ("Åmot", "west"),
+        ("Askøybrua", "west"), ("Evanger V", "west"), ("Fetsund", "east"), ("Stavanger Bybru", "east"), ("Engøy", "east"), ("Tronko", "west"), ("Brattsund", "east"), ("Uttianbrua", "east"), ("Brevik", "east")}
 def form_float(kn): return kn.get("form", 0) & 32
 def code(b):
     m = re.search(r"\((\d+)\)", b["type"] or ""); return int(m[1]) if m else 0
@@ -318,6 +322,8 @@ for b, ws in match:
         elif k == TRUSS: form = kn.get("form", 1 if 620 <= c < 630 or c in (633, 600) else 0); tops = [0]
         else: form = 1 if kn.get("twin_legs") else 0; tops = [0]
         if not survey: form |= 256
+        for end, bit in ("west", 512), ("east", 1024):
+            if (name, end) in KEEP: form |= bit if L >= 200 else 256   # too short to come up to the survey from there
         col = {"Tre": 0x6b543c, "Stein": 0x8c8a82}.get(b["mat"]) or (0x9aa3a0 if k == TRUSS or k == ARCH and b["mat"] == "Stål" else 0xaba89f)
         if k == PORTAL: col = 0x9c2f26
         src = "NVDB 60 %d (%s)" % (b["id"], (b["type"] or "").replace('"', "")) + ("; " + kn["src"] if "src" in kn else "")

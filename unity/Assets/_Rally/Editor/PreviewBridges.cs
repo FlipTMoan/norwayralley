@@ -119,7 +119,7 @@ namespace Rally.Editor
                     }
             }
             foreach (var list in new[] { parts.Main, parts.Web })
-                foreach (var r in list) { bool hit = false; int m = (int)math.ceil(math.distance(r.A, r.B)); for (int i = 0; i <= m; i++) Space(math.lerp(r.A, r.B, (float)i / math.max(1, m)), "a cable or bar", ref hit); }
+                foreach (var r in list) { bool hit = false; int m = (int)math.ceil(math.distance(r.A, r.B)); for (int i = 0; i <= m; i++) { var q = math.lerp(r.A, r.B, (float)i / math.max(1, m)); float at = b.Station(b.Origin + new double2(q.x, q.z), out _); deck(at, out _, out _, out float t, out _); if (q.y < t - 1.2f || q.y > t + 0.3f || at <= 0 || at >= b.Length) Space(q, "a cable or bar", ref hit); } }   // a truss's lower chord lies level with the slab
             var tri = new float3[3]; int at3 = 0;
             foreach (var c in parts.Solid.Corners())
             {

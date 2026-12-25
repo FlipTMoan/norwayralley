@@ -17,7 +17,8 @@ namespace Rally.Roads
         public readonly BridgeKind Kind;
         /// <summary>Suspension: 1 A-shaped towers, 2 a stiffening truss. Cable-stayed: 1 A-shaped pylons. Box: 1 twin-legged main piers (Tromsø).
         /// Arch: 0 under the deck, 1 half through, 2 the deck hangs in it; + 4 a trussed rib, + 8 crossing hangers (network arch), + 16 one rib
-        /// between two carriageways. Truss: 1 the road runs through it, 0 on top of it. + 32 on any: it floats, pontoons for piers. + 256 on any: too few surveyed heights, the road stays as graded.</summary>
+        /// between two carriageways. Truss: 1 the road runs through it, 0 on top of it. + 32 on any: it floats, pontoons for piers. + 256 on any: the road stays as graded (too few surveyed heights, or no room for the roads up to it).
+        /// + 512, + 1024: its first or last end keeps the graded height, the survey begins further out.</summary>
         public readonly int Form;
         /// <summary>Main span, half the structure's width, the gap between two carriageways' axes (0: one deck), the axis' length (m).</summary>
         public readonly float Span, Half, Sep, Length;
@@ -155,6 +156,8 @@ namespace Rally.Roads
         {
             var b = Of(pts, out int i0, out int i1);
             if (b == null || (b.Form & 256) != 0) return;
+            bool forward = b.Station(pts[i1], out _) > b.Station(pts[i0], out _);
+            pin0 |= (b.Form & (forward ? 512 : 1024)) != 0; pin1 |= (b.Form & (forward ? 1024 : 512)) != 0;   // an end that keeps its height (bake/gen_bridges.py KEEP)
             int n = h.Length;
             if (st[i0] - st[0] < EndSlack) i0 = 0;
             if (st[n - 1] - st[i1] < EndSlack) i1 = n - 1;
@@ -187,8 +190,8 @@ namespace Rally.Roads
                 foreach (var b in l)
                 {
                     if ((b.Form & 256) != 0) continue;
-                    if (math.distance(p, b.Origin + (double2)b.Axis[0]) < b.Sep / 2 + 1.5f) return b.RoadY(0);
-                    if (math.distance(p, b.Origin + (double2)b.Axis[b.Axis.Length - 1]) < b.Sep / 2 + 1.5f) return b.RoadY(b.Length);
+                    if ((b.Form & 512) == 0 && math.distance(p, b.Origin + (double2)b.Axis[0]) < b.Sep / 2 + 1.5f) return b.RoadY(0);
+                    if ((b.Form & 1024) == 0 && math.distance(p, b.Origin + (double2)b.Axis[b.Axis.Length - 1]) < b.Sep / 2 + 1.5f) return b.RoadY(b.Length);
                 }
             return double.NaN;
         }

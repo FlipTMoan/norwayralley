@@ -79,11 +79,39 @@ namespace Rally.Roads
             /// <summary>A beam across the bridge at height y between ±off.</summary>
             public void Across(float s, float off, float y, float2 h, Color col) => Beam(P(s, -off, y), P(s, off, y), new float3(0, 1, 0), h, h, col);
             /// <summary>Whether a point is in the room over any drawn road: the bridge's own lanes, a ramp, a road below (to 5 m over it, within its shoulders).</summary>
-            bool InCar(float3 p)
+            public bool InCar(float3 p)
             {
                 var u = new Utm33(B.Origin.x + p.x, B.Origin.y + p.z);
                 return On(RoadLayer.Ground) || On(RoadLayer.Deck);
                 bool On(RoadLayer l) => Roads.Nearest(u, 12, l, out var h) && !h.Tunnel && h.Distance < h.Flat && p.y > h.RoadY + 0.35f && p.y < h.RoadY + 5;
+            }
+            /// <summary>Whether an upright box (half sizes across the bridge and along it) comes into the room over a road.</summary>
+            public bool LegHits(float s, float off0, float y0, float off1, float y1, float2 h)
+            {
+                if (Roads == null) return false;
+                float top = math.min(y1, Top(s) + 6); var d = Dir(s);
+                for (float y = y0; ; y += 1)
+                {
+                    float at = math.min(y, top); var c = P(s, math.lerp(off0, off1, math.saturate((at - y0) / math.max(1, y1 - y0))), at);
+                    for (int i = -1; i <= 1; i++) for (int j = -4; j <= 4; j++) { var q = d * (h.y * i) + new float2(-d.y, d.x) * (h.x * j / 4); if (InCar(c + new float3(q.x, 0, q.y))) return true; }
+                    if (at >= top) return false;
+                }
+            }
+            /// <summary>Where a pier meant for s stands: there, or the nearest metre within 8 m along the deck where it keeps out of the room over the roads; NaN: nowhere, so no pier (as Bridges.MarkSpans).</summary>
+            public float Free(float s, float off, float2 h, Func<float, float> under)
+            {
+                for (int k = 0; k <= 16; k++)
+                {
+                    float at = s + (k + 1) / 2 * ((k & 1) == 0 ? 1 : -1); if (at < 0 || at > B.Length) continue;
+                    if (!LegHits(at, off, Foot(at, 0), off, under(at), h) && (off == 0 || !LegHits(at, -off, Foot(at, 0), -off, under(at), h))) return at;
+                }
+                return float.NaN;
+            }
+            bool FaceHits(float3 a, float3 b, float3 c, float3 d)
+            {
+                int n = math.clamp((int)math.ceil(math.max(math.distance(a, b), math.distance(d, c))), 1, 30), m = math.clamp((int)math.ceil(math.max(math.distance(a, d), math.distance(b, c))), 1, 30);
+                for (int i = 0; i <= n; i++) for (int j = 0; j <= m; j++) if (InCar(math.lerp(math.lerp(a, b, (float)i / n), math.lerp(d, c, (float)i / n), (float)j / m))) return true;
+                return false;
             }
             /// <summary>How deep (m under the slab's top) the structure may reach at a station: the roads under it keep their headroom (N100, as the deck itself: RoadConstants.OverpassClearance).</summary>
             public float Room(float s)
@@ -124,10 +152,15 @@ namespace Rally.Roads
                 if (s1 - s0 < 1) return;
                 int n = math.max(1, (int)math.ceil((s1 - s0) / step));
                 Span<float2> a = stackalloc float2[4], b = stackalloc float2[4];
-                float sa = s0; Section(sa, a);
+                float sa = s0; Section(sa, a); bool open = false;
                 for (int i = 1; i <= n; i++)
                 {
                     float sb = math.lerp(s0, s1, (float)i / n); Section(sb, b);
+                    if (Roads != null && math.min(Room(sa), Room(sb)) < 3 | Tight(sa, sb) && (FaceHits(P(sa, -a[2].x, a[2].y), P(sb, -b[2].x, b[2].y), P(sb, b[2].x, b[2].y), P(sa, a[2].x, a[2].y)) || FaceHits(P(sa, -a[3].x, a[3].y), P(sb, -b[3].x, b[3].y), P(sb, b[3].x, b[3].y), P(sa, a[3].x, a[3].y))))
+                    {   // no room for a girder over the lanes there: the slab alone, the girder closed on both sides of it
+                        if (!open && i > 1) Cap(sa, a, 1); open = true; sa = sb; for (int k = 0; k < 4; k++) a[k] = b[k]; continue;
+                    }
+                    if (open) { Cap(sa, a, -1); open = false; }
                     for (int side = -1; side <= 1; side += 2)
                         for (int k = 0; k < 3; k++)
                         {
@@ -138,6 +171,11 @@ namespace Rally.Roads
                     Face(P(sa, a[3].x, a[3].y), P(sb, b[3].x, b[3].y), P(sb, -b[3].x, b[3].y), P(sa, -a[3].x, a[3].y), col * 0.8f);
                     Face(P(sa, -a[0].x, a[0].y), P(sb, -b[0].x, b[0].y), P(sb, b[0].x, b[0].y), P(sa, a[0].x, a[0].y), col);
                     sa = sb; for (int k = 0; k < 4; k++) a[k] = b[k];
+                }
+                bool Tight(float from, float to) { var m = P((from + to) / 2, 0, 0); return Roads.Nearest(new Utm33(B.Origin.x + m.x, B.Origin.y + m.z), Half + (to - from) / 2 + 12, RoadLayer.Deck, out var h) && h.RoadY < Top((from + to) / 2) - 1; }   // another deck beside or under it
+                void Cap(float s, Span<float2> q, int to)
+                {
+                    for (int k = 0; k < 3; k++) { float3 l0 = P(s, -q[k].x, q[k].y), r0 = P(s, q[k].x, q[k].y), l1 = P(s, -q[k + 1].x, q[k + 1].y), r1 = P(s, q[k + 1].x, q[k + 1].y); if (to > 0) Face(l0, r0, r1, l1, col); else Face(l1, r1, r0, l0, col); }
                 }
                 void Section(float s, Span<float2> q)
                 {
@@ -188,8 +226,9 @@ namespace Rally.Roads
         /// <summary>The approach piers: a wall under the girder, or two columns.</summary>
         static void Piers(Site w, Func<float, float> depth, bool columns = false)
         {
-            foreach (float s in w.B.Piers)
+            foreach (float at in w.B.Piers)
             {
+                float s = w.Free(at, columns ? w.Half * 0.42f : 0, columns ? 0.55f : new float2(w.Half * 0.42f, 0.7f), x => w.Top(x) - depth(x) + 0.1f); if (float.IsNaN(s)) continue;
                 float y1 = w.Top(s) - depth(s) + 0.1f, y0 = w.Foot(s, 0);
                 if (y1 - y0 < 2.4f) continue;
                 if (Pontoon(w, s, y0, y1)) continue;
@@ -204,11 +243,23 @@ namespace Rally.Roads
             w.O.Solid.Box(top, 0.3f, 0.3f, 0.6f, 0, SightMesh.AviationRed);
         }
 
+        /// <summary>How far from the middle the towers' legs stand: as asked, or up to 3 m wider where a road at the deck's end is wider than the deck.</summary>
+        static float Wide(Site w, float clear)
+        {
+            for (float more = 0; more <= 3; more += 0.25f)
+            {
+                bool hit = false; foreach (float s in w.B.Supports) for (int k = -1; k <= 1; k += 2) { float o = k * (clear + more + 1); hit |= w.LegHits(s, o, w.Top(s) - 3, o, w.Top(s) + 6, new float2(1, 1.3f)); }
+                if (!hit) return clear + more;
+            }
+            return clear;
+        }
+
         static void Suspension(Site w)
         {
             var b = w.B; float s0 = b.Supports[0], s1 = b.Supports[1], span = s1 - s0, mid = (s0 + s1) / 2;
             bool aShape = (b.Form & 1) != 0, truss = (b.Form & 2) != 0;
             float clear = w.Half + Side, girder = math.clamp(span / 400, 1.5f, 3.2f);
+            clear = Wide(w, clear);
             float yMid = w.Top(mid) + 2.4f;
             var top = new float[2]; float topOff = 0, lw = 0;
             for (int j = 0; j < 2; j++)
@@ -311,7 +362,7 @@ namespace Rally.Roads
         static void Stayed(Site w)
         {
             var b = w.B; int n = b.Supports.Length; bool aShape = (b.Form & 1) != 0;
-            float clear = w.Half + Side, girder = math.clamp(b.Span / 200, 1.6f, 3f);
+            float clear = Wide(w, w.Half + Side), girder = math.clamp(b.Span / 200, 1.6f, 3f);
             for (int j = 0; j < n; j++)
             {
                 float s = b.Supports[j], road = w.Top(s), top = b.Tops[math.min(j, b.Tops.Length - 1)], rise = top - road, lw = math.clamp(rise / 38, 0.6f, 2.2f);
@@ -378,8 +429,9 @@ namespace Rally.Roads
             w.Girder(s0, s1, D, web, span / (w.Near ? 24 : 12), w.Col);
             w.Girder(s1, b.Length, D, web, w.Near ? 20 : 60, w.Col);
             float th = math.clamp(span / 75, 0.8f, 2.2f), hw = w.Half * web;
-            foreach (float s in b.Supports)
+            foreach (float at in b.Supports)
             {
+                float s = w.Free(at, 0, new float2(hw * 1.02f, th * 1.15f), x => w.Top(x) - D(x) + 0.3f); if (float.IsNaN(s)) continue;
                 float y1 = w.Top(s) - D(s) + 0.3f, y0 = w.Foot(s, 0);
                 if (y1 - y0 < 1) continue;
                 if ((b.Form & 1) != 0)   // Tromsøbrua: two leaves on a caisson at the water
@@ -404,6 +456,17 @@ namespace Rally.Roads
             float Y(float u) => spring + (crown - spring) * 4 * u * (1 - u);
             if (pos == 1 && w.Near)   // a low bridge over a road (the timber arches over the E6): the ribs stand on the deck's ends, not beside the lanes below
                 for (int i = 0; i < 24 && spring < road - 1; i++) { float u = i / 24f; for (int k = -1; k <= 1; k += 2) if (Y(u) < w.Top(math.lerp(s0, s1, u)) - 1 && w.Blocked(w.P(math.lerp(s0, s1, u), k * off, Y(u) - rd), w.P(math.lerp(s0, s1, u + 1 / 24f), k * off, Y(u + 1 / 24f) - rd))) spring = onDeck; }
+            if (pos != 0 && w.Roads != null && !stone && !single)   // the ribs' ends hang a little under the deck beside it: up, clear of a road that passes close below
+                for (int k = 0; k < 8 && RibHits(); k++) { spring += 0.25f; crown += 0.25f; }
+            bool RibHits()
+            {
+                for (int i = 0; i <= 96; i++)
+                {
+                    float u = i / 96f, su = math.lerp(s0, s1, u), low = Y(u) - rd * (1 + 0.35f * math.abs(1 - 2 * u)); if (low > w.Top(su)) continue;
+                    for (int k = -1; k <= 1; k += 2) for (int e = -1; e <= 1; e++) if (w.InCar(w.P(su, k * off + e * rw, low))) return true;
+                }
+                return false;
+            }
             int n = w.Near ? 28 : 16; Color32 c = Rgb(b.Colour);
             if (stone)
             {
