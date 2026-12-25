@@ -35,6 +35,35 @@ namespace Rally.Editor
                     Debug.Log($"PreviewShots people: {k} {p.Kind} at {at.x:0.0},{at.y:0.0}");
                 }));
             }
+            // A hit, the camera standing still: a car's box driven through the walker and then the cyclist (the game's own car stands).
+            foreach (int who in new[] { 1, 0 })
+            {
+                RoadPerson hit = null;
+                for (int i = 0; i < 7; i++)
+                {
+                    int k = i, w = who;
+                    shots.Enqueue(($"people_hit{(w == 0 ? "_cyclist" : "_walker")}_{k}", () =>
+                    {
+                        if (k == 0)
+                        {
+                            game.ReplanPeople();
+                            return;
+                        }
+                        if (k == 1)
+                        {
+                            hit = game.People.Skip(w).FirstOrDefault();
+                            if (hit == null) return;
+                            float2 at = At(hit), ahead = new float2(math.sin(hit.Heading), math.cos(hit.Heading)), side = new float2(ahead.y, -ahead.x) * (hit.Kind == PersonKind.Cyclist ? -1f : 1f);
+                            Zoom(45f);
+                            var box = new RoadUser { Position = hit.Pos + (double2)(side * 0.4f), Velocity = (double2)ahead * 14, Forward = ahead, HalfLength = 2f, HalfWidth = 0.9f, Y = hit.Level, Player = true };
+                            bool struck = hit.Step(1f / 60, new System.Collections.Generic.List<RoadUser> { box });
+                            Look(at + ahead * 9f + side * 4f, 1.6f, at + ahead * 4f - side * 1.5f, 0.6f);
+                            Debug.Log($"PreviewShots people: {hit.Kind} struck {struck}");
+                        }
+                        if (hit != null) Debug.Log($"PreviewShots people: hit shot {k}: {hit.State} {hit.T:0.0} s");
+                    }));
+                }
+            }
             shots.Enqueue(("people_done", () => Zoom(-1f)));
         }
     }
