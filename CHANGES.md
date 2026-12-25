@@ -7,6 +7,7 @@ _Updated 2026-12-25 (Unity: the birds near by heard with the engine off, owls in
 - Owner: "When engine is stopped ... one should hear the sounds of the birds near by", "Add early spring owl hooting based on realistic locations on clear quiet nights".
 - With the engine off each bird that is really there sings or calls now and then, from its own direction, weaker with distance to nothing (about 150 m for the small ones, farther for
   crane, diver, cuckoo and eagle); at most five at once, three on a phone. Song in its own months and most at dawn, single calls the rest of the year, silence in rain and strong wind.
+  Of the small birds the unseen fellows in the leaves sing too, only of the species placed near by: with the seen ones alone a May morning by Hamar was silent for over a minute.
   Faint over an idling engine, gone when driving and in tunnels. SOUND: OFF covers it.
 - Owls hoot from about February to April on clear, still nights: tawny, Tengmalm's, pygmy, eagle, long-eared, great grey and Ural owl, each in its own region, height and kind of forest or
   terrain (after snl.no), far off and rare; now and then a second one answers. Their places are drawn by chance where the habitat fits; no finds or nests are used.
