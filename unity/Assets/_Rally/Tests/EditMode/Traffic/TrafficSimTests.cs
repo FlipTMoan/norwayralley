@@ -67,6 +67,43 @@ namespace Rally.Tests.Traffic
             Assert.AreEqual(s0 + vl * T, lead - x - len, 0.1f * (s0 + vl * T));
         }
 
+        /// <summary>
+        /// The odd cyclist and walker (owner 2026-12-25): the traffic never touches them, passes with room when nobody comes, waits behind them while somebody
+        /// does, and goes back into its lane.
+        /// </summary>
+        [Test]
+        public void TrafficGoesRoundPeopleOrWaitsBehindThem([Values(true, false)] bool oncoming, [Values(true, false)] bool cyclist)
+        {
+            var net = Straight(out var g);
+            var sim = new TrafficSim(net) { Cap = 1 };
+            int east = -1; for (int i = 0; i < net.Lanes.Count; i++) { net.Lanes[i].Pose(5f, out _, out var t); if (t.x > 0.9) east = i; }
+            var lane = net.Lanes[east]; float half = lane.Link.Half;
+            sim.Cars[0] = new TrafficCar { Alive = true, Id = 1, Lane = east, Next = -1, Prev = -1, S = 50f, V = 20f, Factor = 1f, Headway = 2f };
+            double px = 300, speed = cyclist ? 5 : -1.4, py = cyclist ? 500 - half + 0.5 : 500 - half - 0.3;   // both on the right of the car's lane
+            var type = VehicleSheet.All[0]; double nearest = 99, least = 99, over = 0; float passed = -1f;
+            var other = new List<TrafficObstacle> { new TrafficObstacle { Position = new double2(-5000, 0), Forward = new double2(1, 0) }, default };
+            for (int i = 0; i < 60 * 60; i++)
+            {
+                px += speed / 60;
+                sim.People.Clear(); sim.People.Add(new TrafficPerson { Position = new double2(px, py), Velocity = new double2(speed, 0), HalfLength = cyclist ? 0.9f : 0.25f });
+                // A queue comes the other way for the first 25 s.
+                double ox = oncoming && i < 60 * 25 ? 0 : 1e6;
+                sim.Pose(0, out var p, out _, out _);
+                other[1] = new TrafficObstacle { Position = new double2(p.x + 30 + ox, 500 + half * 0.5), Velocity = new double2(-15, 0), Forward = new double2(-1, 0), HalfLength = 2, HalfWidth = 0.9f };
+                sim.Step(1f / 60, new double2(p.x - 30, 500), new double2(1, 0), other);
+                if (!sim.Cars[0].Alive) break;
+                sim.Pose(0, out p, out var tan, out _);
+                double along = math.abs(px - p.x) - type.Length * 0.5 - (cyclist ? 0.9 : 0.25), side = math.abs(py - p.y) - type.Width * 0.5 - 0.3;
+                if (along < 0) nearest = math.min(nearest, side); else if (side < 0) least = math.min(least, along);
+                if (oncoming && i < 60 * 25) over = math.max(over, p.y + type.Width * 0.5 - 500);
+                if (passed < 0f && p.x > px + 6) passed = i / 60f;
+            }
+            TestContext.WriteLine($"beside by {nearest:0.00} m, never nearer behind than {least:0.0} m, past after {passed:0.0} s, over the middle {over:0.00} m");
+            Assert.Greater(nearest, TrafficSim.PassRoomLeast * 0.7, "room beside them"); Assert.Greater(least, 0.5, "and never into their back");
+            Assert.Greater(passed, 0f, "got by"); if (oncoming) { Assert.Less(over, 0.35, "not into the oncoming traffic"); }
+            Assert.AreEqual(0f, sim.Cars[0].Dodge, 0.05f, "back in its lane");
+        }
+
         [Test]
         public void BendSpeedIsTheCurveSpeed()
         {

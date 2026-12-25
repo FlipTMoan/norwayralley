@@ -1652,7 +1652,7 @@ namespace Rally.Gameplay
             if (p == Phase.Countdown) autoQuality.NewStage();   // GameController.Quality.cs
             if (p == Phase.Countdown) lastViewRule.Reset();   // GameController.LastView.cs
             if (p == Phase.Finished) KeepLastView("finish");
-            if (p == Phase.Finished) status = flow.Retired ? "RETIRED" : $"FINISHED {HudController.Clock(flow.TotalTime)}" + (flow.RedLights > 0 ? $" · {flow.RedLights} RED LIGHT{(flow.RedLights > 1 ? "S" : "")} RUN" : "")
+            if (p == Phase.Finished) status = flow.Retired ? "RETIRED" : $"FINISHED {HudController.Clock(flow.TotalTime)}" + (flow.RedLights > 0 ? $" · {flow.RedLights} RED LIGHT{(flow.RedLights > 1 ? "S" : "")} RUN" : "") + (flow.PeopleHit > 0 ? $" · {flow.PeopleHit} {(flow.PeopleHit > 1 ? "PEOPLE" : "PERSON")} HIT" : "")
                     + (flow.OffroadMetres >= 50f ? FormattableString.Invariant($" · {flow.OffroadMetres / 1000f:0.0} KM OFF ROAD{(learner ? "" : $" +{flow.OffroadMetres * GameFlow.OffroadSecondsPerKm / 1000f:0} S")}") : "");
         }
 
@@ -1897,6 +1897,7 @@ namespace Rally.Gameplay
             LimitAnimals();      // GameController.Wildlife.cs: by the device and QUALITY
             actors.Update(dt, carS, s.Pos.xz, s.Speed, CarSim.CarRadius, s.Vel, CarSim.Forward(s.Yaw));
             UpdateAnimalNames();   // GameController.AnimalNames.cs: a click on an animal shows its name
+            UpdatePeople(dt);      // GameController.People.cs: the odd cyclist and pedestrian along the smaller roads
             CheckRedLights(s.Pos.xz, s.Speed);
             CheckEntries(s.Pos);   // GameController.Wildlife.cs: the place's, district's and protected area's name on entry
             if (s.WaterDepth > 0.05f && s.Speed > 2f) world.Wake?.Add(s.Pos.xz, 0.3f);
@@ -3160,6 +3161,7 @@ namespace Rally.Gameplay
             foreach (var v in actorViews.Values) Destroy(v.gameObject);
             actorViews.Clear();
             actors = null;
+            ClearPeople(); peopleRoads = null;   // GameController.People.cs
             DisposeOpponents();   // GameController.Opponents.cs
             DisposeTraffic();   // GameController.Traffic.cs
             trafficAsked = false;

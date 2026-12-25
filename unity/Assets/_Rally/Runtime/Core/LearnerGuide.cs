@@ -83,6 +83,13 @@ namespace Rally.Core
         /// <summary>Curvatures are kept to this (1/m): a 2.5 m radius, tighter than any car's lock.</summary>
         const float MaxCurvature = 0.4f;
 
+        /// <summary>
+        /// Somebody at the edge of the road (owner 2026-12-25: cyclists and walkers): points the look-ahead keeps the wheels off besides the
+        /// blocked ground, so the pull goes round them and, with no way round, the car brakes behind them. Only the look-ahead: the kerb never holds a wheel at a person. Null: nobody near.
+        /// </summary>
+        public Func<float2, bool> Avoid;
+        Func<float2, LearnerGround> ahead, aheadOf;
+
         /// <summary>The guide works (see the class summary).</summary>
         public bool Armed { get; private set; }
         /// <summary>The steering the guide adds now (eased), and its brake.</summary>
@@ -134,21 +141,27 @@ namespace Rally.Core
                 float dir = vf >= 0f ? 1f : -1f;
                 float look = math.clamp(speed * LookSeconds, LookMin, LookMax);
                 float k0 = math.clamp(c.Curvature, -MaxCurvature, MaxCurvature);
-                float f0 = FreeAlong(c, ground, k0, dir, look, out int hitSide);
+                var arcs = ground;
+                if (Avoid != null)
+                {
+                    if (ahead == null || aheadOf != ground) { aheadOf = ground; ahead = p => Avoid != null && Avoid(p) ? LearnerGround.Blocked : aheadOf(p); }
+                    arcs = ahead;
+                }
+                float f0 = FreeAlong(c, arcs, k0, dir, look, out int hitSide);
                 Free = f0;
                 if (f0 < look)
                 {
                     // The arcs bent a little either way, and as a last resort straight on and full lock either way: the best side of
                     // the driver's arc is where the pull goes; only when none of them gets further is it a dead end.
                     float dk = math.max(2f * Swing / (look * look), MaxBias * math.abs(c.LockCurvature));
-                    float fp = FreeAlong(c, ground, k0 + dk, dir, look, out _);
-                    float fm = FreeAlong(c, ground, k0 - dk, dir, look, out _);
+                    float fp = FreeAlong(c, arcs, k0 + dk, dir, look, out _);
+                    float fm = FreeAlong(c, arcs, k0 - dk, dir, look, out _);
                     float lockK = math.min(math.abs(c.LockCurvature), MaxCurvature);
                     for (int j = 0; j < 3; j++)   // no array: this runs every frame near an edge
                     {
                         float k = j == 0 ? 0f : j == 1 ? lockK : -lockK;
                         if (math.abs(k - k0) <= dk) continue;
-                        float f = FreeAlong(c, ground, k, dir, look, out _);
+                        float f = FreeAlong(c, arcs, k, dir, look, out _);
                         if (k > k0) fp = math.max(fp, f); else fm = math.max(fm, f);
                     }
                     int better = fp > fm + 0.5f ? 1 : fm > fp + 0.5f ? -1 : side != 0 ? side : -hitSide;

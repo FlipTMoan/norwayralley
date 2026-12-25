@@ -226,6 +226,7 @@ namespace Rally.Gameplay
             trafficLevel = (TrafficLevel)((((int)trafficLevel + dir) % 3 + 3) % 3);
             BrowserDom.LocalSet("rally.traffic", trafficLevel.ToString().ToLowerInvariant());
             RallyLog.Info($"traffic: {trafficLevel} (cap {TrafficCap(trafficLevel)}, settings)");
+            ReplanPeople();   // GameController.People.cs: the cyclists and pedestrians follow TRAFFIC
         }
 
         void DisposeTraffic()
