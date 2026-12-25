@@ -10,9 +10,10 @@ _Updated 2026-12-25 (Unity: 25 bird sites; birds where and when they live, by co
 - **More of the right birds there**: 15 to 23 kinds a site, each in the months it is really seen there (from GBIF's open counts, 2010 to 2026), on top of the ordinary birds. Few in the quiet months, and the
   row says so; a month in TIME brings the season. Waders stand at the water's edge. Birds of prey and owls are left out of the lists. As many birds drawn at once as before,
   but where there are more than that, those in view now come first, here and everywhere (a phone draws 70 at most: until now most of them were beside or behind the car).
-- Checked: every start and road by `bake/check_sights.py --birds`, all 25 starts and viewpoints looked at in a web build; the bird survey at five sites in their best month, all fault counts 0: Tautra (May) 73 of the
-  site's own groups, Runde (June) 62, Fokstumyra (July) 68, Vardø (March) 107, Grandefjæra (August) 50, besides the ordinary 30 to 100; the tabs and rows at 320, 360, 393, 852 and 1280 px; stamps earned driving at
-  Tautra (PC) and Skogvoll (phone size). Not checked: a real phone, a friends room, frame time on a quiet PC. Not in the list because the game has no model of them: Steller's eider, ruff, godwits.
+- Checked: every start and road by `bake/check_sights.py --birds`; all 25 starts and viewpoints looked at in a web build; the bird survey at five sites in their best month, all fault counts 0, groups with and without
+  the site's own: Tautra (May) 193 and 73, Vardø (March) 195 and 29, Fokstumyra (July) 86 and 19, Runde (June) 200 and 109, Grandefjæra (August) 121 and 62; tabs and rows at 320, 360, 393, 852 and 1280 px; stamps earned
+  driving at Tautra (PC) and Skogvoll (phone size); clicks at Tautra's viewpoint name a shelduck at 29 m and a greylag goose at 62 m. Small birds and birds beyond some 100 m stay specks at their real size.
+- Not checked: a real phone, a friends room, frame time on a quiet PC. Not in the lists because the game has no model of them: Steller's eider, ruff, godwits.
 
 ## 2026-12-25 — Unity: birds where and when they live
 
