@@ -26,6 +26,8 @@ namespace Rally.Traffic
         public float TurnV;         // speed through the node into Next (m/s): the turn's curve speed
         public long HeldNode;       // the junction box held (0: none)
         public float HitCooldown;
+        /// <summary>Seconds it has stood after a contact between the lights of a roadworks site, where it would block the one lane for good.</summary>
+        public float StoodInWorks;
         /// <summary>In contact with the player at the last step: one event per contact, not one per frame.</summary>
         public bool Touching;
         public ulong Seed;
@@ -112,6 +114,62 @@ namespace Rally.Traffic
         /// <summary>Stop lines farther ahead than this (m) are not looked at; the front stops this far short of the line.</summary>
         public const float SignalLook = 120f, SignalShort = 1f;
 
+        /// <summary>The roadworks sites near the player (the caller fills them with <see cref="Plants"/>, which holds their lights): traffic goes round the
+        /// closed lane at <see cref="RoadworksRules.TrafficKmh"/>, and none drives in while somebody comes the other way.</summary>
+        public readonly List<RoadworksSite> Works = new List<RoadworksSite>();
+        /// <summary>A vehicle hit between a site's lights drives on after this (s).</summary>
+        public const float WorksClearS = 20f;
+
+        /// <summary>The site the vehicle is at, its place in the site's frame (<paramref name="lat"/>: its own lane, not yet led round) and whether it
+        /// drives with the site's axis; null away from sites.</summary>
+        RoadworksSite WorksAt(int i, out float s, out float lat, out bool with)
+        {
+            s = lat = 0; with = false;
+            if (Works.Count == 0) return null;
+            var c = Cars[i];
+            Net.Lanes[c.Lane].Pose(c.S, out _, out var t);
+            var p = LaneAt(c, c.S);
+            foreach (var w in Works)
+                if (w.Project(p, out s, out lat, w.Half + 2f)) { var a = w.Tangent(s); double d = math.dot(a, t); if (math.abs(d) < 0.7) continue; with = d > 0; return w; }
+            return null;
+        }
+
+        double2 Round(double2 p) { foreach (var w in Works) p = w.Round(p); return p; }
+
+        /// <summary>Between the lights of a site, or within <paramref name="reach"/> m of them.</summary>
+        bool InWorks(double2 p, float reach) { foreach (var w in Works) if (w.Project(p, out float s, out _, w.Half + 2f) && s > w.LineA - reach && s < w.LineB + reach) return true; return false; }
+
+        /// <summary>Who is in each site's one lane now: bit 1 somebody driving with its axis, bit 2 against it (filled once a step).</summary>
+        readonly List<int> inLane = new List<int>();
+
+        void LookAtWorks(IReadOnlyList<TrafficObstacle> obstacles)
+        {
+            inLane.Clear();
+            foreach (var w in Works)
+            {
+                int who = 0;
+                void Add(double2 p, double2 dir)
+                {
+                    if (w.Project(p, out float x, out _, w.Half + 1f) && x > w.LineA + 2f && x < w.LineB - 2f && w.Over(x) > 0f) who |= math.dot(dir, w.Tangent(x)) > 0 ? 1 : 2;
+                }
+                for (int j = 0; j < Capacity; j++) if (Cars[j].Alive) { Pose(j, out var p, out var t, out _); Add(p, t); }
+                if (obstacles != null) foreach (var o in obstacles) Add(o.Position, o.Forward);
+                inLane.Add(who);
+            }
+        }
+
+        /// <summary>
+        /// At a roadworks site: the speed to keep, and a stop at the line (the gap to it, else +∞) while somebody is in the one lane coming the
+        /// other way, whatever the lights say: a driver who ran the red, a car that was hit.
+        /// </summary>
+        void AtWorks(RoadworksSite w, float s, bool with, float length, float decel, ref float v0, ref float gap)
+        {
+            v0 = math.min(v0, w.SpeedCap(s, with, RoadworksRules.TrafficKmh(w.Kmh) / 3.6f, decel));
+            float front = (with ? w.LineA - s : s - w.LineB) - length * 0.5f;
+            int k = Works.IndexOf(w);
+            if (front >= 0f && front <= SignalLook && k < inLane.Count && (inLane[k] & (with ? 2 : 1)) != 0) gap = math.min(gap, math.max(front - SignalShort, 0f));
+        }
+
         /// <summary>Town streets carry this many times the class density (plan §3.2).</summary>
         public const float TownFactor = 3f;
 
@@ -194,7 +252,9 @@ namespace Rally.Traffic
         public const float NodeBlend = 6f;
 
         /// <summary>The lane centre <paramref name="s"/> m along the vehicle's lane, blended across the node into its next or from its previous lane.</summary>
-        double2 At(in TrafficCar c, float s)
+        double2 At(in TrafficCar c, float s) => Works.Count > 0 ? Round(LaneAt(c, s)) : LaneAt(c, s);
+
+        double2 LaneAt(in TrafficCar c, float s)
         {
             var l = Net.Lanes[c.Lane];
             float len = l.Length;
@@ -229,6 +289,7 @@ namespace Rally.Traffic
             if (Net == null || Net.Lanes.Count == 0) return;
             spawnTimer -= dt;
             if (spawnTimer <= 0f) { Ring(player, viewFwd); spawnTimer = 0.5f; }
+            if (Works.Count > 0) LookAtWorks(obstacles);
             for (int i = 0; i < Capacity; i++) if (Cars[i].Alive) Drive(i, dt, obstacles);
             for (int i = 0; i < Capacity; i++) if (Cars[i].Alive) Move(i, dt);
             if (obstacles != null && obstacles.Count > 0) Contacts(obstacles[0]);
@@ -324,6 +385,7 @@ namespace Rally.Traffic
             if (d > SpawnRadius) return;
             if (view && d < (fill ? NoSpawnInView : SpawnMin)) return;
             if (!view && d < (fill ? 60f : SpawnBehindMin)) return;
+            if (InWorks(p, SignalLook)) return;   // it could not stop at the lights any more
             for (int i = 0; i < Capacity; i++)
             {
                 if (!Cars[i].Alive) continue;
@@ -434,7 +496,14 @@ namespace Rally.Traffic
             var type = VehicleSheet.All[c.Type];
             var l = Net.Lanes[c.Lane];
             c.HitCooldown = math.max(0f, c.HitCooldown - dt);
-            if (c.State == CarState.Crashed) { c.A = -0.7f * 9.81f; return; }
+            if (c.State == CarState.Crashed)
+            {
+                c.A = -0.7f * 9.81f;
+                if (Works.Count == 0 || c.V > 0f || c.Touching) return;
+                Pose(i, out var at, out _, out _);
+                if (!InWorks(at, 5f) || (c.StoodInWorks += dt) < WorksClearS) return;
+                c.State = CarState.Driving; c.StoodInWorks = 0f;
+            }
             float toEnd = l.Length - c.S;
             if (c.Next == -1 && toEnd < 80f) Choose(i);
             // v0: the profile here and the look-ahead brake to every lower point within the braking distance (plan §2.2).
@@ -471,6 +540,8 @@ namespace Rally.Traffic
             // A signal that says stop: a standing leader at its stop line; a vehicle waiting at it neither holds nor asks for the node's box
             // (the crossing traffic has green through it).
             float red = Plants.Count > 0 ? SignalGap(i, type.Length, b) : float.PositiveInfinity;
+            var works = WorksAt(i, out float ws, out float wlat, out bool with);
+            if (works != null) AtWorks(works, ws, with, type.Length, b, ref v0, ref red);
             if (red < gap) { gap = red; dv = c.V; }
             bool waits = red < float.PositiveInfinity && red < toEnd;
             if (waits && c.HeldNode == l.Link.To) ReleaseBox(i);
@@ -495,6 +566,9 @@ namespace Rally.Traffic
                 {
                     var d = ob.Position - p;
                     double along = math.dot(d, t), lat = math.dot(d, n);
+                    // Round a closed lane the way ahead is not straight on: against where this vehicle will be there (a car waiting in its own lane
+                    // at the other light is no leader).
+                    if (works != null && along > 0 && works.Project(ob.Position, out float os, out float olat)) lat = olat - works.Line(os, wlat);
                     if (along <= 0 || along > 120 || math.abs(lat) > 1.6 + ob.HalfWidth) continue;
                     float g = (float)along - type.Length * 0.5f - ob.HalfLength;
                     if (g < gap) { gap = g; dv = c.V - (float)math.dot(ob.Velocity, t); }
