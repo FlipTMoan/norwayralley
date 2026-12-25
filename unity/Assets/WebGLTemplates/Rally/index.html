@@ -1453,7 +1453,7 @@
           var got = stamps(kind)[r.id];
           if (kind === 'bird') {
             info.textContent = 'Best ' + monthText(r.best) + (r.quiet.length ? ', few birds ' + monthText(r.quiet) : '');
-            [['info birds', 'Look for ' + r.birds.join(', ')], ['info', r.text]].forEach(function (x) { text.appendChild(span(x[0], x[1])).style.display = 'block'; });
+            ['Look for ' + r.birds.join(', '), r.text].forEach(function (t) { var line = document.createElement('div'); line.className = 'info'; line.textContent = t; text.appendChild(line); });
           }
           if (got) name.insertBefore(span('stamp', '\u2713 '), name.firstChild);
           var mine = kind === 'bird' ? clickedAt(r) : 0;

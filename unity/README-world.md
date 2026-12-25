@@ -2697,6 +2697,12 @@ screen-wide, one path for WebGPU and WebGL 2.
   | black-throated diver (1–2) | – | – | – | – | – | – | lakes over 100 m a.s.l. 0.2 | 20 Apr–8 May … 1 Sep–5 Oct |
   | pink-footed goose (20–50), 40 % in a V | – | – | inner Trondheimsfjord 0.6, Vesterålen 0.4, west coast 0.15 | – | – | – | – | 12 Apr–20 May, 9 Sep–22 Oct; Vesterålen 2–28 May; west coast 19 Sep–6 Nov |
 
+- **Bird watching sites** (2026-12-25, `BirdRules.Places.cs`): `Places` holds the 25 sites of `birdsites.json` (id, viewpoint, species), each species with twelve digits, one a month: its share of all
+  bird records within 3 km that month (GBIF.org, 2010 to 2026; about 7 per mille a step, under a fifth of its best month left out). `PlanPlace`, called once at the end of `PlanCell`, adds groups from
+  random numbers of its own, so the ordinary ones stay put; `PlaceRate` is the same as a rate and is part of `Rate`. Groups per km²: `PlaceStep` × the digit (eased from mid-month to mid-month, 0 in a
+  month with a 0) × nearness (1 at the viewpoint, 0.4 at 1.5 km) × `Room` (the share of the cell the species can use; the water's edge counts three times). `BirdGroup.Place` marks them: waders of a
+  site are placed at the water. The digits do not go through `Season`: they are the place's own months. Not in the list: species without a model (ruff, bar-tailed godwit, Steller's eider, twite),
+  and birds that cannot swim on that water in the game (grebes and small divers on the sea, scoters and cormorants on lakes). Tests: `BirdPlaceTests`; survey: `-previewBirds` says what the site added.
 - **Females, fingers and flecks** (2026-12-25). 33 hens and `GreatNorthernDiverSummer` follow the 159 values that can be planned (`BirdRules.Planned`), models only. `BirdNames.HenOf` / `SpeciesOf` pair them;
   `BirdModels.Hens.cs` builds a hen from the male's `Form` in her own paint. `BirdRules.Female(species, member, group seed, date)` says who is one: `HenShare` 0.5 alternates (pairs), other shares are spread through the
   flock by the golden ratio; winter: goldeneye 0.6, scoters 0.4, blackbird 0.35, siskin, redpoll and crossbill 0.6 (but April to June), goosander and merganser 0.6 from October; songbirds 0.65 July to September
