@@ -315,16 +315,17 @@ namespace Rally.Roads
             else
             {
                 var l = g.NearestLink(new Utm33(from.x, from.y), 60, out _, true);
-                if (l == null) return null;
+                if (l == null) return No("no road at the start");
                 var s = new RoadworksSite();
-                if (!Axis(s, l, from, heading, 10f, ahead + 3000f, out _, out _, out _)) return null;
+                if (!Axis(s, l, from, heading, 10f, ahead + 3000f, out _, out _, out _)) return No("no way on");
+                if (s.To <= ahead) return No($"the road is known for {s.To:0} m only");
                 for (float x = ahead; x < s.To; x += 20f) places.Add(s.At(x, 0f));
             }
             for (int pass = 0; pass < 2; pass++)
                 foreach (var p in places)
                 {
                     var l = g.NearestLink(new Utm33(p.x, p.y), 8, out int k, true);
-                    if (l == null || !RoadFits(l)) continue;
+                    if (l == null || !RoadFits(l)) { No("road not fit"); continue; }
                     var t = l.Points[math.min(k + 1, l.Points.Count - 1)] - l.Points[math.max(0, k - 1)];
                     var to = places.Count > 1 ? (p.Equals(places[places.Count - 1]) ? p - places[places.Count - 2] : places[places.IndexOf(p) + 1] - p) : heading;
                     if (math.dot(t, to) < 0) t = -t;
