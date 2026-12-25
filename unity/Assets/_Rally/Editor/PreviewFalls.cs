@@ -23,8 +23,8 @@ namespace Rally.Editor
     {
         static bool fallSurvey;
         /// <summary>
-        /// <c>-previewRings "NAME|LAT,LON,YAWDEG;…"</c>: from each place (2.6 m up, looking along the bearing) the same view 1 cm before and 1 cm after every ring to 32 m cells
-        /// moves on (the camera's z crosses a multiple of 128 m), with the rings' morph (NAME_on_a / _b) and without (NAME_off_a / _b).
+        /// <c>-previewRings "NAME|LAT,LON,YAWDEG[,UP];…"</c>: from each place (UP or 2.6 m over the ground, looking along the bearing) the same view 1 cm before and 1 cm after every ring to 32 m cells
+        /// moves on (the camera's z crosses a multiple of 128 m), with the rings' morph (NAME_on_a / _b), with their edges only (NAME_rim_a / _b) and without (NAME_off_a / _b).
         /// </summary>
         static string ringSpec;
 
@@ -36,22 +36,22 @@ namespace Rally.Editor
             {
                 var f = one.Split('|'); var v = f[1].Split(',');
                 var xz = FloatingOrigin.ToWorldXZ(Proj.ToUtm(new LatLon(double.Parse(v[0], inv), double.Parse(v[1], inv))));
-                float yaw = float.Parse(v[2], inv), z = math.round(xz.y / 128f) * 128f;
-                foreach (bool off in new[] { true, false })
+                float yaw = float.Parse(v[2], inv), up = v.Length > 3 ? float.Parse(v[3], inv) : 2.6f, z = math.round(xz.y / 128f) * 128f;
+                foreach (var mode in new[] { Clipmap.MorphMode.Off, Clipmap.MorphMode.Rims, Clipmap.MorphMode.Full })
                     foreach (bool after in new[] { false, true })
                     {
                         var at = new float2(xz.x, z + (after ? 0.01f : -0.01f));
                         void Pose()
                         {
                             if (rig != null) rig.enabled = false;
-                            Clipmap.MorphOff = off;
-                            cam.transform.SetPositionAndRotation(new Vector3(at.x, world.HeightAt(new float2(at.x, z)) + 2.6f, at.y), Quaternion.Euler(-4f, yaw, 0f));
+                            Clipmap.Rings = mode;
+                            cam.transform.SetPositionAndRotation(new Vector3(at.x, world.HeightAt(new float2(at.x, z)) + up, at.y), Quaternion.Euler(-4f, yaw, 0f));
                         }
-                        string n = $"22_{f[0]}_{(off ? "off" : "on")}_{(after ? "b" : "a")}";
+                        string n = $"22_{f[0]}_{(mode == Clipmap.MorphMode.Off ? "off" : mode == Clipmap.MorphMode.Rims ? "rim" : "on")}_{(after ? "b" : "a")}";
                         shots.Enqueue((n, Pose)); shots.Enqueue((n, Pose));
                     }
             }
-            shots.Enqueue(("22_end", () => Clipmap.MorphOff = false));
+            shots.Enqueue(("22_end", () => Clipmap.Rings = Clipmap.MorphMode.Full));
         }
 
         /// <summary>
