@@ -422,7 +422,7 @@ namespace Rally.World
             var r = new RallyRandom(g.Seed);
             var origin = new double2(cell.Cx * (double)BirdRules.Cell, cell.Cy * (double)BirdRules.Cell);
             var mode = g.Mode;
-            bool shore = BirdRules.Shore(g.Species);
+            bool shore = BirdRules.Shore(g.Species) || g.Edge;
             for (int attempt = 0; attempt < (shore || BirdRules.OverWater(g.Species) ? 10 : 4); attempt++)
             {
                 double2 a = origin + (attempt == 0 ? new double2(g.U, g.V) : new double2(r.NextFloat(), r.NextFloat())) * BirdRules.Cell;

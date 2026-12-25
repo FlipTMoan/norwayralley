@@ -93,6 +93,8 @@ namespace Rally.World
         /// <summary>The group is out when <see cref="BirdRules.Activity"/> exceeds this (0..1): dawn and dusk thin the groups out.</summary>
         public float Wake;
         public ulong Seed;
+        /// <summary>A wader of a bird watching site: placed at the water's edge.</summary>
+        public bool Edge;
     }
 
     /// <summary>An eagle in its 2 km cell for one slot of the scene clock: centre path (drifting in and out) and the circle.</summary>
@@ -113,7 +115,7 @@ namespace Rally.World
     /// season and the time of day, group sizes and modes, eagles per 2 km cell and slot, and the seeds. Pure, so the tests and a
     /// friends room agree. Rates are groups per km² in summer daylight; a cell's count is Poisson.
     /// </summary>
-    public static class BirdRules
+    public static partial class BirdRules
     {
         /// <summary>All values of <see cref="BirdSpecies"/>; those from <see cref="Planned"/> on are models only.</summary>
         public const int SpeciesCount = 193, Planned = 159;
@@ -943,7 +945,7 @@ namespace Rally.World
             if (Shares(sp))
                 foreach (var (host, kin) in Kinship)
                     if (Array.IndexOf(kin, sp) >= 0) { float q = Share(sp, host, s, h, winter, local); if (q > 0f) r += q * HostRate(host, s, local); }
-            return r;
+            return r + PlaceRate(sp, s, local);
         }
 
         /// <summary>Groups per km² planned under a species' name (its own and those of the common birds that share them: <see cref="Share"/>).</summary>
@@ -1463,6 +1465,7 @@ namespace Rally.World
                     output.Add(g);
                 }
             }
+            PlanPlace(seed, site, local, density, output);
         }
 
         /// <summary>Chance of a white-tailed eagle soaring in a 2 km cell during one slot (before time of day and weather).</summary>

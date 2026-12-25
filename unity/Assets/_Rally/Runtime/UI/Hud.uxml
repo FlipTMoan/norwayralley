@@ -72,7 +72,7 @@
             </ui:VisualElement>
           </ui:VisualElement>
           <ui:Label name="tyrePrompt" text="" tooltip="Change the tyres in SETTINGS" class="tyrePrompt" />
-          <ui:Button name="mapBtn" text="CHOOSE ROUTE" tooltip="Map, place search, MY ROUTES, the national tourist routes and 50 sights" class="routeButton" />
+          <ui:Button name="mapBtn" text="CHOOSE ROUTE" tooltip="Map, place search, MY ROUTES, the national tourist routes, 50 sights and 25 bird sites" class="routeButton" />
           <ui:Button name="startButton" text="START ENGINE" class="bigButton" />
           <ui:Label name="startInfo" text="" class="startInfo" />
           <ui:VisualElement class="row startOptions">
@@ -231,7 +231,7 @@
           <ui:VisualElement class="helpRow"><ui:Label text="START and FINISH" class="helpCell helpKey helpCol0" /><ui:Label text="CHOOSE ROUTE or MAP: type two places or click them on the map. The two-arrow button turns a route round" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="MY ROUTES" class="helpCell helpKey helpCol0" /><ui:Label text="your saved routes. They download in the background and then drive without the internet" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="TOURIST ROUTES" class="helpCell helpKey helpCol0" /><ui:Label text="the 18 National Tourist Routes" class="helpCell helpKey helpCol1" /></ui:VisualElement>
-          <ui:VisualElement class="helpRow"><ui:Label text="50 SIGHTS" class="helpCell helpKey helpCol0" /><ui:Label text="DRIVE THERE starts 1 to 3 km before one. Come close to it for a stamp" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="50 SIGHTS, 25 BIRD SITES" class="helpCell helpKey helpCol0" /><ui:Label text="DRIVE THERE starts 1 to 3 km before one. Come close to it for a stamp. The bird sites have their best months" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="TOP 10" class="helpCell helpKey helpCol0" /><ui:Label text="the ten best times on each route, kept on this device. LEARNER runs are kept apart" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="RACE" class="helpCell helpKey helpCol0" /><ui:Label text="MODE on the start screen: 1 to 7 AI drivers" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="SHARE" class="helpCell helpKey helpCol0" /><ui:Label text="copies a link to this place with your car and settings" class="helpCell helpKey helpCol1" /></ui:VisualElement>
