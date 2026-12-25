@@ -86,6 +86,7 @@ namespace Rally.Tests.World
             Assert.AreEqual(0f, BirdSong.Ear(false, 8f, false), "driving");
             Assert.AreEqual(0f, BirdSong.Ear(true, 0f, true), "in a tunnel");
             Assert.AreEqual(1f, BirdSong.Weather(0f, 3f)); Assert.AreEqual(0f, BirdSong.Weather(3f, 3f), "heavy rain"); Assert.AreEqual(0f, BirdSong.Weather(0f, 15f), "strong wind");
+            Assert.AreEqual(1f, BirdSong.Weather(float.NaN, float.NaN), "unknown weather is no rain and no wind");
         }
 
         [Test]

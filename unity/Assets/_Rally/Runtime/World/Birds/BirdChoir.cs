@@ -49,6 +49,8 @@ namespace Rally.World
         public void Update(BirdLayer birds, float ear, float3 at, quaternion turn, double seconds, in BirdTime time, float cloud, float windMs, float dt)
         {
             if (dt <= 0f) { last = seconds; return; }   // the Help is open: the sound is paused, nothing begins
+            float before = listening; listening = ear >= 1f ? listening + dt : 0f;
+            if (before < 8f && listening >= 8f) Tell(time, cloud, windMs, seconds, birds.OwlSquares);
             float target = ear * BirdSong.Weather(time.PrecipMmH, windMs);
             level = math.lerp(level, target, 1f - math.exp(-dt / (target > level ? 0.8f : 0.35f)));
             if (target <= 0f && level < 0.01f)
@@ -59,8 +61,6 @@ namespace Rally.World
                 return;
             }
             silent = 0f;
-            float before = listening; listening = ear >= 1f ? listening + dt : 0f;
-            if (before < 8f && listening >= 8f) Tell(time, OwlSong.Calm(cloud, time.PrecipMmH, time.Fog, windMs), birds.OwlSquares);
             foreach (var v in voices)
             {
                 if (v.Left <= 0f) continue;
@@ -75,13 +75,13 @@ namespace Rally.World
         }
 
         /// <summary>One line for the log once the engine has been off for some seconds: who could be heard here.</summary>
-        void Tell(in BirdTime time, float calm, int squares)
+        void Tell(in BirdTime time, float cloud, float windMs, double seconds, int squares)
         {
             var kinds = new SortedDictionary<string, int>();
             foreach (var s in near) { string n = BirdRules.Name(s.Species); kinds.TryGetValue(n, out int k); kinds[n] = k + 1; }
             string here = ""; foreach (var kv in kinds) here += $" {kv.Key} {kv.Value},";
             string night = ""; foreach (var o in owls) night += $" {BirdRules.Name(o.Kind)},";
-            RallyLog.Info(FormattableString.Invariant($"birdsong: listening, level {level:0.00}, sun {time.SunDeg:0}, birds in hearing {near.Count}:{here} owls within 3 km {owls.Count}:{night} calm {calm:0.0}, {squares} squares looked at"));
+            RallyLog.Info(FormattableString.Invariant($"birdsong: listening, level {level:0.00}, sun {time.SunDeg:0}, cloud {cloud:0.0}, rain {time.PrecipMmH:0.0} mm/h, wind {windMs:0.0} m/s, clock {seconds:0.00} after {last:0.00}, birds in hearing {near.Count}:{here} owls within 3 km {owls.Count}:{night} {squares} squares looked at"));
         }
 
         void Begin(BirdLayer birds, float3 at, quaternion turn, double from, double to, in BirdTime time)

@@ -75,7 +75,7 @@ namespace Rally.World
 
         /// <summary>A clear, still night (0..1): few clouds, nothing falling, no fog, wind to about 3 m/s.</summary>
         public static float Calm(float cloud, float precipMmH, float fog, float windMs)
-            => precipMmH > 0.05f || fog > 0.5f ? 0f : (1f - math.smoothstep(0.35f, 0.6f, cloud)) * (1f - math.smoothstep(3f, 4.5f, windMs));
+            => precipMmH > 0.05f || fog > 0.5f ? 0f : (1f - math.smoothstep(0.35f, 0.6f, BirdSong.Known(cloud))) * (1f - math.smoothstep(3f, 4.5f, BirdSong.Known(windMs)));
 
         /// <summary>Whether it is in one of its singing stretches; <paramref name="share"/> (season, hours, weather) makes them fewer.</summary>
         public static bool Singing(ulong seed, double seconds, float share)

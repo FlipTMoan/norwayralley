@@ -125,7 +125,10 @@ namespace Rally.World
         }
 
         /// <summary>Rain and wind keep the birds quiet (0..1): none in more than 2 mm/h or from 13 m/s.</summary>
-        public static float Weather(float precipMmH, float windMs) => (1f - math.smoothstep(0.3f, 2f, precipMmH)) * (1f - math.smoothstep(6f, 13f, windMs));
+        public static float Weather(float precipMmH, float windMs) => (1f - math.smoothstep(0.3f, 2f, Known(precipMmH))) * (1f - math.smoothstep(6f, 13f, Known(windMs)));
+
+        /// <summary>A weather value that is not known (NaN) counts as none.</summary>
+        public static float Known(float v) => float.IsNaN(v) ? 0f : v;
 
         /// <summary>How well one hears out of the car (0..1): all with the engine off, little over an idling engine, nothing when driving or in a tunnel.</summary>
         public static float Ear(bool engineOff, float speed, bool tunnel)
