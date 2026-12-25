@@ -144,6 +144,7 @@ namespace Rally.World
                     if (Within(c - origin)) barns.Add((b, c, area, animals));
                 }
                 else if (area > 45f) { var q = (int2)math.floor((c - origin) / (Cell * 16)); if (q.x >= 0 && q.y >= 0 && q.x < N / 16 && q.y < N / 16) { int k = q.y * (N / 16) + q.x; if (w.Homes[k] < 255) w.Homes[k]++; } }
+                if (area > 200f) Fill(w, b.Polygon, origin, NoField | NoPasture, 0);   // a greenhouse is wider than its walls' margins
                 float r = farm ? 9f : area > 45f ? 24f : 12f;
                 MarkBuilding(w, b.Polygon, origin, r, NoField); MarkBuilding(w, b.Polygon, origin, farm ? 5f : area > 45f ? 20f : 9f, NoPasture);
                 if ((++budget & 15) == 0) yield return null;

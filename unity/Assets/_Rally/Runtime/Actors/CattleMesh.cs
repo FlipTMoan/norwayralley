@@ -14,8 +14,8 @@ namespace Rally.Actors
     /// </summary>
     public static class CattleMesh
     {
-        static readonly Color32 Red = new Color32(126, 62, 36, 0), RedDark = new Color32(98, 46, 28, 0), Black = new Color32(34, 31, 30, 0), White = new Color32(226, 219, 206, 0),
-            Beef = new Color32(186, 138, 92, 0), BeefPale = new Color32(214, 180, 138, 0), Pink = new Color32(214, 160, 142, 0), Dark = new Color32(30, 24, 22, 0), InEar = new Color32(178, 140, 122, 0);
+        static readonly Color32 Red = new Color32(108, 61, 43, 0), RedDark = new Color32(82, 45, 33, 0), Black = new Color32(34, 31, 30, 0), White = new Color32(226, 219, 206, 0),
+            Beef = new Color32(150, 116, 86, 0), BeefPale = new Color32(182, 156, 126, 0), Pink = new Color32(214, 160, 142, 0), Dark = new Color32(30, 24, 22, 0), InEar = new Color32(178, 140, 122, 0);
 
         public static AnimalMesh Make(LivestockLook look, int lod, out Painter paint)
         {
