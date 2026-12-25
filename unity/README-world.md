@@ -2666,6 +2666,9 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
   that moves about the pasture, grazes, and in some seven-minute slots lies down; from the clock alone, never within 1.2 m of the fence. They look up when a car passes. Cattle are out from about 5 May to
   10 October (27 October on the south-west coast; later out and earlier in further north and up), horses all year (45 % in December to February). A click shows the name.
 - **Limits**: 18 animals within 260 m (phone 8 within 170 m), 9 fields within 430 m (phone 4 within 260 m), 4 machines (phone 2); three quarters once QUALITY halves the birds, then no dust and no shadows.
+- **Cost**: no texture and no mesh of its own per field; a field is 3,000 triangles (standing grain as many again), a tractor with its tool 2,000–2,600, a combine with the waiting trailer 5,300, a cow or horse 3,600 near, a third and an eighth
+  of that further off. The web build's main thread: 0.08 ms a frame on average round Lena, single frames to 11 ms while an animal's mesh is made (one in ten frames; everything else first used is spread too). Probe sections `farms.update`,
+  `.farms.plan`, `.farms.pick`, `.farms.herds`. The GPU's share has not been measured on a quiet machine.
 - Debug: `&farm=0` off; `&farm=cows`, `&farm=horses`: every pasture has them whatever the date; `&farm=plough`, `harrow`, `combine`, `mow`, `bale`: that work on the fields within 260 m.
 - Checks: `FarmTests`; `PreviewShots -previewFarm "2026-04-28T14:00;…"` (`farm.txt`: on a road, in a house, in water, overlaps, trees in a field, out of the fence, all 0; pictures `45_farm_*`).
 

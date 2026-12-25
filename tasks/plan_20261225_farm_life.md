@@ -19,12 +19,17 @@ harvesting. Cows, horses should be in enclosed areas near farms."
 
 ## Steps
 - [x] 1 planner, rules, tests; offline maps of Toten, Jæren, Verdal, Ringsaker, Voss
-- [ ] 2 cows and horses, fences, names on a click
-- [ ] 3 spring: plough, harrow, turned soil, gulls
-- [ ] 4 harvest: combine, standing grain, straw rows, trailer; mower, baler, bales
-- [ ] 5 surveys at three places, pictures by season, web build, docs
+- [x] 2 cows and horses, fences, names on a click
+- [x] 3 spring: plough, harrow, turned soil, gulls
+- [x] 4 harvest: combine, standing grain, straw rows, trailer; mower, baler, bales
+- [x] 5 surveys at three places, pictures by season, web build, docs
 - [ ] frame time on a quiet PC (coordinator)
 
 ## Not done, on purpose
 - First and second silage cut (June, August), autumn ploughing, sowing machines, slurry: the same tables could hold them.
 - Golf courses and parks without a map name near a farm can be taken for fields (no data that says otherwise).
+
+## Review (2026-12-25, 18:00 UTC)
+- Surveys at Toten, Verdal and Jæren in five seasons and an offline check of 72 tiles: nothing on a road, track, rail, in water or a house, no overlap, no animal out of its fence.
+- Found on the way: a field inside a greenhouse 260 m long (Jæren; the mask had only walls: now the whole building), snow bleached by the field's cover (now the ground's own patches), 27–36 ms frames at first use (now to 11).
+- Left: frame time on a quiet PC, a phone, a room of two; bigger herds of horses only with `&farm=horses`; the end of a ploughed field turns from stubble to soil by fading, not by the last rounds of the plough.
