@@ -107,7 +107,7 @@ namespace Rally.Editor
         {
             if (!(world.Roads is RoadGraph g)) return;
             int tiles = 0, found = 0; var classes = new int[6]; double ms = 0, worst = 0, eligible = 0, main = 0;
-            var refused = new SortedDictionary<string, int>(); var spots = new StringBuilder();
+            var refused = new SortedDictionary<string, int>(); var spots = new StringBuilder(); var unfit = new SortedDictionary<string, double>();
             foreach (var key in new List<TileKey>(world.Tiles.Keys))
             {
                 if (key.Kind != TileKind.Coarse || !g.HasTile(key)) continue;
@@ -116,7 +116,7 @@ namespace Rally.Editor
                 foreach (long node in g.LinkNodes) foreach (var l in g.LinksFrom(node))
                 {
                     if (l.From > l.To || l.RoadClass > 3) continue;
-                    for (int i = 0; i + 1 < l.Points.Count; i++) if (b.Contains(new Utm33(l.Points[i].x, l.Points[i].y))) { double d = math.distance(l.Points[i], l.Points[i + 1]); main += d; if (RoadworksPlanner.RoadFits(l)) eligible += d; }
+                    for (int i = 0; i + 1 < l.Points.Count; i++) if (b.Contains(new Utm33(l.Points[i].x, l.Points[i].y))) { double d = math.distance(l.Points[i], l.Points[i + 1]); main += d; if (RoadworksPlanner.RoadFits(l)) eligible += d; else { string w = l.Oneway != 0 ? "one-way" : l.Tunnel ? "tunnel" : l.Access != RoadAccess.Public ? l.Access.ToString() : !l.Paved ? "gravel" : l.Lanes > 2 ? "lanes" : l.Kmh > 90 || l.Kmh > 0 && l.Kmh < 50 ? "limit" : l.Half < RoadworksPlanner.MinHalf ? "narrow" : "wide"; unfit.TryGetValue(w, out double um); unfit[w] = um + d; } }
                 }
                 var plan = new RoadworksPlanner(g);
                 var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -131,6 +131,7 @@ namespace Rally.Editor
             }
             sb.Append($"places: tiles {tiles}, with a place {found} (trunk {classes[0]}, primary {classes[1]}, secondary {classes[2]}, tertiary {classes[3]}); roads down to tertiary {main / 1000:0.0} km, fit for a site {eligible / 1000:0.0} km; planning {ms / math.max(1, tiles):0.0} ms a tile, worst {worst:0.0}; refused:");
             foreach (var kv in refused) sb.Append($" {kv.Key} {kv.Value}");
+            sb.Append("; not fit:"); foreach (var kv in unfit) sb.Append($" {kv.Key} {kv.Value / 1000:0.0} km");
             sb.AppendLine().Append(spots);
         }
     }
