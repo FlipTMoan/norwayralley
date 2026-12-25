@@ -387,6 +387,7 @@ namespace Rally.World
                 tp = FrameProbe.Start();
                 UpdateTunnelHoles((float3)camera.transform.position);
                 FrameProbe.Stop(".w.tunnel", tp); tp = FrameProbe.Start();
+                Clipmap?.ShareView((float3)camera.transform.position);
                 Clipmap?.Render((float3)camera.transform.position);
                 Far?.Render(camera);
                 FrameProbe.Stop(".w.clipmap", tp);

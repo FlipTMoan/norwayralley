@@ -74,7 +74,9 @@ namespace Rally.World
         readonly Mesh[] rings = new Mesh[4];   // hole shifted by (k & 1, k >> 1) cells: where the finer level is
         readonly MaterialPropertyBlock[] props;
         readonly Material material;
-        static readonly int LevelId = Shader.PropertyToID("_Level");
+        static readonly int LevelId = Shader.PropertyToID("_Level"), ViewId = Shader.PropertyToID("_ClipView"), MorphOffId = Shader.PropertyToID("_ClipMorphOff");
+        /// <summary>&amp;morph=0 (comparing pictures and frame time): the rings end abruptly, as before 2026-12-25.</summary>
+        public static bool MorphOff;
 
         /// <param name="levels">7 levels × 64 cells × 2 m: the outermost ring reaches 4096 m, the load radius.</param>
         public Clipmap(Material terrainMaterial, int levels = 7, int cells = 64, float baseCell = 2f)
@@ -111,6 +113,16 @@ namespace Rally.World
                 var shift = HoleShift(cameraPos.xz, cell);
                 Graphics.RenderMesh(rp, level == 0 ? centre : rings[shift.x + 2 * shift.y], 0, Matrix4x4.identity);
             }
+        }
+
+        /// <summary>
+        /// Tells the shaders which rings draw the near ground (DrawnGround.hlsl: the rings' morph, streams, falls and boulders on the drawn ground). Only the near ground's clipmap
+        /// (TileWorld): the far mountains are a Clipmap too, and when its Render set this the streams were laid on 256 m triangles, up to 280 m off (2026-12-25).
+        /// </summary>
+        public void ShareView(float3 cameraPos)
+        {
+            Shader.SetGlobalVector(ViewId, new Vector4(cameraPos.x, cameraPos.z, BaseCell, Levels));
+            Shader.SetGlobalFloat(MorphOffId, MorphOff ? 1f : 0f);
         }
 
         /// <summary>A level's origin (world XZ, the centre of its grid): the camera snapped to twice the level's cell.</summary>
@@ -169,8 +181,30 @@ namespace Rally.World
 
         public void Dispose() { RallyObjects.Destroy(centre); foreach (var r in rings) RallyObjects.Destroy(r); }
 
+        /// <summary>CPU twin of DrawnGround.hlsl ClipMorph: how far a ring's vertex has gone over to the ring outside it, 0 … 1.</summary>
+        public static float Morph(float2 xz, float2 camera, float cell, float outerCell = 128f)
+        {
+            if (cell * 1.5f > outerCell) return 0f;
+            float2 d = math.abs(xz - camera);
+            return math.saturate((math.max(d.x, d.y) / cell - 24f) / 5.5f);
+        }
+
+        /// <summary>CPU twin of DrawnGround.hlsl DrawnGround: the ground as drawn at <paramref name="xz"/> from a camera, the finest ring there gone over to the next by <see cref="Morph"/>.</summary>
+        public static float DrawnAt(float2 xz, float2 camera, System.Func<float2, float> height, int levels = 7, float baseCell = 2f, bool morph = true)
+        {
+            float cell = baseCell, outer = baseCell * (1 << (levels - 1));
+            for (int k = 0; k < levels; k++, cell *= 2f)
+            {
+                var d = math.abs(xz - LevelOrigin(camera, cell));
+                if (math.max(d.x, d.y) >= 32f * cell) continue;
+                float h = DrawnHeight(xz, cell, height, null, dilate: false), a = morph ? Morph(xz, camera, cell, outer) : 0f;
+                return a > 0f ? math.lerp(h, DrawnHeight(xz, 2f * cell, height, null, dilate: false), a) : h;
+            }
+            return height(xz);
+        }
+
         /// <summary>
-        /// CPU twin of the vertex shader (TerrainClipmap DisplacedPosition) for one ring's cell size: the height the drawn
+        /// CPU twin of the vertex shader (TerrainClipmap VertexHeight) for one ring's cell size: the height the drawn
         /// terrain has at <paramref name="xz"/> — vertices on the cell grid, triangles split along the (i+1, j)–(i, j+1)
         /// diagonal, and for cells over 2 m a vertex off the flat band (mask &lt; 0.75) with neighbours on it takes the lowest
         /// of their heights and of the band points half way to them (a quarter, half and three quarters of the way from 64 m
