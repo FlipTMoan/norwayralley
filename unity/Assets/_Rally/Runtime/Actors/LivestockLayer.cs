@@ -89,7 +89,8 @@ namespace Rally.Actors
 
         /// <param name="seconds">the scene's clock</param>
         /// <param name="share">QualityLadder.AnimalShare</param>
-        public void Update(float3 eye, double seconds, float dt, float2 car, float carSpeed, bool phone, float share, bool winter)
+        /// <param name="snow">the season's snow (SnowCover.ShaderParams): on white ground they stand, there is nothing to graze</param>
+        public void Update(float3 eye, double seconds, float dt, float2 car, float carSpeed, bool phone, float share, bool winter, float4 snow)
         {
             float reach; (cap, reach) = Limits(phone, share);
             bool lite = phone || share < 1f;
@@ -133,6 +134,7 @@ namespace Rally.Actors
                 float y = ground(p);
                 if (float.IsNaN(y)) { s.View.Go.SetActive(false); continue; }
                 if (!s.View.Shown) s.View.Go.SetActive(true);
+                if (s.Pose.Grazing && SnowCover.CoverFromParams(snow, y) > 0.5f) s.Pose.Grazing = false;
                 s.View.Step(dt, new float3(p.x, y, p.y), s.Pose, ground, car, passes && math.distance(p, car) < LookM, s.D, lite, s.D < (lite ? LiteShadowM : ShadowM), s.Fresh);
                 s.Fresh = false; Drawn++;
             }

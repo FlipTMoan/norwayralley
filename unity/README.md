@@ -1064,6 +1064,14 @@ Free drive has no clock, so a hit costs no time, but the damage, the lost speed,
 same. The debug links work there too (from 200 m along the road ahead of the start). Details: README-world.md, "Animals in
 free drive".
 
+## Farms (2026-12-25)
+
+Cows and horses stand in fenced pastures beside some farms (cattle from May to October, horses all year); a click shows their name. When the snow has gone at a place, in April or May, tractors
+plough and harrow some of the fields there for about four weeks, gulls and crows behind them. From late August into October combines cut the golden grain, the straw and the last silage are
+baled. Work goes on by day in dry weather, now and then with lights at dusk, seldom on Sundays. Which fields, which day and where the machine is follow from the map and the game's clock, so friends in a room see the same.
+Animals, machines and bales are solid, the pasture fences are not. For a look at each: `&farm=cows`, `horses`, `plough`, `harrow`, `combine`, `mow`, `bale` in the link near a farm; `&farm=0` turns it off.
+How it is built: `README-world.md`, "Farms: pastures, spring work, harvest".
+
 ## Birds (2026-12-17)
 
 Birds are scenery: nothing to hit and no time penalty. **Hooded crows** (kråke) are about wherever people are — towns,

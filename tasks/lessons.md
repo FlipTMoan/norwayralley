@@ -2504,3 +2504,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-25
 - **A place kept for later is kept on the map (`Utm33`), never in scene metres.** The origin moves every 2 km. The free-drive start was a `RoutePose` in scene metres: `R` was right in every short test and kilometres
   off after a long drive. Try anything that goes back to an earlier place after 5 km, not after 500 m.
+- **Most Norwegian fields are not in OSM.** Round Lena (Toten) and Verdal next to no `farmland` is mapped, round Brumunddal nearly all of it is. Look at three places in the data (`farm1-runs/survey`: counts and a drawn map) before
+  building on a layer; here the register's farm buildings and "open land with no trees and no other name" carry the fields, OSM farmland only sharpens them.
+- **Count how often a rare thing is met before drawing it.** Fields worked at real speeds, each on one day of a month, gave 0.1–0.3 machines per 4 km² at a moment: nobody would have seen one. A count over
+  real tiles by week (`survey/Season.cs`) cost a minute and set the widths, passes and pauses.

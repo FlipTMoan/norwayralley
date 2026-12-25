@@ -115,6 +115,7 @@ namespace Rally.Editor
                     if (!inside) outside++;
                     if (world.WaterAt(FloatingOrigin.ToWorldXZ(new Utm33(at.x, at.y))).Depth > 0.05f || !FarmLayer.ClearOfRoads(world.Roads, at, 1f)) off++;
                 }
+            foreach (var (f, job, at, _) in game.Farms.AtWork()) if (f.Inside(at) < 0f || !FarmLayer.ClearOfRoads(world.Roads, at, 2f)) { off++; farmText.AppendLine($"  the {job} is out of its field"); }
             farmText.AppendLine($"{name}: {n} animals of {game.Livestock?.Herds ?? 0} herds, {game.Farms.Fences} fences; outside the fence {outside}, in water or on a road {off}; {game.Farms.Report()}");
         }
 
@@ -136,6 +137,24 @@ namespace Rally.Editor
                 l.Sort((a, b) => math.distance(a.Centre, eye).CompareTo(math.distance(b.Centre, eye)));
                 return l.Count > k ? l[k] : null;
             }
+            for (int k = 0; k < 2; k++)
+            {
+                int i = k;
+                (FarmField f, FarmJob job, double2 at, FieldState state)? Working()
+                {
+                    var l = new List<(FarmField f, FarmJob job, double2 at, FieldState state)>(game.Farms.AtWork());
+                    l.Sort((a, b) => math.distance(a.at, eye).CompareTo(math.distance(b.at, eye)));
+                    return l.Count > i ? l[i] : ((FarmField, FarmJob, double2, FieldState)?)null;
+                }
+                yield return ($"work{i}_road", () => { var w = Working(); if (w != null) Look(FromRoad(w.Value.f.Origin), 2.6f, W(math.lerp(w.Value.f.Origin, w.Value.at, 0.6)), 0.5f); });
+                yield return ($"work{i}_near", () => { var w = Working(); if (w == null) return; float2 a = W(w.Value.at), r = FromRoad(w.Value.at); var d = math.normalizesafe(r - a, new float2(1, 0)); Look(a + (d + 0.5f * new float2(-d.y, d.x)) * 17f, 2.2f, a, 1.2f); });
+                yield return ($"work{i}_air", () => { var w = Working(); if (w == null) return; var f = w.Value.f; Look(W(f.At(0, f.VMin - 60f)), 38f, W(f.Origin), 0f); });
+            }
+            yield return ("fields_road", () =>
+            {
+                double2 at = eye; double best = 1e9; foreach (var (f, st) in game.Farms.Drawn()) if (st.Job == FarmJob.None && math.distance(f.Origin, eye) < best) { best = math.distance(f.Origin, eye); at = f.Origin; }
+                if (best < 1e9) Look(FromRoad(at), 2.6f, W(at), 0.3f);
+            });
             for (int k = 0; k < 2; k++)
             {
                 bool horses = k == 1;

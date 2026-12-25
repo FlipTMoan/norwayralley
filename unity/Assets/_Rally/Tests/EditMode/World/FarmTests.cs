@@ -48,6 +48,7 @@ namespace Rally.Tests.Edit.World
                 m.Features.Buildings.Add(House(100 + k, e, 1070, 35, 14, "barn", "241 A 0 0"));
                 m.Features.Buildings.Add(House(200 + k, e + 60, 1080, 12, 9, "farm", "113 A 0 0"));
             }
+            m.Features.Buildings.Add(House(300, 300, 700, 260, 180, "greenhouse", "243 A 0 0"));   // a field fits inside its walls
             m.Features.Waterways.Add(new Waterway { Kind = "stream", Width = 2, Points = new List<Utm33> { U(1000, 0), U(1050, 980) } });
             m.Features.Areas.Add(new Area { Id = 9, Kind = "farmland", Rings = new List<List<Utm33>> { new List<Utm33> { U(100, 1120), U(650, 1120), U(650, 1330), U(100, 1310) } } });
             m.Features.Areas.Add(new Area { Id = 10, Kind = "grass", Rings = new List<List<Utm33>> { new List<Utm33> { U(1200, 700), U(1400, 700), U(1400, 900), U(1200, 900) } } });
@@ -87,6 +88,7 @@ namespace Rally.Tests.Edit.World
                 foreach (var b in m.Features.Buildings)
                 {
                     var ring = new List<Utm33>(b.Polygon) { b.Polygon[0] };
+                    if (b.Id == 300) Assert.IsFalse(q.x > 300 && q.x < 560 && q.y > 700 && q.y < 880, $"{what} in the greenhouse at {q}");
                     Assert.That(Distance(u, ring), Is.GreaterThan(b.Id >= 200 ? 13 : 0.5), $"{what} too near house {b.Id} at {q}");
                 }
             }
@@ -280,6 +282,39 @@ namespace Rally.Tests.Edit.World
             Assert.AreEqual(1f, FarmRules.GrazingShare(false, new DateTime(2026, 9, 10), 60.67, 220, false)); Assert.AreEqual(0f, FarmRules.GrazingShare(false, new DateTime(2026, 11, 5), 60.67, 220, false));
             Assert.AreEqual(1f, FarmRules.GrazingShare(false, new DateTime(2026, 10, 20), 58.7, 20, true)); Assert.AreEqual(0f, FarmRules.GrazingShare(false, new DateTime(2026, 5, 12), 69.0, 100, false));
             Assert.AreEqual(1f, FarmRules.GrazingShare(true, new DateTime(2026, 4, 20), 60.67, 220, false)); Assert.That(FarmRules.GrazingShare(true, new DateTime(2026, 1, 20), 60.67, 220, false), Is.InRange(0.2f, 0.7f));
+        }
+
+        // ---- what the drawing needs -----------------------------------------------------------------------------------
+
+        [Test]
+        public void TheGridsFitTheShaders()
+        {
+            var g = FarmLayer.GridMesh(); var c = FarmLayer.CropMesh(); var d = FarmLayer.DustMesh();
+            Assert.AreEqual(48 * 33, g.vertexCount); Assert.That(c.vertexCount, Is.GreaterThan(g.vertexCount)); Assert.That(c.vertexCount, Is.LessThan(2200)); Assert.AreEqual(72, d.vertexCount);
+            foreach (var m in new[] { g, c, d }) { Assert.IsFalse(m.isReadable, "no CPU copy"); UnityEngine.Object.DestroyImmediate(m); }
+            foreach (var n in new[] { "Farm/Field", "Farm/Crop", "Farm/Dust" }) { var s = UnityEngine.Resources.Load<UnityEngine.Shader>(n); Assert.IsNotNull(s, n); Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(s), n); }
+        }
+
+        [Test]
+        public void TheMachinesAreSmallAndOfTheRightSize()
+        {
+            int all = 0;
+            foreach (FarmPart part in Enum.GetValues(typeof(FarmPart)))
+            {
+                var a = FarmMesh.Build(part); all += a.I.Count / 3;
+                Assert.That(a.P.Count, Is.InRange(4, 4000), part.ToString()); Assert.AreEqual(a.P.Count, a.C.Count); Assert.AreEqual(a.P.Count, a.N.Count);
+                foreach (var p in a.P) Assert.IsFalse(float.IsNaN(p.x + p.y + p.z), part.ToString());
+            }
+            Assert.That(all, Is.LessThan(8000));
+            float lo = 9, hi = 0, len = 0; foreach (var p in FarmMesh.Build(FarmPart.TractorRed).P) { lo = math.min(lo, p.y); hi = math.max(hi, p.y); len = math.max(len, p.z); }
+            Assert.That(hi, Is.InRange(2.6f, 3.2f)); Assert.That(lo, Is.GreaterThan(0.3f)); Assert.That(len, Is.InRange(3f, 4f));
+        }
+
+        [Test]
+        public void FewerFieldsAndMachinesOnAPhone()
+        {
+            var (f, r, m) = FarmLayer.FieldLimits(false, 1f); var (pf, pr, pm) = FarmLayer.FieldLimits(true, 1f); var (sf, _, sm) = FarmLayer.FieldLimits(true, 0.75f);
+            Assert.That(pf, Is.LessThan(f)); Assert.That(pr, Is.LessThan(r)); Assert.That(pm, Is.LessThan(m)); Assert.That(sf, Is.LessThanOrEqualTo(pf)); Assert.That(sm, Is.LessThan(pm));
         }
 
         [Test]

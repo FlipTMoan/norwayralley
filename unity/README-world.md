@@ -2637,6 +2637,38 @@ screen-wide, one path for WebGPU and WebGL 2.
   when it has no rate, the species of 2026-12-23 on a road, a flying loop through ground, bridge or roof, waxwings not in a broadleaf tree,
   eagles in the wrong place = 0; CPU, draw calls, memory) and close-ups `40_birds_*`, and `41_birds_*_15m` as the driver sees them.
 
+### Farms: pastures, spring work, harvest (2026-12-25, `tasks/plan_20261225_farm_life.md`)
+
+Owner: "In April may just after snow dissapears one should see tractors on some fields plowing. In September on should see them harvesting. Cows, horses should be in enclosed areas near farms."
+
+- **Where** (`World/Farm/FarmPlanner`, pure, once per coarse tile within 700 m, in steps of 1 ms a frame): a mask of 8 m squares. Open to farming is OSM `farmland` / `meadow`, and, as
+  most Norwegian fields are not in OSM, land within 650 m of a farm building (register 241 house for animals and fodder, 249 other farm building; OSM barn, cowshed, stable without a code) that no map
+  names and that has no trees in the forest map. Closed: 13 m from the edge of a road's carriageway, tracks, paths, rails, streams, lakes, bog, mapped fences, houses (farm buildings 9 m,
+  homes 24 m), power poles, sports grounds, runways, slopes over 0.2 (pasture 0.3), land with over 24 homes round it, the tile's edge. Only within 210 m of a road cars drive on.
+- **Pastures**: beside the largest animal house of a yard, for 62 % of the farms in grass country and 30 % in the grain districts: up to 88 × 58 m for 3–11 cattle, 60 × 40 m for 1–4 horses. In the nearest
+  free place within ~90 m, along the road or the barn's wall, never across a field's edge, the gate towards the barn. Fence (`FarmFence`, the scenery's shaders): wooden posts with two electric
+  wires or sheep netting; for horses wooden rails (brown, some white) or white tape. Drawn, not solid, as the other field fences.
+- **Fields** (`FarmField`): from points in a seeded order, a strip grown row by row (5 m) along the nearest track, road, stream or field edge, at most 320 × 210 m, its ends straightened: 48 rows with a from and a
+  to. 0.6 ha at least; about 45 a tile round Lena on Toten. **Grain or grass** (`FarmRules.GrainShare`): a table of the grain districts (Østfold 0.8 … Toten 0.62, Innherred 0.6, Jæren 0.15, none in the
+  west and the north) with the height grain grows to. The shares are general knowledge, not measured.
+- **The year** (`FarmRules`, `FieldYear`, pure): spring work from the day the game's own snow (`SnowCover`) has under a tenth left there, not before 5 April, begun over 19 days (Jæren 5 April, Toten
+  at 220 m about 1 May, Målselv in late May): 90 % of the grain land and 20 % of the grass is ploughed, and harrowed, sown and rolled the next working day (five times over with the same tool). Grain is golden from ten days before the
+  harvest: 16 August by the Oslofjord, + 3 days a degree north, + 4 days per 100 m, begun over 20 days; the straw of 70 % is baled one to three days later. Last silage from 1 September (earlier in the north) over 20 days: mown, baled in white film the next working day.
+  Bales lie 16 days.
+- **Hours**: tractors from 7:30–9 to 18–20, combines from 10:30–11:30 to 19–20:30, one field in five until 22 with its lights on; one Sunday in ten; not on 1 and 17 May. Rain stops a combine, mower or baler
+  at once, a plough over 1 mm/h: the machine stands where it was. A machine drives 65 % of its hours, in stretches of nine minutes (`FarmRules.Driven`).
+- **The way** (`FieldPath`): up one row and down the next with a loop on the headland, at real speeds (plough 1.6 m/s and 1.2–1.6 m wide, harrow 2.2 m/s and 4 m, combine 0.95 m/s and 3.6 m);
+  the place follows from the seconds of driving done, so from the clock: a friends room sees the same machine at the same spot. Counted with the rules at 13:00: 1.4 machines per 2 × 2 km on Toten in
+  the first week of May, 0.6 on Jæren in mid April, 0.4–0.5 on Toten in September, 0.1–0.4 round Verdal, next to none round Voss.
+- **Drawing**: one shared grid a field (48 × 33 points, `Farm/Field.shader` laid on the drawn ground), its numbers in uniforms: no texture, no terrain tile built again. Standing grain is a second shared
+  grid with walls and a moving front (`Farm/Crop.shader`). Machines, bales, gulls and crows behind the plough: `FarmMesh`, instanced with the boats' material. Dust in the vertex shader (`Farm/Dust.shader`).
+- **Animals** (`Actors/LivestockLayer`, `HerdMotion`, `CattleMesh`, `HorseMesh`): Norwegian Red, plain and pied, black and white, beef cattle with calves; fjord horse, Dole, warmbloods. A herd keeps to a loose grid
+  that moves about the pasture, grazes, and in some seven-minute slots lies down; from the clock alone, never within 1.2 m of the fence. They look up when a car passes. Cattle are out from about 5 May to
+  10 October (27 October on the south-west coast; later out and earlier in further north and up), horses all year (45 % in December to February). A click shows the name.
+- **Limits**: 18 animals within 260 m (phone 8 within 170 m), 9 fields within 430 m (phone 4 within 260 m), 4 machines (phone 2); three quarters once QUALITY halves the birds, then no dust and no shadows.
+- Debug: `&farm=0` off; `&farm=cows`, `&farm=horses`: every pasture has them whatever the date; `&farm=plough`, `harrow`, `combine`, `mow`, `bale`: that work on the fields within 260 m.
+- Checks: `FarmTests`; `PreviewShots -previewFarm "2026-04-28T14:00;…"` (`farm.txt`: on a road, in a house, in water, overlaps, trees in a field, out of the fence, all 0; pictures `45_farm_*`).
+
 ### Trout (2026-12-23, `tasks/plan_20261223_wind_and_trout.md`)
 
 - `World/Trout/TroutRules` (pure): `Activity` 0..1 = light (1 round sunset and sunrise, 0.12 at a high sun, more under cloud, 0.15 in the dark) × still

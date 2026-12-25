@@ -154,3 +154,13 @@ Found by comparing the coarse ground (`dem/`, Kartverket DTM 10 2021) with the f
 | 61.37598, 10.27122 | Losna by the E6 | `dem/` was right (181 m); the 1 m tile had a slope up to 254 m over the lake | the same, in `fine/` | the same | fixed in the data (rel10) |
 | 60.53506, 9.15570 | Hallingdalselva by road 7 | `dem/` was right (152 m); the 1 m tile had a hill of 190 m over the river | the same | the same | fixed in the data (rel10) |
 | 60.14503, 11.39563 | pit by the E16 | `dem/` had a pit of 142 m, filled in since (173 m) | Where the two models differ by more than 6 m over 60 m or more on land, `dem/` takes the 1 m model | the same | fixed in the data (rel10) |
+
+## Farms (2026-12-25)
+
+Pastures and fields by the road, for `-previewFarm` and `&farm=` (`unity/README-world.md`, "Farms: pastures, spring work, harvest"). Survey: on a road, in a house, in water, overlaps, trees in a field, out of the fence: all 0.
+
+| Lat, lon | Place | What is there |
+|---|---|---|
+| 60.6470, 10.8162 | Toten, south of Lena | cattle beside the road, 36 fields within 900 m, mostly grain |
+| 58.6785, 5.6213 | Jæren, Nærbø | two herds, mostly grass |
+| 63.8195, 11.4455 | Verdal | small fields, two herds |
