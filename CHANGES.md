@@ -7,6 +7,7 @@ _Updated 2026-12-25 (Unity: a short Help; RECOVER repairs the car and goes to th
 - Owner: "The help text is very long. Shorten it significantly", how things are done and the data late, the guide early, for PC and phone.
 - About 7,560 words became 1,270. First how to use the game (START, ON A PC, ON A PHONE, DRIVING, penalties, routes, friends, settings, IF SOMETHING IS WRONG), then HOW IT IS MADE,
   the data and the car models (credits unchanged) and WHAT'S NEW. The long explanations are in `unity/README.md`.
+- On a phone the red X of the popups is inside the panel again: the line of key names beside the title, no use there, pushed it off the edge.
 
 ## 2026-12-25 — Unity: RECOVER repairs the car and takes it back to the start
 
