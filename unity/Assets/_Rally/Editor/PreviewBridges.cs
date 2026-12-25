@@ -130,6 +130,13 @@ namespace Rally.Editor
             float D(float s) { deck(s, out _, out _, out float t, out _); return t - RoadConstants.DeckTop(b.RoadY(s)); }
             float steep = 0, real = 0;
             for (float s = 0; s + 5 <= b.Length; s += 5) { deck(s, out _, out _, out float t0, out _); deck(s + 5, out _, out _, out float t1, out _); steep = math.max(steep, math.abs(t1 - t0) / 5); real = math.max(real, math.abs(b.RoadY(s + 5) - b.RoadY(s)) / 5); }
+            if (steep > 0.1f)   // where: the deck every 5 m round its steepest place
+                for (float s = 0; s + 5 <= b.Length; s += 5)
+                {
+                    deck(s, out _, out _, out float ta, out _); deck(s + 5, out _, out _, out float tb, out _); if (math.abs(tb - ta) / 5 < steep - 1e-4f) continue;
+                    sb.Append(FormattableString.Invariant($"  steepest {b.Name} at {s:0} m:")); for (float q = math.max(0, s - 40); q <= math.min(b.Length, s + 45); q += 5) { deck(q, out _, out _, out float t, out _); sb.Append(FormattableString.Invariant($" {q:0}:{t - 0.2f:0.0}/{b.RoadY(q):0.0}")); }
+                    sb.AppendLine(); break;
+                }
             string ends = lines == null ? "not asked" : $"{Beyond(n, b, lines, false)} west, {Beyond(n, b, lines, true)} east"; n.Steep.Add((steep - real, b.Name, (b.Form & 256) != 0));
             if ((b.Form & 256) == 0 && (math.abs(D(b.Length / 2)) > 0.5f || steep - real > 0.06f))   // not on the survey: the deck every 20th, against it
             { sb.Append("  profile (deck/survey):"); for (int i = 0; i <= 20; i++) { float s = b.Length * i / 20; deck(s, out _, out _, out float t, out _); sb.Append(FormattableString.Invariant($" {t - 0.2f:0.0}/{b.RoadY(s):0.0}")); } sb.AppendLine(); }

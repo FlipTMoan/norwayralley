@@ -748,7 +748,8 @@ namespace Rally.Roads
                 {
                     if (portalPin.ContainsKey(kv.Key) || !reach.TryGetValue(kv.Key, out var from)) continue;
                     var p = wayEnds.TryGetValue(kv.Key, out var we) && we.Count > 0 ? we[0].start ? we[0].way.Nodes[0] : we[0].way.Nodes[we[0].way.Nodes.Count - 1] : default;
-                    if (nvdbTubes != null && Tunnels.NvdbPortalHeights && !double.IsNaN(nvdbTubes.PortalHeight(new double2(p.E, p.N)))) continue;
+                    bool surveyed = nvdbTubes != null && Tunnels.NvdbPortalHeights && !double.IsNaN(nvdbTubes.PortalHeight(new double2(p.E, p.N)));
+                    if (surveyed && !from.Exists(x => math.abs(kv.Value - x.y) > 0.15 * math.max(20, x.d))) continue;   // a registered height is kept unless no road could climb to it (Mjønestunnelen: 21 m in 95 m)
                     double y = kv.Value; foreach (var (ey, d) in from) y = math.clamp(y, ey - ApproachGrade * d, ey + ApproachGrade * d);
                     if (math.abs(y - kv.Value) > 0.5) portalPin[kv.Key] = y;
                 }
