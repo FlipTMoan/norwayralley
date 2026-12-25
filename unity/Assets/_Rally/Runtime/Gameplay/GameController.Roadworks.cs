@@ -347,7 +347,7 @@ namespace Rally.Gameplay
             if (worksAskUntil == 0f) worksAskUntil = Time.unscaledTime + 60f;
             worksAskAt = Time.unscaledTime + 1f;
             worksPlanner ??= new RoadworksPlanner(roads) { LightsNear = RealLightsNear, KmhAt = p => SpeedLimitAt(new Utm33(p.x, p.y)) };
-            worksPlanner.KeepOff.Clear(); worksPlanner.StartsAndFinishes.Clear();
+            worksPlanner.KeepOff.Clear(); worksPlanner.StartsAndFinishes.Clear(); worksPlanner.Refused.Clear();
             var u = FloatingOrigin.ToUtm(car.State.Pos.xz);
             List<double2> line = null;
             if (stage != null) { line = new List<double2>(stage.Samples.Length); float s0 = route.Nearest(car.State.Pos.xz, 120f).S; foreach (var p in stage.Samples) if (p.S >= s0) line.Add(new double2(p.E, p.N)); }
@@ -355,7 +355,7 @@ namespace Rally.Gameplay
             if (site == null && Time.unscaledTime < worksAskUntil) return;
             float asked = worksAsked;
             worksAsked = float.NaN;
-            if (site == null || !PutUp(site, TileKey.At(TileKind.Coarse, new Utm33(site.Mid.x, site.Mid.y)))) { RallyLog.Info(FormattableString.Invariant($"roadworks: no place for the test site within 3 km from {asked:0} m ahead")); return; }
+            if (site == null || !PutUp(site, TileKey.At(TileKind.Coarse, new Utm33(site.Mid.x, site.Mid.y)))) { var why = new System.Text.StringBuilder(); foreach (var kv in worksPlanner.Refused) why.Append($" {kv.Key} {kv.Value}"); RallyLog.Info(FormattableString.Invariant($"roadworks: no place for the test site within 3 km from {asked:0} m ahead (refused:{why})")); return; }
             worksPlanned[TileKey.At(TileKind.Coarse, new Utm33(site.Mid.x, site.Mid.y))] = site;
             string At(float s, float lat) { var p = site.At(s, lat); var ll = Proj.ToLatLon(new Utm33(p.x, p.y)); return FormattableString.Invariant($"{ll.Lat:0.000000},{ll.Lon:0.000000}"); }
             RallyLog.Info(FormattableString.Invariant($"roadworks: test site {math.distance(site.Mid, new double2(u.E, u.N)):0} m from the car: line A {At(site.LineA, 1.5f)}, works {At(0, 0)} to {At(site.Length, 0)}, line B {At(site.LineB, -1.5f)}, {site.Length:0} m, {site.PostedKmh} to {site.Kmh} km/h, road {site.Half * 2:0.0} m, cycle {site.Timing.Cycle:0.0} s, green {site.Timing.Green:0} s, all red {site.Timing.AllRed:0.0} s"));

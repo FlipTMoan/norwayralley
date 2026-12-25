@@ -25,8 +25,13 @@ namespace Rally.Editor
             if (worksWait == 0) worksWait = now;
             RoadworksSite s = null;
             foreach (var x in game.RoadworksSites) { s = x; break; }
-            if (s == null) { if (now - worksWait > 90) Fail("no roadworks site within 90 s"); return; }
-            if (!ContinuityReady(now)) return;
+            if (s == null && now - worksWait < 70 || !ContinuityReady(now)) return;
+            if (s == null)   // none here: where there could be one, for the next run's start
+            {
+                var sb = new StringBuilder("works: no site\n"); WorksPlaces(sb);
+                File.WriteAllText(Path.Combine(outDir, "works.txt"), sb.ToString()); Debug.Log("PreviewShots roadworks: " + sb.ToString().TrimEnd());
+                Finish(0); return;
+            }
             cam = game.MainCamera != null ? game.MainCamera : Camera.main;
             if (game.Rig != null) game.Rig.enabled = false;
             void Pose(string name, float at, float lat, float up, float to, float toLat, float toUp)
@@ -95,7 +100,7 @@ namespace Rally.Editor
         {
             if (!(world.Roads is RoadGraph g)) return;
             int tiles = 0, found = 0; var classes = new int[6]; double ms = 0, worst = 0, eligible = 0, main = 0;
-            var refused = new SortedDictionary<string, int>();
+            var refused = new SortedDictionary<string, int>(); var spots = new StringBuilder();
             foreach (var key in new List<TileKey>(world.Tiles.Keys))
             {
                 if (key.Kind != TileKind.Coarse || !g.HasTile(key)) continue;
@@ -113,11 +118,13 @@ namespace Rally.Editor
                 foreach (var kv in plan.Refused) { refused.TryGetValue(kv.Key, out int n); refused[kv.Key] = n + kv.Value; }
                 if (site == null) continue;
                 found++;
+                var from = Proj.ToLatLon(U(site.At(site.LineA - 200f, site.Half * 0.5f))); var mid = Proj.ToLatLon(U(site.Mid));
+                spots.AppendLine(System.FormattableString.Invariant($"  place {mid.Lat:0.00000},{mid.Lon:0.00000} start {from.Lat:0.00000},{from.Lon:0.00000} length {site.Length:0} road {site.Half * 2:0.0} m, {site.PostedKmh} km/h"));
                 var near = g.NearestLink(new Utm33(site.Mid.x, site.Mid.y), 5, out _, true); if (near != null) classes[math.min(5, (int)near.RoadClass)]++;
             }
             sb.Append($"places: tiles {tiles}, with a place {found} (trunk {classes[0]}, primary {classes[1]}, secondary {classes[2]}, tertiary {classes[3]}); roads down to tertiary {main / 1000:0.0} km, fit for a site {eligible / 1000:0.0} km; planning {ms / math.max(1, tiles):0.0} ms a tile, worst {worst:0.0}; refused:");
             foreach (var kv in refused) sb.Append($" {kv.Key} {kv.Value}");
-            sb.AppendLine();
+            sb.AppendLine().Append(spots);
         }
     }
 }
