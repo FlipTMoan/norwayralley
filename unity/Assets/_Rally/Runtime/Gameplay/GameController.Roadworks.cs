@@ -48,6 +48,8 @@ namespace Rally.Gameplay
         readonly List<TrafficPlant> worksPlants = new List<TrafficPlant>();
         IEnumerator worksPlanning; TileKey worksPlanningKey;
         int worksWeek; float worksShare; bool worksDated, worksRoomDate, worksRead, worksOn; float worksWaited;
+        /// <summary>The crew's hours now, looked at once a second.</summary>
+        bool worksCrew; float worksCrewAt;
         /// <summary>The test link's metres ahead (NaN: none asked, or it stands), and when to look again.</summary>
         float worksAsked = float.NaN, worksAskAt, worksAskUntil;
 
@@ -150,11 +152,13 @@ namespace Rally.Gameplay
                     worksPlanning = worksPlanner.PlanSteps(key, worksWeek, s => worksPlanned[key] = s);
                     return;
                 }
-                if (site == null || works.Exists(w => w.Site == site)) { worksToPlan.RemoveAt(i--); continue; }
+                if (site == null || Stands(site)) { worksToPlan.RemoveAt(i--); continue; }
                 if (!PutUp(site, key)) continue;   // too near the car now: later
                 worksToPlan.RemoveAt(i--);
             }
         }
+
+        bool Stands(RoadworksSite site) { foreach (var w in works) if (w.Site == site) return true; return false; }
 
         /// <summary>What no site of the tile may cross, and the start and finish it stays away from (the room's shared start: the same for all in it).</summary>
         void KeepWorksOff(TileKey key)
@@ -226,7 +230,8 @@ namespace Rally.Gameplay
                 var c = FloatingOrigin.ToUtm(carPos); var me = new double2(c.E, c.N);
                 bool nearBudget = world.Scheduler.Budget < 1f, full = QualityLadder.IsOn(QualityFeature.FullTraffic);
                 var (all, small) = RoadworksView.Ranges(nearBudget, full);
-                bool crew = Sky != null && RoadworksRules.CrewAtWork(OsloTime.ToLocal(Sky.Utc));
+                if (Time.unscaledTime >= worksCrewAt) { worksCrewAt = Time.unscaledTime + 1f; worksCrew = Sky != null && RoadworksRules.CrewAtWork(OsloTime.ToLocal(Sky.Utc)); }
+                bool crew = worksCrew;
                 float share = QualityLadder.AnimalShare(QualityLadder.Current), people = PeopleRules.DrawM(nearBudget, share);
                 WorksCars();
                 foreach (var w in works)
