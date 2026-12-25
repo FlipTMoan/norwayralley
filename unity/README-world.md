@@ -1891,6 +1891,22 @@ the carve and scatter run on the main thread (Burst, one tile per frame).
   stop lines of the plants within 80 m; see unity/README.md "Traffic lights" for the rule; +10 s via `GameFlow.OnRedLight`.
 - **Offline:** `FakeSources.Signals` puts a signalled pedestrian crossing on the fake road 1200 m into each chunk.
 
+### Roadworks (2026-12-25)
+- **Sources of the rules:** Statens vegvesen, Håndbok N301 Arbeid på og ved veg (2012 edition, PDF): plan 2.03 (p. 158–159: distances 200 / 125–150 / 25–50 m, lane ≥ 3.5 m), 2.6.4 (one lane at most 3.5 m on a road of 6 m), 3.1.1.3 (yellow-green ground), 3.2.7 fig. 3.2.8
+  (boards or cones at most 6 m apart at 50 km/h), 3.4.3 (shuttle lights: at most 60 km/h, 6 %, no junctions, sight 80 / 110 m, clearing time fig. 3.4.2, green and cycle fig. 3.4.3), 3.6.2.1 (no yellow flashers on the trailer beside working lights: ours are
+  dark). Statens vegvesen's course sheet on shuttle lights (August 2026) has the same rules of thumb. The edition in force, N301:2024, is only on a page we could not read by machine: check the numbers against it when somebody has it open.
+- **Site frame (`RoadworksSite`):** an axis on the road's centre line, the way the closed lane is driven, 5 m samples 200 m past both ends; `S` 0 at the works' start, `Lat` to the right. Free lane = 3.5 m from the left edge. `Over(s)` 0–1 leads a driver over (24 m) and back
+  (25 m): the same line for traffic (`TrafficSim.Round`), the arrow and the race cars (`PathBuffer.Narrow`). `Closed(p)` is learner mode's kerb.
+- **Which tile (`RoadworksRules.TileHasSite`):** a hash of (tile, week) that is the lowest of its 3 × 3 tiles, and a second one under the month's share. No road data in it, so phones (small road regions) and PCs agree.
+- **Which place (`RoadworksPlanner`):** one candidate per road and 40 m map square, 200 m inside the tile, in seeded order weighted by road class (trunk and primary 3, secondary 2, tertiary 1); up to 80 are tried, one per step of the frame's work budget. The log says why none
+  would do.
+- **Lights:** two `TrafficPlant`s (one per end, `Use` "Vegarbeid") with a `SignalTiming` of their own, set into `SignalLayer` under fine tile keys (NVDB's plants come under coarse ones), so everything that asks for plants gets them. Signs likewise in `SignLayer`.
+- **Traffic (`TrafficSim.Works`):** a speed cap from the line on, a stop at the line while `inLane` has somebody coming, no spawning within 120 m, and a vehicle hit between the lights drives on after 20 s. An obstacle ahead is judged against the line round the works. Proven by an hour of simulated traffic
+  each on three sites: about 200 vehicles each way, none meeting (`RoadworksTrafficTests`).
+- **Drawn (`RoadworksView`):** one vertex-coloured mesh (Rally/Tunnel) for all that stands still, one in the sign atlas' material (one sheet, `SignCatalog.WorksSheet`: 906 left and right, cone, 930 fields) for boards and cones, three small meshes for the digger's house and arm. A thing that is hit has its
+  corners in the mesh drawn together and flies as an object. The dug-up strip lies 3 cm over the asphalt: no hole. Within 900 m (450 m on the phone budget), boards, cones and arm within 320 m (180 m); shadows by QUALITY. Built again when the ground under it moved by more than 2 cm.
+- **Tools:** `-previewWorks` with `&works=400`: the survey (`in_free_lane`, `posts_on_road`: both must be 0; how many tiles have a place, planning time) and 21 pictures. FrameProbe `.works`.
+
 ### Speed cameras (2026-11-23)
 
 - **Data** (`Geo/Signs/NvdbSpeedCameras.cs`): per coarse tile NVDB 162 ATK-punkt and 823 Streknings-ATK
