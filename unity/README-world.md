@@ -1899,7 +1899,8 @@ the carve and scatter run on the main thread (Burst, one tile per frame).
   (25 m): the same line for traffic (`TrafficSim.Round`), the arrow and the race cars (`PathBuffer.Narrow`). `Closed(p)` is learner mode's kerb.
 - **Which tile (`RoadworksRules.TileHasSite`):** a hash of (tile, week) that is the lowest of its 3 × 3 tiles, and a second one under the month's share. No road data in it, so phones (small road regions) and PCs agree.
 - **Which place (`RoadworksPlanner`):** one candidate per road and 40 m map square, 200 m inside the tile, in seeded order weighted by road class (trunk and primary 3, secondary 2, tertiary 1); up to 80 are tried, one per step of the frame's work budget. The log says why none
-  would do.
+  would do. Measured round Stange (41 tiles): 23 have a place, 86 of 179 km of roads down to tertiary are fit; with one tile in nine chosen that is a site per 34 km of such road in summer, per 200–300 km in
+  winter. Round Alvdal, with more junctions, about half as many. Planning 13 ms a tile in the editor, 57 ms at worst, cut into steps.
 - **Lights:** two `TrafficPlant`s (one per end, `Use` "Vegarbeid") with a `SignalTiming` of their own, set into `SignalLayer` under fine tile keys (NVDB's plants come under coarse ones), so everything that asks for plants gets them. Signs likewise in `SignLayer`.
 - **Traffic (`TrafficSim.Works`):** a speed cap from the line on, a stop at the line while `inLane` has somebody coming, no spawning within 120 m, and a vehicle hit between the lights drives on after 20 s. An obstacle ahead is judged against the line round the works. Proven by an hour of simulated traffic
   each on three sites: about 200 vehicles each way, none meeting (`RoadworksTrafficTests`).

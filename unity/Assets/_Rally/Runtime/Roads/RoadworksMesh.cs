@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Rally.Core;
 using Rally.World;
 using Unity.Mathematics;
 using UnityEngine;
@@ -129,21 +130,20 @@ namespace Rally.Roads
             int n = math.max(2, (int)math.round((s.PatchTo - s.PatchFrom) / step));
             float3 At(float x, float lat, float up) { var p = s.At(x, lat); return new float3((float)(p.x - s.Mid.x), ground(p, s.RoadY(x)) + up, (float)(p.y - s.Mid.y)); }
             var row = new float[] { s.PatchIn, s.PatchIn + edge, s.PatchOut - edge, s.PatchOut };
-            float mid = (row[1] + row[2]) * 0.5f;
             for (int i = 0; i < n; i++)
             {
                 float x0 = math.lerp(s.PatchFrom, s.PatchTo, (float)i / n), x1 = math.lerp(s.PatchFrom, s.PatchTo, (float)(i + 1) / n);
                 bool end = i == 0 || i == n - 1;
                 void Strip(float a, float c, Color col, float up) => b.Quad(At(x0, a, up), At(x0, c, up), At(x1, c, up), At(x1, a, up), new float3(0, 1, 0), col);
                 Strip(row[0], row[1], Asphalt, lift); Strip(row[2], row[3], Asphalt, lift);
-                Strip(row[1], mid, end ? Asphalt : (i & 1) == 0 ? Gravel : GravelDark, lift); Strip(mid, row[2], end ? Asphalt : (i & 1) == 0 ? GravelDark : Gravel, lift);
+                Strip(row[1], row[2], end ? Asphalt : GravelDark, lift);
             }
         }
 
         /// <summary>The white stop line across the lane that waits (N302: 0.5 m wide).</summary>
         static void StopLine(Builder b, RoadworksSite s, Func<double2, float, float> ground, int way)
         {
-            float at = way > 0 ? s.LineA : s.LineB, from = 0.2f, to = s.Half - 0.15f;
+            float at = way > 0 ? s.LineA : s.LineB, from = 0.2f, to = s.Half - RoadConstants.EdgeInset(s.Half);
             float3 At(float x, float lat) { var p = s.At(x, lat); return new float3((float)(p.x - s.Mid.x), ground(p, s.RoadY(x)) + 0.03f, (float)(p.y - s.Mid.y)); }
             const int n = 3;
             for (int i = 0; i < n; i++)
@@ -195,7 +195,7 @@ namespace Rally.Roads
                 {
                     float3 p0 = P(ring, i), p1 = P(ring, (i + 1) % n), q1 = P(ring + 1, (i + 1) % n), q0 = P(ring + 1, i);
                     var nn = math.normalizesafe(math.cross(p1 - p0, q0 - p0), f.U); if (nn.y < 0) nn = -nn;
-                    b.Quad(p0, p1, q1, q0, nn, (i + ring) % 3 == 0 ? GravelDark : Gravel);
+                    b.Quad(p0, p1, q1, q0, nn, ring == 0 ? GravelDark : Gravel);
                     if (ring + 2 == rings.Length) b.Quad(q0, q1, f.P(0, 1.2f, 0), q0, f.U, Gravel);
                 }
         }
