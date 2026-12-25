@@ -17,6 +17,15 @@ _Updated 2026-12-25 (Unity: Norway's bridges as they are built; no power poles i
 - **Not exact:** tower heights are from sources for Hardangerbrua, Askøybrua, Skarnsundbrua, Helgelandsbrua and Grenlandsbrua; elsewhere a rule by the span. Where the main span stands along the bridge is worked out
   from the water and the road's crest, not surveyed. Whether a truss stands beside or under the road is read from the type number. On 56 mostly short bridges the road is as before (too few surveyed heights, or no room for the road behind to come up to them: Sandesundbrua ...), and 5 longer ones keep one end as it was (Askøybrua west ...).
 
+## 2026-12-25 — Unity: LEARNER's roadsides let the car go; dust and snow at the road's edge; creators
+
+- Owner: "In learner mode roadsides are a bit sticky. Make sure car is not stopped by it." On an even road edge the soft kerb cost nothing; at the mouths of side roads it stopped the car (175 to 13 km/h in a
+  drive by Hamar): the guide looked for the longest way on with bends no tyre can hold and steered into the mouth, and the far corner, which faces the car, took all its speed. Now it only looks for bends the
+  tyres hold, and an edge that faces the car turns the car's way along the free road at the speed it has; the speed is taken only where nothing is free (a dead end). Test: `LearnerCarTests`, 72 drives.
+- Owner: "when car is on edge of road show dust when no snow on ground in dry conditions and snow flurry when snow on edge of road": each rear wheel past the carriageway throws the shoulder's dust (dry, not at a
+  town street's kerb) or the snow lying beside the road, also where the road itself is bare. Test: `CarPowderTests`.
+- "Made by Filip Tobias Moan and Per Christian Moan" on the start screen, in Help and in the old game.
+
 ## 2026-12-25 — Unity: birds of prey with finger feathers, females of ducks and songbirds
 
 - Owner: "For the eagles and hawks wings should be rounded off with "fingers". Also for ducks and passerines make sure to have female versions in addition. Flocks typically contain both."

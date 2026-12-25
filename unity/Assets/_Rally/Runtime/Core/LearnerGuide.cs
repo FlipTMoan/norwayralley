@@ -80,6 +80,10 @@ namespace Rally.Core
         /// <summary>The kerb: bisection steps, the radius (m) and number of probes that find the edge's inward direction.</summary>
         public const int BisectSteps = 6, EdgeProbes = 12;
         public const float EdgeRadius = 0.6f;
+        /// <summary>The sideways acceleration (m/s²) of the bends the pull looks for, and the most the kerb turns the car's way with.</summary>
+        public const float GripAccel = 9f, TurnAccel = 40f;
+        /// <summary>An edge faces the car when it meets it at more than this (sine; about 15°).</summary>
+        const float FacingShare = 0.26f;
         /// <summary>Curvatures are kept to this (1/m): a 2.5 m radius, tighter than any car's lock.</summary>
         const float MaxCurvature = 0.4f;
 
@@ -140,10 +144,13 @@ namespace Rally.Core
                 {
                     // The arcs bent a little either way, and as a last resort straight on and full lock either way: the best side of
                     // the driver's arc is where the pull goes; only when none of them gets further is it a dead end.
-                    float dk = math.max(2f * Swing / (look * look), MaxBias * math.abs(c.LockCurvature));
+                    // Only bends the tyres can hold: with full lock's own at speed, the mouth of a side road looked like the longest way on
+                    // and the guide steered a fast car into it (owner 2026-12-25: "roadsides are a bit sticky").
+                    float grip = GripAccel / (speed * speed);
+                    float dk = math.max(2f * Swing / (look * look), MaxBias * math.min(math.abs(c.LockCurvature), grip));
                     float fp = FreeAlong(c, ground, k0 + dk, dir, look, out _);
                     float fm = FreeAlong(c, ground, k0 - dk, dir, look, out _);
-                    float lockK = math.min(math.abs(c.LockCurvature), MaxCurvature);
+                    float lockK = math.min(math.min(math.abs(c.LockCurvature), MaxCurvature), math.max(grip, dk));
                     for (int j = 0; j < 3; j++)   // no array: this runs every frame near an edge
                     {
                         float k = j == 0 ? 0f : j == 1 ? lockK : -lockK;
@@ -181,8 +188,8 @@ namespace Rally.Core
 
         /// <summary>
         /// The soft kerb before the edge: a wheel that would cross onto blocked ground within <see cref="CushionSeconds"/> at the car's
-        /// velocity has the velocity toward the edge taken away over the time left (at most all of it; nothing is ever added, so the
-        /// speed only drops), and a car pointing into the edge is turned toward it at <see cref="AlignRate"/>, to
+        /// velocity is led along the free way over the time left, at the speed it has (<see cref="FreeWay"/>; where nothing is free the velocity toward
+        /// the edge is taken away; the speed is never raised), and a car pointing into the edge is turned toward it at <see cref="AlignRate"/>, to
         /// <see cref="AlignDeg"/> at most. <paramref name="turn"/>: the yaw change (radians) for this frame.
         /// </summary>
         float2 Cushion(in LearnerCar c, Func<float2, LearnerGround> ground, float dt, out float turn, out float2 shift)
@@ -191,7 +198,7 @@ namespace Rally.Core
             float2 best = 0f, bestN = 0f;
             int bestWheel = -1, onMask = 0;
             for (int i = 0; i < 4; i++) if (ground(Wheel(c, c.Pos, c.Yaw, i)) != LearnerGround.Blocked) onMask |= 1 << i;
-            float bestDv = 0f;
+            float bestDv = 0f, bestLeft = 0f;
             for (int i = 0; i < 4; i++)
             {
                 var w = Wheel(c, c.Pos, c.Yaw, i);
@@ -204,7 +211,7 @@ namespace Rally.Core
                 if (vn <= 0f) continue;
                 float tLeft = math.max(hi * CushionSeconds, math.max(dt, 1e-3f));
                 float dv = math.min(vn, vn * dt / tLeft);   // all of it by the time the wheel would get there
-                if (dv > bestDv) { bestDv = dv; best = n * dv; bestN = n; bestWheel = i; }
+                if (dv > bestDv) { bestDv = dv; best = n * dv; bestN = n; bestWheel = i; bestLeft = tLeft; }
             }
             // A wheel already just past the edge (rounding, a tile's road drawn a little differently on its second build): no speed
             // outward, and the car eased back in, a little per frame, never more than ReturnSpeed.
@@ -215,7 +222,7 @@ namespace Rally.Core
                 var n = EdgeNormal(w, ground, float2.zero);
                 if (math.lengthsq(n) < 0.5f) continue;   // no road within reach of the probes: leave it
                 float vn = -math.dot(c.Vel, n);
-                if (vn > 0f && vn > bestDv) { bestDv = vn; best = n * vn; bestN = n; bestWheel = i; }
+                if (vn > 0f && vn > bestDv) { bestDv = vn; best = n * vn; bestN = n; bestWheel = i; bestLeft = 0f; }
                 var back = n * math.min(ReturnSpeed * dt, 0.05f);
                 if (math.all(shift == 0f) && OnAt(c, c.Pos + back, c.Yaw, onMask, ground)) shift = back;
             }
@@ -225,11 +232,24 @@ namespace Rally.Core
             var head = fwd * dir;
             float into = -math.dot(head, bestN);   // sine of the angle the car points into the edge
             float over = math.asin(math.clamp(into, -1f, 1f)) - math.radians(AlignDeg);
+            // turn toward the edge's tangent: d(into)/d(yaw) = −dir · (right · n), so the sign of dir · (right · n) reduces it
+            var right = new float2(math.cos(c.Yaw), -math.sin(c.Yaw));
+            float sense = math.sign(dir * math.dot(right, bestN));
+            // Where the road goes on, the way of the car is turned to it and the speed kept (the far corner of a side road's mouth faces the
+            // car: taking the speed toward it stopped the car there); only where nothing is free ahead is the speed taken.
+            // An edge that runs along with the car (a straight road) only takes the little speed across it, as before: no weaving.
+            if (-math.dot(c.Vel, bestN) > FacingShare * math.length(c.Vel) && FreeWay(c, ground, onMask, bestN, out float way))
+            {
+                float speed = math.length(c.Vel);
+                float step = way * math.min(1f, dt / math.max(bestLeft, dt));
+                float most = math.min(math.radians(30f), TurnAccel * dt / math.max(speed, 1f));
+                best = Rotate(c.Vel, math.clamp(step, -most, most)) - c.Vel;
+                float point = Wrap(math.atan2(c.Vel.x, c.Vel.y) + way - math.atan2(head.x, head.y));   // from where the car points to that way
+                over = math.abs(point) - math.radians(AlignDeg); sense = math.sign(point);
+            }
             if (over > 0f)
             {
-                // turn toward the edge's tangent: d(into)/d(yaw) = −dir · (right · n), so the sign of dir · (right · n) reduces it
-                var right = new float2(math.cos(c.Yaw), -math.sin(c.Yaw));
-                turn = math.sign(dir * math.dot(right, bestN)) * math.min(over, math.radians(AlignRate) * dt);
+                turn = sense * math.min(over, math.radians(AlignRate) * dt);
                 // about the wheel nearest the edge (it stays where it is), and only as far as no other wheel is turned off the road
                 var pivot = Wheel(c, c.Pos, c.Yaw, bestWheel);
                 var eased = shift;   // a wheel eased back on, above
@@ -241,6 +261,30 @@ namespace Rally.Core
                 }
             }
             return best;
+        }
+
+        /// <summary>
+        /// The smallest turn (radians, + to the right) of the car's way that keeps its wheels (those in <paramref name="mask"/>) on for the next
+        /// stretch, tried first away from the edge (<paramref name="n"/>, its inward direction); false when nothing up to 80° to either side is free.
+        /// </summary>
+        static bool FreeWay(in LearnerCar c, Func<float2, LearnerGround> ground, int mask, float2 n, out float way)
+        {
+            way = 0f;
+            float speed = math.length(c.Vel);
+            if (speed < 0.2f || mask == 0) return false;
+            var v = c.Vel / speed;
+            float reach = math.clamp(1.5f * speed * CushionSeconds, 1.5f, 18f);
+            float first = v.y * n.x - v.x * n.y >= 0f ? 1f : -1f;   // + : the inside lies to the right of the car's way
+            for (int a = 3; a <= 80; a += a < 24 ? 3 : 8)
+                for (int j = 0; j < 2; j++)
+                {
+                    float turn = math.radians(a) * (j == 0 ? first : -first);
+                    var d = Rotate(v, turn) * reach;
+                    bool free = true;
+                    for (int k = 1; k <= 5 && free; k++) free = OnAt(c, c.Pos + d * (k / 5f), c.Yaw, mask, ground);
+                    if (free) { way = turn; return true; }
+                }
+            return false;
         }
 
         /// <summary>The inward direction of the edge at a point just past it: the mean of the directions to the probes around it that are
@@ -370,7 +414,13 @@ namespace Rally.Core
             if (turned) after.YawRate = 0f;
             after.Yaw = yaw;
             float vn = math.dot(after.Vel, n);
-            if (vn < 0f) after.Vel -= vn * n;
+            if (vn < 0f)
+            {
+                float had = math.length(after.Vel);
+                after.Vel -= vn * n;
+                float left = math.length(after.Vel);
+                if (left > 0.7f * had) after.Vel *= had / left;   // a glancing touch: along the edge at the speed it had
+            }
             Holds++;
             return true;
         }
