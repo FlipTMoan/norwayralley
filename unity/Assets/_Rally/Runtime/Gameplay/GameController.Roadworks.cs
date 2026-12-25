@@ -43,6 +43,7 @@ namespace Rally.Gameplay
         RoadworksPlanner worksPlanner;
         readonly Dictionary<TileKey, RoadworksSite> worksPlanned = new Dictionary<TileKey, RoadworksSite>();
         readonly List<TileKey> worksToPlan = new List<TileKey>();
+        readonly Dictionary<TileKey, float> worksReadyAt = new Dictionary<TileKey, float>();
         readonly List<Works> works = new List<Works>();
         readonly List<WorksCar> worksCars = new List<WorksCar>(8);
         readonly List<TrafficPlant> worksPlants = new List<TrafficPlant>();
@@ -89,7 +90,9 @@ namespace Rally.Gameplay
         void WorksTileReady(TileKey key)
         {
             if (!worksRead) ReadWorksLink();
-            if (worksOn && !worksToPlan.Contains(key)) worksToPlan.Add(key);
+            if (!worksOn || worksToPlan.Contains(key)) return;
+            worksToPlan.Add(key);
+            if (!worksReadyAt.ContainsKey(key)) worksReadyAt[key] = Time.unscaledTime;
         }
 
         void WorksTileGone(TileKey key)
@@ -147,6 +150,8 @@ namespace Rally.Gameplay
                 {
                     if (!float.IsNaN(worksAsked)) { worksToPlan.RemoveAt(i); worksPlanned[key] = null; return; }   // a test link: its own site only
                     if (!RoadworksRules.TileHasSite(key, worksWeek, worksShare)) { worksPlanned[key] = null; worksToPlan.RemoveAt(i--); continue; }
+                    // The speed limits come with the signs: the same answer for everybody in a room, so they are waited for (a minute).
+                    if (overlays.TryGetValue(key, out var od) && od.Signs == null && Time.unscaledTime - (worksReadyAt.TryGetValue(key, out float since) ? since : 0f) < 60f) continue;
                     KeepWorksOff(key);
                     worksPlanningKey = key;
                     worksPlanning = worksPlanner.PlanSteps(key, worksWeek, s => worksPlanned[key] = s);
@@ -378,7 +383,7 @@ namespace Rally.Gameplay
         void DisposeRoadworks()
         {
             for (int i = works.Count - 1; i >= 0; i--) TakeDown(i);
-            worksPlanned.Clear(); worksToPlan.Clear(); worksPlanner = null; worksPlanning = null;
+            worksPlanned.Clear(); worksToPlan.Clear(); worksReadyAt.Clear(); worksPlanner = null; worksPlanning = null;
             worksRead = worksDated = worksRoomDate = false; worksWaited = worksAskUntil = worksAskAt = 0f; worksAsked = float.NaN;
         }
 
