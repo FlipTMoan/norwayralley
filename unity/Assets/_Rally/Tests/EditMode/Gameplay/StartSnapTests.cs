@@ -38,6 +38,38 @@ namespace Rally.Tests.Edit.Gameplay
             => StartSnap.Find(g, new Utm33(e, n), radius, guide, out pos, out yaw, out hit);
 
         [Test]
+        public void ARouteStartsInTheRightHandLane()
+        {
+            var g = Graph(Way(1, "secondary", 1000, 0, 400), Way(2, "residential", 1300, 0, 400));
+            Assert.IsTrue(StartSnap.InLane(g, new Utm33(1000, 200), new double2(0.05, 1), out var north, out _));
+            Assert.IsTrue(StartSnap.InLane(g, new Utm33(1000, 200), new double2(0.05, -1), out var south, out _));
+            Assert.Greater(north.x, 1000.8, "northwards: the lane east of the middle"); Assert.Less(south.x, 999.2, "southwards: the lane west of it");
+            Assert.AreEqual(200, north.y, 0.1); Assert.AreEqual(200, south.y, 0.1);
+            Assert.IsFalse(StartSnap.InLane(g, new Utm33(1000, 200), new double2(1, 0), out _, out _), "the nearest road crosses the route: stay on the route's line");
+            Assert.IsFalse(StartSnap.InLane(g, new Utm33(1010, 200), new double2(0, 1), out _, out _), "no road under the start");
+        }
+
+        [Test]
+        public void TheFreeStartStaysOnTheMapWhenTheOriginMoves()
+        {
+            // 2026-12-25: RECOVER after 5 km of free drive put the car in a field: the start was kept in scene metres and the origin moves every 2 km.
+            var before = FloatingOrigin.Origin;
+            try
+            {
+                FloatingOrigin.Set(new Utm33(300000, 6700000));
+                var route = new Rally.Track.RoadNetworkRoute(Graph(), new Rally.Track.RoutePose { XZ = new float2(12f, -7f), Y = 130f, Yaw = 0.5f });
+                FloatingOrigin.Set(new Utm33(302100, 6703000));
+                foreach (var p in new[] { route.StartPose(), route.SampleAtDistance(0f) })
+                {
+                    var u = FloatingOrigin.ToUtm(p.XZ);
+                    Assert.AreEqual(300012, u.E, 0.01); Assert.AreEqual(6699993, u.N, 0.01);
+                    Assert.AreEqual(130f, p.Y); Assert.AreEqual(0.5f, p.Yaw);
+                }
+            }
+            finally { FloatingOrigin.Set(before); }
+        }
+
+        [Test]
         public void AStartOnAPedestrianStreetGoesToTheNearestCarRoad_InItsRightHandLane()
         {
             var g = Graph(Way(1, "pedestrian", 1000, 0, 1000), Way(2, "residential", 1060, 0, 1000));

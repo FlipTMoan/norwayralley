@@ -28,6 +28,10 @@ namespace Rally.Gameplay
         public static float Level(RoadGraph roads, Utm33 p)
             => roads != null && roads.TunnelSegmentCount > 0 && roads.NearestCarRoad(p, 16, RoadLayer.Ground, out var g) ? TubeCover.Level(roads, p, g, LevelMargin) : float.NaN;
 
+        /// <summary>The right-hand lane of the road a route starts on, going the route's <paramref name="way"/>; false when the nearest road is not that one (a crossing street, over 5 m off).</summary>
+        public static bool InLane(RoadGraph roads, Utm33 start, double2 way, out double2 pos, out float yaw)
+            => Find(roads, start, 5, way, out pos, out yaw, out _) && math.dot(new double2(math.sin(yaw), math.cos(yaw)), math.normalizesafe(way)) > 0.9;
+
         public static bool Find(RoadGraph roads, Utm33 p, double radius, double2 guide, out double2 pos, out float yaw, out RoadHit hit)
         {
             pos = default; yaw = 0f; hit = default;
