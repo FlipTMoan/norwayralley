@@ -26,7 +26,7 @@ namespace Rally.World
     public static partial class BirdRules
     {
         /// <summary>How far a site reaches (m), and its groups per km² of the ground or water a species uses, for each step of its digit.</summary>
-        public const float PlaceRadius = 1500f, PlaceStep = 0.6f;
+        public const float PlaceRadius = 1500f, PlaceStep = 1f;
 
         public static readonly BirdPlace[] Places =
         {
@@ -156,14 +156,15 @@ namespace Rally.World
                 (RedThroatedDiver, "000011120000"), (Lapwing, "000310000000")),
         };
 
-        /// <summary>The bird watching site a place belongs to, and 1 at its viewpoint falling to 0.4 at its edge; null: none.</summary>
+        /// <summary>The bird watching site a place belongs to, and how near: 2.5 at its viewpoint, where one can see a small bird from the car, 1 at 600 m, 0.3 at its edge; null: none.</summary>
         public static BirdPlace PlaceAt(double lat, double lon, out float near)
         {
             foreach (var p in Places)
             {
                 double y = (lat - p.Lat) * 111200.0, x = (lon - p.Lon) * 111200.0 * math.cos(math.radians(p.Lat)), d2 = x * x + y * y;
                 if (d2 > PlaceRadius * PlaceRadius) continue;
-                near = 1f - 0.6f * (float)math.sqrt(d2) / PlaceRadius;
+                float d = (float)math.sqrt(d2);
+                near = d < 600f ? math.lerp(2.5f, 1f, d / 600f) : math.lerp(1f, 0.3f, (d - 600f) / (PlaceRadius - 600f));
                 return p;
             }
             near = 0f;

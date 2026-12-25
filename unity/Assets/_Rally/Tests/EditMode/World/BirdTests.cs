@@ -1073,6 +1073,7 @@ namespace Rally.Tests.World
                 for (int i = 0; i < 200; i++) BirdRules.PlanCell(i, k, site, new DateTime(2026, month, day), 3f, groups);
                 foreach (var g in groups)
                 {
+                    if (g.Place) continue;   // a bird watching site's own (BirdPlaceTests)
                     if (BirdRules.Owl(g.Species) || g.Species == BirdSpecies.HoodedCrow || g.Species == BirdSpecies.Kestrel) continue;   // the owls moved, and gave some of their shares back to these two
                     n++; b += g.Count;
                     foreach (ulong v in new[] { (ulong)g.Species, (ulong)g.Mode, g.Count, (ulong)math.asuint(g.U), (ulong)math.asuint(g.V), (ulong)math.asuint(g.Wake), g.Seed }) { x ^= v; x *= 1099511628211UL; }

@@ -2700,7 +2700,7 @@ screen-wide, one path for WebGPU and WebGL 2.
 - **Bird watching sites** (2026-12-25, `BirdRules.Places.cs`): `Places` holds the 25 sites of `birdsites.json` (id, viewpoint, species), each species with twelve digits, one a month: its share of all
   bird records within 3 km that month (GBIF.org, 2010 to 2026; about 7 per mille a step, under a fifth of its best month left out). `PlanPlace`, called once at the end of `PlanCell`, adds groups from
   random numbers of its own, so the ordinary ones stay put; `PlaceRate` is the same as a rate and is part of `Rate`. Groups per km²: `PlaceStep` × the digit (eased from mid-month to mid-month, 0 in a
-  month with a 0) × nearness (1 at the viewpoint, 0.4 at 1.5 km) × `Room` (the share of the cell the species can use; the water's edge counts three times). `BirdGroup.Place` marks them: waders of a
+  month with a 0) × nearness (2.5 at the viewpoint, where a small bird is seen from the car, 1 at 600 m, 0.3 at 1.5 km) × `Room` (the share of the cell the species can use; the water's edge counts three times). `BirdGroup.Place` marks them: waders of a
   site are placed at the water. The digits do not go through `Season`: they are the place's own months. Not in the list: species without a model (ruff, bar-tailed godwit, Steller's eider, twite),
   and birds that cannot swim on that water in the game (grebes and small divers on the sea, scoters and cormorants on lakes). Tests: `BirdPlaceTests`; survey: `-previewBirds` says what the site added.
 - **Where and when the others live** (2026-12-25, `BirdRules.Range.cs`; the shares and rates stay in `BirdRules.cs`): parts of the country (`OuterWest`, `InnerNorth`, `Varanger`, `Taiga`, `Mild`) and `Winterers`, the migrants of which a
