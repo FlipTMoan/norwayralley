@@ -3,30 +3,16 @@ using Unity.Mathematics;
 
 namespace Rally.World
 {
-    /// <summary>The owls heard in the early spring.</summary>
-    public enum Owl : byte { Tawny, Tengmalm, Pygmy, Eagle, LongEared, GreatGrey, Ural }
-
-    /// <summary>A place as an owl sees it (BirdLayer.Owls, from the map the game has).</summary>
-    public struct OwlSite
-    {
-        public double Lat, Lon;
-        public float GroundM, TreeLineM, SeaM, Forest;
-        /// <summary>The stand is spruce or pine; fields within a few hundred metres.</summary>
-        public bool Conifer, Fields;
-        public int Houses;
-        /// <summary>Highest minus lowest ground within some 120 m.</summary>
-        public float Steep;
-    }
-
     /// <summary>
     /// Owls hooting (owner 2026-12-25: "early spring owl hooting based on realistic locations on clear quiet nights"): which owl may sing where, when and how often.
-    /// Region, height and habitat after Store norske leksikon (snl.no: kattugle, perleugle, spurveugle, hubro, hornugle, lappugle, slagugle). Never from finds or nests: a
-    /// singing owl's place is drawn from the seed of its square kilometre and the night, anywhere the habitat fits, so it says nothing of where real ones breed. Rare: most
-    /// squares are silent. Pure, for the tests and a friends room.
+    /// Regions and vole years are the seen owls' (BirdRules.OwlRegion, RodentYear); habitat, song time and how far they carry after Store norske leksikon (snl.no: kattugle,
+    /// perleugle, spurveugle, hubro, hornugle, lappugle, slagugle). Never from finds or nests: a singing owl's place is drawn from the seed of its square kilometre and the night,
+    /// anywhere the habitat fits, so it says nothing of where real ones breed. Rare: most squares are silent. Pure, for the tests and a friends room.
     /// </summary>
     public static class OwlSong
     {
-        public const int Count = 7;
+        /// <summary>The owls that hoot. The hawk owl has no recording; the snowy and the short-eared owl are hardly heard.</summary>
+        public static readonly BirdSpecies[] Kinds = { BirdSpecies.TawnyOwl, BirdSpecies.TengmalmsOwl, BirdSpecies.PygmyOwl, BirdSpecies.EagleOwl, BirdSpecies.LongEaredOwl, BirdSpecies.GreatGreyOwl, BirdSpecies.UralOwl };
         /// <summary>A square an owl may sing in (m), and how far off any is heard (m).</summary>
         public const float Cell = 1024f, Farthest = 2200f;
         /// <summary>No square has a greater chance than this.</summary>
@@ -35,67 +21,55 @@ namespace Rally.World
         public const float Bout = 420f;
 
         /// <summary>Heard to (m): the Tengmalm's owl 2-3 km on a still night, the Ural owl about 2 km, the long-eared and the great grey a few hundred metres (snl.no).</summary>
-        public static float Range(Owl o) => o switch { Owl.Tengmalm => Farthest, Owl.Eagle or Owl.Ural => 2000f, Owl.Tawny => 1500f, Owl.Pygmy => 900f, _ => 500f };
+        public static float Range(BirdSpecies o) => o switch { BirdSpecies.TengmalmsOwl => Farthest, BirdSpecies.EagleOwl or BirdSpecies.UralOwl => 2000f, BirdSpecies.TawnyOwl => 1500f, BirdSpecies.PygmyOwl => 900f, _ => 500f };
 
         /// <summary>Seconds between its phrases.</summary>
-        public static float Every(Owl o) => o switch { Owl.Tawny => 24f, Owl.Tengmalm => 14f, Owl.Pygmy => 18f, Owl.Eagle => 16f, Owl.LongEared => 15f, Owl.Ural => 35f, _ => 30f };
+        public static float Every(BirdSpecies o) => o switch { BirdSpecies.TawnyOwl => 24f, BirdSpecies.TengmalmsOwl => 14f, BirdSpecies.PygmyOwl => 18f, BirdSpecies.EagleOwl => 16f, BirdSpecies.LongEaredOwl => 15f, BirdSpecies.UralOwl => 35f, _ => 30f };
 
-        /// <summary>The share of its best numbers an owl has in a part of the country (0..1); 0 where it does not live.</summary>
-        public static float Region(Owl o, double lat, double lon)
-        {
-            float inland = lon < 7.5 && lat < 62.5 ? 0.2f : lat < 65 ? 1f : 0.3f;   // the conifer forest's owls: most in the east and in Trøndelag, few in the west, scattered in the north
-            return o switch
-            {
-                Owl.Tawny => lat < 64.8 ? 1f : 0f,   // to the north of Trøndelag
-                Owl.Tengmalm or Owl.Pygmy => inland,
-                Owl.Eagle => lat > 58.3 && lat < 66.6 && lon < (lat < 59 ? 6.5 : 5.0 + (lat - 59.0) * 1.15) ? 1f : 0f,   // the coast from Rogaland to Helgeland
-                Owl.LongEared => lat < 64.5 ? 1f : 0f,
-                Owl.GreatGrey => lat > 60.2 && lat < 62.4 && lon > 10.8 ? 1f : 0f,   // the forests of Hedmark
-                Owl.Ural => lat > 60.2 && lat < 62.4 && lon > 11.6 ? 1f : 0f,   // only along the border in the east of Hedmark
-                _ => 0f,
-            };
-        }
-
-        /// <summary>The chance that one of the kind holds a square kilometre like this and sings this night, in its best weeks (0..<see cref="MostChance"/>).</summary>
-        public static float Chance(Owl o, in OwlSite s)
+        /// <summary>
+        /// The chance that one of the kind holds a square kilometre like this and sings this night, in its best weeks (0..<see cref="MostChance"/>).
+        /// <paramref name="conifer"/>: the stand is spruce or pine; <paramref name="fields"/>: fields within a few hundred metres.
+        /// </summary>
+        public static float Chance(BirdSpecies o, in BirdSite s, bool conifer, bool fields, int year)
         {
             float below = s.TreeLineM - s.GroundM;
-            bool woods = s.Forest >= 0.35f && s.Conifer && below > 30f, wild = woods && s.Houses < 3;
-            return Region(o, s.Lat, s.Lon) * o switch
+            bool woods = s.Forest >= 0.35f && conifer && below > 30f, wild = woods && s.HousesAround < 3;
+            float land = s.Water ? 0f : o switch
             {
                 // old deciduous and mixed woods, parks, gardens and farms in the lowlands
-                Owl.Tawny => s.GroundM > 400f || below < 200f ? 0f : s.Forest >= 0.2f && !s.Conifer ? 0.16f : s.Forest >= 0.08f && (s.Houses >= 3 || s.Fields) ? 0.1f : 0f,
-                Owl.Tengmalm => wild && s.SeaM > 2500f && s.GroundM > 100f ? 0.09f : 0f,
-                Owl.Pygmy => woods && s.Houses < 8 ? 0.14f : 0f,
-                Owl.Eagle => s.SeaM < 1000f && s.Steep >= 35f && s.Forest < 0.4f && s.Houses == 0 ? 0.05f : 0f,   // open cliffs by the sea
-                Owl.LongEared => s.Fields && s.Forest >= 0.1f && s.GroundM < 350f && s.Houses < 25 ? 0.12f : 0f,   // farmland with groves
-                Owl.GreatGrey => wild && s.GroundM > 200f ? 0.08f : 0f,
-                Owl.Ural => wild && s.GroundM > 200f ? 0.015f : 0f,   // a few birds
+                BirdSpecies.TawnyOwl => s.GroundM > 400f || below < 200f ? 0f : s.Forest >= 0.2f && !conifer ? 0.16f : s.Forest >= 0.08f && (s.HousesAround >= 3 || fields) ? 0.1f : 0f,
+                BirdSpecies.TengmalmsOwl => wild && s.GroundM > 100f ? 0.09f : 0f,
+                BirdSpecies.PygmyOwl => woods && s.HousesAround < 8 ? 0.14f : 0f,
+                BirdSpecies.EagleOwl => s.HousesAround > 0 ? 0f : 0.05f * BirdRules.EagleOwlGround(s.SeaM, s.GroundM, s.TreeLineM, s.SteepM, s.DropM),
+                BirdSpecies.LongEaredOwl => fields && s.Forest >= 0.1f && s.GroundM < 350f && s.HousesAround < 25 ? 0.12f : 0f,   // farmland with groves
+                BirdSpecies.GreatGreyOwl => wild ? 0.08f : 0f,
+                BirdSpecies.UralOwl => wild ? 0.015f : 0f,   // a few birds
                 _ => 0f,
             };
+            return land <= 0f ? 0f : land * BirdRules.OwlRegion(o, s.Lat, s.Lon, s.SeaM) * BirdRules.RodentYear(o, s.Lat, year);
         }
 
         /// <summary>How much of its song the time of year brings (0..1): early spring, two or three weeks later in the far north; the tawny owl sings a little in autumn too.</summary>
-        public static float Season(Owl o, double lat, DateTime local)
+        public static float Season(BirdSpecies o, double lat, DateTime local)
         {
             float d = local.DayOfYear - 2f * math.clamp((float)lat - 60f, 0f, 10f);
             var (a, b, c, e) = o switch
             {
-                Owl.Tengmalm => (25f, 45f, 100f, 122f),   // late January to April
-                Owl.Tawny => (25f, 48f, 100f, 125f),      // most from the second half of February
-                Owl.Pygmy => (46f, 66f, 108f, 125f),      // March and April
-                Owl.Eagle => (30f, 45f, 95f, 115f),       // February to mid April
-                Owl.LongEared => (60f, 75f, 110f, 125f),  // back in March
+                BirdSpecies.TengmalmsOwl => (25f, 45f, 100f, 122f),   // late January to April
+                BirdSpecies.TawnyOwl => (25f, 48f, 100f, 125f),      // most from the second half of February
+                BirdSpecies.PygmyOwl => (46f, 66f, 108f, 125f),      // March and April
+                BirdSpecies.EagleOwl => (30f, 45f, 95f, 115f),       // February to mid April
+                BirdSpecies.LongEaredOwl => (60f, 75f, 110f, 125f),  // back in March
                 _ => (55f, 70f, 105f, 122f),
             };
-            return o == Owl.Tawny && (local.Month == 9 || local.Month == 10) ? 0.35f : math.smoothstep(a, b, d) * (1f - math.smoothstep(c, e, d));
+            return o == BirdSpecies.TawnyOwl && (local.Month == 9 || local.Month == 10) ? 0.35f : math.smoothstep(a, b, d) * (1f - math.smoothstep(c, e, d));
         }
 
         /// <summary>The hours by the sun (0..1): the pygmy owl at dusk and dawn, the eagle owl a little deeper into them, the others in the dark.</summary>
-        public static float Hours(Owl o, float sunDeg) => o switch
+        public static float Hours(BirdSpecies o, float sunDeg) => o switch
         {
-            Owl.Pygmy => math.smoothstep(-9f, -7f, sunDeg) * (1f - math.smoothstep(0f, 2f, sunDeg)),
-            Owl.Eagle => math.smoothstep(-16f, -12f, sunDeg) * (1f - math.smoothstep(-3f, -1f, sunDeg)),
+            BirdSpecies.PygmyOwl => math.smoothstep(-9f, -7f, sunDeg) * (1f - math.smoothstep(0f, 2f, sunDeg)),
+            BirdSpecies.EagleOwl => math.smoothstep(-16f, -12f, sunDeg) * (1f - math.smoothstep(-3f, -1f, sunDeg)),
             _ => 1f - math.smoothstep(-8f, -5f, sunDeg),
         };
 

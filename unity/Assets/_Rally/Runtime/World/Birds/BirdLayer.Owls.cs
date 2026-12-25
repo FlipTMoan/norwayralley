@@ -12,7 +12,7 @@ namespace Rally.World
         /// <summary>An owl that sings this night, and now and then a second one that answers it from another side.</summary>
         public struct NightOwl
         {
-            public Owl Kind;
+            public BirdSpecies Kind;
             public Utm33 At, Answer;
             public float Y;
             public ulong Seed;
@@ -40,7 +40,7 @@ namespace Rally.World
                         {
                             if (look <= 0) continue;
                             look--;
-                            here = OwlsOf(cx, cy);
+                            here = OwlsOf(cx, cy, local.AddHours(-12).Year);
                             if (here == null) continue;   // the map there is not in yet
                             owls[key] = here;
                         }
@@ -48,20 +48,21 @@ namespace Rally.World
                     }
         }
 
-        NightOwl[] OwlsOf(long cx, long cy)
+        NightOwl[] OwlsOf(long cx, long cy, int year)
         {
             List<NightOwl> found = null;
-            for (int k = 0; k < OwlSong.Count; k++)
+            for (int k = 0; k < OwlSong.Kinds.Length; k++)
             {
+                var kind = OwlSong.Kinds[k];
                 ulong seed = BirdRules.Hash(BirdRules.CellSeed(cx, cy, night), (ulong)k + 101);
                 float Dice(ulong n) => BirdRules.Unit(BirdRules.Hash(seed, n));
                 float dice = Dice(1) / math.max(Density, 1f);
                 if (dice >= OwlSong.MostChance) continue;   // silent whatever the place is: the map need not be asked
                 var p = new Utm33((cx + (double)Dice(2)) * OwlSong.Cell, (cy + (double)Dice(3)) * OwlSong.Cell);
-                if (!OwlSiteAt(p, out var site)) return null;
-                if (dice >= OwlSong.Chance((Owl)k, site)) continue;
-                float a = 2f * math.PI * Dice(5), away = OwlSong.Range((Owl)k) * (0.3f + 0.2f * Dice(6));
-                (found ??= new List<NightOwl>()).Add(new NightOwl { Kind = (Owl)k, At = p, Y = site.GroundM + 8f, Seed = seed, Answers = Dice(4) < 0.3f, Answer = p + new double2(math.sin(a), math.cos(a)) * away });
+                if (!OwlSiteAt(p, out var site, out bool conifer, out bool fields)) return null;
+                if (dice >= OwlSong.Chance(kind, site, conifer, fields, year)) continue;
+                float a = 2f * math.PI * Dice(5), away = OwlSong.Range(kind) * (0.3f + 0.2f * Dice(6));
+                (found ??= new List<NightOwl>()).Add(new NightOwl { Kind = kind, At = p, Y = site.GroundM + 8f, Seed = seed, Answers = Dice(4) < 0.3f, Answer = p + new double2(math.sin(a), math.cos(a)) * away });
             }
             return found?.ToArray() ?? NoOwl;
         }
@@ -70,35 +71,23 @@ namespace Rally.World
         /// A place for the owls' rules; false while the map there is not in. A phone has the map of the nearest half kilometre only: farther places are judged by
         /// Artsdatabanken's 1 km bioclimate grid, as conifer forest in the southern to the northern boreal zone and as nothing elsewhere.
         /// </summary>
-        bool OwlSiteAt(Utm33 p, out OwlSite s)
+        bool OwlSiteAt(Utm33 p, out BirdSite s, out bool conifer, out bool fields)
         {
-            var ll = Proj.ToLatLon(p);
-            s = new OwlSite { Lat = ll.Lat, Lon = ll.Lon };
-            float g = world.Natural(p);
-            if (float.IsNaN(g) || !world.Ready(p))
+            long cx = CellOf(p.E, BirdRules.Cell), cy = CellOf(p.N, BirdRules.Cell);
+            conifer = fields = false;
+            if (!world.Ready(p) || !SiteAt(cx, cy, p, out s))
             {
+                s = default;
                 if (!Near) return false;
                 Bioclimate.At(p, out var zone, out _);
-                if (zone < BioZone.SB || zone > BioZone.NB) return true;
-                s.SeaM = SeaDistance(p); s.GroundM = 250f; s.TreeLineM = 700f; s.Forest = 0.5f; s.Conifer = true;
+                var ll = Proj.ToLatLon(p);
+                conifer = zone >= BioZone.SB && zone <= BioZone.NB;
+                s = new BirdSite { Lat = ll.Lat, Lon = ll.Lon, SeaM = SeaDistance(p), GroundM = 250f, TreeLineM = 700f, Forest = 0.5f, Water = !conifer };
                 return true;
             }
-            if (world.Wet(p)) return true;
-            s.GroundM = g; s.TreeLineM = world.TreeLine(p); s.SeaM = SeaDistance(p);
-            s.Forest = world.Forest(p, out s.Fields);
-            s.Conifer = world.Stand(p) != LandcoverSplat.SpeciesDeciduous;
-            float lo = g, hi = g;
-            for (int i = 0; i < 8; i++)
-            {
-                var d = new double2(math.sin(i * math.PI / 4.0), math.cos(i * math.PI / 4.0));
-                float y = world.Natural(p + d * (i % 2 == 0 ? 60.0 : 120.0));
-                if (!float.IsNaN(y)) { lo = math.min(lo, y); hi = math.max(hi, y); }
-                world.Forest(p + d * 250.0, out bool field);
-                s.Fields |= field;
-            }
-            s.Steep = hi - lo;
-            long cx = CellOf(p.E, BirdRules.Cell), cy = CellOf(p.N, BirdRules.Cell);
-            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (world.HouseCell(cx + i, cy + j, out int n, out _)) s.Houses += n;
+            conifer = world.Stand(p) != LandcoverSplat.SpeciesDeciduous;
+            fields = s.Field;
+            for (int i = 0; i < 8 && !fields; i++) world.Forest(p + 250.0 * new double2(math.sin(i * math.PI / 4.0), math.cos(i * math.PI / 4.0)), out fields);
             return true;
         }
     }

@@ -2784,9 +2784,9 @@ screen-wide, one path for WebGPU and WebGL 2.
 - `World/Birds/BirdSong` (pure): per species how far it is heard, seconds between phrases, months of song and hours (`Day`, `Early`: also in the twilight and light nights, `Dusk`); `Ear` (engine off 1,
   idling 0.18, driving or in a tunnel 0), `Weather`, `Share` (dawn 1, evening 0.7, day 0.4; calls 0.2), `Gain` ((1 − d/range)²), `Begins` (one chance in each stretch of the scene clock, by the bird's
   seed: the same at any frame rate). `BirdLayer.Singers` lists the placed groups that are awake and in range, drawn or not.
-- `World/Birds/OwlSong` (pure) and `BirdLayer.Owls`: for each km² and night (noon to noon) a seed says whether an owl of a kind sings there and where; `Region` × habitat (`Chance`), `Season`, `Hours`,
+- `World/Birds/OwlSong` (pure) and `BirdLayer.Owls`: for each km² and night (noon to noon) a seed says whether an owl of a kind sings there and where; `BirdRules.OwlRegion` × `RodentYear` × habitat (`Chance`), `Season`, `Hours`,
   `Calm` (clouds, rain, fog, wind), 7 min stretches of song and silence. Two new km² are looked at in a tick. A phone judges places beyond its map by the bioclimate zone. Never from finds or nests.
 - `World/Birds/BirdChoir` plays: 5 voices (NEAR 3), 10 unpacked sounds (NEAR 5), four ticks a second and one new sound a tick; all let go after 20 s of driving. The web player's panner gives the
   direction (never wholly in one ear), the loudness is ours. A missing sound is silence.
-- Sounds: `World/Resources/Birdsong/<species>_song|_call.bytes`, `<kind>Owl_song.bytes`, made by `Tools/birdsong.py` from a list of cuts: a rate byte, then blocks of 64 samples (step and predictor,
+- Sounds: `World/Resources/Birdsong/<species>_song|_call.bytes`, the owls among them, made by `Tools/birdsong.py` from a list of cuts: a rate byte, then blocks of 64 samples (step and predictor,
   4 bits a sample), decoded by `BirdSong.Decode`; 11 KB a second at 22 kHz. Not Unity's AudioClip import: that needs the browser's AAC decoder.

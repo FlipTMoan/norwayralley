@@ -99,43 +99,46 @@ namespace Rally.Tests.World
 
         // --- owls (owner 2026-12-25: "early spring owl hooting based on realistic locations on clear quiet nights") ----------------
 
-        static OwlSite Site(double lat, double lon, float ground = 200, float sea = 60000, float forest = 0.6f, bool conifer = true, bool fields = false, int houses = 0, float steep = 8, float treeLine = 900)
-            => new OwlSite { Lat = lat, Lon = lon, GroundM = ground, SeaM = sea, Forest = forest, Conifer = conifer, Fields = fields, Houses = houses, Steep = steep, TreeLineM = treeLine };
+        /// <summary>A place and a good vole year.</summary>
+        static float Chance(BirdSpecies o, double lat, double lon, float ground = 200, float sea = 60000, float forest = 0.6f, bool conifer = true, bool fields = false, int houses = 0, float steep = 8, float drop = 5, float treeLine = 900, int year = 2022)
+            => OwlSong.Chance(o, new BirdSite { Lat = lat, Lon = lon, GroundM = ground, SeaM = sea, Forest = forest, HousesAround = houses, SteepM = steep, DropM = drop, TreeLineM = treeLine }, conifer, fields, year);
 
         [Test]
         public void OwlsWhereTheyLive()
         {
-            var eastForest = Site(60.8, 11.4, 350); var westForest = Site(60.8, 6.4, 350); var park = Site(59.92, 10.72, 40, 2000, 0.3f, false, false, 20); var farm = Site(59.6, 10.9, 60, 9000, 0.15f, false, true, 3);
-            var cliff = Site(64.2, 10.2, 40, 200, 0.05f, false, false, 0, 70, 350); var plateau = Site(60.3, 7.6, 1200, 60000, 0f, false);
-            Assert.Greater(OwlSong.Chance(Owl.Tengmalm, eastForest), 3f * OwlSong.Chance(Owl.Tengmalm, westForest), "the conifer forests of the east first");
-            Assert.Greater(OwlSong.Chance(Owl.Pygmy, eastForest), 0f);
-            Assert.Greater(OwlSong.Chance(Owl.Tawny, park), 0f, "old trees in a town"); Assert.Greater(OwlSong.Chance(Owl.Tawny, farm), 0f);
-            var northPark = park; northPark.Lat = 69.6; northPark.Lon = 18.9; Assert.AreEqual(0f, OwlSong.Chance(Owl.Tawny, northPark), "no tawny owls in the north");
-            Assert.Greater(OwlSong.Chance(Owl.LongEared, farm), 0f); Assert.AreEqual(0f, OwlSong.Chance(Owl.LongEared, eastForest));
-            Assert.Greater(OwlSong.Chance(Owl.Eagle, cliff), 0f, "cliffs by the sea");
-            var flat = cliff; flat.Steep = 5; Assert.AreEqual(0f, OwlSong.Chance(Owl.Eagle, flat)); Assert.AreEqual(0f, OwlSong.Chance(Owl.Eagle, eastForest));
-            var oslofjord = cliff; oslofjord.Lat = 59.1; oslofjord.Lon = 10.5; Assert.AreEqual(0f, OwlSong.Chance(Owl.Eagle, oslofjord), "not on the Oslofjord");
-            Assert.Greater(OwlSong.Chance(Owl.GreatGrey, eastForest), 0f, "Hedmark"); Assert.AreEqual(0f, OwlSong.Chance(Owl.GreatGrey, Site(59.6, 9.2, 350)), "not in Telemark");
-            Assert.AreEqual(0f, OwlSong.Chance(Owl.Ural, eastForest)); Assert.That(OwlSong.Chance(Owl.Ural, Site(61.2, 12.4, 400)), Is.InRange(0.001f, 0.03f), "very rare, along the border");
-            foreach (Owl o in Enum.GetValues(typeof(Owl)))
+            float East(BirdSpecies o) => Chance(o, 60.8, 11.45, 350);
+            float West(BirdSpecies o) => Chance(o, 60.8, 6.4, 350);
+            float Park(BirdSpecies o, double lat = 59.92, double lon = 10.72) => Chance(o, lat, lon, 40, 2000, 0.3f, false, false, 20);
+            float Farm(BirdSpecies o) => Chance(o, 59.6, 10.9, 60, 9000, 0.15f, false, true, 3);
+            float Crag(BirdSpecies o, double lat = 65.2, double lon = 12.0, float steep = 80) => Chance(o, lat, lon, 40, 200, 0.05f, false, false, 0, steep, 40, 350);
+            Assert.Greater(East(BirdSpecies.TengmalmsOwl), 3f * West(BirdSpecies.TengmalmsOwl), "the conifer forests of the east first");
+            Assert.Greater(East(BirdSpecies.PygmyOwl), 0f);
+            Assert.Greater(Park(BirdSpecies.TawnyOwl), 0f, "old trees in a town"); Assert.Greater(Farm(BirdSpecies.TawnyOwl), 0f);
+            Assert.AreEqual(0f, Park(BirdSpecies.TawnyOwl, 69.6, 18.9), "no tawny owls in the north");
+            Assert.Greater(Farm(BirdSpecies.LongEaredOwl), 0f); Assert.AreEqual(0f, East(BirdSpecies.LongEaredOwl));
+            Assert.Greater(Crag(BirdSpecies.EagleOwl), 0f, "crags by the sea"); Assert.Greater(Crag(BirdSpecies.EagleOwl), 2f * Crag(BirdSpecies.EagleOwl, steep: 8), "more than the low land");
+            Assert.AreEqual(0f, East(BirdSpecies.EagleOwl)); Assert.Less(Crag(BirdSpecies.EagleOwl, 59.1, 10.5), 0.1f * Crag(BirdSpecies.EagleOwl), "hardly on the Oslofjord");
+            Assert.Greater(East(BirdSpecies.GreatGreyOwl), 0f, "Hedmark"); Assert.AreEqual(0f, Chance(BirdSpecies.GreatGreyOwl, 59.6, 9.2, 350), "not in Telemark");
+            Assert.AreEqual(0f, Chance(BirdSpecies.UralOwl, 60.8, 10.2, 350)); Assert.That(Chance(BirdSpecies.UralOwl, 61.2, 12.4, 400), Is.InRange(0.001f, 0.03f), "very rare, along the border");
+            Assert.Less(Chance(BirdSpecies.TengmalmsOwl, 60.8, 11.4, 350, year: 2024), 0.6f * East(BirdSpecies.TengmalmsOwl), "few in a poor vole year");
+            foreach (var o in OwlSong.Kinds)
             {
-                Assert.AreEqual(0f, OwlSong.Chance(o, plateau), $"{o} above the tree line");
-                foreach (var s in new[] { eastForest, westForest, park, farm, cliff }) Assert.LessOrEqual(OwlSong.Chance(o, s), OwlSong.MostChance);
+                Assert.AreEqual(0f, Chance(o, 60.3, 7.6, 1200, 60000, 0f, false), $"{o} above the tree line");
+                foreach (float c in new[] { East(o), West(o), Park(o), Farm(o), Crag(o) }) Assert.LessOrEqual(c, OwlSong.MostChance);
             }
-            Assert.AreEqual(OwlSong.Count, Enum.GetValues(typeof(Owl)).Length);
         }
 
         [Test]
         public void OwlsInEarlySpringOnStillClearNights()
         {
-            foreach (Owl o in Enum.GetValues(typeof(Owl)))
+            foreach (var o in OwlSong.Kinds)
             {
                 Assert.Greater(OwlSong.Season(o, 60.5, new DateTime(2026, 3, 20)), 0.9f, $"{o} in March");
                 foreach (int month in new[] { 6, 7, 8, 11, 12 }) Assert.AreEqual(0f, OwlSong.Season(o, 60.5, new DateTime(2026, month, 15)), $"{o} month {month}");
                 Assert.AreEqual(0f, OwlSong.Hours(o, 25f), $"{o} by day");
             }
-            Assert.AreEqual(1f, OwlSong.Hours(Owl.Tengmalm, -30f)); Assert.AreEqual(0f, OwlSong.Hours(Owl.Pygmy, -30f), "the pygmy owl at dusk"); Assert.AreEqual(1f, OwlSong.Hours(Owl.Pygmy, -4f));
-            Assert.Greater(OwlSong.Hours(Owl.Eagle, -8f), 0.9f);
+            Assert.AreEqual(1f, OwlSong.Hours(BirdSpecies.TengmalmsOwl, -30f)); Assert.AreEqual(0f, OwlSong.Hours(BirdSpecies.PygmyOwl, -30f), "the pygmy owl at dusk"); Assert.AreEqual(1f, OwlSong.Hours(BirdSpecies.PygmyOwl, -4f));
+            Assert.Greater(OwlSong.Hours(BirdSpecies.EagleOwl, -8f), 0.9f);
             Assert.AreEqual(1f, OwlSong.Calm(0.1f, 0f, 0f, 2f));
             Assert.AreEqual(0f, OwlSong.Calm(0.9f, 0f, 0f, 2f), "clouds"); Assert.AreEqual(0f, OwlSong.Calm(0.1f, 0.5f, 0f, 2f), "rain or snow"); Assert.AreEqual(0f, OwlSong.Calm(0.1f, 0f, 0f, 6f), "wind"); Assert.AreEqual(0f, OwlSong.Calm(0.1f, 0f, 0.9f, 1f), "fog");
         }
@@ -198,8 +201,7 @@ namespace Rally.Tests.World
             {
                 bytes += t.bytes.Length;
                 var name = t.name.Split('_');
-                bool owl = name[0].EndsWith("Owl") && Enum.TryParse(name[0].Substring(0, name[0].Length - 3), out Owl _);
-                Assert.IsTrue((owl || (Enum.TryParse(name[0], out BirdSpecies s) && BirdSong.Voice(s).Range > 0f)) && (name[1] == "song" || name[1] == "call"), t.name);
+                Assert.IsTrue(Enum.TryParse(name[0], out BirdSpecies s) && (BirdSong.Voice(s).Range > 0f || Array.IndexOf(OwlSong.Kinds, s) >= 0) && (name[1] == "song" || name[1] == "call"), t.name);
                 var x = BirdSong.Decode(t.bytes, out int rate);
                 Assert.That(x.Length / (float)rate, Is.InRange(0.2f, 12f), t.name + " length");
                 float peak = 0f; foreach (float v in x) peak = math.max(peak, math.abs(v));

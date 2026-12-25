@@ -104,7 +104,7 @@ namespace Rally.World
                     if (!BirdSong.Begins(o.Seed, every, 0.85f, from - 0.45 * k * every, to - 0.45 * k * every) || Calling(o.Seed + (ulong)k)) continue;   // the answer comes half a round later
                     var p = k == 0 ? o.At : o.Answer; float y = o.Y;
                     if (math.distance(FloatingOrigin.ToWorld(p, y), at) >= range) continue;
-                    var clip = Take(o.Kind + "Owl_song");
+                    var clip = Take(o.Kind + "_song");
                     if (clip == null) continue;
                     Play(o.Seed + (ulong)k, () => FloatingOrigin.ToWorld(p, y), range, 0.6f, clip, at, turn);
                     return true;
