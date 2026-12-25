@@ -138,12 +138,15 @@ Shader "Rally/TerrainClipmap"
         // Towards its outer edge a ring goes over to the ring outside it (DrawnGround.hlsl ClipMorph; 2026-12-25): the rings move on in steps of two cells, and
         // without this each step raised or sank a strip of hillside ahead of the car by up to several metres in one frame. The outside ring's vertices are worked out in full
         // only on this ring's very edge (32 cells out: any difference there is an open slit), by a road and in the 2 m ring; elsewhere 2 samples do for 26 to 50.
-        float3 DisplacedPosition(Attributes v, out float3 normalWS, out float found, bool lit)
+        float3 DisplacedPosition(Attributes v, out float3 normalWS, out float found, bool lit, bool shadow)
         {
             float cell = _Level.z;
             float2 wxz = _Level.xy + v.positionOS.xz * cell;
-            bool rim = max(abs(v.positionOS.x), abs(v.positionOS.z)) > 31.5, outer = cell > _ClipView.z * exp2(_ClipView.w - 1.5);
+            bool rim = v.uv.x < 0.5 && max(abs(v.positionOS.x), abs(v.positionOS.z)) > 31.5,   // (the skirt under the edge need not be exact)
+                  outer = cell > _ClipView.z * exp2(_ClipView.w - 1.5);
             float road, h = VertexHeight(wxz, cell, normalWS, found, road), a = _ClipMorphOff > 1.5 ? (rim && !outer ? 1 : 0) : ClipMorph(wxz, cell);
+            // Edges only: past 256 m (no shadow is seen past 200 m) the shadow pass can leave them out. Not when the rings go over: a plain hill shaded the blended slope before it.
+            if (shadow && cell > 12 && _ClipMorphOff > 1.5) { a = 0; outer = false; }
             [branch] if (a > 0)
             {
                 float2 d = ClipParentStep(wxz, cell);
@@ -151,7 +154,8 @@ Shader "Rally/TerrainClipmap"
                 float h1 = GroundHeightMask(wxz + d, f1, m1), h2 = GroundHeightMask(wxz - d, f2, m2);
                 [branch] if (max(road, max(m1, m2)) > 0.01 || rim)
                 {
-                    h1 = VertexHeight(wxz + d, 2 * cell, n1, f1, m1); h2 = VertexHeight(wxz - d, 2 * cell, n2, f2, m2);
+                    h1 = VertexHeight(wxz + d, 2 * cell, n1, f1, m1); h2 = h1; n2 = n1; f2 = f1;
+                    [branch] if (any(d != 0)) h2 = VertexHeight(wxz - d, 2 * cell, n2, f2, m2);   // else it is a vertex of the outside ring itself
                     n1 = 0.5 * (n1 + n2);
                 }
                 else if (lit)
@@ -227,7 +231,7 @@ Shader "Rally/TerrainClipmap"
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                o.positionWS = DisplacedPosition(v, o.normalWS, o.found, true);
+                o.positionWS = DisplacedPosition(v, o.normalWS, o.found, true, false);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.skirt = v.uv.x;
                 o.sky = _RetroFlat > 0.5 ? 1 : SkyVisibility(o.positionWS.xz, o.positionWS.y + v.uv.x * _Level.w, normalize(o.normalWS));
@@ -542,23 +546,7 @@ Shader "Rally/TerrainClipmap"
             Varyings ShadowVert(Attributes v)
             {
                 Varyings o;
-                // Past the shadows' reach (WorldStyleSO.ShadowDistance, 200 m) only the outline of a hill matters (its shadow may still fall here): the plain height, gone over to
-                // the ring outside in the same way, for 1 to 3 samples in place of 13 to 80. A little under the drawn ground: over it, it shaded slopes that lie in the sun.
-                float cell = _Level.z;
-                float2 wxz = _Level.xy + v.positionOS.xz * cell;
-                [branch] if (distance(wxz, _ClipView.xy) > 300)
-                {
-                    float m, h = GroundHeightMask(wxz, o.found, m), a = ClipMorph(wxz, cell);
-                    [branch] if (a > 0)
-                    {
-                        float2 d = ClipParentStep(wxz, cell);
-                        float f1, f2, h1 = GroundHeightMask(wxz + d, f1, m), h2 = GroundHeightMask(wxz - d, f2, m);
-                        if (min(f1, f2) > 0.5) h = lerp(h, 0.5 * (h1 + h2), a);
-                    }
-                    o.normalWS = float3(0, 1, 0);
-                    o.positionWS = float3(wxz.x, h - 0.25 * cell - v.uv.x * _Level.w, wxz.y);
-                }
-                else o.positionWS = DisplacedPosition(v, o.normalWS, o.found, false);
+                o.positionWS = DisplacedPosition(v, o.normalWS, o.found, false, true);
                 o.positionCS = TransformWorldToHClip(ApplyShadowBias(o.positionWS, o.normalWS, _LightDirection));
                 o.skirt = v.uv.x; o.sky = 1;
                 return o;
@@ -579,7 +567,7 @@ Shader "Rally/TerrainClipmap"
             Varyings DepthVert(Attributes v)
             {
                 Varyings o;
-                o.positionWS = DisplacedPosition(v, o.normalWS, o.found, false);
+                o.positionWS = DisplacedPosition(v, o.normalWS, o.found, false, false);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.skirt = v.uv.x; o.sky = 1;
                 return o;
@@ -600,7 +588,7 @@ Shader "Rally/TerrainClipmap"
             Varyings DepthVert(Attributes v)
             {
                 Varyings o;
-                o.positionWS = DisplacedPosition(v, o.normalWS, o.found, true);
+                o.positionWS = DisplacedPosition(v, o.normalWS, o.found, true, false);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.skirt = v.uv.x; o.sky = 1;
                 return o;
