@@ -123,7 +123,7 @@ namespace Rally.Tests.World
             var day = new DateTime(2026, 5, 15, 12, 0, 0);
             var shore = Cells(p).ElementAt(1);
             Assert.IsNull(BirdRules.PlaceAt(p.Lat + 0.02, p.Lon, out _), "2.2 km away");
-            int extra = 0, edge = 0;
+            int extra = 0, waders = 0;
             for (int i = 0; i < 400; i++)
             {
                 List<BirdGroup> all = new List<BirdGroup>(), again = new List<BirdGroup>();
@@ -131,10 +131,10 @@ namespace Rally.Tests.World
                 BirdRules.PlanCell(i, 3, shore, day, 1f, again);
                 CollectionAssert.AreEqual(all.Select(g => g.Seed), again.Select(g => g.Seed), "the same for every player");
                 foreach (var g in all) Assert.Greater(BirdRules.Rate(g.Species, shore, day), 0f, g.Species.ToString());
-                edge += all.Count(g => g.Edge); extra += all.Count;
+                extra += all.Count(g => g.Place); waders += all.Count(g => g.Place && BirdRules.Wader(g.Species));
             }
-            Assert.Greater(edge, 40, "waders at the water's edge");
-            Assert.Greater(extra, edge);
+            Assert.Greater(waders, 40);
+            Assert.Greater(extra, waders);
         }
     }
 }

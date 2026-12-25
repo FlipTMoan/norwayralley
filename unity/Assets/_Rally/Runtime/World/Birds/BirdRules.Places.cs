@@ -180,7 +180,7 @@ namespace Rally.World
         }
 
         /// <summary>The waders and terns that feed along the water's edge, though some of them nest and rest on open ground too.</summary>
-        static bool Wader(BirdSpecies s) => Shore(s) || Tern(s) || s == Redshank || s == Dunlin || s == Curlew || s == Whimbrel;
+        public static bool Wader(BirdSpecies s) => Shore(s) || Tern(s) || s == Redshank || s == Dunlin || s == Curlew || s == Whimbrel;
 
         /// <summary>How much of a cell a species can use (0..1), the water's edge counted three times over: it is a narrow strip and the best of the site.</summary>
         static float Room(BirdSpecies s, in BirdSite site, BirdHabitat h)
@@ -223,7 +223,7 @@ namespace Rally.World
                     var mode = ModeOf(sp, h, r.NextFloat(), false);
                     float u = r.NextFloat(), v = r.NextFloat();
                     var (lo, hi) = PlannedSize(sp, mode, s, local, winter);
-                    output.Add(new BirdGroup { Species = sp, Mode = mode, U = u, V = v, Count = (byte)r.Range(lo, hi + 1), Wake = r.NextFloat(), Seed = r.NextU64(), Edge = s.WaterShare > 0f && Wader(sp) });
+                    output.Add(new BirdGroup { Species = sp, Mode = mode, U = u, V = v, Count = (byte)r.Range(lo, hi + 1), Wake = r.NextFloat(), Seed = r.NextU64(), Place = true });
                 }
             }
         }

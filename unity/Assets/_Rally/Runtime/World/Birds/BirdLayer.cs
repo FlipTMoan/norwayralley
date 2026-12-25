@@ -46,6 +46,8 @@ namespace Rally.World
     {
         public readonly int[] Groups = new int[BirdRules.SpeciesCount], Birds = new int[BirdRules.SpeciesCount], Drawn = new int[BirdRules.SpeciesCount];
         public int Cells, Unplaced, Flushes, Hops;
+        /// <summary>Of the groups and birds, those a bird watching site added.</summary>
+        public int PlaceGroups, PlaceBirds;
         /// <summary>Cells planned inside a protected area, by <see cref="ReserveKind"/>.</summary>
         public readonly int[] ReserveCells = new int[7];
         public override string ToString()
@@ -56,6 +58,7 @@ namespace Rally.World
                 if (ReserveCells[k] > 0) sb.Append($" ({ReserveCells[k]} in a {NatureReserve.Name((ReserveKind)k)})");
             for (int k = 0; k < BirdRules.SpeciesCount; k++)
                 if (Groups[k] > 0) sb.Append($", {BirdRules.Name((BirdSpecies)k)} {Groups[k]} groups / {Birds[k]} birds");
+            if (PlaceGroups > 0) sb.Append($"; of these the bird watching site's {PlaceGroups} groups / {PlaceBirds} birds");
             sb.Append($"; unplaced {Unplaced}, take-offs {Flushes}, hops off the road {Hops}");
             return sb.ToString();
         }
@@ -306,6 +309,7 @@ namespace Rally.World
                 cell.Groups.Add(grp);
                 Stats.Groups[(int)g.Species]++;
                 Stats.Birds[(int)g.Species] += grp.M.Length;
+                if (g.Place) { Stats.PlaceGroups++; Stats.PlaceBirds += grp.M.Length; }
             }
             cells[key] = cell;
             Stats.Cells++;
@@ -422,7 +426,7 @@ namespace Rally.World
             var r = new RallyRandom(g.Seed);
             var origin = new double2(cell.Cx * (double)BirdRules.Cell, cell.Cy * (double)BirdRules.Cell);
             var mode = g.Mode;
-            bool shore = BirdRules.Shore(g.Species) || g.Edge;
+            bool shore = BirdRules.Shore(g.Species) || g.Place && cell.Site.WaterShare > 0f && BirdRules.Wader(g.Species);   // a bird site's waders too
             for (int attempt = 0; attempt < (shore || BirdRules.OverWater(g.Species) ? 10 : 4); attempt++)
             {
                 double2 a = origin + (attempt == 0 ? new double2(g.U, g.V) : new double2(r.NextFloat(), r.NextFloat())) * BirdRules.Cell;

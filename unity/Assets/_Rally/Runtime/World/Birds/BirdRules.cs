@@ -93,8 +93,8 @@ namespace Rally.World
         /// <summary>The group is out when <see cref="BirdRules.Activity"/> exceeds this (0..1): dawn and dusk thin the groups out.</summary>
         public float Wake;
         public ulong Seed;
-        /// <summary>A wader of a bird watching site: placed at the water's edge.</summary>
-        public bool Edge;
+        /// <summary>One of the groups a bird watching site adds (<see cref="BirdRules.Places"/>).</summary>
+        public bool Place;
     }
 
     /// <summary>An eagle in its 2 km cell for one slot of the scene clock: centre path (drifting in and out) and the circle.</summary>
