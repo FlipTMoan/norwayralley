@@ -2500,3 +2500,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **"It is not mine" needs every place, not one.** The tunnel steps at region borders were old at Vallavik, but three in Oslo came from the same day's floor rules. Compare both regions' heights at ALL borders before a tunnel release (392 places,
   `-previewInside` borders).
 - **What a player does while pressing the gas:** a feature asked for with a double tap was tested from a pause only. Test controls from the state people are in: driving.
+
+## 2026-12-25
+- **A place kept for later is kept on the map (`Utm33`), never in scene metres.** The origin moves every 2 km. The free-drive start was a `RoutePose` in scene metres: `R` was right in every short test and kilometres
+  off after a long drive. Try anything that goes back to an earlier place after 5 km, not after 500 m.

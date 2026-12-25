@@ -7,6 +7,7 @@ _Updated 2026-12-25 (Unity: a short Help; RECOVER repairs the car and goes to th
 - Owner: "The help text is very long. Shorten it significantly", how things are done and the data late, the guide early, for PC and phone.
 - About 7,560 words became 1,270. First how to use the game (START, ON A PC, ON A PHONE, DRIVING, penalties, routes, friends, settings, IF SOMETHING IS WRONG), then HOW IT IS MADE,
   the data and the car models (credits unchanged) and WHAT'S NEW. The long explanations are in `unity/README.md`.
+- On a phone the red X of the popups is inside the panel again: the line of key names beside the title, no use there, pushed it off the edge.
 
 ## 2026-12-25 — Unity: RECOVER repairs the car and takes it back to the start
 
@@ -14,6 +15,7 @@ _Updated 2026-12-25 (Unity: a short Help; RECOVER repairs the car and goes to th
 - **RECOVER** (the button, and `R`): all damage repaired, the car at the start, the clock at zero. Until now the button put the car on the nearest road and kept the damage.
 - The old function is now **TO ROAD**: `Backspace`, gamepad View, and a button that shows only while the car is stuck off the road or in water (a car in a ditch far into a route
   need not begin again). As before: damage kept, +5 s on a stage.
+- Fixed on the way: in free drive the start was kept in scene metres, and the scene's origin moves every 2 km: `R` after a longer drive put the car in a field. Test: `StartSnapTests`.
 
 ## 2026-12-24 — Map data: false hills out of the lakes, new ground where roads were built, 1 m ground along more main roads
 
