@@ -42,7 +42,9 @@ namespace Rally.Editor
         static float insideRadius;
         static string insideAt;
 
-        static void InsideArgs(string[] args) { insideRadius = RadiusArg(args, "-previewInside", 900f); insideAt = Arg(args, "-previewInsideAt"); }
+        /// <summary><c>-previewInsideHeights</c>: the pieces, STEP and STEEP only, no pictures and no car; <c>-previewLevelSplitsOff</c>: without the floor rules (<see cref="Tunnels.LevelSplits"/>).</summary>
+        static bool insideHeights;
+        static void InsideArgs(string[] args) { insideRadius = RadiusArg(args, "-previewInside", 900f); insideAt = Arg(args, "-previewInsideAt"); insideHeights = Array.IndexOf(args, "-previewInsideHeights") >= 0; borderFile = Arg(args, "-previewTubeBorders"); netsFile = Arg(args, "-previewTubeNets"); int.TryParse(Arg(args, "-previewTubeOrder") ?? "0", out netsOrder); borderTrace = Array.IndexOf(args, "-previewTubeTrace") >= 0; if (Array.IndexOf(args, "-previewLevelSplitsOff") >= 0) Tunnels.LevelSplits = false; }
 
         sealed class InView
         {
@@ -136,6 +138,7 @@ namespace Rally.Editor
         /// <summary>Step 90: once the overlays are in, everything is set up and the views run one a frame, after the scripts' LateUpdate (HookInside).</summary>
         static void InsideTick(double now)
         {
+            if (borderFile != null || netsFile != null) { if (BordersTick()) Finish(0); return; }   // -previewTubeBorders, -previewTubeNets (PreviewBorders.cs, PreviewTubeNets.cs)
             if (inRan) { HookInside(false); InsideReport(); Finish(0); return; }
             if (inAt >= 0 || !ContinuityReady(now)) return;
             InsidePlan();
@@ -183,6 +186,7 @@ namespace Rally.Editor
                 l.Add(r);
             }
             StepSurvey(at);
+            if (insideHeights) return;
             CarSurvey(at);
             var from = new Dictionary<double2, int>(); var into = new HashSet<double2>();
             for (int i = 0; i < inPieces.Count; i++) { from[inPieces[i].A] = i; into.Add(inPieces[i].B); }
