@@ -98,7 +98,7 @@ namespace Rally.Gameplay
         {
             if (Hud == null) return;
             Hud.SetSetting("cacheClearBtn", cacheArmed == "cacheClearBtn" ? "PRESS AGAIN: CLEAR CACHE" : "CLEAR CACHE",
-                "Local cache: " + (cacheLine.Length > 0 ? cacheLine : "…") + ". Kept until you clear it; MY ROUTES and their downloads stay");
+                "Local cache: " + (cacheLine.Length > 0 ? cacheLine : "…") + ". Kept until you clear it; MY ROUTES with their downloads and MY BIRDS stay");
         }
 
         /// <summary>CLEAR CACHE (SETTINGS), confirmed: every entry no saved route pins goes (map data, the start-screen view).</summary>

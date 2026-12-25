@@ -227,6 +227,9 @@ namespace Rally.Vehicle
             if (Shield <= 0f && CarTumble.TryStart(ref state, Spec, normalWorld.xz, math.length(deltaV), speedInto, Headroom)) { guide.Disarm(); Hold.Off(); }
         }
 
+        /// <summary>What lies at the side of the road under a wheel (world xz): nothing (on the carriageway, off the road, on a bridge, in a tunnel), a gravel shoulder or a town street's kerb. Set by the game.</summary>
+        [System.NonSerialized] public System.Func<float2, RoadVerge> EdgeAt;
+
         /// <summary>STOP / START ENGINE on the drift button while the car stands (<see cref="EngineSwitch"/>), and the event of a change (true: stopped).</summary>
         [System.NonSerialized] public EngineSwitch Engine;
         public event System.Action<bool> EngineSwitched;

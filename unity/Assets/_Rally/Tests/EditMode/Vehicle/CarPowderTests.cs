@@ -39,6 +39,29 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.AreEqual(CarPowder.Kind.None, Look(Car(Surface.Asphalt, true, 25f), cover).Kind);
         }
 
+        /// <summary>Owner 2026-12-25: dust at the edge of the road when dry, a snow flurry when snow lies there.</summary>
+        [Test]
+        public void TheRoadsSideThrowsItsOwnDustOrSnow()
+        {
+            CarPowder.PowderLook Side(CarState s, RoadVerge e, float cover = 0f, float wet = 0f) => CarPowder.EdgeLook(s, e, cover, 0f, wet, float.NaN);
+            var dry = Car(Surface.Asphalt, true, 20f);
+            Assert.AreEqual(CarPowder.Kind.Dust, Side(dry, RoadVerge.Shoulder).Kind, "a wheel on the gravel shoulder of an asphalt road");
+            Assert.AreEqual(CarPowder.Kind.None, Side(dry, RoadVerge.None).Kind, "the other wheel, on the asphalt");
+            Assert.AreEqual(CarPowder.Kind.None, Side(dry, RoadVerge.Kerb).Kind, "a street's kerb has no gravel");
+            Assert.AreEqual(CarPowder.Kind.None, Side(dry, RoadVerge.Shoulder, wet: 1f).Kind, "after rain");
+            foreach (var winter in new[] { WinterRoad.Bare, WinterRoad.PackedSnow, WinterRoad.Ice })
+            {
+                var s = Car(Surface.Asphalt, true, 20f, winter);
+                foreach (var e in new[] { RoadVerge.Shoulder, RoadVerge.Kerb })
+                {
+                    var side = Side(s, e, cover: 1f);
+                    Assert.AreEqual(CarPowder.Kind.Snow, side.Kind, $"{winter} {e}: the snow beside the road");
+                    Assert.Greater(side.Rate, Side(s, RoadVerge.None, cover: 1f).Rate, $"{winter} {e}: more than on the road");
+                }
+            }
+            Assert.AreEqual(CarPowder.Kind.None, Side(Car(Surface.Asphalt, true, 1f), RoadVerge.Shoulder).Kind, "nearly standing");
+        }
+
         [Test]
         public void SnowInJanuaryOnRoadAndOffRoad()
         {
