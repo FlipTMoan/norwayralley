@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Checks the 50 sights of CHOOSE ROUTE (unity/Assets/WebGLTemplates/Rally/sights.json, written by hand: the one place they are kept).
+Checks the 50 sights of CHOOSE ROUTE (unity/Assets/WebGLTemplates/Rally/sights.json, written by hand: the one place they are kept),
+and with --birds the 25 bird sites (birdsites.json beside it: best and quiet months and birds to look for in place of look).
 
 One object a sight: id (never changed: the stamps on players' devices are kept by it), name, region, text (what one sees), look (true once
 the sight has a 3D look of its own in the game), pin (the sight, lat lon), see (the place on the road it is seen from) and r (m round it that
@@ -12,7 +13,7 @@ bundle's roads: does the car stand on a road a car may use, not in a tunnel or o
 
 When a sight gets its 3D look:  python3 bake/check_sights.py --look hardangerbrua,atlanterhavsvegen   (sets look to true, checks nothing)
 
-Usage:  python3 bake/check_sights.py [--data ~/rally-bake/work/rel9-data] [--cache DIR]
+Usage:  python3 bake/check_sights.py [--birds] [--data ~/rally-bake/work/rel9-data] [--cache DIR]
 Needs shapely 2 and pyproj; asks router.project-osrm.org (answers are kept in --cache).
 """
 import argparse, json, math, os, sys
@@ -58,6 +59,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default=os.path.expanduser("~/rally-bake/work/rel9-data"))
     ap.add_argument("--cache", default=os.path.expanduser("~/rally-bake/raw/tourist-osrm"))
+    ap.add_argument("--birds", action="store_true", help="the bird sites in place of the sights")
     ap.add_argument("--look", help="ids, comma separated: these have a 3D look of their own now")
     a = ap.parse_args()
     if a.look:
@@ -73,7 +75,7 @@ def main():
         print("without a look of their own: " + ", ".join(s["id"] for s in json.loads(text) if not s["look"]))
         return
     web, roads, wrong = Web(a.cache), Roads(a.data), 0
-    with open(SIGHTS, encoding="utf-8") as f:
+    with open(SIGHTS.replace("sights.json", "birdsites.json") if a.birds else SIGHTS, encoding="utf-8") as f:
         sights = json.load(f)
     for s in sights:
         bad, (lat, lon, heading), see = [], s["start"], s["see"]

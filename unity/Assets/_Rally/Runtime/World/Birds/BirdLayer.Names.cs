@@ -7,7 +7,7 @@ namespace Rally.World
     public sealed partial class BirdLayer : IAnimalNames
     {
         AnimalPick asked;
-        float3 lastEye;
+        float3 lastEye, lastLook;
         double lastSeconds;
         BirdTime lastTime;
 
@@ -17,7 +17,7 @@ namespace Rally.World
         public void Offer(AnimalPick pick)
         {
             asked = pick;
-            try { Draw(lastEye, lastSeconds, lastTime, null, false); }
+            try { Draw(lastEye, lastSeconds, lastTime, null, false, lastLook); }
             finally { asked = null; }
         }
 

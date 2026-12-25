@@ -639,6 +639,28 @@ namespace Rally.Tests.World
             finally { layer.Dispose(); }
         }
 
+        [Test]
+        public void WhenThereAreMoreBirdsThanDrawnThoseInViewComeFirst()
+        {
+            var layer = new BirdLayer(new TestWorld()) { Density = 50f };
+            try
+            {
+                var focus = new Utm33(500, 100);   // the sea to the south, houses to the north
+                Plan(layer, focus);
+                var cam = FloatingOrigin.ToWorld(focus, 12f);
+                int GardenBirds(float north)
+                {
+                    layer.Draw(cam, 1000, new BirdTime(June, 40f), draw: false, look: new float3(0f, 0f, north));
+                    Assert.AreEqual(BirdLayer.MaxDrawn, layer.DrawnLast, "as many as ever");
+                    return layer.Stats.Drawn[(int)BirdSpecies.Sparrow] + layer.Stats.Drawn[(int)BirdSpecies.SparrowHen] + layer.Stats.Drawn[(int)BirdSpecies.Tit] + layer.Stats.Drawn[(int)BirdSpecies.Chaffinch] + layer.Stats.Drawn[(int)BirdSpecies.Magpie];
+                }
+                int village = GardenBirds(1f), sea = GardenBirds(-1f);
+                TestContext.WriteLine($"garden birds drawn: {village} looking at the village, {sea} looking out to sea");
+                Assert.Greater(village, 2 * sea + 4);
+            }
+            finally { layer.Dispose(); }
+        }
+
         // --- names ----------------------------------------------------------------------------------------------------------
 
         [Test]
@@ -706,7 +728,8 @@ namespace Rally.Tests.World
 
         static DateTime On(int month, int day) => new DateTime(2026, month, day, 12, 0, 0);
         static BirdSite At(BirdSite s, double lat, double lon) { s.Lat = lat; s.Lon = lon; s.TreeLineM = LandcoverSplat.TreeLine(lat); return s; }
-        static float Rate(BirdSpecies sp, BirdSite s, int month, int day = 15) => BirdRules.Rate(sp, s, On(month, day));
+        /// <summary>The ordinary rate: without what a bird watching site adds (BirdPlaceTests).</summary>
+        static float Rate(BirdSpecies sp, BirdSite s, int month, int day = 15) => BirdRules.Rate(sp, s, On(month, day)) - BirdRules.PlaceRate(sp, s, On(month, day));
         static DateTime FirstDay(BirdSpecies sp, BirdSite s) { for (var d = On(1, 1); d.Year == 2026; d = d.AddDays(1)) if (BirdRules.Rate(sp, s, d) > 0f) return d; return DateTime.MaxValue; }
         static DateTime LastDay(BirdSpecies sp, BirdSite s) { for (var d = On(12, 31); d.Year == 2026; d = d.AddDays(-1)) if (BirdRules.Rate(sp, s, d) > 0f) return d; return DateTime.MinValue; }
 
@@ -1094,6 +1117,7 @@ namespace Rally.Tests.World
                 for (int i = 0; i < 200; i++) BirdRules.PlanCell(i, k, site, new DateTime(2026, month, day), 3f, groups);
                 foreach (var g in groups)
                 {
+                    if (g.Place) continue;   // a bird watching site's own (BirdPlaceTests)
                     if (BirdRules.Owl(g.Species) || g.Species == BirdSpecies.HoodedCrow || g.Species == BirdSpecies.Kestrel) continue;   // the owls moved, and gave some of their shares back to these two
                     n++; b += g.Count;
                     foreach (ulong v in new[] { (ulong)g.Species, (ulong)g.Mode, g.Count, (ulong)math.asuint(g.U), (ulong)math.asuint(g.V), (ulong)math.asuint(g.Wake), g.Seed }) { x ^= v; x *= 1099511628211UL; }

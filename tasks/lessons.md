@@ -2529,6 +2529,10 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-25 — birds: a fact read before its part of the map is in
 - A bird cell was planned when its own tile was ready, but it also read the sea, houses and heights of the tiles round it and the trees: at Reine none of seven white-tailed eagles came, and no survey count showed it, because every
   bird that was there was right. Rule: what reads beyond its own tile remembers how much was loaded and reads again when more is; and survey a streamed layer against one built from nothing at the same moment, not only for wrong things.
+## 2026-12-25
+- **A place kept for later is kept on the map (`Utm33`), never in scene metres.** The origin moves every 2 km. The free-drive start was a `RoutePose` in scene metres: `R` was right in every short test and kilometres
+  off after a long drive. Try anything that goes back to an earlier place after 5 km, not after 500 m.
+
 ## 2026-12-25 — bird counts from GBIF: which name, which key, which season
 - Moved genera: a name that is a synonym (Gulosus aristotelis, Corvus monedula, Eudromias morinellus) can give a key with no records at all, and the bird looks absent. Rule: take the accepted key from
   `species/match`, and list the most recorded keys that no species of the game uses.
@@ -2545,3 +2549,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   building on a layer; here the register's farm buildings and "open land with no trees and no other name" carry the fields, OSM farmland only sharpens them.
 - **Count how often a rare thing is met before drawing it.** Fields worked at real speeds, each on one day of a month, gave 0.1–0.3 machines per 4 km² at a moment: nobody would have seen one. A count over
   real tiles by week (`survey/Season.cs`) cost a minute and set the widths, passes and pauses.
+## 2026-12-25 — bird sites: counts are not what one sees
+- The survey said 60 more groups and 160 birds drawn, and the picture from the car showed three ducks: the draw cap went to the nearest birds all round, five of six of them beside or behind the car. Rule: for anything with
+  a cap, look at the picture from the driver's place, and spend the cap on what is in view first.
+- Do not edit a shell script while it runs: bash reads it as it goes, and the job died with a syntax error after its last step. Copy it for the next run.

@@ -74,7 +74,7 @@ namespace Rally.Gameplay
             }
             double sec = (utc - BirdEpoch).TotalSeconds;
             birds.Update(FloatingOrigin.ToUtm(cameraPos), sec, FloatingOrigin.ToUtm(carPos), car != null ? math.abs(car.State.Speed) : 0f);
-            birds.Draw(cameraPos, sec, birdTime);
+            birds.Draw(cameraPos, sec, birdTime, look: MainCamera != null ? (float3)MainCamera.transform.forward : default);
             FrameProbe.Stop("birds.update", t0);
             UpdateBirdsong(cameraPos, sec);
         }

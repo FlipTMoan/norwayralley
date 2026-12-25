@@ -97,6 +97,8 @@ namespace Rally.World
         /// <summary>The group is out when <see cref="BirdRules.Activity"/> exceeds this (0..1): dawn and dusk thin the groups out.</summary>
         public float Wake;
         public ulong Seed;
+        /// <summary>One of the groups a bird watching site adds (<see cref="BirdRules.Places"/>).</summary>
+        public bool Place;
     }
 
     /// <summary>An eagle in its 2 km cell for one slot of the scene clock: centre path (drifting in and out) and the circle.</summary>
@@ -974,7 +976,7 @@ namespace Rally.World
             if (Shares(sp))
                 foreach (var (host, kin) in Kinship)
                     if (Array.IndexOf(kin, sp) >= 0) { float q = Share(sp, host, s, h, winter, local) * OwlPart(sp, s, local); if (q > 0f) r += q * HostRate(host, s, local); }
-            return r;
+            return r + PlaceRate(sp, s, local);
         }
 
         /// <summary>Groups per km² planned under a species' name (its own and those of the common birds that share them: <see cref="Share"/>).</summary>
@@ -1501,6 +1503,7 @@ namespace Rally.World
                     output.Add(g);
                 }
             }
+            PlanPlace(seed, site, local, density, output);
         }
 
         /// <summary>Chance of a white-tailed eagle soaring in a 2 km cell during one slot (before time of day and weather).</summary>

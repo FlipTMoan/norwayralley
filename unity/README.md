@@ -1197,6 +1197,11 @@ buzzard (fjellvåk), long-tailed skua (fjelljo), dotterel (boltit), ring ouzel (
 **Birds of prey, 156 species** (owner 2026-12-24): pygmy owl (spurveugle), great grey owl (lappugle), hen harrier (myrhauk), merlin (dvergfalk), gyrfalcon (jaktfalk), hobby (lerkefalk). They, goshawk,
 sparrowhawk, hawk owl, peregrine and the buzzards have rates of their own (`BirdRules.HostRate`); `WinterHunter` species are out by day and in the blue light all winter.
 
+**Bird watching sites** (owner 2026-12-25: "Add a list of the top 25 bird watching sites in norway, preferably reachable by car. Also make sure there good number of suitable species there"):
+within 1.5 km of each of the 25 sites, most at its viewpoint, there are groups of the site's own birds besides the ordinary ones: cranes and bluethroats on Fokstumyra in June, puffins and gannets
+off Runde, king eiders at Vardø in March, waders on the flats at Ørland in August. Each kind has its months there, so a site is quiet when it is quiet in nature: a month chosen in TIME brings
+the birds. The waders stand at the water's edge. Birds of prey and owls are not in the lists, and no nest place is told. The most birds drawn at once is as everywhere else.
+
 **Females and finger feathers** (owner 2026-12-25): the ducks and the songbirds whose sexes can be told apart have a female model of their own (35 with mallard and eider), and a flock holds both: about half and
 half, pairs in spring, more females and brown young birds after the summer. A click on one says "bokfink (hunn)", "chaffinch (female)". Eagles, buzzards, hawks, harrier and osprey soar on wings that end in
 separate finger feathers, as do raven, crows, crane and heron; falcons have pointed wings, owls round ones.
@@ -1833,7 +1838,7 @@ opens at the same spot. In the browser it uses `navigator.clipboard`, else a hid
 | `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
 | `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, quality (AUTO: all on, one feature off at a time while driving is slow; HIGH, MEDIUM, LOW fixed), sound, pedals |
 
-NATIONAL TOURIST ROUTES and 50 SIGHTS on the CHOOSE ROUTE screen: see "Tourist routes and sights" below.
+NATIONAL TOURIST ROUTES, 50 SIGHTS and 25 BIRD SITES on the CHOOSE ROUTE screen: see "Tourist routes and sights" below.
 | `U` / `V` | Time of day (NOW, DAWN, NOON, DUSK, NIGHT) / weather (LIVE, CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG, RAIN, SNOW): the next one, `Shift` back; while driving also the **TIME** and **WEATHER** buttons in the top row, which open a bar of chips (red X or `Esc` closes it; the game keeps running); TIME also shows SETTINGS → TIME's season band, a month moving the date to the nearest such month with the time of day kept (2026-12-20). The same choices as SETTINGS: remembered, in the link, the host's in a friends room (2026-12-19, `GameController.QuickSky.cs`) |
 | `G` | Automatic / manual gearbox |
 | `R` | RECOVER (also the button): all damage repaired, back at the start, the clock at zero (after a route's finish, where the drive carries on as free drive, the route again) |
@@ -1912,3 +1917,6 @@ is a standard pad and goes through the Gamepad path. In the editor only standard
   rooms and TOP 10 need nothing new; when its file does not come, the route server is asked as for any other route.
 - `sights.json` is written by hand, one line a sight: `look` says whether it has a 3D look of its own, `see` and `r` where the stamp is given, `start` where DRIVE THERE puts the car.
   `bake/check_sights.py` checks every start (in its lane: other cars drive) and the road to the sight; `--look ID,ID` marks sights that got their 3D look. Stamps: `Gameplay/SightStamps.cs`, localStorage `rally.sights` (`{"v":1,"s":{"bryggen":{"d":"2026-12-24","c":"Porsche 911"}}}`).
+- `birdsites.json` (2026-12-25) is the same for the 25 BIRD SITES, with the best and the quiet months and four to six kinds of birds to look for in place of `look`; checked by
+  `bake/check_sights.py --birds`, stamps in localStorage `rally.birdsites`. The selection is ours: no official ranking was found; all have a public road, bridge or tunnel, none needs a ferry.
+  A second button, IN MAY and so on (`go`), drives there on the 15th of a best month (`&t=`). The row also counts the species of MY BIRDS clicked within 1.5 km. The birds there: "Bird watching sites" under Birds.

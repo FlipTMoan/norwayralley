@@ -387,7 +387,7 @@
     #map-list-search { flex: none; width: 100%; margin-bottom: 6px; }
     #map-list-search:focus, #map-name:focus { outline: none; border-color: #f0ce58; }
     #map-name { flex: 1 1 220px; min-width: 0; }
-    /* Right of the map one list at a time, under its tab (owner 2026-12-24): MY ROUTES (with FRIENDS' ROUTES), NATIONAL TOURIST ROUTES, 50 SIGHTS. */
+    /* Right of the map one list at a time, under its tab (owner 2026-12-24): MY ROUTES (with FRIENDS' ROUTES), NATIONAL TOURIST ROUTES, 50 SIGHTS, 25 BIRD SITES. */
     #map-tabs { flex: none; display: flex; gap: 4px; }
     #map-tabs button { flex: 1 1 0; min-height: 40px; border-radius: 4px 4px 0 0; border-bottom: 2px solid transparent; color: #a9b3ad; letter-spacing: .08em; line-height: 1.25; }
     #map-tabs button.wide { flex-grow: 1.5; }
@@ -405,7 +405,7 @@
     #map-list li .stamp { color: #6cc070; }
     #map-list li .plain { color: #87918b; }
     #map-list select { flex: 1 1 100%; min-width: 0; box-sizing: border-box; background: #26302b; color: #e9e6dc; border: 1px solid #3a463f; border-radius: 4px; padding: 4px 6px; font: inherit; }
-    #map-list li.mine > .text { flex-basis: 100%; }   /* an own route's four buttons go on a line of their own, kept right */
+    #map-list li.mine > .text, #map-list li.bird > .text { flex-basis: 100%; }   /* an own route's four buttons and a bird site's two go on a line of their own, kept right */
     #map-list li > .text + button, #map-list li > .text + .ask { margin-left: auto; }
     #map-list li.group { position: sticky; top: 0; z-index: 1; gap: 4px 10px; padding: 7px 8px 5px; background: #161c19; letter-spacing: .2em; color: #f0ce58; font-size: 11px; }
     #map-list li[data-key] { cursor: pointer; }
@@ -529,6 +529,7 @@
         <button id="map-tab-mine" role="tab" aria-controls="map-panel">MY ROUTES</button>
         <button id="map-tab-tourist" class="wide" role="tab" aria-controls="map-panel">NATIONAL TOURIST ROUTES</button>
         <button id="map-tab-sight" role="tab" aria-controls="map-panel">50 SIGHTS</button>
+        <button id="map-tab-bird" role="tab" aria-controls="map-panel">25 BIRD SITES</button>
       </div>
       <div id="map-panel" role="tabpanel">
       <div id="map-list-note" aria-live="polite"></div>
@@ -880,13 +881,13 @@
     //   | { ev: 'route', action: 'drive' | 'rename' | 'delete' | 'line', id, name?, reverse? }   (MY ROUTES rows; 'line' asks
     //     for the saved line of a clicked row, which comes back as rallyMap.setRouteLine(id, [[lat, lon], …]), [] = none)
     //   | { ev: 'tourist', id, reverse? }   (DRIVE on a national tourist route's stage: id "<route>-<stage number>", TouristStages.cs)
-    //   | { ev: 'sight', name, query }   (DRIVE THERE: query is the ?drive=…&at=… link of the sight's start)
+    //   | { ev: 'sight', name, query }   (DRIVE THERE, sights and bird sites: query is the ?drive=…&at=… link of the start)
     //   | { ev: 'swap' }   (⇄ swapped the START and FINISH pins and boxes; C# swaps the roads they snapped to)
     // reverse: true (⇄ on a row) drives the route from its finish to its start; missing = as saved. Unity turns it into the
     // same ?route=osrm: link with the ends swapped, so share links and rooms need no new field.
     // Arrows along the drawn route and the selected tourist route point the way it will be driven.
     // One screen (CHOOSE ROUTE) holds the map, the place search and one list right of the map at a time, under its tab: MY ROUTES (rows
-    // { id, name, info, a, b } from C#), the national tourist routes (tourist/routes.json) and the 50 sights (sights.json): page files.
+    // { id, name, info, a, b } from C#), the national tourist routes (tourist/routes.json) the 50 sights (sights.json) and the 25 bird sites (birdsites.json): page files.
     // 'generate' and 'save' carry names: [start, finish] — the place names picked in the boxes ('' for a clicked pin).
     // and name: the route name typed under the map ('' = none; a name keeps the route in MY ROUTES under it).
     // OpenStreetMap's tile servers answer "403 Access blocked" to a request that does not say which site it comes from (their tile
@@ -1184,15 +1185,15 @@
 
       // ---- The lists right of the map, one tab each (owner 2026-12-24) -------------------------------------------------
       // MY ROUTES (kept by C# in localStorage rally.routes; setRoutes) with FRIENDS' ROUTES under it; the NATIONAL TOURIST ROUTES and
-      // the 50 SIGHTS come from files beside this page, so they show without the game, the map data or any other server. The search
+      // the 50 SIGHTS and 25 BIRD SITES come from files beside this page, so they show without the game, the map data or any other server. The search
       // looks in the tab in view and says when another tab has matches. Own routes also RENAME and DELETE, asked in the row itself
       // (no browser dialogs). A progress update only rewrites the info lines.
       var listRows = document.getElementById('map-list-rows'), listSearch = document.getElementById('map-list-search');
       var sideEl = document.getElementById('map-side'), noteEl = document.getElementById('map-list-note'), panelEl = document.getElementById('map-panel');
       var routes = [], routesNote = '', friends = [], editing = null, asking = null, renameInput = null;
-      var TABS = ['mine', 'tourist', 'sight'], TITLES = { mine: 'MY ROUTES', tourist: 'NATIONAL TOURIST ROUTES', sight: '50 SIGHTS' };
+      var TABS = ['mine', 'tourist', 'sight', 'bird'], TITLES = { mine: 'MY ROUTES', tourist: 'NATIONAL TOURIST ROUTES', sight: '50 SIGHTS', bird: '25 BIRD SITES' };
       var tabEls = TABS.map(function (t) { return document.getElementById('map-tab-' + t); });
-      var tab = null, files = { tourist: null, sight: null }, failed = {}, stageOf = {}, stageLines = {};
+      var tab = null, files = { tourist: null, sight: null, bird: null }, failed = {}, stageOf = {}, stageLines = {};
       // Keyed '<kind>:<id>': ⇄ state, the selected row and its line; own routes' saved lines by id (setRouteLine).
       var rev = {}, sel = null, selLine = null, routeLines = {};
       function stored(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
@@ -1204,13 +1205,13 @@
         fetch(file).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
           .then(function (list) { files[kind] = list; }, function () { failed[kind] = true; }).then(function () { if (tab) drawList(); });
       }
-      function loadLists() { load('tourist', 'tourist/routes.json'); load('sight', 'sights.json'); }
+      function loadLists() { load('tourist', 'tourist/routes.json'); load('sight', 'sights.json'); load('bird', 'birdsites.json'); }
       function showTab(t, focus) {
         tab = t;
         try { localStorage.setItem('rally.routeTab', t); } catch (e) {}
         tabEls.forEach(function (b, i) { var on = TABS[i] === t; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus({ preventScroll: true }); });
         panelEl.setAttribute('aria-labelledby', 'map-tab-' + t);
-        listSearch.placeholder = { mine: 'Search your routes…', tourist: 'Search the tourist routes…', sight: 'Search the sights…' }[t];
+        listSearch.placeholder = { mine: 'Search your routes…', tourist: 'Search the tourist routes…', sight: 'Search the sights…', bird: 'Search a place or a bird…' }[t];
         listSearch.setAttribute('aria-label', listSearch.placeholder.replace('…', ''));
         drawList();
         listRows.scrollTop = 0;
@@ -1328,7 +1329,7 @@
       function showRoute(kind, r, keepView) {
         sel = rowKey(kind, r);
         Array.prototype.forEach.call(listRows.children, function (li) { li.classList.toggle('selected', li.dataset.key === sel); });
-        if (kind === 'sight') statusEl.textContent = r.name + ': ' + r.text + '. DRIVE THERE starts ' + r.km + ' km before it.'; else rowStatus(kind, r);
+        if (STAMPS[kind]) statusEl.textContent = r.name + ': ' + r.text.replace(/\.$/, '') + '. DRIVE THERE starts ' + r.km + ' km before it; MAP shows where it is while you drive.'; else rowStatus(kind, r);
         if (kind === 'mine' && !(r.id in routeLines)) send({ ev: 'route', action: 'line', id: r.id });
         drawSel(kind, r, keepView);
       }
@@ -1336,7 +1337,7 @@
       function drawSel(kind, r, keepView) {
         if (!map) return;
         selLine = dropLine(selLine);
-        if (kind === 'sight') { drawSight(r, keepView); return; }
+        if (STAMPS[kind]) { drawSight(kind, r, keepView); return; }
         var e = ends(kind, r), k = kind === 'tourist' ? stageId(r) : '', back = !!rev[rowKey(kind, r)], line = kind === 'mine' ? routeLines[r.id] : null;
         if (kind === 'mine' && back && line) line = line.slice().reverse();
         if (kind === 'tourist') {
@@ -1362,23 +1363,42 @@
         });
         if (!keepView) map.fitBounds(selLine.line.getBounds(), { padding: fitPad(), maxZoom: 12 });
       }
-      // ---- 50 SIGHTS: a pin each while their tab is in view; a stamp (localStorage rally.sights, C# GameController.SightStamps.cs) when
-      // the car has been within sight of one.
-      var sightPins = null;
-      function stamps() { try { return JSON.parse(stored('rally.sights')).s || {}; } catch (e) { return {}; } }
+      // ---- 50 SIGHTS and 25 BIRD SITES: a pin each while their tab is in view; a stamp (kept under these names, C# GameController.SightStamps.cs)
+      // when the car has been within sight of one.
+      var sightPins = null, STAMPS = { sight: 'rally.sights', bird: 'rally.birdsites' };
+      function stamps(kind) { try { return JSON.parse(stored(STAMPS[kind])).s || {}; } catch (e) { return {}; } }
+      // Species of MY BIRDS (GameController.BirdBook.cs, localStorage rally.birds) clicked within 1.5 km of a bird site.
+      function clickedAt(r) {
+        var kinds = {};
+        try { JSON.parse(stored('rally.birds')).s.forEach(function (x) { if (x.p && L.latLng(x.p[0], x.p[1]).distanceTo(r.see) <= 1500) kinds[x.b] = 1; }); } catch (e) {}
+        return Object.keys(kinds).length;
+      }
+      // [5, 6, 7, 9] → 'May to July and September'; a run goes on over New Year.
+      var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      function monthText(list) {
+        var on = function (m) { return list.indexOf((m + 11) % 12 + 1) >= 0; }, runs = [];
+        list.forEach(function (m) {
+          if (on(m - 1) && list.length < 12) return;
+          var end = m;
+          while (on(end + 1) && end < m + 11) end++;
+          runs.push(MONTHS[m - 1] + (end > m ? (end > m + 1 ? ' to ' : ' and ') + MONTHS[(end - 1) % 12] : ''));
+        });
+        return runs.length > 1 && !/ and /.test(runs) ? runs.slice(0, -1).join(', ') + ' and ' + runs[runs.length - 1] : runs.join(', ');
+      }
       function drawPins() {
         if (!map) return;
         if (sightPins) sightPins.remove();
         sightPins = null;
-        if (tab !== 'sight') return;
-        var got = stamps();
-        sightPins = L.layerGroup(rowsOf('sight').map(function (r) {
-          var on = sel === rowKey('sight', r);
+        var kind = tab;
+        if (!STAMPS[kind]) return;
+        var got = stamps(kind);
+        sightPins = L.layerGroup(rowsOf(kind).map(function (r) {
+          var on = sel === rowKey(kind, r);
           return L.marker(r.pin, { title: r.name, alt: r.name, keyboard: false, zIndexOffset: on ? 500 : 0, icon: L.divIcon({ className: 'sight-pin' + (got[r.id] ? ' seen' : '') + (on ? ' on' : ''), iconSize: [14, 14] }) })
-            .on('click', function () { showRoute('sight', r, true); var li = rowLi('sight', r); if (li) { rowFocus(li); li.scrollIntoView({ block: 'nearest' }); } });
+            .on('click', function () { showRoute(kind, r, true); var li = rowLi(kind, r); if (li) { rowFocus(li); li.scrollIntoView({ block: 'nearest' }); } });
         })).addTo(map);
       }
-      function drawSight(r, keepView) {
+      function drawSight(kind, r, keepView) {
         var from = r.start.slice(0, 2);
         selLine = arrowLine([[from, r.see]], [L.polyline([from, r.see], { color: '#f08a3c', weight: 3, dashArray: '8 8', interactive: false })], '#f08a3c');
         selLine.group.addLayer(L.circleMarker(from, { radius: 6, color: '#111614', weight: 2, fillColor: '#f0ce58', fillOpacity: 1, interactive: false }));
@@ -1413,7 +1433,7 @@
       function row(kind, r) {
         var k = rowKey(kind, r), mine = kind === 'mine', li = document.createElement('li');
         li.dataset.key = k;
-        if (kind === 'sight') li.className = 'sight';
+        if (STAMPS[kind]) li.className = kind === 'bird' ? 'sight bird' : 'sight';
         if (mine) li.classList.add('mine');
         if (k === sel) li.classList.add('selected');
         var text = document.createElement('div'); text.className = 'text';
@@ -1426,20 +1446,28 @@
           if (mine && r.cached) { var ok = document.createElement('span'); ok.className = 'cached'; ok.textContent = '\u2713 '; ok.title = 'Fully downloaded: drives offline'; name.insertBefore(ok, name.firstChild); name.title = r.name + ' (fully downloaded: drives offline)'; }
           text.appendChild(name);
         }
-        var info = document.createElement('div'); info.className = 'info'; info.textContent = kind === 'sight' ? r.text : infoText(kind, r);
+        var info = document.createElement('div'); info.className = 'info'; info.textContent = STAMPS[kind] ? r.text : infoText(kind, r);
         text.appendChild(info);
         li.appendChild(text);
-        if (kind === 'sight') {
-          var got = stamps()[r.id];
+        if (STAMPS[kind]) {
+          var got = stamps(kind)[r.id];
+          if (kind === 'bird') {
+            info.textContent = 'Best ' + monthText(r.best) + (r.quiet.length ? ', few birds ' + monthText(r.quiet) : '');
+            ['Look for ' + r.birds.join(', '), r.text].forEach(function (t) { var line = document.createElement('div'); line.className = 'info'; line.textContent = t; text.appendChild(line); });
+          }
           if (got) name.insertBefore(span('stamp', '\u2713 '), name.firstChild);
-          if (got || !r.look) {
+          var mine = kind === 'bird' ? clickedAt(r) : 0;
+          if (got || mine || r.look === false) {
             var more = document.createElement('div'); more.className = 'info'; text.appendChild(more);
             if (got) more.appendChild(span('stamp', 'Seen ' + got.d + (got.c ? ', ' + got.c : '')));
-            if (!r.look) more.appendChild(span('plain', (got ? ' \u00b7 ' : '') + 'no special look yet', 'The road, the ground and the houses are the real place; what people come to see has no 3D model of its own yet'));
+            if (mine) more.appendChild(span('stamp', (got ? ' \u00b7 ' : '') + mine + ' species in MY BIRDS'));
+            if (r.look === false) more.appendChild(span('plain', (got ? ' \u00b7 ' : '') + 'no special look yet', 'The road, the ground and the houses are the real place; what people come to see has no 3D model of its own yet'));
           }
-          li.appendChild(routeButton('DRIVE THERE', 'primary', function () {
-            send({ ev: 'sight', name: r.name, query: '?drive=' + r.start[0] + ',' + r.start[1] + '&at=' + r.start.join(',') });
-          }));
+          var drive = function (when) { send({ ev: 'sight', name: r.name, query: '?drive=' + r.start[0] + ',' + r.start[1] + '&at=' + r.start.join(',') + when }); };
+          li.appendChild(routeButton('DRIVE THERE', 'primary', function () { drive(''); }));
+          if (kind === 'bird') li.appendChild(routeButton('IN ' + MONTHS[r.go - 1].toUpperCase(), '', function () {
+            drive('&t=' + new Date().getFullYear() + '-0' + r.go + '-15T10:00');
+          })).title = 'Drive there on a morning in ' + MONTHS[r.go - 1] + ', when the birds are there. TIME, NOW brings back today';
         } else
         if (mine && editing === r.id) {
           li.appendChild(routeButton('OK', 'primary', commitRename));
@@ -1479,7 +1507,7 @@
       }
       function matches(kind, q) {
         return rowsOf(kind).filter(function (r) {
-          var text = kind === 'sight' ? r.name + ' ' + r.region + ' ' + r.text
+          var text = STAMPS[kind] ? r.name + ' ' + r.region + ' ' + r.text + (kind === 'bird' ? ' ' + r.birds.join(' ') : '')
             : kind === 'tourist' ? r.name + ' ' + r.stages.map(function (s) { return s.an + ' ' + s.bn; }).join(' ') : r.name + ' ' + dirText(kind, r);
           return !q || text.toLowerCase().indexOf(q) >= 0 || (kind === 'mine' && r.id === editing);
         });
@@ -1491,7 +1519,7 @@
         renameInput = null;
         var q = listSearch.value.trim().toLowerCase(), kind = tab, list = matches(kind, q), region = null;
         function add(kind) { return function (r) { listRows.appendChild(row(kind, r)); }; }
-        if (kind === 'sight') list.forEach(function (r) { if (r.region !== region) groupRow(region = r.region); add(kind)(r); });
+        if (STAMPS[kind]) list.forEach(function (r) { if (r.region !== region) groupRow(region = r.region); add(kind)(r); });
         else list.forEach(add(kind));
         if (kind === 'mine') { var fr = matches('friend', q); if (fr.length) groupRow('FRIENDS\u2019 ROUTES'); fr.forEach(add('friend')); }
         if (!listRows.children.length) {
@@ -1500,9 +1528,9 @@
             : kind === 'mine' ? 'No routes of your own yet. Set START and FINISH and press GENERATE ROUTE, or drive one from the other tabs: it is kept here.'
             : failed[kind] ? 'The list did not load. Close this screen and open it again.' : 'Loading…';
         }
-        // The line over the list: how far the 50 sights are seen, the note on own routes' downloads, and matches under another tab.
+        // The line over the list: how many of the sights or bird sites are seen, the note on own routes' downloads, and matches under another tab.
         noteEl.textContent = '';
-        if (kind === 'sight' && files.sight) { var got = stamps(); noteEl.appendChild(span('count', files.sight.filter(function (r) { return got[r.id]; }).length + ' of ' + files.sight.length + ' seen')); noteEl.appendChild(span('', 'Drive within sight of one for its stamp.')); }
+        if (STAMPS[kind] && files[kind]) { var got = stamps(kind); noteEl.appendChild(span('count', files[kind].filter(function (r) { return got[r.id]; }).length + ' of ' + files[kind].length + ' seen')); noteEl.appendChild(span('', kind === 'bird' ? 'Come close for a stamp. The month decides which birds are there.' : 'Drive within sight of one for its stamp.')); }
         if (kind === 'tourist' && files.tourist) noteEl.appendChild(span('', files.tourist.length + ' routes along the real roads, both ways.'));
         if (kind === 'mine' && routesNote) noteEl.appendChild(span('note', routesNote));
         if (q) TABS.forEach(function (t) {

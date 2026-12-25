@@ -1349,7 +1349,7 @@ do not reach the game; Esc closes the list, then the map.
 Every way to pick a stage is on one screen, in both games. Unity: the web template's overlay (`#map-overlay`,
 `window.rallyMap`) holds the Leaflet map with the START / FINISH place search and its buttons, and a side column (under
 the map below 760 px, the overlay then scrolls) with three lists under tabs (`#map-tabs`, `showTab`, since 2026-12-24): MY ROUTES with
-FRIENDS' ROUTES, the NATIONAL TOURIST ROUTES and the 50 SIGHTS, with one SEARCH box.
+FRIENDS' ROUTES, the NATIONAL TOURIST ROUTES, the 50 SIGHTS and the 25 BIRD SITES (2026-12-25), with one SEARCH box.
 The UI Toolkit start screen only has the CHOOSE ROUTE button (`mapBtn`); the HUD's MAP button opens the same screen.
 JS: `#mapPicker` (map.js) has the START / FINISH place search above the map (`places.js`, Kartverket stedsnavn, the
 same ranking as the Unity template) and the tourist list beside it; the start screen's `#routeBtn` and the minimap open
@@ -1370,7 +1370,7 @@ from Kartverket stedsnavn `/punkt` (tourist stages carry their names); the templ
 px, re-placed on `moveend`) along the stage line and the selected route.
 
 The rows (Unity) of every kind are built by one `row(kind, r)` in the template, keyed
-`mine:<id>` / `friend:<id>` / `tourist:<id>` / `sight:<id>` for the ⇄ state and the selection. Every row has its name, its direction ("A → B": an own
+`mine:<id>` / `friend:<id>` / `tourist:<id>` / `sight:<id>` / `bird:<id>` for the ⇄ state and the selection. Every row has its name, its direction ("A → B": an own
 route named that way by its name, else the nearest settlements of its ends), its info, ⇄ and DRIVE; own rows add RENAME
 and DELETE. A click on any row selects it and draws its line (`drawSel`, the same `arrowLine`, plus a
 yellow start and red finish dot), fit to view. Own rows carry their ends (`GameController.RouteRow`: id, name, info, a, b);
@@ -1386,6 +1386,7 @@ point every 5 km of it; `tourist/routes.json` feeds the page, `Resources/Tourist
 ends (`TouristStages.Between`) and reads the file (`TouristLine`) before it would ask the router. `sights.json` holds the 50 sights; DRIVE
 THERE sends `{ev:'sight', name, query}` with a `?drive=…&at=…` link. While driving `UpdateSightStamps` compares the car with each sight's
 `see` point once a second (`SightStamps`) and writes localStorage `rally.sights`, which the page reads when it draws the list and pins.
+The bird sites (`birdsites.json`, stamps `rally.birdsites`) go the same way; `BirdRules.Places` knows them by the same ids and viewpoints and plans more of their own birds there.
 
 The car on the route screen (2026-12-17): `GameController.OpenMap` puts `cars` into the open options while a stage or drive
 runs (`GameController.MapCars.cs`: the car's in-game position and heading from `car.State`, friends from
@@ -1402,13 +1403,13 @@ flowchart LR
     subgraph LIST[lists right of the map under tabs: SEARCH, row click draws the line]
       MY[MY ROUTES rows<br/>⇄ / DRIVE / RENAME / DELETE]
       TR[NATIONAL TOURIST ROUTES rows<br/>⇄ / which stage / DRIVE]
-      SI[50 SIGHTS rows and pins<br/>DRIVE THERE]
+      SI[50 SIGHTS and 25 BIRD SITES<br/>rows and pins, DRIVE THERE]
     end
   end
   SR[SavedRouteList<br/>ShowRoutes → RouteRow] -->|MapSetRoutes → rallyMap.setRoutes| MY
   NV[NVDB 777 + OSRM, once<br/>bake/make_tourist_routes.py] -->|tourist/routes.json<br/>JS: tourist.js → setTouristRoutes| TR
-  SJ[sights.json] --> SI
-  ST2[SightStamps<br/>localStorage rally.sights] --> SI
+  SJ[sights.json, birdsites.json] --> SI
+  ST2[SightStamps<br/>localStorage rally.sights, rally.birdsites] --> SI
   SI -->|ev sight → drive= and at=| FD[free drive before the sight]
   TR -->|ev tourist, reverse? → DriveTouristRoute<br/>JS: onTourist| ST[OSRM stage, screen closes<br/>reverse = link ends swapped]
   MY -->|ev route, action drive, reverse?| ST

@@ -50,6 +50,8 @@ namespace Rally.World
     {
         public readonly int[] Groups = new int[BirdRules.SpeciesCount], Birds = new int[BirdRules.SpeciesCount], Drawn = new int[BirdRules.SpeciesCount];
         public int Cells, Unplaced, Flushes, Hops;
+        /// <summary>Of the groups and birds, those a bird watching site added.</summary>
+        public int PlaceGroups, PlaceBirds;
         /// <summary>Cells planned inside a protected area, by <see cref="ReserveKind"/>.</summary>
         public readonly int[] ReserveCells = new int[7];
         public override string ToString()
@@ -60,6 +62,7 @@ namespace Rally.World
                 if (ReserveCells[k] > 0) sb.Append($" ({ReserveCells[k]} in a {NatureReserve.Name((ReserveKind)k)})");
             for (int k = 0; k < BirdRules.SpeciesCount; k++)
                 if (Groups[k] > 0) sb.Append($", {BirdRules.Name((BirdSpecies)k)} {Groups[k]} groups / {Birds[k]} birds");
+            if (PlaceGroups > 0) sb.Append($"; of these the bird watching site's {PlaceGroups} groups / {PlaceBirds} birds");
             sb.Append($"; unplaced {Unplaced}, take-offs {Flushes}, hops off the road {Hops}");
             return sb.ToString();
         }
@@ -302,7 +305,11 @@ namespace Rally.World
             return n;
         }
 
-        void Count(Group g) { Stats.Groups[(int)g.G.Species]++; Stats.Birds[(int)g.G.Species] += g.M.Length; }
+        void Count(Group g)
+        {
+            Stats.Groups[(int)g.G.Species]++; Stats.Birds[(int)g.G.Species] += g.M.Length;
+            if (g.G.Place) { Stats.PlaceGroups++; Stats.PlaceBirds += g.M.Length; }
+        }
 
         /// <summary>The same for a cell, with the 1 m ground at the 25 points where its site reads heights and water.</summary>
         int SeenByCell(Utm33 c)
@@ -509,10 +516,11 @@ namespace Rally.World
             var r = new RallyRandom(g.Seed);
             var origin = new double2(cell.Cx * (double)BirdRules.Cell, cell.Cy * (double)BirdRules.Cell);
             var mode = g.Mode;
-            bool shore = BirdRules.Shore(g.Species);
-            for (int attempt = 0; attempt < (shore || BirdRules.OverWater(g.Species) ? 10 : 4); attempt++)
+            bool shore = BirdRules.Shore(g.Species) || g.Place && cell.Site.WaterShare > 0f && BirdRules.Wader(g.Species);   // a bird site's waders too
+            if (g.Place) SpotsInView(cell, g, origin, ref r);
+            for (int attempt = 0; attempt < (g.Place || shore || BirdRules.OverWater(g.Species) ? spots.Length : 4); attempt++)
             {
-                double2 a = origin + (attempt == 0 ? new double2(g.U, g.V) : new double2(r.NextFloat(), r.NextFloat())) * BirdRules.Cell;
+                double2 a = g.Place ? spots[attempt] : origin + (attempt == 0 ? new double2(g.U, g.V) : new double2(r.NextFloat(), r.NextFloat())) * BirdRules.Cell;
                 var at = new Utm33(a.x, a.y);
                 var grp = new Group { G = g, Mode = mode, Anchor = a };
                 switch (mode)
@@ -605,6 +613,23 @@ namespace Rally.World
                 return grp;
             }
             return null;
+        }
+
+        static readonly double2[] spots = new double2[10];
+
+        /// <summary>A bird watching site's group tries ten places in its cell, the nearest to the viewpoint first (but not within 25 m of it): a duck is a speck at 150 m.</summary>
+        static void SpotsInView(Cell cell, in BirdGroup g, double2 origin, ref RallyRandom r)
+        {
+            var place = BirdRules.PlaceAt(cell.Site.Lat, cell.Site.Lon, out _);
+            var view = Proj.ToUtm(new LatLon(place.Lat, place.Lon));
+            double Far(double2 q) { double d = math.distance(q, new double2(view.E, view.N)); return d < 25.0 ? 1000.0 : d; }
+            for (int i = 0; i < spots.Length; i++)
+            {
+                double2 q = origin + (i == 0 ? new double2(g.U, g.V) : new double2(r.NextFloat(), r.NextFloat())) * BirdRules.Cell;
+                int k = i;
+                for (; k > 0 && Far(spots[k - 1]) > Far(q); k--) spots[k] = spots[k - 1];
+                spots[k] = q;
+            }
         }
 
         /// <summary>
@@ -830,14 +855,15 @@ namespace Rally.World
 
         /// <summary>
         /// Poses this frame's birds and draws them (<paramref name="sceneSeconds"/>: the scene clock; <paramref name="time"/>: local
-        /// time, sun and weather for who is about). <paramref name="draw"/> false: pose only (tests, timings).
+        /// time, sun and weather for who is about). <paramref name="draw"/> false: pose only (tests, timings). <paramref name="look"/>: the way the
+        /// camera looks; when there are more birds than may be drawn, those in view come first (zero: nearest first, all round).
         /// </summary>
-        public void Draw(float3 cameraWorld, double sceneSeconds, in BirdTime time, Camera camera = null, bool draw = true)
+        public void Draw(float3 cameraWorld, double sceneSeconds, in BirdTime time, Camera camera = null, bool draw = true, float3 look = default)
         {
             foreach (var l in batches) l.Clear();
             Array.Clear(Stats.Drawn, 0, Stats.Drawn.Length);
             DrawnLast = 0; BatchesLast = 0; EaglesDrawn.Clear(); eagleKinds.Clear();
-            lastEye = cameraWorld; lastSeconds = sceneSeconds; lastTime = time;
+            lastEye = cameraWorld; lastSeconds = sceneSeconds; lastTime = time; lastLook = look;
             if (!dateSet) return;
             int cap = DrawCap(Near, Share);
             float reachScale = Near ? 0.75f : 1f;
@@ -845,12 +871,16 @@ namespace Rally.World
             var cam = FloatingOrigin.ToUtm(cameraWorld);
             long fx = CellOf(cam.E, BirdRules.Cell), fy = CellOf(cam.N, BirdRules.Cell);
             int n = 0;
+            float2 ahead = math.normalizesafe(look.xz);
+            bool any = math.all(ahead == 0f);
+            for (int pass = any ? 1 : 0; pass < 2; pass++)   // the groups in view, then the others
             for (int oi = 0; oi < offsets.Length && n < cap; oi++)
             {
                 if (!cells.TryGetValue(Key(fx + offsets[oi].x, fy + offsets[oi].y), out var cell)) continue;
                 foreach (var g in cell.Groups)
                 {
                     if (n >= cap) break;
+                    if (!any && InView(g, cameraWorld.xz, ahead) != (pass == 0)) continue;
                     var sp = g.G.Species;
                     if (!BirdRules.Out(g.G, time) || !BirdRules.Kept(g.G, Share)) continue;
                     float reach = BirdRules.DrawM(sp) * reachScale;
@@ -914,6 +944,14 @@ namespace Rally.World
                 var mesh = MeshOf(s);
                 if (mesh != null) Graphics.RenderMeshInstanced(rp, mesh, 0, batches[s], count);
             }
+        }
+
+        /// <summary>Whether a group may be in the picture: within 72° of the way the camera looks, or close by (its loop or its scatter reaching round the camera).</summary>
+        static bool InView(Group g, float2 eye, float2 ahead)
+        {
+            float2 to = FloatingOrigin.ToWorldXZ(new Utm33(g.Anchor.x, g.Anchor.y)) - eye;
+            float d = math.length(to), round = g.Mode == BirdMode.Flying || g.Mode == BirdMode.Hovering ? g.LoopR : 15f;
+            return math.dot(to, ahead) + round > 0.3f * d;
         }
 
         /// <summary>One bird's place, turn and wing pose at scene time <paramref name="t"/>; false when it is not drawn (flown off).</summary>

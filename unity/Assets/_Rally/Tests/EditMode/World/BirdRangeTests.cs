@@ -61,7 +61,7 @@ namespace Rally.Tests.World
         static float Rate(BirdSpecies sp, in BirdSite s, int month)
         {
             var day = new DateTime(2026, month, 15, 12, 0, 0);
-            return BirdRules.Rate(sp, s, day) + (sp == BirdSpecies.Ptarmigan ? BirdRules.Rate(BirdSpecies.PtarmiganWhite, s, day) : 0f);
+            return BirdRules.Rate(sp, s, day) - BirdRules.PlaceRate(sp, s, day) + (sp == BirdSpecies.Ptarmigan ? BirdRules.Rate(BirdSpecies.PtarmiganWhite, s, day) : 0f);
         }
 
         [Test]
