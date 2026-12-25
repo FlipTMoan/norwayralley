@@ -5,12 +5,14 @@ _Updated 2026-12-25 (Unity: 25 bird sites; birds where and when they live, by co
 ## 2026-12-25 — Unity: 25 bird sites
 
 - Owner: "Add a list of the top 25 bird watching sites in norway, preferably reachable by car. Also make sure there good number of suitable species there."
-- **25 BIRD SITES**, a fourth tab in CHOOSE ROUTE: from Østensjøvannet to Pasvik, each with its best months, the birds to look for and DRIVE THERE, 1 to 2.5 km before it, today or (IN MAY and so on) in a month when the birds are there. A stamp when you come close.
+- **25 BIRD SITES**, a fourth tab in CHOOSE ROUTE: from Østensjøvannet to Pasvik, each with its best months, the birds to look for and DRIVE THERE, 1.3 to 2.5 km before it, today or (IN MAY and so on) in a month when the birds are there. A stamp when you come close.
   All are public places with a road; none needs a ferry. The choice is ours, by fame, spread over the country and what can be seen from a road.
 - **More of the right birds there**: 15 to 23 kinds a site, each in the months it is really seen there (from GBIF's open counts, 2010 to 2026), on top of the ordinary birds. Few in the quiet months, and the
   row says so; a month in TIME brings the season. Waders stand at the water's edge. Birds of prey and owls are left out of the lists. As many birds drawn at once as before,
   but where there are more than that, those in view now come first, here and everywhere (a phone draws 70 at most: until now most of them were beside or behind the car).
-- @@CHECK@@
+- Checked: every start and road by `bake/check_sights.py --birds`, all 25 starts and viewpoints looked at in a web build; the bird survey at five sites in their best month, all fault counts 0: Tautra (May) 73 of the
+  site's own groups, Runde (June) 62, Fokstumyra (July) 68, Vardø (March) 107, Grandefjæra (August) 50, besides the ordinary 30 to 100; the tabs and rows at 320, 360, 393, 852 and 1280 px; stamps earned driving at
+  Tautra (PC) and Skogvoll (phone size). Not checked: a real phone, a friends room, frame time on a quiet PC. Not in the list because the game has no model of them: Steller's eider, ruff, godwits.
 
 ## 2026-12-25 — Unity: birds where and when they live
 

@@ -2511,3 +2511,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Kinship: a bird that shares a summer visitor's groups is gone with it. One that stays the winter needs a winter host (robin with the tits), or a winter part of its own (`Winterers`).
 - Compare shares of all bird records there and then, not counts; feeder counts in January and hidden records (gyrfalcon) still bend them: a factor of three is noise.
 - Before a bird is put somewhere new, look whether its model is in the dress of that season (red-throated diver in winter: the great northern diver's model, smaller).
+
+## 2026-12-25 — bird sites: counts are not what one sees
+- The survey said 60 more groups and 160 birds drawn, and the picture from the car showed three ducks: the draw cap went to the nearest birds all round, five of six of them beside or behind the car. Rule: for anything with
+  a cap, look at the picture from the driver's place, and spend the cap on what is in view first.
+- Do not edit a shell script while it runs: bash reads it as it goes, and the job died with a syntax error after its last step. Copy it for the next run.
