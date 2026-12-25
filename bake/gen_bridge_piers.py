@@ -164,7 +164,23 @@ def layout(L, M, n, cross):
         if best: break
     if not best: return [L * (i + 1) / (n + 1) for i in range(n)]
     _, x, k, r = best
-    return [x * (i + 1) / k for i in range(k)] + [x + M + (L - M - x) * i / r for i in range(r)] if k or r else []
+    return (aside(0, x, k, M, cross) + ([x] if k else []) + ([x + M] if r else []) + aside(x + M, L, r, M, cross)) if k or r else []
+
+def aside(a, b, spans, M, cross):
+    """The piers between a and b in so many spans: as even as may be, but out of what passes under the bridge there (a brook, a road, a path)."""
+    if spans < 2: return []
+    D = b - a; even = D / spans; hi = max(1.1 * M, even * 1.05); at = [int(a + t) + 0.5 for t in range(int(D) + 1)]
+    cost = lambda s, i: sum((12 if z - y < M else 0.5) for y, z, _ in cross if y - 0.5 < s < z + 0.5) + 6 * ((s - a - even * i) / even) ** 2
+    run = {a: (0, [])}   # the last pier: (cost, piers)
+    for i in range(1, spans):
+        now = {}
+        for s in at:
+            if not 0 < s - a < D or abs(s - a - even * i) > 0.45 * even: continue
+            p = min(((c, l) for q, (c, l) in run.items() if 0.4 * even <= s - q <= hi), key=lambda v: v[0], default=None)
+            if p: now[s] = (p[0] + cost(s, i), p[1] + [s])
+        run = now
+    end = [v for q, v in run.items() if 0.4 * even <= b - q <= hi]
+    return min(end, key=lambda v: v[0])[1] if end else [a + even * i for i in range(1, spans)]
 
 rec = {}; stat = collections.Counter(); rows = []
 for j, (b, c, pts, L) in enumerate(jobs):
