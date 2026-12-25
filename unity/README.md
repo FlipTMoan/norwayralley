@@ -1100,7 +1100,7 @@ trafikklyssignaler".
   plates have the fluorescent yellow-green ground.
 - **Solid or not:** lorry, digger, roller, heap, trailers and barriers are solid; cones and 906 marker boards fly off when touched and stay down. The crew: GameController.People's figures, +60 s and up again.
 - **Hours:** the crew works Monday to Friday 7–16, not on public holidays; else the site stands alone and its lights go on.
-- **LEARNER** has the closed lane as a kerb; the road arrow, the pace note `ROADWORKS`, TO ROAD (before the stop line) and the limit on the HUD know the site.
+- **LEARNER** has the closed lane as a kerb; the road arrow, the pace note (metres to the light, then the arrow over to the left where our lane is the closed one), TO ROAD (before the stop line) and the limit on the HUD know the site.
 - **Links:** `&works=0` none, `&works=400` a site at the first good place from 400 m ahead of the start, our lane closed (`&works=-400`: the oncoming one); with none within 3 km, the nearest place in the loaded tiles (the log has its position). TRAFFIC OFF does not remove them. Surveys and pictures in the editor have none unless the link asks.
 - Code: `Roads/RoadworksRules`, `RoadworksPlanner`, `RoadworksSite` (all pure), `RoadworksSigns`, `RoadworksMesh`, `RoadworksView`; `Gameplay/RoadworksCrew`, `GameController.Roadworks`. Details: README-world.md, "Roadworks".
 
