@@ -169,6 +169,8 @@ namespace Rally.Gameplay
                 foreach (var r in d.Roads.Rails) worksPlanner.KeepOff.Add(r.Nodes);
                 foreach (var r in d.Roads.Paths) worksPlanner.KeepOff.Add(r.Nodes);
             }
+            // a central barrier on a two-way road's middle: no way over into the other lane
+            if (medianSegments.TryGetValue(key, out var rails)) foreach (var (m0, m1) in rails) worksPlanner.KeepOff.Add(new List<Utm33> { new Utm33(m0.x, m0.y), new Utm33(m1.x, m1.y) });
             worksPlanner.StartsAndFinishes.Add(new double2(anchor.E, anchor.N));
             var line = stage ?? finishedStage?.stage;
             if (line == null) return;
