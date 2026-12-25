@@ -104,8 +104,6 @@ namespace Rally.World
             public BirdSite Site;
             public BirdHabitat Habitat;
             public readonly List<Group> Groups = new List<Group>();
-            /// <summary>Its birds that are heard but not seen (BirdLayer.Song); null until one listens.</summary>
-            public List<BirdGroup> Unseen;
         }
 
         sealed class EagleCell
