@@ -269,6 +269,17 @@ namespace Rally.Vehicle
             return CarSim.ApplyAnimalHit(ref state, Spec.Mass, mass, fatal);
         }
 
+        /// <summary>
+        /// A cyclist or a pedestrian struck (GameController.People): a dent in the bodywork by the weight and the closing speed, nothing that hurts the engine, the
+        /// radiator or a tyre, and the share of the speed the weight takes.
+        /// </summary>
+        public void HitPerson(float speedInto, float mass)
+        {
+            if (!Unhurt) state.Damage.Apply(float3.zero, speedInto, mass);   // no side: the body alone
+            state.Crash = math.max(state.Crash, speedInto);
+            CarSim.ApplyAnimalHit(ref state, Spec.Mass, mass, true);
+        }
+
         void Update()
         {
             if (Ground == null) return;

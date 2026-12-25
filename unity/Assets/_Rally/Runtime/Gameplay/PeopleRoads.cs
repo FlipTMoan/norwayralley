@@ -127,7 +127,7 @@ namespace Rally.Gameplay
                 }
                 if (!anywhere && i % 5 == start % 5 && HasOwnWay(c, t, half)) break;
                 // Where the road goes on in a wider way, that one's edge; on the carriageway of another road alongside he does not go.
-                if (Roads.Nearest(new Utm33(c.x + side.x * (half + 0.3), c.y + side.y * (half + 0.3)), 8, RoadLayer.Any, pts[i].L.Id, out var other)
+                if (Roads.Nearest(new Utm33(c.x + side.x * (half + 0.5), c.y + side.y * (half + 0.5)), 8, RoadLayer.Any, pts[i].L.Id, out var other)
                     && other.Distance < other.Half - 0.3 && math.abs(math.dot(other.Tangent, t)) > 0.9 && math.abs(other.RoadY - pts[i].Y) < 1.5f)
                 {
                     if (pts[math.max(i - 6, 0)].L.Id != other.Id && pts[math.min(i + 6, pts.Count - 1)].L.Id != other.Id) break;

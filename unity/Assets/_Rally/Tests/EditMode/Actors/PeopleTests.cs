@@ -306,6 +306,17 @@ namespace Rally.Tests.Edit.Actors
         }
 
         [Test]
+        public void AHitDentsTheCarAndNothingElse()
+        {
+            foreach (float kmh in new[] { 30f, 80f, 160f })
+            {
+                var d = new Rally.Vehicle.CarDamage(); d.Apply(float3.zero, kmh / 3.6f, RoadPerson.MassOf(PersonKind.Cyclist));   // CarController.HitPerson
+                Assert.Greater(d.Body, 0f); Assert.Less(d.Body, 0.4f);
+                Assert.AreEqual(0f, d.Engine); Assert.AreEqual(0f, d.Radiator); Assert.AreEqual(0, d.Flats); Assert.IsFalse(d.Wrecked);
+            }
+        }
+
+        [Test]
         public void TheyFollowTraffic()
         {
             Assert.AreEqual(0f, GameController.PeopleShare(null, TrafficLevel.Off)); Assert.AreEqual(0.5f, GameController.PeopleShare(null, TrafficLevel.Low)); Assert.AreEqual(1f, GameController.PeopleShare(null, TrafficLevel.Normal));

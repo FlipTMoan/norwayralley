@@ -28,6 +28,11 @@ Not published yet. @@STATE@@
 - They look round and move over for a fast car, and are seen well before you must brake. Traffic, the AI drivers and LEARNER's guide go round them or wait behind.
 - SETTINGS > TRAFFIC switches them too: OFF none, LOW half as many. In a friends' room everybody meets the same people at the same places, but how far each has got is each player's own.
 
+## 2026-12-25 — Unity: a route starts in the right-hand lane
+
+- A route driven alone (START and FINISH, MY ROUTES, tourist routes, endless) began on the road's middle line, in the way of the traffic that is on by default. It now begins in the right-hand lane
+  (a road of one lane: its middle). A race and a friends room keep their grid, a shared spot stays exact. Tests: `StartSnapTests`.
+
 ## 2026-12-25 — Unity: a short Help
 
 - Owner: "The help text is very long. Shorten it significantly", how things are done and the data late, the guide early, for PC and phone.

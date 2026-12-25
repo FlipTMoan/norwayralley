@@ -350,7 +350,7 @@ namespace Rally.Gameplay
         {
             bool cyclist = p.Kind == PersonKind.Cyclist;
             flow.OnPersonHit();
-            car.HitAnimal(p.StruckAt, RoadPerson.MassOf(p.Kind), true);   // true: the whole knock of his weight, not a nudge's share
+            car.HitPerson(p.StruckAt, RoadPerson.MassOf(p.Kind));
             if (audio != null) audio.Impact(p.StruckAt, false);
             Hud?.FlashRed();
             Say(PersonHitText(cyclist, flow.FreeDrive || learner), 4f);

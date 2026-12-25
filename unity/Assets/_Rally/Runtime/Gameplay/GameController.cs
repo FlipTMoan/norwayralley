@@ -1710,6 +1710,7 @@ namespace Rally.Gameplay
             car.Repair();
             car.SetRoute(route);
             PlaceAtResume();   // a link's at= is this visit's start line (GameController.Share.cs)
+            PlaceInLane();     // a route driven alone: the right-hand lane (GameController.Assist.cs)
             PlaceOnGrid();     // in a room: our grid slot behind that line (GameController.CarContact.cs)
             actors.Clear();
             if (blood != null) blood.Clear();
@@ -3123,6 +3124,7 @@ namespace Rally.Gameplay
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             SpawnCar();
             PlaceAtResume();
+            PlaceInLane();     // a route driven alone: the right-hand lane (GameController.Assist.cs)
             BeginEarlyCap();                       // GameController.Streaming.cs: a short start (NEAR) holds the car to the ready road
             PlaceOnGrid();                         // in a room: our grid slot (GameController.CarContact.cs)
             LogStartSpot();                        // GameController.StartHere.cs: on a car road, clear of houses and solids
