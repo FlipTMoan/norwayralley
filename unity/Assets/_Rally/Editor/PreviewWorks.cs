@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Rally.Core;
+using Rally.Presentation;
 using Rally.Roads;
 using Rally.World;
 using Unity.Mathematics;
@@ -32,8 +33,15 @@ namespace Rally.Editor
                 File.WriteAllText(Path.Combine(outDir, "works.txt"), sb.ToString()); Debug.Log("PreviewShots roadworks: " + sb.ToString().TrimEnd());
                 Finish(0); return;
             }
-            cam = game.MainCamera != null ? game.MainCamera : Camera.main;
-            if (game.Rig != null) game.Rig.enabled = false;
+            Plan();   // the camera, the target, then WorksPlan
+            step = 2;
+        }
+
+        static void WorksPlan(CameraRig rig)
+        {
+            RoadworksSite s = null;
+            foreach (var x in game.RoadworksSites) { s = x; break; }
+            if (rig != null) rig.enabled = false;
             void Pose(string name, float at, float lat, float up, float to, float toLat, float toUp)
                 => shots.Enqueue((name, () => { float2 a = FloatingOrigin.ToWorldXZ(U(s.At(at, lat))), b = FloatingOrigin.ToWorldXZ(U(s.At(to, toLat))); Look(a, up, b, toUp); }));
             float h = s.Half * 0.5f, l = s.Length;
@@ -59,7 +67,6 @@ namespace Rally.Editor
             Pose("19_patch", s.PatchFrom - 2f, s.FreeMid, 1.7f, s.PatchFrom + 9f, s.PatchIn + 0.8f, 0f);
             Pose("20_side", l * 0.5f, -26f, 9f, l * 0.5f, 1.5f, 0.5f);
             WorksAudit(s);
-            step = 2;
         }
         const float LightClose = 31f;
         static Utm33 U(double2 p) => new Utm33(p.x, p.y);

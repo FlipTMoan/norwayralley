@@ -510,6 +510,7 @@ namespace Rally.Editor
             float3 c = car.position;
             float2 fwd = math.normalizesafe(((float3)car.forward).xz);
             float2 hillDir = HillDir(c, fwd);
+            if (worksShots) { WorksPlan(rig); return; }   // -previewWorks (PreviewWorks.cs)
             if (stageSpec != null) { StageShots(rig); game.StartEngine(); return; }
             if (timesSpec != null) { TimeShots(rig, c, fwd); return; }
             if (scenerySpec != null) { SceneryShots(rig, c, fwd, hillDir); return; }
