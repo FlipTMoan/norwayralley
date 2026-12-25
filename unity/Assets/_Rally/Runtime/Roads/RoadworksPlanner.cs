@@ -41,9 +41,10 @@ namespace Rally.Roads
 
         public RoadworksPlanner(RoadGraph graph) { g = graph; }
 
-        public static bool RoadFits(RoadLink l)
-            => l.RoadClass <= 3 && l.Oneway == 0 && l.Access == RoadAccess.Public && !l.Tunnel && !l.Roundabout && l.Paved && l.Lanes <= 2 && l.Kmh <= 90
-               && (l.Kmh == 0 || l.Kmh >= 50) && l.Half >= MinHalf - 0.01f && l.Half <= MaxHalf;
+        /// <summary>A two-way, two-lane, paved road for everybody, or an E-road or main road (trunk) of 80 km/h and less that is no motor road.</summary>
+        public bool RoadFits(RoadLink l)
+            => l.RoadClass <= 3 && l.Oneway == 0 && !l.Tunnel && !l.Roundabout && l.Paved && l.Lanes <= 2 && (l.Kmh == 0 || l.Kmh >= 50 && l.Kmh <= 90) && l.Half >= MinHalf - 0.01f && l.Half <= MaxHalf
+               && (l.Access == RoadAccess.Public || l.Access == RoadAccess.Motorway && l.Kmh <= 80 && g.KindOf(l.Id) == "trunk" && g.TagOf(l.Id, "motorroad") != "yes");
 
         /// <summary>The bigger the road the more of its places are tried first (it is also where people drive).</summary>
         static float Weight(RoadLink l) => l.RoadClass <= 1 ? 3f : l.RoadClass == 2 ? 2f : 1f;

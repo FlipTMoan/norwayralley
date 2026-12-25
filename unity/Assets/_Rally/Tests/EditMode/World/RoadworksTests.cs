@@ -165,7 +165,8 @@ namespace Rally.Tests.World
         public void OnlyRoadsAndPlacesWhereItMayStand()
         {
             RoadworksSite On(params RoadWay[] w) { var g = Graph(null, w); return Site(g); }
-            foreach (var kind in new[] { "trunk", "primary", "secondary", "tertiary" }) Assert.IsNotNull(On(Straight(kind)), kind);
+            foreach (var kind in new[] { "trunk", "primary", "secondary", "tertiary" }) { Assert.IsNotNull(On(Straight(kind)), kind); Assert.IsNotNull(PlanTile(Graph(null, Straight(kind))), kind); }
+            foreach (var (tag, value) in new[] { ("motorroad", "yes"), ("maxspeed", "90") }) { var w = Straight("trunk"); w.Tags[tag] = value; Assert.IsNull(PlanTile(Graph(null, w)), "trunk, " + tag); }
             foreach (var kind in new[] { "residential", "service", "unclassified", "motorway" }) Assert.IsNull(PlanTile(Graph(null, Straight(kind))), kind);
             foreach (var (tag, value) in new[] { ("oneway", "yes"), ("tunnel", "yes"), ("junction", "roundabout"), ("access", "private"), ("lanes", "4"), ("surface", "gravel"), ("bridge", "yes") })
             { var w = Straight(); w.Tags[tag] = value; Assert.IsNull(PlanTile(Graph(null, w)), tag); }
