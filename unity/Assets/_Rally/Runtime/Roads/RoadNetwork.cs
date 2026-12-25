@@ -742,6 +742,16 @@ namespace Rally.Roads
                     }
                 var (jy, cy, portalPin) = StructureJoins(deckEnds.Keys, wayEnds, nodeCount, ground, nvdbTubes, k => portalY.TryGetValue(k, out var y) ? y : double.NaN,
                     k => deckEndY.TryGetValue(k, out var y) ? y : double.NaN);
+                // A portal further behind a large bridge (Åstfjordbrua: Mjønestunnelen, 95 m) without a surveyed height: the terrain model's cliff there,
+                // 21 m over the bridge, made the road 35 % steep. It comes within ApproachGrade of the bridge's end like the road to it.
+                foreach (var kv in portalY)
+                {
+                    if (portalPin.ContainsKey(kv.Key) || !reach.TryGetValue(kv.Key, out var from)) continue;
+                    var p = wayEnds.TryGetValue(kv.Key, out var we) && we.Count > 0 ? we[0].start ? we[0].way.Nodes[0] : we[0].way.Nodes[we[0].way.Nodes.Count - 1] : default;
+                    if (nvdbTubes != null && Tunnels.NvdbPortalHeights && !double.IsNaN(nvdbTubes.PortalHeight(new double2(p.E, p.N)))) continue;
+                    double y = kv.Value; foreach (var (ey, d) in from) y = math.clamp(y, ey - ApproachGrade * d, ey + ApproachGrade * d);
+                    if (math.abs(y - kv.Value) > 0.5) portalPin[kv.Key] = y;
+                }
                 if (portalPin.Count > 0)
                 {
                     foreach (var kv in jy) joinY[kv.Key] = kv.Value;
