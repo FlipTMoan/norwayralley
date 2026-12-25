@@ -412,7 +412,8 @@ Package 1 of `tasks/plan_20261223_tourist_sites.md` (owner: "The top 50 tourist 
 - **The road on them** (`BridgeTable.Crown`, one line in `RoadNetwork.DeckProfile`): the surveyed heights (NVDB 60, 825, 640; a C2 cubic B-spline), ends included, so ribbon, carve,
   car ground and structure have one source. The old ends stood on the terrain model's ground at the abutments, metres too low beside water: Storseisundbrua climbed 12.8 % where the real one climbs 9.
   A pinned end (a tunnel mouth: `StructureJoins`; a split) keeps its height, the difference fades out over 40 m a metre, at most 45 % of the deck. A split inside a large bridge takes the survey (`InsideY`).
-  A deck chain that goes on over 30 m past the bridge comes up to it there. About 45 short ones have too few surveyed points (`Form & 256`): their road stays as graded.
+  A deck chain that goes on over 30 m past the bridge comes up to it there. On 52 mostly short ones the road stays as graded (`Form & 256`: too few surveyed points, or an end in `KEEP`);
+  ten longer ones keep one end as graded (`Form & 512`, `1024`; `KEEP` in the script): the road behind it runs into another bridge, a junction or a tunnel too soon and became 10 to 44 % steep.
 - **The roads up to them** (`RoadNetwork.BridgeApproaches`): within 160 m along every road that runs on from a deck's end, the ground the fit pulls towards lies within 6 % of that end's height
   (the terrain model has the real embankment half washed out).
 - **Structures** (`Roads/BridgeShapes.cs`, pure geometry on a `DeckAt`): portal or A towers, main cables as parabolas with the low point 2.4 m over the deck, backstays, hangers;
@@ -420,7 +421,7 @@ Package 1 of `tasks/plan_20261223_tourist_sites.md` (owner: "The top 50 tourist 
   masonry vaults; lattices under and trusses beside the deck; pontoons (Nordhordlandsbrua, Bergsøysundbrua); Gamle Bybro's two red gates. Tower tops: `KNOWN`, else span/10 over the road at midspan. Towers stand by the shore where the
   main span is as wide as the water (Kartverket DTM 10), else about the road's crest.
 - **Nothing in the room over a road** (2026-12-25): with the drawn roads known (`IRoadQuery`), a cable, stay, hanger or lattice panel that would come within 5 m over any lane, the bridge's own, a ramp or a road below, is not
-  drawn (`Site.Blocked`), backstays look for a steeper place, girders and beams under the slab stay clear of the headroom of roads below (`Site.Room`). Two carriageways on one structure: the edge is each carriageway's drawn outer edge, not the table's width.
+  drawn (`Site.Blocked`), backstays look for a steeper place, girders and beams under the slab stay clear of the headroom of roads below (`Site.Room`), a girder with no room at all is left out over those lanes and closed on both sides, piers move up to 8 m along the deck or go (`Site.Free`), arch ribs lift up to 2 m. Two carriageways on one structure: the edge is each carriageway's drawn outer edge, not the table's width.
 - **Drawn** (`Roads/BridgeShapeLayer.cs`): from 9 km as a far shape made from the table alone (no tile needed), the full one within 1.8 km, built again on the drawn deck when its tiles are in
   (`SetDeck`). Solids use Rally/Sights, cables and bars Rally/Cable (`Roads/Resources/Bridges`): camera-facing, at least a pixel wide, alpha = real over drawn width, after the water. Towers over 60 m carry the red
   lights of Rally/SightGlow. Radii × 0.6 on phones' NEAR detail, × 0.7 when AUTO QUALITY has turned vegetation down. Legs and piers near the car are one MeshCollider, the drawn boxes.
@@ -431,7 +432,7 @@ Package 1 of `tasks/plan_20261223_tourist_sites.md` (owner: "The top 50 tourist 
 Owner: "this bridge is a suspension bridge so no pilars underneath. Try to work this out for other bridges in norway". `Bridges.MarkSpans` put a pier about every 30 m under every deck over 24 m.
 - `bake/gen_bridge_piers.py WORK` → `Roads/Resources/Bridges/Piers.bytes` (37 kB, 4 085 OSM ways): NVDB 60's length and longest span ("Lengste spenn") give the number, ceil(length / longest span − 0.05) − 1,
   none where one span carries the bridge; the longest span lies over the water, railway or road it crosses (OSM; the sea from DTM 10). Ways OSM alone tags suspension, arch or cable-stayed: none.
-- `Roads/BridgePiers.cs`: places are metres from the way's first node, so every region and tile that holds a part of the deck has the same ones. A pier on a road, railway or path below moves along or goes, as before. No facts: the old rule.
+- `Roads/BridgePiers.cs`: places are metres from the way's first node, so every region and tile that holds a part of the deck has the same ones. A pier on a road, railway or path below moves along or goes, as before. No facts: the old rule. In the bake the side spans' piers step out of what passes under them (at most 1.1 × the longest span apart), and one within a tenth of a span of the deck's end is the abutment: none.
 - A long span has a girder under its slab (span / 22, at most 3.5 m), no deeper than the room over what is below.
 - Of the 4 086 registered bridges the game draws, 1 976 had a pier inside their longest span, now none (`piers.json`, the 360 included).
 
