@@ -261,6 +261,7 @@ namespace Rally.Gameplay
 #if UNITY_EDITOR
             if (query.Length == 0) query = EditorQuery;   // editor/batch runs only; a link-less web visit starts at DefaultStart (Karl Johans gate)
 #endif
+            Rally.World.Clipmap.MorphOff = query.Contains("morph=0");   // comparing: the landscape's rings without going over to each other
             bench = query.Contains("bench");
             benchToFinish = query.Contains("benchfinish");
             memLog = query.Contains("memlog");   // GameController.MemLog.cs
@@ -379,6 +380,7 @@ namespace Rally.Gameplay
             signs = new SignLayer(world.Root, world.PropColliders, (p, level) => world.HeightAtLevel(FloatingOrigin.ToWorldXZ(p), level));   // the ground the car drives on, at the post's road's level
             world.GroundChanged += signs.GroundChanged;   // the posts are checked where the ground changed
             world.GroundChanged += WorksGroundChanged;    // and what stands at roadworks
+            world.GroundChanged += b => sights?.GroundChanged(b);   // where a waterfall begins and ends
             lights = new LightLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
             world.Lights = lights;
             CreateSpeedCameras();   // GameController.SpeedCameras.cs

@@ -75,7 +75,7 @@ namespace Rally.World
     /// <summary>
     /// The OSM sights (tasks/plan_20261214_osm_features.md; bundle group <c>poi</c>, bake/bake_poi.py) of the coarse tiles around the
     /// camera: wind turbines with turning blades, masts, towers and lighthouses to <see cref="TallRadius"/> (they read on the skyline; red
-    /// aviation lights after dark), and within <see cref="NearRadius"/> also dams' crest walls, waterfalls (a falling strip and mist), bus
+    /// aviation lights after dark), and within <see cref="NearRadius"/> also dams' crest walls, waterfalls (a strip of white water along the stream and mist), bus
     /// stops (a sign and, where OSM says <c>shelter=yes</c> and none is mapped, a leskur) and brown signs at the road to viewpoints and
     /// attractions. Two meshes a tile (Rally/Sights, Rally/Waterfall), built one tile a frame within the streaming budget. Nothing stands
     /// on a road or its shoulder (<see cref="SightRules.ClearOfRoads"/>), in a house, or twice. Red aviation lights also get a glow sprite
@@ -159,6 +159,18 @@ namespace Rally.World
                 var tb = kv.Key.Bounds;
                 if (tb.MinE > b.MaxE + g || tb.MaxE < b.MinE - g || tb.MinN > b.MaxN + g || tb.MaxN < b.MinN - g) continue;
                 kv.Value.Dirty = true;
+            }
+        }
+
+        /// <summary>The ground changed inside <paramref name="b"/> (TileWorld.GroundChanged: 1 m ground came in or went): the near tiles with a waterfall there build again, as
+        /// where a fall begins and ends, and whether there is one at all, is read from the ground.</summary>
+        public void GroundChanged(Bounds25833 b)
+        {
+            foreach (var t in tiles.Values)
+            {
+                if (!t.Near || t.Dirty || t.Features?.Sights == null) continue;
+                foreach (var s in t.Features.Sights)
+                    if (s.Kind == SightKind.Waterfall && b.Contains(s.Points[0])) { t.Dirty = true; break; }
             }
         }
 
@@ -319,34 +331,15 @@ namespace Rally.World
                 var p = s.Points[0];
                 if (!bounds.Contains(p)) return;
                 if (NatureSites.FallAt(p) != null) return;   // a named fall: World/Nature draws it
-                float2 dir;
-                if (s.IsLine) { var e = s.Points[s.Points.Count - 1]; dir = math.normalizesafe(new float2((float)(e.E - p.E), (float)(e.N - p.N))); }
-                else if (!float.IsNaN(s.Dir)) { float a = math.radians(s.Dir); dir = new float2(math.sin(a), math.cos(a)); }
-                else return;
-                // The ground along the flow, every 2 m from 6 m above the mapped point to where it stops falling (or 80 m).
-                var line = new List<float3>();
-                float top = float.NaN, lowest = float.PositiveInfinity;
-                int lowAt = 0;
-                for (int k = -3; k <= 40; k++)
-                {
-                    var q = new Utm33(p.E + dir.x * k * 2, p.N + dir.y * k * 2);
-                    float g = world.Ground(q);
-                    if (k == -3) top = g;
-                    line.Add(Local(q, g + 0.35f));
-                    if (g < lowest - 0.3f) { lowest = g; lowAt = line.Count - 1; }
-                    else if (k > 4 && g > lowest + 1f) break;   // climbing again: the pool is behind
-                }
-                float drop = top - lowest;
-                if (drop < SightRules.MinDrop || lowAt < 3) return;
-                line.RemoveRange(lowAt + 1, line.Count - lowAt - 1);
-                foreach (var v in line)
-                {
-                    var u = new Utm33(origin.E + v.x, origin.N + v.z);
+                var line = SightRules.FallLine(s, world.FeaturesAt(p)?.Waterways, q => world.Ground(q), out float width);
+                if (line == null) return;   // no real drop here
+                foreach (var u in line)
                     if (roads != null && !SightRules.ClearOfRoads(roads, u, 0.5f)) return;   // a cascade under a road: the bridge's business
-                }
-                float3 across = new float3(dir.y, 0, -dir.x);
-                w.Strip(line, across, s.IsLine ? 8f : 5f, SightRules.Hash(s.Id));
-                w.Mist(line[line.Count - 1], math.clamp(drop * 0.35f, 5f, 16f), SightRules.Hash(s.Id + 1));
+                var pts = new List<float3>(line.Count);
+                foreach (var u in line) pts.Add(Local(u, world.Ground(u)));
+                float drop = pts[0].y - pts[pts.Count - 1].y;
+                w.Strip(pts, width * 0.6f, width * 1.3f, SightRules.Hash(s.Id), q => world.Ground(new Utm33(origin.E + q.x, origin.N + q.y)));
+                w.Mist(pts[pts.Count - 1], math.clamp(drop * 0.35f, 4f, 14f), SightRules.Hash(s.Id + 1));
                 st.Drawn[(int)SightKind.Waterfall]++;
             }
 

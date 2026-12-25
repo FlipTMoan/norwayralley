@@ -2533,3 +2533,10 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **A made-up queue finds the locks a drive never shows.** An hour of simulated traffic at a roadworks light, on a road cut into two ways and with a side road 36 m behind the line, stood still for good twice: the queue held the junction
   those coming out needed. Rule: anything that makes traffic wait is tried with a joint and a junction inside the queue, and the test asks that cars still pass at the hour's end, not only how many did.
 - **"No place found" must say why.** The first two test starts had no roadworks and one line in the log. Counting the refusals by reason and listing the places that would do turned guessing into choosing.
+
+## 2026-12-25 — "waterfalls in the air": the thing named was not the thing seen
+- The report said waterfalls, and the first reading of the code found faults in the waterfall strips. A film of the drive showed streams: 94 % of the stream points within 300 m stood more than 0.5 m over the ground, in a valley with
+  two mapped waterfalls. Rule: look at the place in the running game before choosing which code is at fault.
+- A height taken from one terrain (coarse tile) was drawn on another (1 m tile, and a ring's long triangles far off). Any mesh that lies on the ground needs the drawn ground, at draw time.
+- The survey said 0 in the air while the first pictures showed water and boulders in the sky: it checked the CPU twin, not the shader. A global (`_ClipView`) was overwritten by the far terrain's own clipmap. A survey of something the graphics card
+  works out must read back the card's own numbers (`PreviewFalls.GpuCheck`), and the pictures are looked at before the numbers are believed.

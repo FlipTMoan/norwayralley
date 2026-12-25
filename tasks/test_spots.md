@@ -179,3 +179,12 @@ Survey: `-previewPeople` with `&people=near` (people.txt): the ways of both kind
 |---|---|---|---|---|---|
 | 61.11916, 10.45843 | by a bridge, Lillehammer | the walker's shoulder was 2.8 m over the ground (the road below the bridge) | the ground where somebody goes is his road's own banked surface within 0.35 m, else he takes the carriageway's edge or stops | the survey | fixed |
 | 58.14200, 7.99673 | Kristiansand | the shoulder lay on another road's carriageway alongside | nobody goes on a neighbouring carriageway; where the road goes on in a wider way he follows that one's edge | the survey | fixed |
+
+## Streams, waterfalls and the rings of the landscape (2026-12-25)
+
+Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against the drawn ground, jumps of the ground ahead per km).
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 59.9432, 6.5870 (seen from 59.9415, 6.5860, Rv13 northwards; also the whole road 59.930-59.960) | Rv13 by Låtefossen | Streams as pale strips in the air, up to many metres over the rock | What lies on the ground takes its height from the ground that is drawn (`DrawnGround.hlsl`), not from the heights it was built on | `ClipmapTests`, `SightTests.AWaterfallFollowsItsStream…`; survey | fixed |
+| the same road, any road with hills | Rv13 by Låtefossen | Strips of hillside changed shape in one frame ahead of the car | A ring of the landscape goes over to the next before it ends (`Clipmap.Morph`) | `ClipmapTests.TheDrawnGroundDoesNotJump…`; survey | fixed |

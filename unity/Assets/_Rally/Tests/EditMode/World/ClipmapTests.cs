@@ -29,5 +29,80 @@ namespace Rally.Tests.World
                 }
             }
         }
+
+        /// <summary>A rough mountainside: 45° up to the east with gullies and steps of all sizes.</summary>
+        static float Rough(float2 p) => p.x + 14f * math.sin(p.y / 23f) + 6f * math.sin(p.x / 9f + p.y / 13f) + 2f * math.sin(p.x / 3.1f) * math.cos(p.y / 2.7f);
+
+        [Test]
+        public void TheDrawnGroundDoesNotJumpWhenTheRingsMoveOn()
+        {
+            float Worst(bool morph, float step)
+            {
+                float worst = 0;
+                for (int i = 0; i < 24; i++)
+                    for (float s = 50; s < 900; s *= 1.09f)
+                    {
+                        var p = new float2(math.sin(i * 0.26f), math.cos(i * 0.26f)) * s;
+                        float last = float.NaN;
+                        for (int k = 0; k <= 20 / step; k++)   // the same 20 m of camera way for every step length
+                        {
+                            float h = Clipmap.DrawnAt(p, new float2(0.13f, 0.07f) + new float2(0.4f, 0.9f) * k * step, Rough, morph: morph);
+                            if (k > 0) worst = math.max(worst, math.abs(h - last));
+                            last = h;
+                        }
+                    }
+                return worst;
+            }
+            float without = Worst(false, 0.25f), with = Worst(true, 0.25f), fine = Worst(true, 0.025f), jump = Worst(false, 0.025f);
+            string line = $"a camera step of 0.25 m moves the drawn ground by up to {without:0.0} m without the morph, {with:0.00} m with it";
+            Assert.Greater(without, 4f, line);
+            Assert.Less(with, 0.7f, line);
+            // Going over, not jumping: a step a tenth as long moves it a tenth as far; without the morph a jump stays a jump.
+            Assert.Less(fine, 0.12f * math.max(with, 0.3f) + 0.01f, "0.025 m steps");
+            Assert.Greater(jump, 2f, "without the morph");
+        }
+
+        [Test]
+        public void ARingIsTheNextRingsSurfaceBeforeItEnds()
+        {
+            var rng = new Random(11);
+            for (int k = 0; k < 500; k++)
+            {
+                var cam = rng.NextFloat2(-900f, 900f);
+                for (float cell = 2f; cell < 128f; cell *= 2f)
+                {
+                    var o = Clipmap.LevelOrigin(cam, cell);
+                    foreach (var edge in new[] { new float2(32, rng.NextInt(-32, 33)), new float2(-32, rng.NextInt(-32, 33)), new float2(rng.NextInt(-32, 33), 32), new float2(rng.NextInt(-32, 33), -32) })
+                        Assert.AreEqual(1f, Clipmap.Morph(o + edge * cell, cam, cell), $"cell {cell} cam {cam} edge {edge}");
+                    // … and the ring outside has not begun to go over to its own next one where this one ends.
+                    Assert.AreEqual(0f, Clipmap.Morph(o + new float2(32, 0) * cell, cam, 2f * cell), $"cell {2 * cell}");
+                }
+            }
+        }
+
+        [Test]
+        public void NothingNearTheCarGoesOver()
+        {
+            // The car is at most 26 m from the chase camera (6.5 m, zoomed out four times): its ground is the 2 m ring as it always was.
+            Assert.AreEqual(0f, Clipmap.Morph(new float2(47f, -47f), float2.zero, 2f));
+            var rng = new Random(5);
+            for (int k = 0; k < 400; k++)
+            {
+                var cam = rng.NextFloat2(-300f, 300f); var p = cam + rng.NextFloat2(-47f, 47f);
+                Assert.AreEqual(Clipmap.DrawnHeight(p, 2f, Rough, null, dilate: false), Clipmap.DrawnAt(p, cam, Rough), 1e-5f);
+            }
+        }
+
+        [Test]
+        public void TheFarMountainsClipmapLeavesTheNearRingsAlone()
+        {
+            // The streams once lay on the far terrain's 256 m triangles: the last clipmap drawn said which rings there are.
+            var material = new UnityEngine.Material(UnityEngine.Shader.Find("Rally/TerrainClipmap"));
+            var near = new Clipmap(material); var far = new Clipmap(material, 3, 160, 256f);
+            near.ShareView(new float3(5, 0, 7));
+            near.Render(new float3(5, 0, 7)); far.Render(new float3(5, 0, 7));
+            Assert.AreEqual(new UnityEngine.Vector4(5, 7, 2, 7), UnityEngine.Shader.GetGlobalVector("_ClipView"));
+            near.Dispose(); far.Dispose(); UnityEngine.Object.DestroyImmediate(material);
+        }
     }
 }

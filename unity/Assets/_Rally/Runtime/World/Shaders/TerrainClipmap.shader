@@ -25,6 +25,7 @@ Shader "Rally/TerrainClipmap"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "TerrainGround.hlsl"
+        #include "DrawnGround.hlsl"
         #include "SnowSeason.hlsl"
         #include "LeafSeason.hlsl"
 
@@ -83,10 +84,8 @@ Shader "Rally/TerrainClipmap"
         // with a grid neighbour on it (±x, ±z and the two neighbours across the triangles' split diagonal) takes their
         // height (the lowest of them): the band grows by up to one cell and every triangle that holds the ribbon edge is at
         // road height or under it, embankment or cutting. Clipmap.DrawnHeight is the CPU twin (tests, PreviewShots).
-        float3 DisplacedPosition(Attributes v, out float3 normalWS, out float found)
+        float VertexHeight(float2 wxz, float cell, out float3 normalWS, out float found)
         {
-            float cell = _Level.z;
-            float2 wxz = _Level.xy + v.positionOS.xz * cell;
             float m, mx0, mx1, mz0, mz1, md0, md1, f;
             if (cell <= 2.5)   // the 2 m ring draws the band edge where it is (CarveApron): no masks needed
             {
@@ -94,8 +93,7 @@ Shader "Rally/TerrainClipmap"
                 float ax0 = GroundHeight(wxz - float2(cell, 0), f), ax1 = GroundHeight(wxz + float2(cell, 0), f);
                 float az0 = GroundHeight(wxz - float2(0, cell), f), az1 = GroundHeight(wxz + float2(0, cell), f);
                 normalWS = normalize(float3(ax0 - ax1, 2 * cell, az0 - az1));
-                h0 -= v.uv.x * _Level.w;
-                return float3(wxz.x, h0, wxz.y);
+                return h0;
             }
             float h = GroundHeightMask(wxz, found, m);
             float hx0 = GroundHeightMask(wxz - float2(cell, 0), f, mx0), hx1 = GroundHeightMask(wxz + float2(cell, 0), f, mx1);
@@ -130,6 +128,29 @@ Shader "Rally/TerrainClipmap"
                 {
                     h = lo;
                     normalWS = normalize(lerp(normalWS, float3(0, 1, 0), 0.5));
+                }
+            }
+            return h;
+        }
+
+        // Towards its outer edge a ring goes over to the ring outside it (DrawnGround.hlsl ClipMorph; 2026-12-25): the rings move on in steps of two cells, and
+        // without this each step raised or sank a strip of hillside ahead of the car by up to several metres in one frame.
+        float3 DisplacedPosition(Attributes v, out float3 normalWS, out float found)
+        {
+            float cell = _Level.z;
+            float2 wxz = _Level.xy + v.positionOS.xz * cell;
+            float h = VertexHeight(wxz, cell, normalWS, found), a = ClipMorph(wxz, cell);
+            [branch] if (a > 0)
+            {
+                float2 d = ClipParentStep(wxz, cell);
+                float3 n1, n2; float f1, f2;
+                float h1 = VertexHeight(wxz + d, 2 * cell, n1, f1), h2 = h1;
+                n2 = n1; f2 = f1;
+                [branch] if (any(d != 0)) h2 = VertexHeight(wxz - d, 2 * cell, n2, f2);
+                [branch] if (min(f1, f2) > 0.5)
+                {
+                    h = lerp(h, 0.5 * (h1 + h2), a);
+                    normalWS = normalize(lerp(normalWS, 0.5 * (n1 + n2), a));
                 }
             }
             h -= v.uv.x * _Level.w;   // skirt vertices hang below the surface
