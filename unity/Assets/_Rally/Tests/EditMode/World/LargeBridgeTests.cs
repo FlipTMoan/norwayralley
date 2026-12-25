@@ -120,6 +120,25 @@ namespace Rally.Tests.World
         }
 
         /// <summary>No tower, beam, cable, hanger or bar inside the carriageway's room (the slab's rails in, 0.2 to 4.9 m over the road), on any bridge.</summary>
+        [Test]
+        public void ARoadTaggedAsABridgeByMistake_IsARoad_AndNoDeckStandsInTheSky()
+        {
+            Dictionary<string, string> T(string c) => new Dictionary<string, string> { ["highway"] = c, ["bridge"] = "yes" };
+            List<Utm33> Line(double length) => new List<Utm33> { new Utm33(0, 0), new Utm33(length / 2, 0), new Utm33(length, 0) };
+            Assert.IsFalse(OverpassSource.CanBeBridge(T("unclassified"), Line(4937)), "Tranlivegen, Dokka"); Assert.IsTrue(OverpassSource.CanBeBridge(T("unclassified"), Line(419)), "Nerlandsøybrua, the old one");
+            Assert.IsTrue(OverpassSource.CanBeBridge(T("motorway"), Line(1900)), "Drammensbrua"); Assert.IsFalse(OverpassSource.CanBeBridge(T("primary"), Line(2100)));
+            foreach (var b in BridgeTable.All)
+            {
+                int n = math.max(3, (int)(b.Length / 5)); var st = new double[n + 1]; var h = new double[n + 1]; for (int i = 0; i <= n; i++) { st[i] = b.Length * i / n; h[i] = b.RoadY((float)st[i]); }
+                Assert.IsFalse(Bridges.Impossible(st, h, out double off), $"{b.Name}: {off:0} m off the line between its ends");
+            }
+            var five = new double[] { 0, 50, 100, 150, 200 }; var dry = new bool[5];
+            Assert.IsTrue(Bridges.OverLand(five, new double[] { 10, 74, 70, 40, 12 }, dry), "Altervikvegen"); Assert.IsFalse(Bridges.OverLand(five, new double[] { 10, 2, 3, 4, 12 }, dry), "over a valley");
+            Assert.IsFalse(Bridges.OverLand(five, new double[] { 10, 74, 70, 40, 12 }, new[] { false, true, false, false, false }), "it crosses water"); Assert.IsFalse(Bridges.OverLand(five, new double[] { 10, 13, 12, 12, 10 }, dry), "a hump in the terrain model");
+            var s = new double[] { 0, 50, 100, 150 };
+            Assert.IsTrue(Bridges.Impossible(s, new double[] { 10, 74, 74, 12 }, out _)); Assert.IsTrue(Bridges.Impossible(s, new[] { 10, double.NaN, 12, 12 }, out _)); Assert.IsFalse(Bridges.Impossible(s, new double[] { 10, 30, 30, 12 }, out _));
+        }
+
         /// <summary>A road across the bridge under it, half width 3.5 m.</summary>
         sealed class Under : IRoadQuery
         {

@@ -1559,12 +1559,23 @@ namespace Rally.Roads
             int n = pts.Count;
             var g = new double[n]; var wetAt = new bool[n];
             for (int i = 0; i < n; i++) { g[i] = math.max(RoadGraph.MinGradeGround, ground(new Utm33(pts[i].x, pts[i].y))); wetAt[i] = wet != null && wet(pts[i]); }
+            double[] AlongTheGround()
+            {
+                var u = new double[n]; for (int i = 0; i < n; i++) u[i] = double.IsNaN(g[i]) || double.IsInfinity(g[i]) ? RoadGraph.MinGradeGround : g[i];
+                return ProfileGrader.SmoothRoadHeights(u, ProfileGrader.SampleStep, pinEnds: true);
+            }
+            if (double.IsNaN(y0) && double.IsNaN(y1) && (under == null || under.Count == 0) && Bridges.OverLand(st, g, wetAt) && BridgeTable.Of(pts) == null)
+            {
+                RallyLog.Info(FormattableString.Invariant($"roads: a way of {st[n - 1]:0} m at {pts[0].x:0}, {pts[0].y:0} is tagged as a bridge but the land stands over it: laid along the ground"));
+                return (st, AlongTheGround());
+            }
             // An end that runs into a tunnel mouth (StructureJoins): the joint's height, which the portal takes too, not the ground at the end node.
             if (!double.IsNaN(y0)) g[0] = y0;
             if (!double.IsNaN(y1)) g[n - 1] = y1;
             var spans = new List<BridgeSpan> { new BridgeSpan(0, n - 1) };
-            Bridges.BridgeRaw(g, st, spans);
-            var h = ProfileGrader.SmoothRoadHeights(g, ProfileGrader.SampleStep, pinEnds: true);
+            var raised = (double[])g.Clone();
+            Bridges.BridgeRaw(raised, st, spans);
+            var h = ProfileGrader.SmoothRoadHeights(raised, ProfileGrader.SampleStep, pinEnds: true);
             // Within JoinReach of a joined end the DTM is the cliff the tunnel enters, smeared out over the water (Hardangerbrua: 58 m at
             // the Bu end, 24 m 40 m out): the deck keeps its clearance only over ground under the joint's height there.
             double2 e0 = pts[0], e1 = pts[n - 1];
@@ -1578,6 +1589,11 @@ namespace Rally.Roads
             Bridges.ApplyProfile(pts, st, h, spans, wetAt, Under);
             BridgeTable.Crown(pts, st, h, !double.IsNaN(y0), !double.IsNaN(y1));   // a large bridge: the road's surveyed vertical curve (2026-12-24)
             Bridges.KeepHeadroom(st, h, under);   // over the roads passing under it (2026-12-09)
+            if (Bridges.Impossible(st, h, out double off))   // never drawn or driven, only logged: the road along the ground instead
+            {
+                RallyLog.Info(FormattableString.Invariant($"roads: a deck of {st[n - 1]:0} m at {pts[0].x:0}, {pts[0].y:0} would stand {off:0} m off the line between its ends: laid along the ground"));
+                h = AlongTheGround();
+            }
             return (st, h);
         }
 

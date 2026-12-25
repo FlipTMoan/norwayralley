@@ -107,6 +107,37 @@ namespace Rally.Roads
             return !tags.TryGetValue("tunnel", out var t) || t == "no";
         }
 
+        /// <summary>How far (m) a deck may rise or hang from the straight line between its ends: Hålogalandsbrua, the most in Norway, 33 m.</summary>
+        public const double FarthestOffLine = 40;
+
+        /// <summary>A deck no bridge has: a height that is no number, or a sample over <see cref="FarthestOffLine"/> from the line between its ends (a road tagged as a bridge by mistake, a hole or a peak in the terrain).</summary>
+        public static bool Impossible(double[] s, double[] h, out double off)
+        {
+            off = 0; int n = h.Length; if (n < 2) return false; double len = math.max(1e-6, s[n - 1] - s[0]);
+            for (int i = 0; i < n; i++)
+            {
+                double d = math.abs(h[i] - math.lerp(h[0], h[n - 1], (s[i] - s[0]) / len)); if (double.IsNaN(d) || double.IsInfinity(d)) { off = double.NaN; return true; }
+                off = math.max(off, d);
+            }
+            return off > FarthestOffLine;
+        }
+
+        /// <summary>
+        /// A road tagged as a bridge by mistake, too short for OverpassSource.CanBeBridge to tell: the land stands over the line between its ends along
+        /// more than half of it (by 3 m, somewhere by 5), and it crosses no water, road or railway. Lifted over that land it stood in the sky
+        /// (Altervikvegen, 228 m long, 64 m up); it lies on the ground.
+        /// </summary>
+        public static bool OverLand(double[] s, double[] ground, bool[] wetAt)
+        {
+            int n = ground.Length, over = 0; if (n < 3) return false; double most = 0, len = math.max(1e-6, s[n - 1] - s[0]);
+            for (int i = 0; i < n; i++)
+            {
+                if (wetAt[i]) return false;
+                double d = ground[i] - math.lerp(ground[0], ground[n - 1], (s[i] - s[0]) / len); if (d > 3) over++; most = math.max(most, d);
+            }
+            return most > 5 && over * 2 > n;
+        }
+
         /// <summary>A ford is a road through the water on purpose: never a bridge by the water rule.</summary>
         public static bool IsFord(Dictionary<string, string> tags) => tags != null && tags.TryGetValue("ford", out var f) && f != "no";
 
