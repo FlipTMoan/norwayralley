@@ -2671,6 +2671,7 @@ screen-wide, one path for WebGPU and WebGL 2.
   mammals' names. The trout answers for the fish and its rings.
 - `GameController.AnimalNames.cs`: in sight = drawn ground along the line, `TileWorld.ClearView` for houses, at most 30 m of wood; the label is
   `HudController.ShowAnimal` (`.animalTag`), 4 s. The log says `animal: NAME, N m away`.
+- A bird's offer also carries its species and sex (`AnimalFound.Bird`, `Sex`): MY BIRDS (2026-12-25, `unity/README.md`).
 
 ### The seasons' birds (2026-12-23, `tasks/plan_20261223_seasonal_birds.md`)
 
