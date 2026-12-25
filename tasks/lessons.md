@@ -2506,3 +2506,6 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   off after a long drive. Try anything that goes back to an earlier place after 5 km, not after 500 m.
 - **Something that lives along a road needs a survey of its whole way, not pictures of where it starts.** The first walkers looked right in every picture; the survey of 170 km of their ways found shoulders 3 m over the ground
   by bridges and shoulders on the next road's carriageway. Ask the ground at every 5 m when the way is built, and keep the survey (`-previewPeople`).
+- **A made-up queue finds the locks a drive never shows.** An hour of simulated traffic at a roadworks light, on a road cut into two ways and with a side road 36 m behind the line, stood still for good twice: the queue held the junction
+  those coming out needed. Rule: anything that makes traffic wait is tried with a joint and a junction inside the queue, and the test asks that cars still pass at the hour's end, not only how many did.
+- **"No place found" must say why.** The first two test starts had no roadworks and one line in the log. Counting the refusals by reason and listing the places that would do turned guessing into choosing.
