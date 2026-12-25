@@ -344,7 +344,7 @@ namespace Rally.Gameplay
         void AskedWorks(float dt)
         {
             if (float.IsNaN(worksAsked) || car == null || flow.Phase == Phase.Loading || Time.unscaledTime < worksAskAt || !WorksDate()) return;
-            if (worksAskUntil == 0f) worksAskUntil = Time.unscaledTime + 60f;
+            if (worksAskUntil == 0f) worksAskUntil = Time.unscaledTime + 30f;
             worksAskAt = Time.unscaledTime + 1f;
             worksPlanner ??= new RoadworksPlanner(roads) { LightsNear = RealLightsNear, KmhAt = p => SpeedLimitAt(new Utm33(p.x, p.y)) };
             worksPlanner.KeepOff.Clear(); worksPlanner.StartsAndFinishes.Clear(); worksPlanner.Refused.Clear();
@@ -353,9 +353,21 @@ namespace Rally.Gameplay
             if (stage != null) { line = new List<double2>(stage.Samples.Length); float s0 = route.Nearest(car.State.Pos.xz, 120f).S; foreach (var p in stage.Samples) if (p.S >= s0) line.Add(new double2(p.E, p.N)); }
             var site = worksPlanner.Ahead(new double2(u.E, u.N), (double2)CarSim.Forward(car.State.Yaw), math.abs(worksAsked), worksAsked < 0f, line);
             if (site == null && Time.unscaledTime < worksAskUntil) return;
+            if (site == null)   // none on the road ahead: the nearest place in the loaded tiles
+            {
+                double best = double.MaxValue;
+                foreach (var kv in overlays)
+                {
+                    if (!kv.Value.SignalsDone) continue;
+                    KeepWorksOff(kv.Key); worksPlanner.StartsAndFinishes.Clear();
+                    var there = worksPlanner.Plan(kv.Key, worksWeek);
+                    double d = there != null ? math.distance(there.Mid, new double2(u.E, u.N)) : 0;
+                    if (d > WorksPutUpClear && d < best) { best = d; site = there; }
+                }
+            }
             float asked = worksAsked;
             worksAsked = float.NaN;
-            if (site == null || !PutUp(site, TileKey.At(TileKind.Coarse, new Utm33(site.Mid.x, site.Mid.y)))) { var why = new System.Text.StringBuilder(); foreach (var kv in worksPlanner.Refused) why.Append($" {kv.Key} {kv.Value}"); RallyLog.Info(FormattableString.Invariant($"roadworks: no place for the test site within 3 km from {asked:0} m ahead (refused:{why})")); return; }
+            if (site == null || !PutUp(site, TileKey.At(TileKind.Coarse, new Utm33(site.Mid.x, site.Mid.y)))) { var why = new System.Text.StringBuilder(); foreach (var kv in worksPlanner.Refused) why.Append($" {kv.Key} {kv.Value}"); RallyLog.Info(FormattableString.Invariant($"roadworks: no place for the test site from {asked:0} m ahead nor in the tiles loaded (refused:{why})")); return; }
             worksPlanned[TileKey.At(TileKind.Coarse, new Utm33(site.Mid.x, site.Mid.y))] = site;
             string At(float s, float lat) { var p = site.At(s, lat); var ll = Proj.ToLatLon(new Utm33(p.x, p.y)); return FormattableString.Invariant($"{ll.Lat:0.000000},{ll.Lon:0.000000}"); }
             RallyLog.Info(FormattableString.Invariant($"roadworks: test site {math.distance(site.Mid, new double2(u.E, u.N)):0} m from the car: line A {At(site.LineA, 1.5f)}, works {At(0, 0)} to {At(site.Length, 0)}, line B {At(site.LineB, -1.5f)}, {site.Length:0} m, {site.PostedKmh} to {site.Kmh} km/h, road {site.Half * 2:0.0} m, cycle {site.Timing.Cycle:0.0} s, green {site.Timing.Green:0} s, all red {site.Timing.AllRed:0.0} s"));
