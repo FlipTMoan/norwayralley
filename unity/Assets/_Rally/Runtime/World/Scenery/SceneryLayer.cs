@@ -472,8 +472,9 @@ namespace Rally.World
     }
 
     /// <summary><see cref="ISceneryWorld"/> over the game's world: the verges' view (<see cref="TileVergeWorld"/>) plus TileWorld's lakes and map features.</summary>
-    public sealed class TileSceneryWorld : ISceneryWorld, IPathWorld, IDisposable
+    public sealed class TileSceneryWorld : ISceneryWorld, IPathWorld, IFarmedLand, IDisposable
     {
+        public bool Farmed(Utm33 p) => world.FarmedAt != null && world.FarmedAt(p);
         public List<RoadWay> PathsAt(Utm33 p) => world.PathsAt?.Invoke(p);
         readonly TileWorld world;
         readonly TileVergeWorld verge;

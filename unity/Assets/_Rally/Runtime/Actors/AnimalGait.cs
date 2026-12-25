@@ -99,6 +99,22 @@ namespace Rally.Actors
             Carriage = 0.06f,
         };
 
+        /// <summary>Cattle: a slow, heavy walk with the head nodding; a clumsy trot (2026-12-25).</summary>
+        public static readonly Style CowStyle = new Style
+        {
+            WalkStride = 1.35f, TrotFrom = 1.9f, TrotStride = 1.9f, GallopFrom = 4f, GallopStride = 2.8f,
+            WalkAmp = 0.28f, TrotAmp = 0.38f, GallopAmp = 0.5f, WalkFold = 0.75f, TrotFold = 0.95f, GallopFold = 1.2f,
+            Carriage = 0.08f, Sway = 0.02f,
+        };
+
+        /// <summary>A horse: a long, even walk, the head nodding.</summary>
+        public static readonly Style HorseStyle = new Style
+        {
+            WalkStride = 1.7f, TrotFrom = 2.3f, TrotStride = 2.6f, GallopFrom = 5f, GallopStride = 4f,
+            WalkAmp = 0.3f, TrotAmp = 0.42f, GallopAmp = 0.55f, WalkFold = 0.95f, TrotFold = 1.2f, GallopFold = 1.3f,
+            Carriage = 0.22f,
+        };
+
         static readonly float4 WalkOffset = new float4(0.25f, 0.75f, 0f, 0.5f);      // LF RF LH RH
         static readonly float4 TrotOffset = new float4(0f, 0.5f, 0.5f, 0f);          // LF with RH, RF with LH
         static readonly float4 GallopOffset = new float4(0.55f, 0.65f, 0.05f, 0.15f); // hinds, then fores
@@ -139,7 +155,7 @@ namespace Rally.Actors
         {
             float3 face = rig.Muzzle - rig.HeadPivot, neck = rig.HeadPivot - rig.NeckPivot;
             float len = math.length(face), steep = 1.2f, facing = math.atan2(-face.y, face.z), a = 0f;
-            for (; a < 1.75f; a += 0.02f)
+            for (; a < rig.MaxGraze; a += 0.02f)
                 if (rig.NeckPivot.y + math.mul(quaternion.RotateX(a), neck).y - len * math.sin(steep) < 0.05f) break;
             return new float2(a, steep - facing - a);
         }
