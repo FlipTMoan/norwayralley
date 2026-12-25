@@ -102,7 +102,10 @@ namespace Rally.Tests.World
             var near = Way(1, 0, 100); var on = Way(2, 100, 400); var aside = Way(3, 300, 420);
             var pieces = new List<NetPiece> { Piece(near, 0, 50, 100), Piece(near, 50, 100, 100), Piece(on, 0, 300, 300), Piece(aside, 0, 120, 120) };
             var target = new List<double[]>(); var fixedH = new List<double[]>(); foreach (var p in pieces) { var g = new double[p.S.Length]; var x = new double[g.Length]; for (int i = 0; i < g.Length; i++) { g[i] = y - 8; x[i] = double.NaN; } target.Add(g); fixedH.Add(x); }
+            pieces[1].Bridge = new bool[pieces[1].S.Length]; pieces[1].Bridge[4] = true; fixedH[1][4] = y - 16;   // a causeway spanned like a bridge, from the sea bed
+            fixedH[1][6] = y - 16;   // fixed by something else (a tunnel mouth)
             var found = RoadNetwork.BridgeApproaches(pieces, target, fixedH);
+            Assert.AreEqual(y - 4.2, fixedH[1][4], 1e-3, "a span on the way up"); Assert.AreEqual(y - 16, fixedH[1][6], 1e-9);
             Assert.AreEqual(y, target[0][0], 1e-3); Assert.AreEqual(y - 3, target[0][10], 1e-3); Assert.AreEqual(target[0][10], target[1][0], 1e-6, "both sides of the border"); Assert.AreEqual(y - 6, target[2][0], 1e-3);
             Assert.AreEqual(y - 8, target[2][8], 1e-3, "the ground, once it is within the slope"); Assert.AreEqual(y - 8, target[3][0], 1e-3); Assert.IsFalse(found.ContainsKey(3));
         }

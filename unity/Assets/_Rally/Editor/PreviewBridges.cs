@@ -146,7 +146,7 @@ namespace Rally.Editor
                 var ss = l.Samples; if (ss == null || l.Kind == "service" || l.Kind == "track") continue;
                 for (int i = 0; i + 2 < ss.Count; i++)
                 {
-                    if (ss[i].Tunnel || ss[i + 2].Tunnel || ss[i].Bridge && ss[i + 2].Bridge) continue;
+                    if (ss[i].Tunnel || ss[i + 2].Tunnel) continue;   // (decks that go on count too: a causeway in the sea is spanned like one)
                     var d = (float2)(ss[i + 1].P - end); if (math.length(d) > 100 || math.abs(d.x * dir.y - d.y * dir.x) > 12 || math.dot(d, dir) < -3) continue;
                     float g = math.abs(ss[i + 2].RoadY - ss[i].RoadY) / math.max(1, ss[i + 2].S - ss[i].S); if (g > worst) { worst = g; way = l.Id; }
                 }

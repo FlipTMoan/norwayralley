@@ -1538,7 +1538,9 @@ namespace Rally.Roads
             }
             for (int pi = 0; pi < pieces.Count; pi++)
                 if (found.TryGetValue(pieces[pi].Way, out var l))
-                    for (int i = 0; i < target[pi].Length; i++) if (double.IsNaN(fixedH[pi][i])) target[pi][i] = Approach(target[pi][i], pieces[pi].S[i], pieces[pi].RawLength, l);
+                    for (int i = 0; i < target[pi].Length; i++)
+                        if (double.IsNaN(fixedH[pi][i])) target[pi][i] = Approach(target[pi][i], pieces[pi].S[i], pieces[pi].RawLength, l);
+                        else if (pieces[pi].Bridge != null && pieces[pi].Bridge[i]) fixedH[pi][i] = Approach(fixedH[pi][i], pieces[pi].S[i], pieces[pi].RawLength, l);   // a causeway the terrain model has under water, spanned like a bridge (Lepsøybrua: the road began 16 m under the deck's end)
             return found;
         }
 
