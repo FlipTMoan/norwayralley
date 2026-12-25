@@ -35,6 +35,8 @@ namespace Rally.Vehicle
         public const float CarRadius = 1.05f;          // car.js:37 — the car as a disc, for house walls
         public const float WallBounce = 0.25f;         // car.js:38 — how much of the speed into a wall comes back
         public const float WallScrape = 0.85f;         // car.js:39 — speed kept after a hit
+        /// <summary>From this speed into a wall (m/s) a hit costs all of <see cref="WallScrape"/>; a car that only leans on a wall slides along it.</summary>
+        public const float WallFull = 4f;
         public const int Reverse = 0;                  // car.js:44
         public const float ShiftTime = 0.24f;          // car.js:51
         /// <summary>Share of torque and power a turbo engine makes with no boost (CarSpec.TurboLag &gt; 0).</summary>
@@ -952,7 +954,7 @@ namespace Rally.Vehicle
 
         /// <summary>
         /// car.js:1172–1181, the wall rule shared by the CPU box test and the PhysX path: move out along the
-        /// normal, reflect WallBounce of the speed into the wall, keep WallScrape of the rest, log the crash.
+        /// normal, reflect WallBounce of the speed into the wall, keep WallScrape of the rest (all of it when the car only leans on the wall), log the crash.
         /// Returns the speed that went into the wall (0 when the car was already leaving it).
         /// </summary>
         public static float ApplyWallHit(ref CarState s, float2 normal, float depth)
@@ -962,10 +964,13 @@ namespace Rally.Vehicle
             float vn = s.Vel.x * normal.x + s.Vel.y * normal.y;
             if (vn >= 0f) return 0f;
             s.Vel -= normal * vn * (1f + WallBounce);
-            s.Vel *= WallScrape;
+            // By how hard it was: this runs every frame of a contact, and a touch at walking pace used to cost 15 % each time, so a car resting against a tunnel
+            // wall got no further than 6 km/h at full gas (Bjørvika, 59.8998, 10.7573).
+            float hard = math.saturate(-vn / WallFull);
+            s.Vel *= math.lerp(1f, WallScrape, hard * hard);   // squared: dragging along a railing at 1 km/h into it took a car from 60 to 20 km/h in 15 s (Storseisundbrua)
             s.Crash = math.max(s.Crash, -vn);
             s.LandingImpact = math.max(s.LandingImpact, math.clamp(-vn / 15f, 0f, 1f));
-            s.YawVel *= 0.5f;
+            s.YawVel *= math.lerp(1f, 0.5f, hard);
             return -vn;
         }
 

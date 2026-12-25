@@ -27,6 +27,8 @@ namespace Rally.World
 
         public int Vertices => pos.Count;
         public int Triangles => idx.Count / 3;
+        /// <summary>Every triangle's corners (tests: what stands where).</summary>
+        public IEnumerable<float3> Corners() { foreach (var p in pos) yield return p; }
         public void Clear() { pos.Clear(); nrm.Clear(); col.Clear(); uv0.Clear(); uv1.Clear(); idx.Clear(); Lights.Clear(); rotor = default; rotorAxis = default; rotorReach = 0; }
 
         /// <summary>Following parts turn about <paramref name="hub"/> on a horizontal axis looking along <paramref name="yaw"/> (until <see cref="EndRotor"/>).</summary>

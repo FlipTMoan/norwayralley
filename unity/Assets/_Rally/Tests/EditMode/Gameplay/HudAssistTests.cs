@@ -67,7 +67,7 @@ namespace Rally.Tests.Edit.Gameplay
             Assert.IsFalse(SpeedLimitRule.Over(200f, 0), "no limit known");
         }
 
-        // ---- RECOVER ----
+        // ---- TO ROAD (RECOVER until 2026-12-25) ----
 
         [Test]
         public void RecoverPoseIsTheRightLaneAlongTheGuide()
@@ -179,10 +179,11 @@ namespace Rally.Tests.Edit.Gameplay
                 var rows = WelcomeCard.Controls(k);
                 Assert.That(rows.Count, Is.InRange(5, 8), $"{k}: short");
                 bool recover = false;
-                foreach (var (what, how) in rows) { Assert.IsNotEmpty(how); if (what.StartsWith("Recover")) recover = true; }
-                Assert.IsTrue(recover, $"{k} names RECOVER");
+                foreach (var (what, how) in rows) { Assert.IsNotEmpty(how); if (what.Contains("back to the")) recover = true; }
+                Assert.IsTrue(recover, $"{k} names RECOVER or TO ROAD");
             }
             StringAssert.Contains("Backspace", string.Join(" ", WelcomeCard.Controls(InputKind.Keyboard)));
+            CollectionAssert.Contains(WelcomeCard.Controls(InputKind.Touch), ("Repaired, back to the start", "RECOVER, top row"), "RECOVER is the start, not the road (owner 2026-12-25)");
             StringAssert.Contains("View", string.Join(" ", WelcomeCard.Controls(InputKind.Gamepad)));
             var tilt = string.Join(" ", WelcomeCard.Controls(InputKind.Touch, true));   // STEERING: TILT (owner 2026-12-13)
             StringAssert.Contains("tilt the phone", tilt);

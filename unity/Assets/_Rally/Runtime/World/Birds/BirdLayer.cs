@@ -400,6 +400,10 @@ namespace Rally.World
             BirdSpecies.Waxwing => (25f, 60f, 10f, 20f, 12f),
             BirdSpecies.Osprey or BirdSpecies.CommonBuzzard or BirdSpecies.RoughLeggedBuzzard => (45f, 110f, 35f, 90f, 9f),
             BirdSpecies.Goshawk => (60f, 140f, 25f, 60f, 13f),
+            BirdSpecies.HenHarrier => (50f, 110f, 3f, 9f, 8f),   // quartering low on raised wings
+            BirdSpecies.Merlin => (40f, 110f, 4f, 14f, 15f),
+            BirdSpecies.Gyrfalcon => (80f, 180f, 25f, 70f, 16f),
+            BirdSpecies.Hobby => (35f, 90f, 12f, 40f, 14f),
             BirdSpecies.Gannet => (60f, 160f, 12f, 30f, 14f),
             BirdSpecies.Guillemot => (70f, 160f, 5f, 9f, 17f),
             BirdSpecies.LongTailedSkua => (40f, 100f, 6f, 20f, 11f),
@@ -523,7 +527,7 @@ namespace Rally.World
         /// </summary>
         static float OnCrown(BirdSpecies s, float crown, float height, ref float up)
         {
-            float low = s == BirdSpecies.Raven || s == BirdSpecies.HawkOwl || s == BirdSpecies.Cuckoo || s == BirdSpecies.Goshawk || s == BirdSpecies.GreatGreyShrike || s == BirdSpecies.Whinchat || s == BirdSpecies.ReedBunting ? 0.97f : s == BirdSpecies.Waxwing || s == BirdSpecies.Starling ? 0.74f : 0.55f;
+            float low = s == BirdSpecies.Raven || s == BirdSpecies.HawkOwl || s == BirdSpecies.PygmyOwl || s == BirdSpecies.GreatGreyOwl || s == BirdSpecies.Cuckoo || s == BirdSpecies.Goshawk || s == BirdSpecies.GreatGreyShrike || s == BirdSpecies.Whinchat || s == BirdSpecies.ReedBunting ? 0.97f : s == BirdSpecies.Waxwing || s == BirdSpecies.Starling ? 0.74f : 0.55f;
             up = math.lerp(low, 0.98f, up);
             float k = (up - 0.5f) / 0.5f;
             return crown * (crown > 0.2f * height ? 0.3f * math.sqrt(1f - k * k) : 0.8f * (1f - up) / 0.4f);   // well in from the dome: the drawn birches are thin, and a bird past the last twig hangs in the air; TileBirdWorld.Tree: 0.24 × the height for a broadleaf tree, 0.14–0.16 for a conifer

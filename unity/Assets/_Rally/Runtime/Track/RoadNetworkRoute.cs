@@ -14,8 +14,9 @@ namespace Rally.Track
     {
         readonly RoadGraph roads;
         readonly RoutePose start;
+        readonly Utm33 startUtm;   // the scene's origin moves every 2 km: the start's place is kept on the map
 
-        public RoadNetworkRoute(RoadGraph roads, RoutePose start) { this.roads = roads; this.start = start; }
+        public RoadNetworkRoute(RoadGraph roads, RoutePose start) { this.roads = roads; this.start = start; startUtm = FloatingOrigin.ToUtm(start.XZ); }
 
         public string Name => roads.Name;
         public float Length => 0f;
@@ -35,8 +36,8 @@ namespace Rally.Track
             };
         }
 
-        public RoutePose StartPose() => start;
+        public RoutePose StartPose() { var p = start; p.XZ = FloatingOrigin.ToWorldXZ(startUtm); return p; }
         /// <summary>A network has no line: the start pose, so callers that need "somewhere on the road" get one.</summary>
-        public RoutePose SampleAtDistance(float s) => start;
+        public RoutePose SampleAtDistance(float s) => StartPose();
     }
 }

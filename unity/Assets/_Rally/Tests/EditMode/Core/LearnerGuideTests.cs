@@ -72,6 +72,24 @@ namespace Rally.Tests.Edit.Core
             Assert.AreEqual(0f, a.Brake);
         }
 
+        /// <summary>A cyclist at the right-hand edge (owner 2026-12-25): the guide pulls round him, never at him, and brakes behind him where there is no way round.</summary>
+        [Test]
+        public void SomebodyAtTheEdgeIsGoneRoundNotSteeredAt()
+        {
+            bool At(float2 p) => math.abs(p.y - 10f) < 3.4f && math.abs(p.x - 2.8f) < 0.95f;
+            var g = new LearnerGuide { Avoid = At };
+            LearnerAssist a = default;
+            for (int i = 0; i < 30; i++) a = g.Before(Car(2f, 0f, 0f, 14f), Straight, 1f / 60f);
+            Assert.Less(a.Steer, -0.1f, "driven straight at him: pulled left, round him");
+            Assert.IsTrue(math.all(a.Push == 0f), "the kerb does not hold a wheel at a person");
+            g = new LearnerGuide { Avoid = At };
+            for (int i = 0; i < 30; i++) a = g.Before(Car(-1.5f, 0f, 0f, 14f), Straight, 1f / 60f);
+            Assert.AreEqual(0f, a.Steer, 1e-3f, "passing with room: left alone");
+            g = new LearnerGuide { Avoid = p => math.abs(p.y - 10f) < 3.4f };
+            for (int i = 0; i < 30; i++) a = g.Before(Car(0f, 0f, 0f, 14f), Straight, 1f / 60f);
+            Assert.Greater(a.Brake, 0.1f, "no way round: brakes");
+        }
+
         [Test]
         public void ATurnIntoASideRoadIsNotFought()
         {

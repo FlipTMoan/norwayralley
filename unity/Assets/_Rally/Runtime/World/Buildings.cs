@@ -228,7 +228,7 @@ namespace Rally.World
             if (features == null || (features.Buildings.Count == 0 && points.Count == 0)) { done(set); yield break; }
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var origin = key.Origin;
-            var region = HouseStyles.RegionAt(Proj.ToLatLon(origin + new double2(key.SizeM / 2, key.SizeM / 2)));
+            var middle = Proj.ToLatLon(origin + new double2(key.SizeM / 2, key.SizeM / 2)); var region = HouseStyles.RegionAt(middle); float treeLine = LandcoverSplat.TreeLine(middle.Lat);
             var b = new Builder();
             var ring = new List<float2>(32); var face = new List<float3>(32); var fuv = new List<float2>(32);
             var parts = new List<RoofPart>(8); var scratchQ = new List<float2>(32); var scratchX = new List<float>(32); var scratchY = new List<float>(16); var scratch2 = new List<float2>(32); var scratchTris = new List<int>(64);
@@ -300,6 +300,7 @@ namespace Rally.World
                 // heights first, then OSM height, then levels, then the style's guess; a trusted roof sets the shape, pitch and ridge.
                 var dom = MeasuredRoof.Of(poly.Tags);
                 MeasuredRoof.Restyle(ref style, dom, width / 2);
+                HouseStyles.Rural(ref style, poly.Id, poly.Tags, h, treeLine);   // turf and browns in the mountains, red farms with a white main house (2026-12-24)
                 Landmarks.Restyle(Landmarks.TypeOf(poly.Tags), poly.Id, ref style);   // tier S landmarks: Bryggen, Stiftsgården … (plan_20261214_landmarks)
                 float eaves = dom.Heights ? math.min(dom.Eaves, 200f) : TaggedEaves(poly.Tags, out var tagged) ? tagged : HouseStyles.EavesFor(style);
                 bool flat = style.Shape == RoofShape.Flat;

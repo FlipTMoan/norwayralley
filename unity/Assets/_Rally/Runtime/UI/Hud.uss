@@ -21,7 +21,7 @@
 .raceTag { position: absolute; translate: -50% -100%; font-size: 12px; -unity-font-style: bold; color: rgb(255, 255, 255); padding: 1px 5px; margin: 0; background-color: rgba(0, 0, 0, 0.45); border-radius: 3px; }
 .narrow .raceTag { font-size: 10px; }
 /* The name of a clicked bird or mammal, over it for 4 s (GameController.AnimalNames.cs). */
-.animalTag { position: absolute; translate: -50% -100%; font-size: 15px; -unity-font-style: bold; white-space: nowrap; color: rgb(255, 255, 255); padding: 3px 9px; margin: 0; background-color: rgba(10, 16, 24, 0.82); border-radius: 4px; border-left-width: 3px; border-left-color: rgb(255, 196, 64); }
+.animalTag { position: absolute; translate: -50% -100%; font-size: 15px; -unity-font-style: bold; white-space: nowrap; -unity-text-align: middle-center; color: rgb(255, 255, 255); padding: 3px 9px; margin: 0; background-color: rgba(10, 16, 24, 0.82); border-radius: 4px; border-left-width: 3px; border-left-color: rgb(255, 196, 64); }
 .narrow .animalTag { font-size: 13px; }
 .narrow .turnArrow { width: 42px; height: 42px; }
 .narrow .noteDist { font-size: 16px; }
@@ -101,6 +101,8 @@
 .hudButtons { position: absolute; top: 12px; left: 230px; flex-direction: row; align-items: center; }
 .narrow .hudButtons { top: 50px; left: 12px; right: 92px; }   /* right: room for the pace-note arrow (.narrow .turnBox) */
 .menu .hudButtons { top: 12px; left: 12px; }
+.roadButton { display: none; }   /* TO ROAD: only while the car is stuck off the road */
+.roadButton.on { display: flex; }
 .menu .drivingHud { display: none; }
 .quickBar { position: absolute; top: 44px; left: 230px; flex-direction: row; flex-wrap: wrap; align-items: center; display: none;
     padding: 4px 6px; background-color: rgba(0, 0, 0, 0.7); border-radius: 4px; max-width: 760px; right: 116px; }   /* right: never over the pace-note arrow */
@@ -205,6 +207,7 @@
 .touchButton { width: 84px; height: 84px; margin: 6px; font-size: 16px; background-color: rgba(0, 0, 0, 0.45); color: rgb(255, 196, 64); border-width: 2px; border-color: rgba(255, 196, 64, 0.7); border-radius: 42px; }
 .holding #speedUnit, .holding .speedDialUnit { color: rgb(110, 230, 120); -unity-font-style: bold; }
 .holding #touchThrottle, .holding #tiltGas { color: rgb(110, 230, 120); border-color: rgb(110, 230, 120); }
+.touchButton.ignition { font-size: 12px; -unity-text-align: middle-center; }
 .touchButton.held { background-color: rgba(255, 196, 64, 0.55); color: rgb(20, 20, 20); }
 /* Tilt steering (SETTINGS > STEERING: TILT, .tilt on the HUD root; owner 2026-12-13): no steer buttons; a big BRAKE circle at
    the left edge with DRIFT beside it, a big GAS circle at the right edge; the middle stays free for the dial. */
@@ -220,11 +223,12 @@
 .helpBar { flex-direction: row; align-items: center; flex-shrink: 0; margin-bottom: 6px; }
 .helpTitle { font-size: 16px; color: rgb(255, 196, 64); margin-right: 12px; }
 .helpHint { font-size: 10px; color: rgb(170, 170, 170); }
+.narrow .helpBar .helpHint { display: none; }   /* a phone has no keys to name, and the red X needs the room */
 .helpScroll { flex-grow: 1; flex-shrink: 1; }
 .helpHead { font-size: 12px; color: rgb(255, 196, 64); margin-top: 10px; margin-bottom: 3px; }
 .helpText { font-size: 11px; color: rgb(225, 225, 225); white-space: normal; }
 .helpRow { flex-direction: row; }
-.helpCell { font-size: 11px; color: rgb(225, 225, 225); width: 22%; padding: 1px 0; }
+.helpCell { font-size: 11px; color: rgb(225, 225, 225); width: 22%; padding: 1px 6px 1px 0; white-space: normal; }
 .helpCellHead { color: rgb(255, 196, 64); font-size: 10px; }
 .helpCol0 { width: 34%; }
 .helpKey.helpCol0 { width: 22%; color: rgb(255, 196, 64); }
@@ -439,6 +443,48 @@
 .top10RouteButton { -unity-text-align: middle-left; white-space: normal; margin: 2px 0; }
 .top10Empty { font-size: 12px; color: rgb(190, 190, 190); white-space: normal; margin: 8px 0; }
 #nameField > .unity-text-field__input { background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-color: rgb(255, 196, 64); }
+
+/* MY BIRDS (owner 2026-12-25; UI/BirdListView): the checklist's rows are 42 px high, 68 for a finger (.touch, or a narrow screen: 40 px on a phone; BirdListView.RowHeight). */
+.birdPanel { height: 90%; background-color: rgb(10, 12, 16); }
+.birdWarning { display: none; font-size: 12px; color: rgb(255, 150, 130); white-space: normal; margin: 0 0 4px 0; }
+.birdTools { flex-wrap: wrap; flex-shrink: 0; margin-bottom: 4px; }
+.birdSearch { width: 220px; flex-grow: 1; max-width: 420px; }
+.birdText { margin: 4px 0; min-height: 36px; flex-shrink: 1; }
+.birdText .unity-base-text-field__input { background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 255, 255); border-width: 1px; border-radius: 4px; border-color: rgba(255, 196, 64, 0.6); font-size: 14px; }
+.birdText .unity-base-text-field__input--placeholder, .birdText.unity-base-text-field--placeholder .unity-base-text-field__input,
+.birdText .unity-base-text-field__input--placeholder > TextElement, .birdText .unity-base-text-field__input--placeholder .unity-text-element { color: rgba(255, 255, 255, 0.45); }
+.birdList { flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
+.birdList .unity-collection-view__item, .birdList .unity-collection-view__item:hover { background-color: rgba(0, 0, 0, 0); padding: 0; }   /* the theme's hover is light grey */
+.birdRow { flex-direction: row; align-items: center; height: 42px; border-bottom-width: 1px; border-color: rgba(255, 255, 255, 0.08); }
+.birdHead { font-size: 12px; color: rgb(255, 196, 64); -unity-font-style: bold; align-self: flex-end; flex-shrink: 1; white-space: normal; margin: 0 0 4px 0; padding: 0; }
+.birdTick { width: 38px; height: 38px; flex-shrink: 0; margin: 0 6px 0 0; padding: 0; background-color: rgba(0, 0, 0, 0); border-width: 0; align-items: center; justify-content: center; }
+.birdMark { width: 22px; height: 22px; border-width: 2px; border-radius: 4px; border-color: rgb(150, 150, 150); }
+.birdRow.seen .birdMark { background-color: rgb(120, 220, 130); border-color: rgb(120, 220, 130); }
+.birdOpen { flex-grow: 1; flex-shrink: 1; flex-basis: 0; height: 100%; margin: 0; padding: 0 4px; background-color: rgba(0, 0, 0, 0); border-width: 0; justify-content: center; overflow: hidden; -unity-text-align: middle-left; }
+.birdOpen:hover, .birdTick:hover { background-color: rgba(255, 196, 64, 0.12); }
+.birdNames { flex-direction: row; align-items: flex-end; }
+.birdNo { font-size: 14px; color: rgb(190, 190, 190); -unity-font-style: bold; margin: 0 10px 0 0; padding: 0; white-space: nowrap; }
+.birdEn { font-size: 12px; color: rgb(170, 170, 170); margin: 0; padding: 0; white-space: nowrap; }
+.birdRow.seen .birdNo { color: rgb(255, 255, 255); }
+.birdRow.seen .birdEn { color: rgb(220, 220, 220); }
+.birdInfo { font-size: 11px; color: rgb(190, 190, 190); margin: 1px 0 0 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.birdCard { padding: 8px 10px; margin: 0 0 8px 0; background-color: rgba(255, 255, 255, 0.05); border-width: 1px; border-color: rgba(255, 196, 64, 0.35); border-radius: 6px; flex-shrink: 0; }
+.birdCard .birdInfo { white-space: normal; font-size: 12px; }
+.birdLabel { width: 56px; flex-shrink: 0; font-size: 11px; color: rgb(255, 196, 64); margin: 0; padding: 0; }
+.birdField .birdText { flex-grow: 1; }
+.birdButtons { flex-wrap: wrap; }
+.teamAction.birdDelete { border-color: rgb(235, 90, 70); color: rgb(255, 140, 120); }
+.birdDeleteAll { align-self: flex-end; flex-shrink: 0; margin: 6px 0 0 0; }
+.touch .birdRow, .narrow .birdRow { height: 68px; }
+.touch .birdTick, .narrow .birdTick { width: 66px; height: 66px; }
+.touch .birdMark, .narrow .birdMark { width: 32px; height: 32px; }
+.touch .birdPanel .teamAction, .narrow .birdPanel .teamAction, .touch .birdText, .narrow .birdText, .touch .birdPanel .smallButton, .narrow .birdPanel .smallButton { min-height: 66px; }
+.touch .birdPanel .teamAction, .narrow .birdPanel .teamAction, .narrow .birdPanel .smallButton, .touch .birdPanel .smallButton { font-size: 16px; }
+.touch .birdPanel .closeX, .narrow .birdPanel .closeX { width: 66px; height: 66px; font-size: 26px; }
+.touch .birdNo, .narrow .birdNo, .touch .birdText .unity-base-text-field__input, .narrow .birdText .unity-base-text-field__input { font-size: 20px; }
+.touch .birdEn, .narrow .birdEn { font-size: 17px; }
+.touch .birdInfo, .narrow .birdInfo, .touch .birdCard .birdInfo, .narrow .birdCard .birdInfo, .touch .birdHead, .narrow .birdHead, .touch .birdLabel, .narrow .birdLabel, .touch .birdWarning, .narrow .birdWarning, .touch .birdPanel .top10Summary, .narrow .birdPanel .top10Summary { font-size: 16px; }
+.touch .birdLabel, .narrow .birdLabel { width: 70px; }
 
 /* TEAM (owner 2026-12-17): the start screen's TEAM button opens a popup like SETTINGS (host / join, the room code with COPY CODE and
    COPY LINK, one row per player: paint, name, car, connection, place, health bar and %, finish), LEAVE ROOM; Y (d-pad up, the TEAM

@@ -27,6 +27,10 @@ namespace Rally.Gameplay
         public const float RedLightPenaltySeconds = 10f;
         /// <summary>Red lights run this stage.</summary>
         public int RedLights { get; private set; }
+        /// <summary>Hitting a cyclist or a pedestrian (owner 2026-12-25: "add significant time penalty"): three times a moose.</summary>
+        public const float PersonHitPenaltySeconds = 60f;
+        /// <summary>Cyclists and pedestrians hit this stage (counted in learner mode and free drive too).</summary>
+        public int PeopleHit { get; private set; }
         /// <summary>Penalty for driving off the road (2026-12-02, wear on the car): seconds per km, counted per metre.</summary>
         public const float OffroadSecondsPerKm = 10f;
         /// <summary>Metres driven off the road this stage while racing.</summary>
@@ -68,7 +72,7 @@ namespace Rally.Gameplay
             if (StartWanted) { StartWanted = false; StartEngine(); }
         }
         /// <summary>A new stage arrives mid-room (host hand-over): back to Loading so the start screen returns until the world is ready.</summary>
-        public void Reload() { Paused = false; StartWanted = false; FreeDrive = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Loading); }
+        public void Reload() { Paused = false; StartWanted = false; FreeDrive = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; PeopleHit = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Loading); }
         /// <summary>
         /// Paused on the start screen (owner 2026-12-10: "going to menu and settings resets the drive to the start, just continue
         /// from where the car was"): MENU / Esc while driving keeps the car where it stands and the clock where it was; START ENGINE
@@ -82,7 +86,7 @@ namespace Rally.Gameplay
             if (Phase == Phase.Racing || (Phase == Phase.Intro && Paused)) { Paused = true; Set(Phase.Intro); return; }
             ResetToLine();
         }
-        void ResetToLine() { Paused = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Intro); }
+        void ResetToLine() { Paused = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; PeopleHit = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Retired = false; Splits.Clear(); Hits.Clear(); Set(Phase.Intro); }
         /// <summary>START ENGINE / Enter: the countdown on the start screen; while loading it waits for the world (<see cref="StartWanted"/>).</summary>
         public void StartEngine()
         {
@@ -99,7 +103,7 @@ namespace Rally.Gameplay
             if (Phase != Phase.Intro) return;
             StageTime = Math.Max(0f, stageTime); PenaltyTime = Math.Max(0f, penaltyTime); Paused = true;
         }
-        public void Restart() { Paused = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Splits.Clear(); Hits.Clear(); Countdown = CountdownSeconds; Set(Phase.Countdown); }
+        public void Restart() { Paused = false; StageTime = 0; PenaltyTime = 0; NearMisses = 0; RedLights = 0; PeopleHit = 0; OffroadMetres = 0; Recoveries = 0; Repair.Reset(); Splits.Clear(); Hits.Clear(); Countdown = CountdownSeconds; Set(Phase.Countdown); }
 
         public void Update(float dt)
         {
@@ -132,11 +136,18 @@ namespace Rally.Gameplay
         /// <summary>R after <see cref="ContinueFree"/>: the route again (the line, its clock).</summary>
         public void BackToStage() => FreeDrive = false;
 
-        /// <summary>An animal/pedestrian hit: time penalty here (none in free drive: no clock), damage through CarController.HitAnimal.</summary>
+        /// <summary>An animal hit: time penalty here (none in free drive: no clock), damage through CarController.HitAnimal.</summary>
         public void OnHit(ActorHit hit)
         {
             Hits.Add(hit);
             if (!FreeDrive) AddPenalty(hit.PenaltySeconds);
+        }
+
+        /// <summary>A cyclist or a pedestrian hit: counted, and <see cref="PersonHitPenaltySeconds"/> onto the clock (none in free drive: no clock).</summary>
+        public void OnPersonHit()
+        {
+            PeopleHit++;
+            if (!FreeDrive) AddPenalty(PersonHitPenaltySeconds);
         }
 
         /// <summary>The car ran a red light (racing only): <see cref="RedLightPenaltySeconds"/> onto the clock.</summary>

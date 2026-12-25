@@ -214,7 +214,8 @@ namespace Rally.Tests.World
         [Test]
         public void Hardangerbrua_OldRules_PortalStoodHighOverTheDeck()
         {
-            var net = BuildWith(false, false);
+            BridgeTable.On = false;   // and the deck's ends on the terrain model's ground, not at the survey (2026-12-25)
+            RoadNetwork net; try { net = BuildWith(false, false); } finally { BridgeTable.On = true; }
             var chain = ChainOf(net);
             var link = chain[4].line;
             Assert.Greater(link[link.Count - 1].h - link[0].h, 10, "before 2026-12-18: the 13 m link climbed 18 m from the deck to Vallaviktunnelen's portal");

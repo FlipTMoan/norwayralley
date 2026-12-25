@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using Rally.Core;
@@ -24,19 +25,66 @@ namespace Rally.World
         readonly static List<float2> pts = new List<float2>();
         readonly static List<float2> across = new List<float2>();
 
-        public static void Build(Features f, Utm33 tileOrigin, float size, List<PowerPole> poles, List<WireSpan> wires, List<CarveSegment> roads = null)
+        public static void Build(Features f, Utm33 tileOrigin, float size, List<PowerPole> poles, List<WireSpan> wires, List<CarveSegment> roads = null, Func<float2, bool> water = null, Func<float2, float> ground = null)
         {
-            var e = Steps(f, tileOrigin, size, poles, wires, roads);
+            var e = Steps(f, tileOrigin, size, poles, wires, roads, water, ground);
             while (e.MoveNext()) { }
         }
 
         /// <summary>Mapped poles looked at between two steps of <see cref="Steps"/>.</summary>
         const int PolesPerStep = 120;
 
-        /// <summary><see cref="Build"/> in steps of about <see cref="PolesPerStep"/> mapped and added poles (SceneryLayer runs ~1.5 ms of steps a frame); the same result.</summary>
-        public static IEnumerator Steps(Features f, Utm33 tileOrigin, float size, List<PowerPole> poles, List<WireSpan> wires, List<CarveSegment> roads = null)
+        /// <summary>A conductor passes at least this (m) over a bridge deck, or this far under it.</summary>
+        public const float OverDeck = 8f, UnderDeck = 5f;
+        /// <summary>Spans left without wires in the last <see cref="Steps"/>: they would hang across a bridge deck.</summary>
+        public static int SpansOverDecks;
+        /// <summary>A conductor hangs at least this far (m) over water.</summary>
+        public const float OverWater = 5f;
+
+        /// <summary>
+        /// No pole in the water (owner 2026-12-25, Hardangerfjorden: towers evenly between two mapped ones stood in the fjord): the wires hang
+        /// in one longer span from shore to shore, as they do. A mapped point in open water is a bend of the drawn line, not a pole.
+        /// </summary>
+        static void OutOfWater(List<float2> pts, List<float2> across, Func<float2, bool> water)
         {
-            poles.Clear(); wires.Clear(); placed.Clear();
+            for (int i = pts.Count - 1; i >= 0; i--) if (water(pts[i])) { pts.RemoveAt(i); across.RemoveAt(i); }
+        }
+
+        /// <summary>The sag a span may have, or NaN when its wires would hang in the room over (<see cref="OverDeck"/>) or just under a bridge deck it crosses, however tight.</summary>
+        static float SagOverDecks(float2 a, float2 b, float ya, float yb, float sag, List<CarveSegment> roads)
+        {
+            var d = b - a;
+            foreach (var sg in roads)
+            {
+                if ((sg.Flags & CarveSegment.DeckOnly) == 0) continue;
+                var e = sg.B - sg.A; float den = d.x * e.y - d.y * e.x; if (math.abs(den) < 1e-3f) continue;
+                var w = sg.A - a; float t = (w.x * e.y - w.y * e.x) / den, u = (w.x * d.y - w.y * d.x) / den, wide = sg.HalfWidth / math.max(1f, math.length(e));
+                if (t < 0 || t > 1 || u < -wide || u > 1 + wide) continue;
+                float line = math.lerp(ya, yb, t), hang = 4 * t * (1 - t), deck = math.lerp(sg.Ha, sg.Hb, math.saturate(u));
+                if (line - sag * hang > deck + OverDeck || line < deck - UnderDeck) continue;
+                if (line < deck + OverDeck) return float.NaN;
+                sag = math.min(sag, (line - deck - OverDeck) / math.max(hang, 1e-3f));
+            }
+            return sag;
+        }
+
+        /// <summary>The sag a span may have to hang <see cref="OverWater"/> over the water it crosses, or NaN when it cannot, however tight.</summary>
+        static float SagOverWater(float2 a, float2 b, float ya, float yb, float sag, Func<float2, bool> water, Func<float2, float> ground)
+        {
+            int n = math.clamp((int)(math.distance(a, b) / 40f), 1, 40); if (n < 3) return sag;   // an ordinary span: its poles are high enough
+            for (int i = 1; i < n; i++)
+            {
+                float t = i / (float)n; var p = math.lerp(a, b, t); if (!water(p)) continue;
+                float room = math.lerp(ya, yb, t) - ground(p) - OverWater; if (room < 0) return float.NaN;
+                sag = math.min(sag, room / (4 * t * (1 - t)));
+            }
+            return sag;
+        }
+
+        /// <summary><see cref="Build"/> in steps of about <see cref="PolesPerStep"/> mapped and added poles (SceneryLayer runs ~1.5 ms of steps a frame); the same result.</summary>
+        public static IEnumerator Steps(Features f, Utm33 tileOrigin, float size, List<PowerPole> poles, List<WireSpan> wires, List<CarveSegment> roads = null, Func<float2, bool> water = null, Func<float2, float> ground = null)
+        {
+            poles.Clear(); wires.Clear(); placed.Clear(); SpansOverDecks = 0;
             if (f?.PowerLines == null) yield break;
             index.Set(roads);
             yield return null;
@@ -47,6 +95,7 @@ namespace Rally.World
                 if (line.Points == null || line.Points.Count < 2) continue;
                 bool tower = SceneryRules.IsTransmission(line.Kind);
                 Poles(line.Points, tileOrigin, tower, pts, across);
+                if (water != null) OutOfWater(pts, across, water);
                 if (roads != null && roads.Count > 0) OffRoads(pts, across, tower, index);
                 // One tower for two lines (owner 2026-12-14): a pole within SharedPole of another line's pole is that pole, wires and all.
                 shared.Clear();
@@ -69,6 +118,13 @@ namespace Rally.World
                     float span = math.distance(pts[i], pts[i + 1]);
                     if (span < 1f) continue;
                     float sag = SceneryRules.Sag(span, tower);
+                    if (ground != null && roads != null)
+                    {
+                        sag = SagOverDecks(pts[i], pts[i + 1], ground(pts[i]) + h, ground(pts[i + 1]) + h, sag, roads);
+                        if (float.IsNaN(sag)) { SpansOverDecks++; continue; }
+                        if (water != null) sag = SagOverWater(pts[i], pts[i + 1], ground(pts[i]) + h, ground(pts[i + 1]) + h, sag, water, ground);
+                        if (float.IsNaN(sag)) continue;
+                    }
                     int segs = math.clamp((int)math.ceil(span / 12f), 2, 16);
                     foreach (float o in offsets)
                         wires.Add(new WireSpan

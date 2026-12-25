@@ -1,6 +1,6 @@
 # Test spots: owner reports turned into general rules
 
-Updated 2026-12-23. Every spot the owner reports is fixed as a rule for its whole class. That rule is then checked here and at
+Updated 2026-12-24. Every spot the owner reports is fixed as a rule for its whole class. That rule is then checked here and at
 similar spots, using the survey across the standard areas. After any change to that kind of object, re-check the spots of
 the same kind. Agents add a row when they take a spot report.
 
@@ -153,3 +153,29 @@ Look checks: `PreviewShots.Run -previewLive -previewViews NAME` (`Editor/Preview
 | 59.94785, 6.58402 (camera 59.94815, 6.58392 at 199 m a.s.l.) | Låtefossen, Rv13 | Drawn as nothing (not in the poi data); calm green river surface up the fall | A named fall has its own bed: no calm water, ribbon or trees in it; water fills the bed, does not climb its walls | `NatureTests`; view LÅTEFOSSEN | fixed |
 | 58.98757, 6.18871 | Preikestolen | The edge was a rounded slope; first try: black blots where the terrain's coarse shadow fell on the new rock | Drawn cliffs look up their shadow some metres towards the sun, and give their depth nearer than they are | view PREIKESTOLEN | fixed |
 | 62.08988, 7.22280 | Flydalsjuvet | A walk dived over the edge where one map point lay outside it | A walk falls at most 12 % (`LookoutBuild.MaxGrade`) | view FLYDALSJUVET | fixed |
+
+## Ground heights (2026-12-24)
+
+Found by comparing the coarse ground (`dem/`, Kartverket DTM 10 2021) with the fine tiles (`fine/`, Kartverket's 1 m model). Survey: `bake/repair_ground.py --plan` on a bundle (about 1 h).
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 60.03246, 6.56069 | lake at 87 m | `dem/` had a hill up to 293 m standing in the lake (in DTM 10 itself, 337 m) | A hill in a lake or river that the other model lacks, or that DTM 10 drew with walls and straight faces, goes down to the water | `repair_ground.py --self-test`, `--plan` finds none | fixed in the data (rel10) |
+| 61.37598, 10.27122 | Losna by the E6 | `dem/` was right (181 m); the 1 m tile had a slope up to 254 m over the lake | the same, in `fine/` | the same | fixed in the data (rel10) |
+| 60.53506, 9.15570 | Hallingdalselva by road 7 | `dem/` was right (152 m); the 1 m tile had a hill of 190 m over the river | the same | the same | fixed in the data (rel10) |
+| 60.14503, 11.39563 | pit by the E16 | `dem/` had a pit of 142 m, filled in since (173 m) | Where the two models differ by more than 6 m over 60 m or more on land, `dem/` takes the 1 m model | the same | fixed in the data (rel10) |
+| 60.4822, 6.8258 | Hardangerbrua (not an owner report: found 2026-12-24) | A wall stood in the fjord under the deck where OSM splits the bridge into two ways | No abutment where the next way's deck begins (`BridgeMesh` `DeckGoesOn`); large bridges carry their real structure (`BridgeShapes`) | `LargeBridgeTests`, `-previewBridges` = 0 | fixed |
+| 60.4745, 6.8150 | Hardangerbrua, seen in bridges_preview.jpg (owner 2026-12-25: "pilars under Hardanger brua, but this bridge is a suspension bridge") | Four frames in the fjord under the bridge: power-line towers put evenly between the mapped ones on the shores | No power pole in the sea, a lake or a river: one span from shore to shore, clear of bridge decks (`PowerLines.OutOfWater`) | `PowerPoleRoadTests.NoPoleInTheFjord…`, `-previewPower` = 0 | fixed |
+| 59.61303, 6.77245 | Skårajuvet and 1 600 others (the owner's question for other bridges, 2026-12-25) | A pier every 30 m under every deck over 24 m, also in the middle of one long span | At most ceil(length / longest span − 0.05) − 1 piers, none under a bridge of one span, from the bridge register (`BridgePiers`) | `BridgePiersTests` | fixed |
+| 62.59540, 6.25202 (also 68.95658, 16.63304 Sandsøysundbrua and 62.61079, 7.12292 Tresfjordbrua) | Lepsøybrua (not an owner report: found 2026-12-25 before release) | The road beyond the bridge began 8 to 16 m under the deck's end: a causeway the terrain model has under water was spanned like a bridge from the sea bed | A span on a road that runs on from a large bridge comes up to its end like the ground does (`RoadNetwork.BridgeApproaches`) | `LargeBridgeTests.TheRoadUpToABridge_ComesUpToItsEnd`, `-previewBridgeSet all` ("the road on") | fixed |
+| 60.79092, 10.13743 (seen from 60.79023, 10.14751 and 60.80052, 10.11800) | Tranlivegen by Dokka, and 28 more ways (found by the birdsites helper 2026-12-25) | A road deck with rails stood 60 m up over the valley, like a suspension bridge | OSM has `bridge=yes` on the whole 5 km farm road; the deck was lifted over the highest land under it | `OverpassSource.CanBeBridge`, `Bridges.OverLand`, `Bridges.Impossible` | `LargeBridgeTests.ARoadTaggedAsABridgeByMistake_...` |
+
+
+## Cyclists and pedestrians (2026-12-25)
+
+Survey: `-previewPeople` with `&people=near` (people.txt): the ways of both kinds every 60 m of the small roads round a start; all fault counts must be 0.
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 61.11916, 10.45843 | by a bridge, Lillehammer | the walker's shoulder was 2.8 m over the ground (the road below the bridge) | the ground where somebody goes is his road's own banked surface within 0.35 m, else he takes the carriageway's edge or stops | the survey | fixed |
+| 58.14200, 7.99673 | Kristiansand | the shoulder lay on another road's carriageway alongside | nobody goes on a neighbouring carriageway; where the road goes on in a wider way he follows that one's edge | the survey | fixed |

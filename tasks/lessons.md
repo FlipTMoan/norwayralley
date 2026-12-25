@@ -2446,6 +2446,18 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - The start screen applied the link's settings, the player changed one, and START applied the same link again. Rule: where a value can be set by a link and by the player, the
   later one wins; test "link says A, player picks B, START" for every setting, with a reload in between.
 
+## 2026-12-24 — False hills in the height models: which of two sources is wrong
+
+- Two of the four "wrong old heights in dem/" I reported the day before were right in `dem/`: the 1 m model had a 60 m slope drawn over the lake Losna and one over
+  Hallingdalselva. I had taken the finer and newer source for the true one. Rule: when two sources differ, ask a third (here the map's water areas) before naming the wrong one.
+- DTM 10 2021 has about 400 hills standing in lakes and rivers, up to 453 m high, drawn over gaps between two laser surveys: straight faces, a wall between two pixels.
+  The seam, spike and pit checks passed them all: a slab hundreds of metres wide is no spike. Rule: check ground against what the map says is there (water is level).
+- A rule tried on the sea "found" 7 200 false hills: all islands, because closed coastline rings are polygons and were missing from the lines I read. Looking at 60 of them
+  as pictures showed it in a minute. Rule: draw the finds of every new rule (top, border and random ones) before it may change data; use a place where every find must be real as its false alarm rate.
+- The first repair put hills in drawn-down reservoirs to the shore's level (up to 17 m over the water) and half a river to the level below its lock. Both showed only in
+  "what changed most" and "level against the water round it". Rule: after a repair, list the largest changes, not only the spots that were wrong.
+- A slab 3 km long was cut off at my 1.5 km window and left a new cliff. Rule: a repair needs a second run that finds nothing.
+
 ## 2026-12-24 — friends' rooms: what a security review found that my tests and two browsers had not
 
 - My tests asked "does the right player get in", the review asked "what can a wrong one do": a guest who calls another guest, a peer named `host` or `__proto__`, text that is no JSON (it
@@ -2490,3 +2502,34 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   changes between two releases is a file of the page, not a request.
 - A probe of a slow start by section showed snow banks built three times over while the neighbours' roads came in (3.9 of 22 s). Rule: what is thrown away when a neighbour arrives waits
   until the neighbours are in.
+
+## 2026-12-24 (evening)
+- **A release script must be tried on a change that removes files.** `git checkout SHA --pathspec-from-file` refuses the whole list when one file is gone in SHA: main had moved, the files had not. Now removed files are handled apart
+  and the script stops before anything moves when one of them has uncommitted work.
+- **"It is not mine" needs every place, not one.** The tunnel steps at region borders were old at Vallavik, but three in Oslo came from the same day's floor rules. Compare both regions' heights at ALL borders before a tunnel release (392 places,
+  `-previewInside` borders).
+- **What a player does while pressing the gas:** a feature asked for with a double tap was tested from a pause only. Test controls from the state people are in: driving.
+
+## 2026-12-25 — pillars under a suspension bridge: look at everything in the picture, not at the thing just built
+- The owner saw pillars under Hardangerbrua. The bridge had none; four made-up power-line towers stood in the fjord behind it. I had seen them the evening before and written "probably not from this package".
+  Rule: whatever looks wrong in a review picture is looked into before the picture goes to the owner, whoever's code drew it.
+- Anything placed "evenly between two mapped points" needs the question what is under it: water, a deck, a road.
+- A made-up count (a pier every 30 m) is a guess until a register is asked. NVDB had the length and longest span of 4 800 bridges on this disk all along.
+- The deck "kept its ends as they were" because the brief said so; the old ends were the terrain model's ground at an abutment, up to 14 m under the real road. A survey over all bridges (`-previewBridgeSet all`), not five nice pictures, showed it.
+- **"0.0 % (way 0)" was no measurement, and I read it as a pass.** The survey left out roads that go on as spans, so a drop of 16 m at Lepsøybrua's ends gave the same line as a perfect road. It ran three times before I asked
+  why seven lane counts would not move. Rule: a survey says "not measured" and counts it; a zero is only a zero when something was measured.
+- Moving one height (a deck's end) moves everything tied to it: the ground, spans, neighbour bridges, tunnels. Compare every end with the old state (`-previewBridgesOff`), and read the ones that got worse one by one.
+
+## 2026-12-25
+- **A place kept for later is kept on the map (`Utm33`), never in scene metres.** The origin moves every 2 km. The free-drive start was a `RoutePose` in scene metres: `R` was right in every short test and kilometres
+  off after a long drive. Try anything that goes back to an earlier place after 5 km, not after 500 m.
+- **Something that lives along a road needs a survey of its whole way, not pictures of where it starts.** The first walkers looked right in every picture; the survey of 170 km of their ways found shoulders 3 m over the ground
+  by bridges and shoulders on the next road's carriageway. Ask the ground at every 5 m when the way is built, and keep the survey (`-previewPeople`).
+- **A text field in UI Toolkit takes the focus back on Enter and Esc**, after a `Blur()` in the same key event: the field looked left but `IsTyping` stayed true and the next Esc did nothing. Rule: blur in
+  `schedule.Execute`, and press Esc twice in a real browser.
+- **The theme colours what my own style sheet forgets**: ListView rows and buttons turned light grey under the mouse, with light text. Rule: move the mouse over a new list in the web build before calling it done.
+- **A test road that is too tidy proves nothing.** The first fix of the sticky roadsides passed 72 drives on clean geometry and failed at once on real roads. Put the real thing's faults (notches, steps, mouths) into
+  the test, check that the old code fails it, and drive the build before saying it is fixed.
+- **A made-up queue finds the locks a drive never shows.** An hour of simulated traffic at a roadworks light, on a road cut into two ways and with a side road 36 m behind the line, stood still for good twice: the queue held the junction
+  those coming out needed. Rule: anything that makes traffic wait is tried with a joint and a junction inside the queue, and the test asks that cars still pass at the hour's end, not only how many did.
+- **"No place found" must say why.** The first two test starts had no roadworks and one line in the log. Counting the refusals by reason and listing the places that would do turned guessing into choosing.

@@ -1464,17 +1464,23 @@ namespace Rally.World
         /// railway bed or a pedestrian square. Fields, forest, water and lake ice are not. Whether the roads there are loaded yet is
         /// the caller's question (GameController.Learner).
         /// </summary>
-        public bool CarMayDrive(float2 xz)
+        public bool CarMayDrive(float2 xz) => CarMayDrive(xz, 0f);
+
+        /// <summary>As above, on a bridge and in a tunnel only up to <paramref name="off"/> m from the edge: the car's body reaches that much past its wheels, to the railing or the wall.</summary>
+        public bool CarMayDrive(float2 xz, float off)
         {
             var p = FloatingOrigin.ToUtm(xz);
             var dr = Roads as IDrivableRoads;
-            if (InTunnel(p, out var tn)) return tn.Distance <= tn.Flat && (dr == null || dr.CarWay(tn.Id));
-            if (OnDeck(p, out var b)) return dr == null || dr.CarWay(b.Id);
+            if (InTunnel(p, out var tn)) return tn.Distance <= Inside(tn.Flat, off) && (dr == null || dr.CarWay(tn.Id));
+            if (OnDeck(p, out var b)) return (off <= 0f || b.Distance <= Inside(b.Flat, off)) && (dr == null || dr.CarWay(b.Id));
             if (GroundRoad(p, 24, out var q) && q.Distance <= q.Flat && (dr == null || dr.CarWay(q.Id))) return true;
             // On a car road's shoulder a bus / tram street's band reaches over (CarRoadWins covers its carriageway): still the car road's.
             if (CarRoadWins && Roads is ICarRoads cr && cr.NearestCarRoad(p, 24, RoadLayer.Ground, out var c) && c.Distance <= c.Half + RoadConstants.ShoulderOf(c.Half)) return true;
             return dr != null && dr.PatchAt(p, out bool closed) ? !closed : Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out _);
         }
+
+        /// <summary>A flat half width less <paramref name="off"/>, but never so narrow that a car has no room.</summary>
+        static float Inside(float flat, float off) => math.max(flat - off, math.min(flat, 1.4f));
 
         /// <summary>
         /// The road the asker is on at its own level (<see cref="ReferenceY"/>): the tube it drives in, the bridge deck it is up on (as

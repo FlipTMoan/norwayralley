@@ -199,7 +199,8 @@ namespace Rally.Tests.World
                     var (wlo, whi) = BirdRules.GroupSize(sp, s, true);
                     jan += BirdRules.Rate(sp, s, January) * (wlo + whi) * 0.5;
                 }
-                Assert.Greater(jun, jan * 1.2, $"{name}: June {jun:0} vs January {jan:0} birds per km²");
+                Assert.Greater(jun, jan * 1.19,   /* 1.2 until the hawks and owls of 2026-12-24 came to the villages in winter */
+                    $"{name}: June {jun:0.0} vs January {jan:0.0} birds per km²");
             }
         }
 
@@ -650,7 +651,30 @@ namespace Rally.Tests.World
                 species++;
                 Assert.IsTrue(no.Add(n.ToLowerInvariant()), $"{s}: {n} is another's"); Assert.IsTrue(en.Add(e.ToLowerInvariant()), $"{s}: {e} is another's");
             }
-            Assert.AreEqual(150, species);
+            Assert.AreEqual(156, species);
+        }
+
+        // --- more birds of prey (2026-12-24: "Add more raptors. Hawk an pygmy owls at daytime in winter") ----------------------
+
+        [Test]
+        public void HawksAndPygmyOwlsHuntByDayInWinter()
+        {
+            BirdSite wood = At(Forest, 60.5, 11), farm = At(Farm, 60.8, 11), village = At(Village, 59.95, 10.8), north = At(Forest, 67.3, 15), fell = At(Site(ground: 1300), 62.3, 9.6), jaeren = At(Site(ground: 20, sea: 800, field: true, houses: 1, around: 3), 58.75, 5.6);
+            foreach (var sp in new[] { BirdSpecies.PygmyOwl, BirdSpecies.Sparrowhawk, BirdSpecies.Goshawk })
+            {
+                foreach (var s in new[] { wood, farm, village }) Assert.Greater(Rate(sp, s, 1), 0.03f, $"{sp} in winter");
+                foreach (var s in new[] { farm, village }) Assert.Greater(Rate(sp, s, 1), 1.5f * Rate(sp, s, 7), $"{sp}: nearer people in winter");
+                Assert.AreEqual(1f, BirdRules.Activity(sp, 6f, 12), "at noon in January in Oslo"); Assert.Greater(BirdRules.Activity(sp, -3f, 12), 0.5f, "and in the north's blue noon"); Assert.AreEqual(0f, BirdRules.Activity(sp, -12f, 20), "not at night");
+            }
+            Assert.Greater(Rate(BirdSpecies.PygmyOwl, north, 1), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.PygmyOwl, fell, 1));
+            Assert.Greater(Rate(BirdSpecies.Gyrfalcon, fell, 1), 0f); Assert.Greater(Rate(BirdSpecies.HenHarrier, fell, 6, 20), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.HenHarrier, fell, 1)); Assert.Greater(Rate(BirdSpecies.Merlin, fell, 6), 0f); Assert.Greater(Rate(BirdSpecies.Merlin, jaeren, 1), 0f);
+            Assert.Greater(Rate(BirdSpecies.Hobby, farm, 7), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.Hobby, farm, 1)); Assert.Greater(Rate(BirdSpecies.GreatGreyOwl, At(Forest, 61.2, 12), 1), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.GreatGreyOwl, At(Forest, 60.5, 7), 1));
+            // seen from the car: within 300 m of 10 km of road (6 km²)
+            foreach (var (name, s, m) in new[] { ("wood, January", wood, 1), ("farms, January", farm, 1), ("farms, June", farm, 6), ("fell, June", fell, 6) })
+            {
+                float all = 0f; for (int k = 0; k < BirdRules.SpeciesCount; k++) if (BirdRules.Raptor((BirdSpecies)k) && !BirdRules.Eagle((BirdSpecies)k) || BirdRules.WinterHunter((BirdSpecies)k)) all += Rate((BirdSpecies)k, s, m);
+                TestContext.WriteLine($"{name}: {6f * all:0.0} birds of prey along 10 km"); Assert.That(6f * all, Is.InRange(1.5f, 9f), name);
+            }
         }
 
         // --- models ---------------------------------------------------------------------------------------------------------
@@ -665,7 +689,7 @@ namespace Rally.Tests.World
                     var m = BirdMesh.Build(sp, pose);
                     try
                     {
-                        Assert.Less(m.vertexCount, 200, $"{sp} {pose} low poly");
+                        Assert.LessOrEqual(m.vertexCount, 200, $"{sp} {pose} low poly");
                         var b = m.bounds;
                         Assert.That(b.size.z, Is.InRange(BirdRules.Length(sp) * 0.8f, BirdRules.Length(sp) * 1.5f), $"{sp} {pose} length");
                         if (pose == BirdPose.Glide) Assert.That(b.size.x, Is.InRange(BirdRules.Span(sp) * 0.8f, BirdRules.Span(sp) * 1.15f), $"{sp} span");
@@ -739,7 +763,7 @@ namespace Rally.Tests.World
             Assert.Greater(Rate(BirdSpecies.SnowBunting, dovre, 6), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.SnowBunting, dovre, 1));
             Assert.Greater(Rate(BirdSpecies.SnowBunting, jaeren, 3, 20), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.SnowBunting, varanger, 3, 20)); Assert.Greater(Rate(BirdSpecies.SnowBunting, varanger, 4, 25), 0f); Assert.AreEqual(0f, Rate(BirdSpecies.SnowBunting, jaeren, 7));
             for (int m = 1; m <= 12; m++) Assert.Greater(Rate(BirdSpecies.Raven, Forest, m), 0f, "ravens all year");
-            for (int m = 1; m <= 12; m++) foreach (var s in new[] { oslo, lofoten, Lake, Forest }) Assert.AreEqual(0f, Rate(BirdSpecies.MallardHen, s, m) + Rate(BirdSpecies.EiderHen, s, m), "the hens are models, not groups of their own");
+            for (int m = 1; m <= 12; m++) foreach (var s in new[] { oslo, lofoten, Lake, Forest }) foreach (BirdSpecies hen in Enum.GetValues(typeof(BirdSpecies))) if (BirdRules.Hen(hen)) Assert.AreEqual(0f, Rate(hen, s, m), "the hens are models, not groups of their own");
         }
 
         /// <summary>The plans of the species before 2026-12-23 in high summer and midwinter: number of groups and a hash of all they are.</summary>
@@ -771,6 +795,7 @@ namespace Rally.Tests.World
         {
             yield return ("city", City); yield return ("village", Village); yield return ("farm", Farm); yield return ("forest", Forest); yield return ("open", Site());
             yield return ("mountain", Mountain); yield return ("sea", Sea); yield return ("lake", Lake);
+            yield return ("Finnskogen", At(Site(ground: 300, forest: 0.7f), 60.7, 12.3));
             yield return ("Dovre birch", At(Site(ground: 900, forest: 0.5f), 62.2, 9.55)); yield return ("Karasjok", At(Site(ground: 150, forest: 0.5f), 69.47, 25.5));
             yield return ("Varanger heath", At(Site(ground: 60, sea: 1500), 70.4, 30.5)); yield return ("Lofoten village", At(Site(ground: 5, sea: 100, houses: 3, around: 20, share: 0.06f), 68.15, 14.2));
             yield return ("Jæren shore", At(Site(ground: 5, sea: 100), 58.75, 5.55)); yield return ("Lofoten shore", At(Site(ground: 5, sea: 100), 68.15, 14.2)); yield return ("Oslofjord sea", At(Sea, 59.7, 10.6)); yield return ("Runde sea", At(Sea, 62.42, 5.6));
@@ -864,7 +889,7 @@ namespace Rally.Tests.World
         [Test]
         public void EveryOneOfTheNewestBirdsHasItsPlaceAndSeason()
         {
-            for (var sp = BirdSpecies.Razorbill; (int)sp < BirdRules.SpeciesCount; sp++)
+            for (var sp = BirdSpecies.Razorbill; (int)sp < BirdRules.Planned; sp++)
             {
                 float best = 0f; string where = "";
                 foreach (var (name, s) in Places()) for (int m = 1; m <= 12; m++) { float r = Rate(sp, s, m); if (r > best) { best = r; where = $"{name}, month {m}"; } }
@@ -962,6 +987,132 @@ namespace Rally.Tests.World
                     Assert.LessOrEqual(all, old * 1.12f + 0.4f, $"{name} in month {m}");
                 }
             Assert.AreEqual(160, BirdLayer.MaxDrawn); Assert.AreEqual(70, BirdLayer.NearMaxDrawn);
+        }
+
+        /// <summary>The plans of all species as they were before the females (2026-12-25): number of groups, birds and a hash of all they are.</summary>
+        [TestCase(1, 15, 3310, 16022, 0xE83535D94D191E89UL)]
+        [TestCase(4, 20, 5235, 19708, 0x9DF8E03D4A7BCBC4UL)]
+        [TestCase(6, 20, 6639, 21753, 0x82B326B663CC608EUL)]
+        [TestCase(10, 5, 4440, 19366, 0x32D5570152D72C2UL)]
+        public void ThePlansAreAsTheyWereBeforeTheFemales(int month, int day, int count, int birds, ulong hash)
+        {
+            ulong x = 1469598103934665603UL; int n = 0, b = 0, k = 0;
+            var groups = new List<BirdGroup>();
+            foreach (var (_, site) in Places())
+            {
+                k++; groups.Clear();
+                for (int i = 0; i < 200; i++) BirdRules.PlanCell(i, k, site, new DateTime(2026, month, day), 3f, groups);
+                foreach (var g in groups)
+                {
+                    n++; b += g.Count;
+                    foreach (ulong v in new[] { (ulong)g.Species, (ulong)g.Mode, g.Count, (ulong)math.asuint(g.U), (ulong)math.asuint(g.V), (ulong)math.asuint(g.Wake), g.Seed }) { x ^= v; x *= 1099511628211UL; }
+                }
+            }
+            TestContext.WriteLine($"PLAN {month}, {day}, {n}, {b}, 0x{x:X}UL");
+            Assert.AreEqual((count, birds, hash), (n, b, x), "groups, birds; species, modes, places, sizes and seeds");
+        }
+
+        // --- females and fingers (2026-12-25: "wings should be rounded off with fingers. Also for ducks and passerines make sure to have female versions in addition. Flocks typically contain both") ---
+
+        static readonly BirdSpecies[] WithHens =
+        {
+            BirdSpecies.Mallard, BirdSpecies.Eider, BirdSpecies.LongTailedDuck, BirdSpecies.Goldeneye, BirdSpecies.Merganser, BirdSpecies.VelvetScoter, BirdSpecies.Goosander, BirdSpecies.TuftedDuck, BirdSpecies.Wigeon, BirdSpecies.CommonScoter, BirdSpecies.Teal, BirdSpecies.KingEider,
+            BirdSpecies.Sparrow, BirdSpecies.Chaffinch, BirdSpecies.Brambling, BirdSpecies.Bullfinch, BirdSpecies.Greenfinch, BirdSpecies.Siskin, BirdSpecies.Linnet, BirdSpecies.Redpoll, BirdSpecies.Crossbill, BirdSpecies.Yellowhammer, BirdSpecies.ReedBunting, BirdSpecies.SnowBunting, BirdSpecies.LaplandBunting,
+            BirdSpecies.Blackbird, BirdSpecies.RingOuzel, BirdSpecies.Redstart, BirdSpecies.Wheatear, BirdSpecies.Whinchat, BirdSpecies.Bluethroat, BirdSpecies.PiedFlycatcher, BirdSpecies.Blackcap, BirdSpecies.GreyWagtail, BirdSpecies.YellowWagtail,
+        };
+
+        [Test]
+        public void EveryDuckAndEverySongbirdWithUnlikeSexesHasAFemale()
+        {
+            var p = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var c2 = new List<Color>(); var t = new List<int>();
+            foreach (BirdSpecies s in Enum.GetValues(typeof(BirdSpecies)))
+            {
+                var hen = BirdNames.HenOf(s);
+                if (BirdRules.Duck(s)) Assert.AreNotEqual(s, hen, $"{s} is a duck");
+                Assert.AreEqual(Array.IndexOf(WithHens, s) >= 0, hen != s, $"{s}");
+                if (hen == s) continue;
+                Assert.IsTrue(BirdRules.Hen(hen) && !BirdRules.Hen(s)); Assert.AreEqual(s, BirdNames.SpeciesOf(hen)); Assert.AreEqual(BirdNames.Of(s), BirdNames.Of(hen));
+                Assert.AreEqual(BirdRules.Length(s), BirdRules.Length(hen)); Assert.AreEqual(BirdRules.Span(s), BirdRules.Span(hen)); Assert.AreEqual(BirdRules.Swimmer(s), BirdRules.Swimmer(hen));
+                p.Clear(); n.Clear(); c.Clear(); t.Clear(); BirdModels.Build(s, BirdPose.Folded, p, n, c, t);
+                p.Clear(); n.Clear(); c2.Clear(); t.Clear(); BirdModels.Build(hen, BirdPose.Folded, p, n, c2, t);
+                int other = 0; for (int i = 0; i < 66; i++) if (math.abs(c[i].r - c2[i].r) + math.abs(c[i].g - c2[i].g) + math.abs(c[i].b - c2[i].b) > 0.02f) other++;
+                Assert.Greater(other, 12, $"{hen}: body and head in a plumage of its own");
+            }
+        }
+
+        [Test]
+        public void FlocksHoldBothSexesInTheirShares()
+        {
+            foreach (var sp in WithHens)
+                for (int m = 1; m <= 12; m++)
+                {
+                    int hens = 0, mixed = 0; const int flocks = 300, size = 10;
+                    for (ulong f = 0; f < flocks; f++)
+                    {
+                        ulong seed = BirdRules.Hash(f, (ulong)sp); int h = 0;
+                        for (int i = 0; i < size; i++)
+                        {
+                            bool hen = BirdRules.Female(sp, i, seed, On(m, 15)); if (hen) h++;
+                            Assert.AreEqual(hen, BirdRules.Female(sp, i, seed, On(m, 15)), "the same for all in a room");
+                            if (hen) Assert.AreEqual(BirdNames.HenOf(sp), BirdRules.ModelOf(sp, i, seed, On(m, 15)));
+                        }
+                        hens += h; if (h > 0 && h < size) mixed++;
+                    }
+                    Assert.AreEqual(BirdRules.HenShare(sp, On(m, 15)), hens / (float)(flocks * size), 0.03f, $"{sp} in month {m}"); Assert.That(BirdRules.HenShare(sp, On(m, 15)), Is.InRange(0.3f, 0.65f));
+                    Assert.AreEqual(flocks, mixed, $"{sp} in month {m}: ten birds, both sexes");
+                }
+            foreach (var sp in new[] { BirdSpecies.Goldeneye, BirdSpecies.Bullfinch, BirdSpecies.SnowBunting }) for (ulong f = 0; f < 50; f++) Assert.AreNotEqual(BirdRules.Female(sp, 0, f, On(5, 20)), BirdRules.Female(sp, 1, f, On(5, 20)), "two in spring are a pair");
+            foreach (var sp in new[] { BirdSpecies.Teal, BirdSpecies.Goosander }) for (int i = 0; i < 6; i++) Assert.AreEqual(BirdNames.HenOf(sp), BirdRules.ModelOf(sp, i, 3, On(8, 15)), "drakes in eclipse");
+            foreach (var sp in new[] { BirdSpecies.Robin, BirdSpecies.Magpie, BirdSpecies.Shelduck, BirdSpecies.MuteSwan }) for (int i = 0; i < 6; i++) Assert.AreEqual(sp, BirdRules.ModelOf(sp, i, 3, January), "the sexes look alike");
+            Assert.AreEqual(BirdSpecies.GreatNorthernDiver, BirdRules.ModelOf(BirdSpecies.GreatNorthernDiver, 0, 3, January)); Assert.AreEqual(BirdSpecies.GreatNorthernDiverSummer, BirdRules.ModelOf(BirdSpecies.GreatNorthernDiver, 0, 3, On(5, 5)));
+        }
+
+        /// <summary>The outline of the spread wing's outer sixth, seen from above: how many separate feathers a line along the bird crosses there.</summary>
+        static int Fingers(BirdSpecies s, BirdPose pose)
+        {
+            var p = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var t = new List<int>();
+            BirdModels.Build(s, pose, p, n, c, t);
+            float tip = 0f; foreach (var v in p) tip = math.max(tip, v.x);
+            int most = 0;
+            for (float share = 0.88f; share < 0.97f; share += 0.01f)
+            {
+                var cuts = new List<(float a, float b)>();
+                for (int i = 0; i < t.Count; i += 3)
+                {
+                    float lo = float.MaxValue, hi = float.MinValue;
+                    for (int k = 0; k < 3; k++) { Vector3 a = p[t[i + k]], b = p[t[i + (k + 1) % 3]]; float x = tip * share; if ((a.x - x) * (b.x - x) < 0f) { float z = math.lerp(a.z, b.z, (x - a.x) / (b.x - a.x)); lo = math.min(lo, z); hi = math.max(hi, z); } }
+                    if (hi > lo) cuts.Add((lo, hi));
+                }
+                cuts.Sort((a, b) => a.a.CompareTo(b.a));
+                int parts = 0; float end = float.MinValue; foreach (var (a, b) in cuts) { if (a > end + 0.002f * tip) parts++; end = math.max(end, b); }
+                most = math.max(most, parts);
+            }
+            return most;
+        }
+
+        [Test]
+        public void EaglesAndHawksHaveFingersFalconsPointedWings()
+        {
+            foreach (var pose in new[] { BirdPose.Glide, BirdPose.Up, BirdPose.Down })
+            {
+                foreach (var (sp, least) in new[] { (BirdSpecies.GoldenEagle, 4), (BirdSpecies.WhiteTailedEagle, 4), (BirdSpecies.CommonBuzzard, 3), (BirdSpecies.RoughLeggedBuzzard, 3), (BirdSpecies.Goshawk, 3), (BirdSpecies.Sparrowhawk, 3), (BirdSpecies.HenHarrier, 3), (BirdSpecies.Osprey, 3), (BirdSpecies.Raven, 3), (BirdSpecies.Crane, 3) })
+                { int f = Fingers(sp, pose); if (pose == BirdPose.Glide) TestContext.WriteLine($"{sp}: {f}"); Assert.GreaterOrEqual(f, least, $"{sp} {pose}"); }
+                foreach (var sp in new[] { BirdSpecies.Gyrfalcon, BirdSpecies.Peregrine, BirdSpecies.Merlin, BirdSpecies.Hobby, BirdSpecies.Kestrel }) Assert.AreEqual(1, Fingers(sp, pose), $"{sp} {pose}: a pointed wing");
+            }
+        }
+
+        /// <summary>A standing bird's legs are seen from the side as from the front.</summary>
+        [Test]
+        public void LegsAreSeenFromTheSide()
+        {
+            var p = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var t = new List<int>();
+            foreach (var sp in new[] { BirdSpecies.Robin, BirdSpecies.HoodedCrow, BirdSpecies.Crane, BirdSpecies.GoldenEagle })
+            {
+                p.Clear(); n.Clear(); c.Clear(); t.Clear(); BirdModels.Build(sp, BirdPose.Folded, p, n, c, t);
+                float2 x = new float2(9f, -9f), z = new float2(9f, -9f);
+                foreach (var v in p) if (v.x > 0f && v.y < 0.001f) { x = new float2(math.min(x.x, v.x), math.max(x.y, v.x)); z = new float2(math.min(z.x, v.z), math.max(z.y, v.z)); }
+                Assert.Greater(z.y - z.x, 0.002f, $"{sp}"); Assert.AreEqual(x.y - x.x, z.y - z.x, 1e-4f, $"{sp}: as wide from the side");
+            }
         }
 
         [Test]

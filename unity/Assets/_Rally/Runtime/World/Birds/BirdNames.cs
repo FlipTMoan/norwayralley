@@ -2,15 +2,37 @@ namespace Rally.World
 {
     /// <summary>
     /// The Norwegian and the English name of every bird species. A species with two models has one name: the white ptarmigan is a willow ptarmigan,
-    /// the brown hens are mallards and eiders (<see cref="SpeciesOf"/>).
+    /// the hens are of the drakes' and the cocks' species (<see cref="SpeciesOf"/>).
     /// </summary>
     public static class BirdNames
     {
-        /// <summary>The species a model value stands for (itself but for the white ptarmigan and the hens).</summary>
-        public static BirdSpecies SpeciesOf(BirdSpecies s) => s switch
+        /// <summary>The females with a model of their own.</summary>
+        static readonly (BirdSpecies male, BirdSpecies hen)[] Hens =
         {
-            BirdSpecies.PtarmiganWhite => BirdSpecies.Ptarmigan, BirdSpecies.MallardHen => BirdSpecies.Mallard, BirdSpecies.EiderHen => BirdSpecies.Eider, _ => s,
+            (BirdSpecies.Mallard, BirdSpecies.MallardHen), (BirdSpecies.Eider, BirdSpecies.EiderHen), (BirdSpecies.LongTailedDuck, BirdSpecies.LongTailedDuckHen), (BirdSpecies.Goldeneye, BirdSpecies.GoldeneyeHen),
+            (BirdSpecies.Merganser, BirdSpecies.MerganserHen), (BirdSpecies.VelvetScoter, BirdSpecies.VelvetScoterHen), (BirdSpecies.Goosander, BirdSpecies.GoosanderHen), (BirdSpecies.TuftedDuck, BirdSpecies.TuftedDuckHen),
+            (BirdSpecies.Wigeon, BirdSpecies.WigeonHen), (BirdSpecies.CommonScoter, BirdSpecies.CommonScoterHen), (BirdSpecies.Teal, BirdSpecies.TealHen), (BirdSpecies.KingEider, BirdSpecies.KingEiderHen),
+            (BirdSpecies.Sparrow, BirdSpecies.SparrowHen), (BirdSpecies.Chaffinch, BirdSpecies.ChaffinchHen), (BirdSpecies.Brambling, BirdSpecies.BramblingHen), (BirdSpecies.Bullfinch, BirdSpecies.BullfinchHen),
+            (BirdSpecies.Greenfinch, BirdSpecies.GreenfinchHen), (BirdSpecies.Siskin, BirdSpecies.SiskinHen), (BirdSpecies.Linnet, BirdSpecies.LinnetHen), (BirdSpecies.Redpoll, BirdSpecies.RedpollHen),
+            (BirdSpecies.Crossbill, BirdSpecies.CrossbillHen), (BirdSpecies.Yellowhammer, BirdSpecies.YellowhammerHen), (BirdSpecies.ReedBunting, BirdSpecies.ReedBuntingHen), (BirdSpecies.SnowBunting, BirdSpecies.SnowBuntingHen),
+            (BirdSpecies.LaplandBunting, BirdSpecies.LaplandBuntingHen), (BirdSpecies.Blackbird, BirdSpecies.BlackbirdHen), (BirdSpecies.RingOuzel, BirdSpecies.RingOuzelHen), (BirdSpecies.Redstart, BirdSpecies.RedstartHen),
+            (BirdSpecies.Wheatear, BirdSpecies.WheatearHen), (BirdSpecies.Whinchat, BirdSpecies.WhinchatHen), (BirdSpecies.Bluethroat, BirdSpecies.BluethroatHen), (BirdSpecies.PiedFlycatcher, BirdSpecies.PiedFlycatcherHen),
+            (BirdSpecies.Blackcap, BirdSpecies.BlackcapHen), (BirdSpecies.GreyWagtail, BirdSpecies.GreyWagtailHen), (BirdSpecies.YellowWagtail, BirdSpecies.YellowWagtailHen),
         };
+        static readonly BirdSpecies[] speciesOf = Table(false), henOf = Table(true);
+        static BirdSpecies[] Table(bool hens)
+        {
+            var t = new BirdSpecies[BirdRules.SpeciesCount];
+            for (int k = 0; k < t.Length; k++) t[k] = (BirdSpecies)k;
+            foreach (var (male, hen) in Hens) if (hens) t[(int)male] = hen; else t[(int)hen] = male;
+            if (!hens) { t[(int)BirdSpecies.PtarmiganWhite] = BirdSpecies.Ptarmigan; t[(int)BirdSpecies.GreatNorthernDiverSummer] = BirdSpecies.GreatNorthernDiver; }
+            return t;
+        }
+
+        /// <summary>The species a model value stands for (itself but for the white ptarmigan, the summer diver and the hens).</summary>
+        public static BirdSpecies SpeciesOf(BirdSpecies s) => speciesOf[(int)s];
+        /// <summary>The female's model of a species; the species itself where the sexes look alike.</summary>
+        public static BirdSpecies HenOf(BirdSpecies s) => henOf[(int)s];
 
         public static (string no, string en) Of(BirdSpecies s) => SpeciesOf(s) switch
         {
@@ -168,6 +190,12 @@ namespace Rally.World
             BirdSpecies.GreenWoodpecker => ("grønnspett", "green woodpecker"),
             BirdSpecies.Blackcap => ("munk", "blackcap"),
             BirdSpecies.SpottedFlycatcher => ("grå fluesnapper", "spotted flycatcher"),
+            BirdSpecies.PygmyOwl => ("spurveugle", "pygmy owl"),
+            BirdSpecies.GreatGreyOwl => ("lappugle", "great grey owl"),
+            BirdSpecies.HenHarrier => ("myrhauk", "hen harrier"),
+            BirdSpecies.Merlin => ("dvergfalk", "merlin"),
+            BirdSpecies.Gyrfalcon => ("jaktfalk", "gyrfalcon"),
+            BirdSpecies.Hobby => ("lerkefalk", "hobby"),
             _ => (null, null),   // BirdTests.EverySpeciesHasItsOwnNames
         };
     }

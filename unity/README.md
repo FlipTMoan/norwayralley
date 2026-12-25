@@ -1,6 +1,6 @@
 # Grand Tour Norway — Unity 6 web build
 
-_Updated 2026-12-24 (tourist routes in advance, route screen tabs, 50 sights); earlier 2026-12-23 (Unity: safer friends' rooms; friends' cars drawn where they are now; sheep, lynx and red foxes); earlier 2026-12-22 (Unity: traffic cars that look like cars; petrol stations and shop signs, slow devices start sooner, road traffic P2; solid traffic cars, ships and the coastal express, New Year fireworks, wildlife in nature reserves, airport traffic); earlier 2026-12-21 (road traffic merged, off by default, throttled by the phone budget and QUALITY; the QUALITY ladder in the owner's order, 12 steps with full traffic, full birds and far traffic); earlier 2026-12-19 (nothing loads before START ENGINE: the start screen over a generated fjord picture, START loads the chosen route or spot or asks where you are then; the build stamp on the loading and start screens; a page of an older build reloads itself once for the new one; start diagnostics with `load:` lines every 5 s; AI opponents P0: `&opp=1` puts one AI car on a stage, debug only); earlier 2026-12-18 (room UI: the TEAM popup in one state at a time, a failed JOIN no longer leaves a dead room, the join card with a QR code of the room's join link made in the game, COPY LINK copies only the page and the room code); earlier 2026-12-17 (TEAM: the start screen's TEAM button and popup replace the DRIVE WITH FRIENDS panel, every player's health, connection, place and finish, `Y` while driving); earlier 2026-12-15 (friends rooms: every car starts on its own grid slot, friends' cars are solid, contacts push and damage both cars, learner none, `bump` message; the L plate: learner mode switched with a click on the L on the start screen or while driving, on for new players, carried by links, a run with it on at any moment marked L; route top 10 per route stage on the finish screen and in SETTINGS > TOP 10 LISTS, merged between friends in rooms, your own best learner run marked L, SETTINGS > NAME, `rally.top10` / `rally.playerId` / `rally.name`; 2026-12-14: light and air against photos: day exposure adapts under cloud and in twilight, bluer clear sky, low haze by weather, ground fog on some nights only; start where you are: without a link the game asks the browser for your position and starts free drive on the nearest road a car may use there, Oslo while it answers and when it cannot; every free-drive and `&at=` start goes onto a car road, clear of houses, walls, posts and rails, never onto a footpath; the position never reaches the address bar, links, storage or the LOG; 2026-12-13: SETTINGS > WHEEL FORCE / CONNECT WHEEL FORCE: force feedback and recentring for the Logitech G923 in Chrome / Edge (WebHID), `rally.wheelforce`, `&wheelflip=`; LEARNER on the start screen: the car is kept on the roads by a soft guide, slides less, shifts by itself, takes no damage and gets no time penalties, `&learner=`, `rally.learner`; SETTINGS > STEERING: TILT on phones with a motion sensor — tilt to steer, big BRAKE left and GAS right, `&steer=`; the traffic lights of one junction switch together, NVDB's pieces of a junction run as one controller; flagpoles at ~10 % of houses and the flag on flag days, `&flag=` / `&poles=`; sky and air: Hillaire sky, aerial perspective, cloud shadows, slope mist, grade; the car is chosen in SETTINGS → CAR, the start screen shows it and has no duplicate controls; SETTINGS > SPEEDOMETER: an analogue dial on the HUD by default, DIGITAL as before; 2026-12-11: reindeer, bear and wolf areas from the official open data in the map bundle, herds most often on the season's pastures; animals in free drive too, on the roads around and ahead of the car, the same ones on every visit, no time penalty there; a little ground fog over lakes, bogs and valley floors when the weather allows, `&fog=`; reindeer in the herding areas and on the wild reindeer fjell, Rudolph's red nose on 5 % of them in December, bears (never in winter) and wolves in their areas, `&reindeer` / `&bear` / `&wolf` / `&rudolph`; TIME: a graphical date and time picker — the months in their seasons, a day slider, a 24-hour strip with the sun, sunrise / sunset, midnight sun and polar night, live preview; links: one documented set of URL params — stage, `&at=` position, car, tyres, time, weather, camera, gearbox, sliding — the address bar follows the setup, SHARE copies the link with where the car stands; a struck moose or muskox splats blood, dies and lies on the road, a herd scatters, `&moose` / `&muskox`; CHOOSE ROUTE: one route list right of the map — MY ROUTES and the national tourist routes in one table with one search, ⇄ and DRIVE on every row, RENAME / DELETE on your own, a click draws any route on the map; debug window: COPY / F9 puts a snapshot with links on the clipboard, more lines (build, nearest road, season, weather, camera, graphics, last warnings), stays clear of the position map; CHOOSE ROUTE: ⇄ drives a route the other way — swap START / FINISH, or turn a saved or tourist route round — with arrows on the map and "A → B" in the rows; 2026-12-10: QUALITY in SETTINGS: AUTO turns one graphics feature off at a time when the game is slow; snow powder and gravel dust from the rear wheels; headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
+_Updated 2026-12-25 (Unity: cyclists and pedestrians, MY BIRDS); earlier 2026-12-24 (tourist routes in advance, route screen tabs, 50 sights); earlier 2026-12-23 (Unity: safer friends' rooms; friends' cars drawn where they are now; sheep, lynx and red foxes); earlier 2026-12-22 (Unity: traffic cars that look like cars; petrol stations and shop signs, slow devices start sooner, road traffic P2; solid traffic cars, ships and the coastal express, New Year fireworks, wildlife in nature reserves, airport traffic); earlier 2026-12-21 (road traffic merged, off by default, throttled by the phone budget and QUALITY; the QUALITY ladder in the owner's order, 12 steps with full traffic, full birds and far traffic); earlier 2026-12-19 (nothing loads before START ENGINE: the start screen over a generated fjord picture, START loads the chosen route or spot or asks where you are then; the build stamp on the loading and start screens; a page of an older build reloads itself once for the new one; start diagnostics with `load:` lines every 5 s; AI opponents P0: `&opp=1` puts one AI car on a stage, debug only); earlier 2026-12-18 (room UI: the TEAM popup in one state at a time, a failed JOIN no longer leaves a dead room, the join card with a QR code of the room's join link made in the game, COPY LINK copies only the page and the room code); earlier 2026-12-17 (TEAM: the start screen's TEAM button and popup replace the DRIVE WITH FRIENDS panel, every player's health, connection, place and finish, `Y` while driving); earlier 2026-12-15 (friends rooms: every car starts on its own grid slot, friends' cars are solid, contacts push and damage both cars, learner none, `bump` message; the L plate: learner mode switched with a click on the L on the start screen or while driving, on for new players, carried by links, a run with it on at any moment marked L; route top 10 per route stage on the finish screen and in SETTINGS > TOP 10 LISTS, merged between friends in rooms, your own best learner run marked L, SETTINGS > NAME, `rally.top10` / `rally.playerId` / `rally.name`; 2026-12-14: light and air against photos: day exposure adapts under cloud and in twilight, bluer clear sky, low haze by weather, ground fog on some nights only; start where you are: without a link the game asks the browser for your position and starts free drive on the nearest road a car may use there, Oslo while it answers and when it cannot; every free-drive and `&at=` start goes onto a car road, clear of houses, walls, posts and rails, never onto a footpath; the position never reaches the address bar, links, storage or the LOG; 2026-12-13: SETTINGS > WHEEL FORCE / CONNECT WHEEL FORCE: force feedback and recentring for the Logitech G923 in Chrome / Edge (WebHID), `rally.wheelforce`, `&wheelflip=`; LEARNER on the start screen: the car is kept on the roads by a soft guide, slides less, shifts by itself, takes no damage and gets no time penalties, `&learner=`, `rally.learner`; SETTINGS > STEERING: TILT on phones with a motion sensor — tilt to steer, big BRAKE left and GAS right, `&steer=`; the traffic lights of one junction switch together, NVDB's pieces of a junction run as one controller; flagpoles at ~10 % of houses and the flag on flag days, `&flag=` / `&poles=`; sky and air: Hillaire sky, aerial perspective, cloud shadows, slope mist, grade; the car is chosen in SETTINGS → CAR, the start screen shows it and has no duplicate controls; SETTINGS > SPEEDOMETER: an analogue dial on the HUD by default, DIGITAL as before; 2026-12-11: reindeer, bear and wolf areas from the official open data in the map bundle, herds most often on the season's pastures; animals in free drive too, on the roads around and ahead of the car, the same ones on every visit, no time penalty there; a little ground fog over lakes, bogs and valley floors when the weather allows, `&fog=`; reindeer in the herding areas and on the wild reindeer fjell, Rudolph's red nose on 5 % of them in December, bears (never in winter) and wolves in their areas, `&reindeer` / `&bear` / `&wolf` / `&rudolph`; TIME: a graphical date and time picker — the months in their seasons, a day slider, a 24-hour strip with the sun, sunrise / sunset, midnight sun and polar night, live preview; links: one documented set of URL params — stage, `&at=` position, car, tyres, time, weather, camera, gearbox, sliding — the address bar follows the setup, SHARE copies the link with where the car stands; a struck moose or muskox splats blood, dies and lies on the road, a herd scatters, `&moose` / `&muskox`; CHOOSE ROUTE: one route list right of the map — MY ROUTES and the national tourist routes in one table with one search, ⇄ and DRIVE on every row, RENAME / DELETE on your own, a click draws any route on the map; debug window: COPY / F9 puts a snapshot with links on the clipboard, more lines (build, nearest road, season, weather, camera, graphics, last warnings), stays clear of the position map; CHOOSE ROUTE: ⇄ drives a route the other way — swap START / FINISH, or turn a saved or tourist route round — with arrows on the map and "A → B" in the rows; 2026-12-10: QUALITY in SETTINGS: AUTO turns one graphics feature off at a time when the game is slow; snow powder and gravel dust from the rear wheels; headlights light the road about 90 m ahead on dipped beam and 200 m on high beam; START ENGINE while loading starts the countdown once the stage is ready, one loading bar that never falls back; 2026-12-09: the real night sky: stars and the moon; clouds, light and fog from the MET Norway forecast, WEATHER setting and `&w=`; SETTINGS menu; winter roads from date and place, summer / winter / studded tyres; the real sun and time of day, TIME menu, night driving with headlights; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose in the wildlife danger stretches instead of the placeholder capsules; CHOOSE ROUTE: map, place search, MY ROUTES and the national tourist routes on one screen; coarse terrain from the bundle with generated detail, the 1 m terrain only along the route; map data bundle: NVDB and OSM answered from pre-baked cells next to the game, the live services only where it has nothing; 2026-11-23: traffic lights from NVDB on a simulated cycle, +10 s for running a red; install and run on Linux, step by step; 2026-11-22: roads joined: one surface across every join, junction mouths with kerb radii and a broken edge line, centre dashes across joins, a view over the start while loading, the car's roads sooner in town; MY ROUTES: saved routes, downloaded and pinned for offline driving; 2026-11-20: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; solid houses, trees, posts and rails at every placement and spin; gravel roads max 120 km/h, on the road while a wheel is on it; renamed to Grand Tour Norway; tidy start screen, log minimised with a progress bar, Esc / MENU back to the start screen; wheelspin and mud off road; car chooser: eight cars incl. two buggies, real top speeds, per-car off-road limit; 2026-11-19: real road signs; help screen, collision log lines, exhaust)._
 
 The Unity rewrite of the browser game, named **Grand Tour Norway** since 2026-11-20 (the JS game keeps the name Retro
 Norway Rally). The rename touched only what the player sees (`productName`, page and start-screen title, the loader,
@@ -231,7 +231,7 @@ Owner: "Make sure cached data stay put on local machine, and are not removed unl
   permission prompt, so at the session start it is only checked (`persisted()`), and asked at the first SAVE ROUTE. The
   state shows in SETTINGS → LOCAL CACHE, in the debug window (`cache …` line) and, when refused, in MY ROUTES.
 - **Clearing.** SETTINGS → LOCAL CACHE → CLEAR CACHE (press twice) removes every entry no saved route pins: the fetched map
-  data and the start screen's stored view. MY ROUTES and their downloads stay (since 2026-12-21 there is no button that clears
+  data and the start screen's stored view. MY BIRDS (localStorage) is not touched. MY ROUTES and their downloads stay (since 2026-12-21 there is no button that clears
   them; DELETE in MY ROUTES removes a route).
   Baked tracks (`rally-bakes`) belong to their routes and are not touched.
 - **Version sweep** (`Geo/Cache/CacheVersions`, once a session, 30 s after the first stage is ready, 200 keys per IndexedDB
@@ -291,7 +291,7 @@ legacy-js reads too; the rest follows in this order (`&` between them):
   as `link: ignored w=sunnyish`; what a link set is logged as `link: car volvo240, manual gearbox, … (for this visit, not
   saved)`. Other keys (`gl=`, `bench`, `probe`, `log=`, `opp=`, `loadview` (the 3D view keeps drawing behind the start picture while the first stage loads: an A/B switch), `moose`, `muskox`, `reindeer`, `bear`, `wolf`, `sheep`, `lynx`, `fox`, `rudolph`, `xmas=` …) are left alone. `&xmas=1` shows the Christmas
   lights (window candles and stars, lit garden spruces; README-world "Christmas lights") whatever the date, `&xmas=0` hides them.
-  `&mode=race&opp=N&skill=easy|normal|hard` races N AI cars on a stage (see "AI opponents"). `&planes=0` hides the planes in the sky (`live`: see Weather). `&fireworks=0` hides the New Year fireworks, `&fireworks=N` fires N times as many (Fireworks, see Weather). `&trout=0` hides the trout (README-world "Trout"). `&birds=0` hides the birds, `&birds=N` shows N times as many (Birds). `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
+  `&works=N` sets a roadworks site N m ahead, `&works=0` none (see "Roadworks"). `&mode=race&opp=N&skill=easy|normal|hard` races N AI cars on a stage (see "AI opponents"). `&planes=0` hides the planes in the sky (`live`: see Weather). `&fireworks=0` hides the New Year fireworks, `&fireworks=N` fires N times as many (Fireworks, see Weather). `&trout=0` hides the trout (README-world "Trout"). `&birds=0` hides the birds, `&birds=N` shows N times as many (Birds). `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
   hides the poles (README-world "Flagpoles and flag days").
 - **Address bar**: checked once a second and replaced (`history.replaceState`) only when the stage or a setting changed —
   never with the car's position, so driving does not touch it. A start without a link (where you are, or Oslo) writes the
@@ -359,7 +359,7 @@ road, not inside houses and other structures." (plan `tasks/plan_20261214_start_
   use. LOG: `start: on the road (asphalt), 37 m from where you are` (or `from the pin`).
 - **Privacy**: the position is used for the stage load and the map-data requests of that area (the bundle, NVDB, Overpass, the
   terrain, MET Norway's forecast) and nothing else. It is never written to the address bar (no stage there, see above), to a link
-  or to localStorage, and a located start puts no coordinates in the LOG / console (`stage: loading free drive where you are`;
+  or to localStorage (but the place of a bird the player clicks is kept in MY BIRDS, on this device only), and a located start puts no coordinates in the LOG / console (`stage: loading free drive where you are`;
   the area-level lines of the time, winter road, lake ice and weather keep their two decimals, about 1 km; the overlay lines still
   list map objects of the area, such as bridges and flagpoles, and the start-up diagnostics record the template keeps in
   localStorage `rally.diag` replaces every coordinate pair in its log lines by `(lat,lon)`). SHARE, only when pressed,
@@ -528,7 +528,7 @@ Starting grid and car contact (2026-12-15, `tasks/plan_20261215_car_contact.md`)
 RESTART, free drive, a stage handed over, the `go`) puts the car on its grid slot (`Net/StartGrid`: the host's join order, host 0;
 a rejoin keeps its slot): on a two-lane road two wide and staggered, even slots in the right lane, odd slots in the left lane 7 m
 further back, 14 m per row; single file 7 m apart on a one-lane road; walked back along the road graph from the start line (or the
-link's `at=`), inside the lanes for a car up to 2.3 m wide. RECOVER moves back a car length at a time while a friend's car stands
+link's `at=`), inside the lanes for a car up to 2.3 m wide. TO ROAD moves back a car length at a time while a friend's car stands
 on the spot. Friends' cars are solid (`Net/CarContact`, `Gameplay/GameController.CarContact`): the other car is an oriented box at
 its drawn pose with its velocity (what you see is what you hit; no PhysX layer, so nothing in
 ProjectSettings). Each client owns its own car: while the boxes overlap its car is pushed out by its mass share and loses its
@@ -686,7 +686,7 @@ head shows red or red+amber — from 0.5 s after the amber turned red — at 1 m
 (`GameFlow.RedLightPenaltySeconds`, the one constant) to the clock: the HUD says `RAN A RED LIGHT +10s` with a short red
 flash, and the finish line shows how many were run. A flashing red counts the same; amber, creeping over the line under
 1 m/s and the other direction do not; one penalty per plant per 8 s (a main head and its repeater are one approach).
-Rules apply on stages and in free drive (racing phase). The poles are solid (prop capsules).
+Rules apply on stages and in free drive (racing phase). The temporary lights of roadworks follow the same rule. In a friends' room all lights run on the host's clock (2026-12-25). The poles are solid (prop capsules).
 
 Coverage: NVDB has ~5 600 plants nationwide; most state and county plants have their poles and heads, but most municipal
 plants (Oslo: ~330 of ~390) are registered without them — their poles are mostly in NVDB without a plant beside them and
@@ -941,7 +941,7 @@ EASY / NORMAL / HARD. Saved in localStorage (`rally.mode`, `rally.opp`, `rally.s
   ROUTES WITH A FERRY · FREE DRIVE".
 - **Traffic.** No road traffic while a race runs (a closed road: the AI drivers use its whole width); it comes back after the finish.
 - **Rooms.** No race in a friends room yet ("RACE: NOT IN A ROOM YET · FREE DRIVE"; phase P3).
-- **Rules equal for both.** A stuck AI car (4 s free to go without progress) is put back on the road out of your view, after 10 s in view too (+5 s, as RECOVER costs you); an AI car
+- **Rules equal for both.** A stuck AI car (4 s free to go without progress) is put back on the road out of your view, after 10 s in view too (+5 s, as TO ROAD costs you); an AI car
   that runs a red light gets your 10 s (it does not stop for reds yet).
 
 - **Field.** N of 12 fictional characters (`Runtime/Opponents/Roster.cs`: name, home place, favourite garage car, one paint,
@@ -1027,7 +1027,7 @@ to your browser: friends in a room see their own.
 
 ## Moose and muskox
 
-Nothing crosses the road but animals, and only where they really live. **Moose** come out only on the road authority's
+Nothing crosses the road but animals, and only where they really live (people go along it: "Cyclists and pedestrians"). **Moose** come out only on the road authority's
 wildlife danger stretches (NVDB 291, from the map data bundle or NVDB): while you drive through one, a moose comes out
 of the trees at random (seeded per stage, so every player meets the same ones) and walks across, bounds across in leaps,
 leaps into the road or walks in and stands there for a while; without the stretch data no moose appear. **Muskox** live
@@ -1063,6 +1063,46 @@ animals on every visit and to friends in a room. Animals come out 150–350 m ah
 Free drive has no clock, so a hit costs no time, but the damage, the lost speed, the blood and the body on the road are the
 same. The debug links work there too (from 200 m along the road ahead of the start). Details: README-world.md, "Animals in
 free drive".
+
+## Cyclists and pedestrians (2026-12-25)
+
+Owner: "We need to add the odd bicyclist and pedestrians along smaller roads. If any are hit add significant time penalty." Now and then somebody rides or walks along a **smaller road**, on stages and in free drive.
+
+- **Where:** residential streets, living streets, unclassified and tertiary roads, service roads in built-up places, and secondary roads with a limit of 50 km/h or less. Never on motorways, trunk or primary roads, motor
+  roads, tracks, in tunnels or roundabouts, where the road forbids them, or where the map has a foot or cycle way of its own within 12 m of the road (people use that one; nobody is drawn on it).
+- **How many** at noon on a fine summer day, per km: in towns and villages 0.3–0.9 walkers and 0.1–0.5 cyclists by the kind of road, in the open country 0.04–0.12 and 0.08–0.09. Fewer towards the evening, almost none from 23 to 5
+  and in heavy rain or snow (3 mm an hour of rain, 1.5 mm of water as snow); cyclists at a twelfth in winter. At most 6 are alive at once (3 on the phone budget, three quarters from the QUALITY step that halves the birds).
+- **How they go:** a cyclist keeps to the right with the traffic (about 18 km/h), a pedestrian on the left shoulder facing it (5 km/h), behind the kerb on a town street; a quarter of the walkers are two. They look round and move to the edge
+  when a car comes fast, a cyclist wobbles when it passes close and lets a car that has followed him for 3 s by. Where a bend or a hilltop would hide them within the stopping distance at the limit, nobody comes out. They come out
+  beyond what is drawn (260 m, 200 m on lower QUALITY, 160 m on phones) and are faded in over 25 m.
+- **Others:** the traffic waits behind them while somebody comes the other way, else goes round with 0.6–1.2 m to spare; the AI drivers of a RACE pass them like slow cars; LEARNER's guide steers round them and brakes where there is no way round.
+- **A hit** (from 5 km/h between the car and them): **+60 s** on a stage (`GameFlow.PersonHitPenaltySeconds`), `HIT A CYCLIST  +60 s` on the status line, a dent in the bodywork (never the engine, the radiator or a tyre) and about 6 % of the speed. LEARNER adds no time and takes no damage, free
+  drive has no clock; the message and the count come all the same, and the finish line says how many. He tumbles onto the verge, sits up and stands; no blood and no injury is ever shown, and the same person cannot be hit twice.
+- **Clothes:** adults, twelve sets for each kind; winter jackets, hats and scarves in winter, a helmet on five of six cyclists, reflective vests in the dark (and on some by day), a lamp and a rear light on the bicycle.
+- **Switch:** SETTINGS > TRAFFIC (OFF none, LOW half as many). **Friends** in a room meet the same people starting from the same places that day (they come from the road and the game's date); how far each has walked or ridden, and
+  who has been hit, is each player's own.
+- **Links:** `&people=0` nobody, `&people=5` five times as many at any hour, `&people=near` two cyclists and a pair of walkers just ahead of the start, `&people=lane` a cyclist and a walker in the way near the middle of the road, to try a hit.
+
+## Roadworks (2026-12-25)
+
+Owner: "There should be odd roadworks crews blocking one lane. Setting up temporary traffic lights." One lane closed, the other shared in turns, laid out after Statens vegvesen's handbook N301, plan 2.03 "Fast arbeid med bruk av
+trafikklyssignaler".
+
+- **Where:** two-way, two-lane, paved trunk, primary, secondary and tertiary roads from 6 m of carriageway with a limit of 50 to 90 km/h (trunk roads up to 80, no motor roads), where 40–120 m of works and the lights fit: no junction between the lights nor within 35 m of a stop line, no bridge, tunnel, level
+  crossing or path, no road beside it, at most 6 % steep (N301 3.4.3.1), no bend under 150 m radius, the lights seen from 110 m, no real traffic lights within 250 m, 500 m from the start and the finish.
+- **How often:** at most one 2 km map tile in nine has a site in a week, and only if a place in it will do; the share follows the month (June–August all, May and September 90 %, April and October about half, November to March 10–25 %). Two sites are 2 km or more
+  apart. Road, map tile and week (Monday to Sunday) are the seed: the same for everybody in a room, and it stands for the whole visit.
+- **The lights** stand 25 m before the works and 50 m after them and run red+amber 1.5 s, green 12 s, amber 3 s, then red both ways until the lane is empty: the length between the stop lines at 35 km/h (25 at a limit of 30) + 5 s (N301 fig. 3.4.2), 17 to
+  26 s. A whole cycle is 68–84 s. Real sites change by the traffic; here the clock decides, so friends see the same phase.
+- **They are lights like the others:** a red one run is +10 s by the same rule; traffic cars stop at the line, go in turn at 36 km/h and stay out while anybody comes the other way, whatever the lights say. The AI drivers of a RACE pay for a red
+  as at real lights, keep to the free lane and pass at about 60 km/h.
+- **Signs:** 110 over 132 and "200 m" at 200 m, the lowered 362 (50 km/h; 30 where the road has 50) on both sides, "Ved rødt lys stopp her" at the line, and the end: 364, or the road's own 362 where that is not 80 or 50. Temporary warning signs, limits and
+  plates have the fluorescent yellow-green ground.
+- **Solid or not:** lorry, digger, roller, heap, trailers and barriers are solid; cones and 906 marker boards fly off when touched and stay down. The crew: GameController.People's figures, +60 s and up again.
+- **Hours:** the crew works Monday to Friday 7–16, not on public holidays; else the site stands alone and its lights go on.
+- **LEARNER** has the closed lane as a kerb; the road arrow, the pace note (metres to the light, then the arrow over to the left where our lane is the closed one), TO ROAD (before the stop line) and the limit on the HUD know the site.
+- **Links:** `&works=0` none, `&works=400` a site at the first good place from 400 m ahead of the start, our lane closed (`&works=-400`: the oncoming one); with none within 3 km, the nearest place in the loaded tiles (the log has its position). TRAFFIC OFF does not remove them. Surveys and pictures in the editor have none unless the link asks.
+- Code: `Roads/RoadworksRules`, `RoadworksPlanner`, `RoadworksSite` (all pure), `RoadworksSigns`, `RoadworksMesh`, `RoadworksView`; `Gameplay/RoadworksCrew`, `GameController.Roadworks`. Details: README-world.md, "Roadworks".
 
 ## Birds (2026-12-17)
 
@@ -1146,6 +1186,13 @@ running water), osprey (fiskeørn), goosander (laksand), red-throated diver (sm�
 buzzard (fjellvåk), long-tailed skua (fjelljo), dotterel (boltit), ring ouzel (ringtrost); woods — black woodpecker (svartspett), great spotted woodpecker (flaggspett), crossbill
 (grankorsnebb), jay (nøtteskrike), Siberian jay (lavskrike), hawk owl (haukugle), goshawk (hønsehauk), nuthatch (spettmeis), cuckoo (gjøk); farmland and the south — common buzzard
 (musvåk), redshank (rødstilk), mute swan (knoppsvane), Canada goose (kanadagås), barnacle goose (hvitkinngås). They share the groups of the older species, so there are no more birds than before.
+
+**Birds of prey, 156 species** (owner 2026-12-24): pygmy owl (spurveugle), great grey owl (lappugle), hen harrier (myrhauk), merlin (dvergfalk), gyrfalcon (jaktfalk), hobby (lerkefalk). They, goshawk,
+sparrowhawk, hawk owl, peregrine and the buzzards have rates of their own (`BirdRules.HostRate`); `WinterHunter` species are out by day and in the blue light all winter.
+
+**Females and finger feathers** (owner 2026-12-25): the ducks and the songbirds whose sexes can be told apart have a female model of their own (35 with mallard and eider), and a flock holds both: about half and
+half, pairs in spring, more females and brown young birds after the summer. A click on one says "bokfink (hunn)", "chaffinch (female)". Eagles, buzzards, hawks, harrier and osprey soar on wings that end in
+separate finger feathers, as do raven, crows, crane and heron; falcons have pointed wings, owls round ones.
 
 **51 more, 150 species** (owner 2026-12-23: "make 50 more species", "Make it 150 species"): coast — razorbill (alke), shag (toppskarv), common scoter (svartand), fulmar (havhest), common tern
 (makrellterne), lesser black-backed gull (sildemåke), Arctic skua (tyvjo), ringed plover (sandlo), rock pipit (skjærpiplerke), dunlin (myrsnipe), brent goose (ringgås), in winter little auk (alkekonge),
@@ -1237,7 +1284,7 @@ Keys 1 and 2 were not used: they pick the cameras.
 The garage car prefabs have no smoke or spark emitters, so `CarDamageVisual` builds them at start with the exhaust's smoke
 material. `PreviewShots -previewDamage` renders a car with all three kinds of damage.
 
-## Speed-limit sign, RECOVER and the welcome card
+## Speed-limit sign, RECOVER, TO ROAD and the welcome card
 
 Three helpers after coastlinedrive.com (2026-12-10, plan `tasks/hud_coastline_20261210.md`; `GameController.Assist.cs`):
 
@@ -1247,15 +1294,17 @@ Three helpers after coastlinedrive.com (2026-12-10, plan `tasks/hud_coastline_20
   nearest the car within 12 m, the one running along the car's heading winning at a junction; asked 5× a second; a change
   shows after 0.5 s of the same answer; hidden after 1.5 s off the road or without an answer (private roads, data not in yet).
   More than 5 km/h over, the sign pulses gently (scale 1.12, every 0.6 s).
-- **RECOVER** (`Backspace`, gamepad View / Back, the **RECOVER** button in the top row next to MENU / MAP / ?, on touch
-  screens too): the car goes back onto the nearest road, standing still in the middle of the right-hand lane (a one-lane road:
+- **RECOVER** (`R`, the **RECOVER** button in the top row next to MENU / MAP / ?, on touch screens too; owner 2026-12-25): all
+  damage repaired and the car back at the start, the clock at zero (`GameController.Recover`, `Restart`).
+- **TO ROAD** (`Backspace`, gamepad View / Back, the **TO ROAD** button, which shows only while the car is stuck; called RECOVER
+  until 2026-12-25): the damage is kept and the car goes back onto the nearest road, standing still in the middle of the right-hand lane (a one-lane road:
   its centre), with 2 s in which nothing damages it (`CarController.Shield`). On a stage the place is the stage line's nearest
   point, but never more than 30 m past the furthest point reached on the stage road (`Recovery.StageS`: cutting a hairpin
   and recovering is no shortcut), facing the stage's way; in free drive the nearest road within 150 m, facing the way the car
   last drove on a road. Racing only, not during a roadside repair, at most every 2 s. On a stage it
   costs **+5 s** on the clock (`Recovery.PenaltySeconds`, `GameFlow.OnRecover`); free drive is free. Off the road or in
-  water and under 1.5 m/s for 4 s, the status line says `STUCK? RECOVER (BACKSPACE)` (VIEW on a gamepad, TAP RECOVER on
-  touch) and the button lights up (`RecoverHint`). Logged as `recover:` lines. (The car sim keeps the car on its wheels, so
+  water and under 1.5 m/s for 4 s, the status line says `STUCK? BACK TO THE ROAD (BACKSPACE)` (VIEW on a gamepad, TAP TO ROAD on
+  touch) and the button shows (`RecoverHint`). Logged as `recover:` lines. (The car sim keeps the car on its wheels, so
   there is no roof case.) The older automatic rescue stays: 2.5 s with the roof under water fishes the car out onto the
   last dry ground.
 - **Welcome card.** At the first countdown in a browser (localStorage `rally.welcomed` unset) a card shows the goal and the
@@ -1645,7 +1694,7 @@ run by `Vehicle/CarController` around `CarSim.Step` (static `LearnerInput` / `Le
   pointing into the edge is turned along it (60°/s, down to 8°); a wheel that would still cross stops at the edge and the car slides
   on along it. Only speed is ever taken away: no bounce, no launch. Under 1.5 m/s there is no pull, the kerb still holds.
 - **Arming**: once a wheel stands on known drivable ground and none on blocked ground. Every placement (start, `&at=`, R, RECOVER, a
-  new stage) disarms it, so a car started in a field or on a footpath is left alone until it reaches a road (RECOVER puts it on the
+  new stage) disarms it, so a car started in a field or on a footpath is left alone until it reaches a road (TO ROAD puts it on the
   nearest road).
 - **Gentler car**: SLIDING 0 and the automatic box while on (Q/E do not switch to manual; SETTINGS notes the override; the saved
   `rally.sliding` / `rally.gearbox` stay); no damage from walls, houses, animals or rough ground (`CarController.Unhurt`).
@@ -1673,7 +1722,7 @@ skip it). In a race the last row is the place in the race. A retirement has no c
 Tourist Route; ⇄ the other way is another route) keeps the ten best drivers on this device; endless and free drive have none.
 - Each driver once (their best run), by a random player id made once per device (localStorage `rally.playerId`), shown under
   **SETTINGS > NAME** (`rally.name`, at most 16 characters, by default the room callsign; also the name in rooms). Every car counts;
-  the car and the date stand next to the time. RECOVER is allowed (it costs time); a retirement or a run left by MENU does not count.
+  the car and the date stand next to the time. TO ROAD is allowed (it costs time); a retirement or a run left by MENU does not count.
 - **Learner runs** (LEARNER on at any moment of the run): only your own best learner run per route is kept, beside the ten; it takes
   no place, never replaces your normal best, is never sent to friends, and shows (a red **L** on a white square, unnumbered, placed by
   time) only while it is faster than your normal entry or you have none.
@@ -1686,6 +1735,31 @@ Tourist Route; ⇄ the other way is another route) keeps the ten best drivers on
   most ten); the host passes it to the others; everyone merges (best per player, top 10) and saves. Entries out of bounds (time ≤ 0,
   faster than 400 km/h over the route, name over 16 characters or not printable) are dropped. Old clients ignore the message.
 - Code: `Core/TopTen`, `Net/TopTenCodec`, `Session.SendTopTen` / `TopTenReceived`, `Gameplay/GameController.TopTen`; tests `Core/TopTenTests`.
+
+## MY BIRDS: the birds clicked (2026-12-25)
+
+Owner: "Add a checklist of birds seen and clicked which is stored locally. List should be editable, contain places where species was seen etc."
+
+- **A click or tap on a bird** that shows its name (`GameController.AnimalNames.cs`) records a sighting (`GameController.BirdBook.cs`, `BirdBook.See`): the species (a female, a white
+  ptarmigan or a diver in summer dress is its species), the sex where the dress tells it, the place, the bird's position, the game's date and hour, the real date, the car. The label's second
+  line says `NEW, 24 of 156` (the total comes from the groups in the code), `sighting no. 3` or `counted 2 times here today`, and MY BIRDS: a click on the label opens the species. The same species within 1 km on the same day of
+  the game is counted on the sighting it has. Mammals, whales and trout only show their names.
+- **The place in words** (`BirdBook.PlaceText`): the protected area, the village, town or city district within 2 km and the town round it ("Grünerløkka, Oslo"), farther off "near Dombås"
+  (up to 30 km), else the coordinates. Names from the wildlife bundle's areas and `Resources/PlaceNames.txt`; nothing is asked of a server.
+- **The popup** (`Hud.uxml` birdOverlay, `UI/BirdListView`): SETTINGS > MY BIRDS. The species in the six groups of the owner's review figures, with tick, number of sightings, first date
+  (real) and last place; ALL / SEEN / NOT SEEN; the search finds Norwegian and English names and places. A click on a species: its sightings, newest first, with PLACE (at most 60
+  characters) and NOTE (200) to type in and DELETE. The tick box ticks a species by hand (a sighting without a place until one is typed) or unticks it (asks when that deletes
+  more than a bare tick). DELETE ALL asks YES / NO. Enter keeps what is typed, Esc takes it back. Esc goes from the species to the list to the game; red X or a click outside close. Rows are 40 px high on a phone.
+- **SHOW ON MAP** opens the route screen on the place with a named pin (`rallyMap.open({bird})`). **DRIVE THERE** starts free drive on the nearest road (`?drive=`), as for the 50 sights; not
+  offered in a friends' room, where it would move everybody there. Ticks by hand have no position, so neither.
+- **Stored** in localStorage `rally.birds` only: `{"v":1,"s":[{"b":"Waxwing","n":"Dombås","p":[62.075,9.125],"g":"2026-06-10 14:00","d":"2026-12-25","x":"mf","c":"Porsche 911","k":2,"t":"note"}]}`,
+  about 150 characters a sighting. At most 1,000: then the oldest sighting of the species with the most goes, but never a species' first, and those with a note last. A species is stored by its name in `BirdSpecies`, never its number, so a list lives through new species (a new one must
+  be put into a group of `BirdBook.Groups`; the test names it if not). A record with a species
+  this version does not know is kept as it is; a broken field is left out; a text that cannot be read at all is put aside as `rally.birds.unread` and a new list begun; a newer format is
+  shown and not written over. When the browser refuses to store (full, or switched off) the popup says so and the list lasts for the visit. CLEAR CACHE does not touch it. Two tabs: the list is read
+  again before each click when the other tab has changed it.
+- Nothing is sent: no room message, no link, and the log names the species without the place. SHOW ON MAP loads OpenStreetMap's map images of the place, as the route screen always does.
+- Tests `Gameplay/BirdBookTests`, `World/AnimalPickTests`.
 
 ## Friends' routes: MY ROUTES shared in a room (2026-12-15)
 
@@ -1751,7 +1825,7 @@ opens at the same spot. In the browser it uses `navigator.clipboard`, else a hid
 NATIONAL TOURIST ROUTES and 50 SIGHTS on the CHOOSE ROUTE screen: see "Tourist routes and sights" below.
 | `U` / `V` | Time of day (NOW, DAWN, NOON, DUSK, NIGHT) / weather (LIVE, CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG, RAIN, SNOW): the next one, `Shift` back; while driving also the **TIME** and **WEATHER** buttons in the top row, which open a bar of chips (red X or `Esc` closes it; the game keeps running); TIME also shows SETTINGS → TIME's season band, a month moving the date to the nearest such month with the time of day kept (2026-12-20). The same choices as SETTINGS: remembered, in the link, the host's in a friends room (2026-12-19, `GameController.QuickSky.cs`) |
 | `G` | Automatic / manual gearbox |
-| `R` | Restart the stage (after a route's finish, where the drive carries on as free drive, the route again) |
+| `R` | RECOVER (also the button): all damage repaired, back at the start, the clock at zero (after a route's finish, where the drive carries on as free drive, the route again) |
 | `N` | Scout a new endless stage from where the car is |
 | `1` / `2` / `3`, `C` | Camera: above / chase / driver's seat, `C` cycles |
 | Left mouse button, drag | Look around (the chase and overhead cameras swing around the car, the seat turns the head); from above, dragging up tilts the view all the way down to the horizon; eases back on release |
@@ -1765,7 +1839,7 @@ NATIONAL TOURIST ROUTES and 50 SIGHTS on the CHOOSE ROUTE screen: see "Tourist r
 | `F10` / `F3` | Debug window (phone: three quick taps on the speed); see "Debug window" below |
 | `F9` | Copy the debug snapshot to the clipboard (also the window's **COPY** button), open or not; the status line says DEBUG INFO COPIED |
 | `T` / `F` | Roadside repair when stopped: spare wheel / radiator patch, once each per stage (gamepad X / Y; see "Roadside repair") |
-| `Backspace` | RECOVER: back onto the nearest road, standing in the right-hand lane facing the way to go; +5 s on a stage (gamepad View / Back, the **RECOVER** button; see "Speed-limit sign, RECOVER and the welcome card") |
+| `Backspace` | TO ROAD: back onto the nearest road, standing in the right-hand lane facing the way to go; +5 s on a stage (gamepad View / Back, the **TO ROAD** button while stuck; see "Speed-limit sign, RECOVER, TO ROAD and the welcome card") |
 | `F8` (debug window open) | Testing aid: bursts the front-left tyre and holes the radiator |
 | `F2` | Log window (open / minimise to the LOG bar) |
 | `Esc` | Close the help screen or CHOOSE ROUTE, or back to the start screen (also the **MENU** button); while driving it pauses there and START ENGINE carries on |

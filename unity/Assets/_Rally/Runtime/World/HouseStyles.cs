@@ -39,8 +39,8 @@ namespace Rally.World
         public const uint Generator = 3;   // 2: flat roofs only on modern blocks, offices and shops (2026-12-03); 3: Matrikkelen types (BuildingType, 2026-12-19)
 
         // Wall families (sRGB, the survey's medians brought to rendered-material values).
-        public const int White = 0, Cream = 1, Ochre = 2, Red = 3, LightGrey = 4, MidGrey = 5, Blue = 6, Brown = 7, Green = 8, Beige = 9, Wood = 10, Black = 11, BrickRed = 12;
-        public static readonly uint[] Walls = { 0xf0efea, 0xf2ead4, 0xdcb05e, 0x9a443c, 0xc1beba, 0x75767f, 0x657fa2, 0x5e5245, 0x9fab84, 0xdccab3, 0xa08a6e, 0x2a2a2e, 0x996758 };
+        public const int White = 0, Cream = 1, Ochre = 2, Red = 3, LightGrey = 4, MidGrey = 5, Blue = 6, Brown = 7, Green = 8, Beige = 9, Wood = 10, Black = 11, BrickRed = 12, WarmBrown = 13;   // 13: stained timber in the mountains (Rural only)
+        public static readonly uint[] Walls = { 0xf0efea, 0xf2ead4, 0xdcb05e, 0x9a443c, 0xc1beba, 0x75767f, 0x657fa2, 0x5e5245, 0x9fab84, 0xdccab3, 0xa08a6e, 0x2a2a2e, 0x996758, 0x74492c };
         public const int TrimWhite = 0, TrimDark = 1, TrimSame = 2, TrimBlack = 3, TrimWood = 4;
         public static readonly uint[] Trims = { 0xf2f2f0, 0x4a4b4e, 0, 0x222224, 0xa08a6e };
         public const int DarkTile = 0, RedTile = 1, Slate = 2, BrownGlazed = 3, MetalGrey = 4, Membrane = 5, Eternit = 6, Turf = 7;
@@ -229,6 +229,52 @@ namespace Rally.World
                 if (r.NextFloat() < 0.19f) s.Flags |= HouseStyle.Balcony;
             }
             return s;
+        }
+
+        /// <summary>How much of the mountains a place is, 0..1: from 450 m under the tree line to 150 m under it, never lower than 250 m (the north's tree line is near its villages).</summary>
+        public static float MountainShare(float groundM, float treeLineM)
+            => System.Math.Clamp((groundM - (treeLineM - 450f)) / 300f, 0f, 1f) * System.Math.Clamp((groundM - 250f) / 150f, 0f, 1f);
+
+        // The mountains' own colours, in Walls order: stained brown, tarred and bare timber; at a seter white for the main house, red and brown.
+        static readonly byte[] MountainCabinWall = { 1, 0, 2, 6, 0, 2, 0, 20, 4, 0, 14, 5, 0, 46 }, MountainHomeWall = { 22, 2, 5, 14, 3, 3, 0, 12, 3, 0, 10, 2, 0, 24 };
+        static readonly byte[] SeterWall = { 50, 0, 0, 33, 0, 0, 0, 3, 0, 0, 5, 0, 0, 9 }, FarmBarnWall = { 5, 0, 0, 90, 2, 0, 0, 3, 0, 0, 0, 0, 0 }, MountainShedWall = { 3, 0, 0, 30, 2, 0, 0, 15, 0, 0, 12, 4, 0, 34 };
+
+        /// <summary>
+        /// The look of the mountains and the farms (owner 2026-12-24: "Up in the mountains it is common to have grass on roofs. Also paint is mostly browns. Farms and sætrer have red colors w main
+        /// house white"), over the picks of <see cref="For"/>: turf roofs and brown walls the more the nearer the tree line, a farm's main house white (four of five) and its barns red
+        /// everywhere, a seter's house white or red. By the OSM id, so a house looks the same on every visit; colours, roofing and cladding only, never the measured shape.
+        /// </summary>
+        public static void Rural(ref HouseStyle s, long osmId, Dictionary<string, string> tags, float groundM, float treeLineM)
+        {
+            float m = MountainShare(groundM, treeLineM);
+            int code = BuildingType.Of(tags).Code;
+            bool seter = code == 171 && groundM > 200f;   // 171 is also a rorbu, by the sea
+            var r = new RallyRandom((ulong)osmId * 0xD1B54A32D192ED03UL ^ 0x5E7E12UL);
+            float dice = r.NextFloat(), roof = r.NextFloat(); byte[] walls = null; float turf = 0f;
+            switch (s.Kind)
+            {
+                case HouseKind.Farmhouse:
+                    if (dice < 0.5f) s.Wall = White;   // with the survey's 60 %: four of five
+                    turf = 0.15f * m; break;
+                case HouseKind.Barn: walls = FarmBarnWall; turf = 0.35f * m; break;
+                case HouseKind.Cabin:
+                    if (seter) { walls = SeterWall; turf = 0.35f + 0.4f * m; }
+                    else { if (dice < m) walls = MountainCabinWall; turf = 0.75f * m; }
+                    break;
+                case HouseKind.Detached: if (dice < 0.7f * m) walls = MountainHomeWall; turf = 0.3f * m; break;
+                case HouseKind.Shed: if (dice < 0.8f * m) walls = MountainShedWall; turf = 0.45f * m; break;
+                default: return;
+            }
+            if (walls != null)
+            {
+                s.Wall = (byte)Pick(ref r, walls);
+                if (s.Cladding == Cladding.Brick || s.Cladding == Cladding.Render) s.Cladding = Cladding.Horizontal;   // painted or stained timber
+                bool dark = s.Wall == Brown || s.Wall == WarmBrown || s.Wall == Wood || s.Wall == Black;
+                if (dark && s.Kind == HouseKind.Cabin && r.NextFloat() < 0.4f) { s.Cladding = Cladding.Log; s.BoardCm = 20; }
+                s.Trim = (byte)(dark ? PickOf(ref r, (TrimSame, 45), (TrimWhite, 30), (TrimDark, 25)) : TrimWhite);
+            }
+            else if (s.Kind == HouseKind.Farmhouse && s.Wall == White && s.Trim == TrimSame) s.Trim = TrimWhite;
+            if (s.Shape != RoofShape.Flat && s.PitchDeg <= 40 && roof < turf) s.Roof = Turf;   // turf slides off a steeper roof
         }
 
         /// <summary>The eaves height above the ground for a style when neither OSM nor the surface model says (§3.7).</summary>

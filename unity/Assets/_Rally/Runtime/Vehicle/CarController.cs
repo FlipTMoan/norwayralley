@@ -185,7 +185,7 @@ namespace Rally.Vehicle
         {
             Route = route;
             guide.Disarm();   // learner mode: on again once the car stands on a road
-            Hold.Off();
+            Hold.Off(); Engine.Reset();
             if (Ground == null) return;
             if (route != null) { var p = route.StartPose(); CarSim.Reset(ref state, Spec, Ground, p.XZ, p.Yaw, LevelAt?.Invoke(p.XZ) ?? float.NaN); }
             else CarSim.Reset(ref state, Spec, Ground, route);
@@ -198,7 +198,7 @@ namespace Rally.Vehicle
         public void ResetTo(float2 xz, float yaw, float level)
         {
             guide.Disarm();
-            Hold.Off();
+            Hold.Off(); Engine.Reset();
             CarSim.Reset(ref state, Spec, Ground, xz, yaw, level);
             Place();
             ApplyPose();
@@ -226,6 +226,15 @@ namespace Rally.Vehicle
             // Hard enough, and it flies and rolls, in learner mode too (owner 2026-12-24); not just after a RECOVER.
             if (Shield <= 0f && CarTumble.TryStart(ref state, Spec, normalWorld.xz, math.length(deltaV), speedInto, Headroom)) { guide.Disarm(); Hold.Off(); }
         }
+
+        /// <summary>What lies at the side of the road under a wheel (world xz): nothing (on the carriageway, off the road, on a bridge, in a tunnel), a gravel shoulder or a town street's kerb. Set by the game.</summary>
+        [System.NonSerialized] public System.Func<float2, RoadVerge> EdgeAt;
+
+        /// <summary>STOP / START ENGINE on the drift button while the car stands (<see cref="EngineSwitch"/>), and the event of a change (true: stopped).</summary>
+        [System.NonSerialized] public EngineSwitch Engine;
+        public event System.Action<bool> EngineSwitched;
+        /// <summary>The engine is stopped: no engine sound, no exhaust; the view stays turned and the birds are heard.</summary>
+        public bool EngineOff => Engine.Off;
 
         /// <summary>How high the car may be thrown (m): the room over it in a tunnel, set by the game.</summary>
         [System.NonSerialized] public float Headroom = 50f;
@@ -269,6 +278,17 @@ namespace Rally.Vehicle
             return CarSim.ApplyAnimalHit(ref state, Spec.Mass, mass, fatal);
         }
 
+        /// <summary>
+        /// A cyclist or a pedestrian struck (GameController.People): a dent in the bodywork by the weight and the closing speed, nothing that hurts the engine, the
+        /// radiator or a tyre, and the share of the speed the weight takes.
+        /// </summary>
+        public void HitPerson(float speedInto, float mass)
+        {
+            if (!Unhurt) state.Damage.Apply(float3.zero, speedInto, mass);   // no side: the body alone
+            state.Crash = math.max(state.Crash, speedInto);
+            CarSim.ApplyAnimalHit(ref state, Spec.Mass, mass, true);
+        }
+
         void Update()
         {
             if (Ground == null) return;
@@ -279,7 +299,9 @@ namespace Rally.Vehicle
             state.AutoShift = Automatic;
             var input = Driver != null ? Driver.Drive(state, Route) : ReadInput(dt);
             input.Frozen = Frozen;
-            if (Driver == null) input = Hold.Apply(state, input, holdTaps || holdKey, holdKey, dt);
+            if (Driver != null) Engine.Reset();
+            else if (Engine.Step(ref input, state.Speed, Frozen || state.Tumbling, dt)) { Hold.Off(); EngineSwitched?.Invoke(Engine.Off); }
+            if (Driver == null && !Engine.Off) input = Hold.Apply(state, input, holdTaps || holdKey, holdKey, dt);
             if (Override != null) { input = Override(state, input); input.Frozen = Frozen; }
             input.GripMode = learner ? SlideMode.Minimal : Driver != null ? Driver.GripMode : GripMode;
             input.Tyres = Tyres;

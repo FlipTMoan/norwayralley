@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Rally.Core;
 using Rally.Geo;
+using Rally.Roads;
 using Rally.World;
 using Unity.Mathematics;
 using UnityEngine;
@@ -234,6 +235,28 @@ namespace Rally.Tests.World
             var kastell = (float2)(Get("munkholmen").Anchor - walls.Anchor);
             foreach (var p in walls.Walls[0].Line) Assert.Less(math.length(p), 75f, "on the islet");
             Assert.Less(math.length(kastell), 20f, "the walls round the kastell");
+        }
+
+        /// <summary>Akershus, 59.90666, 10.73787 (2026-12-24): the gate road ran into an unbroken rampart. It is open where a car road crosses it, and only there.</summary>
+        [Test]
+        public void ARampartIsOpenWhereACarRoadGoesThrough()
+        {
+            RoadWay Way(long id, string kind, double e0, double n0, double e1, double n1)
+            {
+                var w = new RoadWay { Id = id }; w.Tags["highway"] = kind; w.Tags["width"] = "6";
+                for (int i = 0; i <= 10; i++) w.Nodes.Add(new Utm33(math.lerp(e0, e1, i / 10.0), math.lerp(n0, n1, i / 10.0)));
+                return w;
+            }
+            // The rampart runs east from E 1000 to E 1100 on N 1000, 7 m wide at its foot: a street through it at E 1050, one along its foot, a footpath through it at E 1080.
+            var d = new RoadGraphData(); d.Ways.AddRange(new[] { Way(1, "residential", 1050, 900, 1050, 1100), Way(2, "residential", 1000, 1007, 1030, 1007), Way(3, "footway", 1080, 950, 1080, 1050) });
+            var roads = new RoadGraph(); roads.SetTile(TileKey.At(TileKind.Coarse, new Utm33(1050, 1000)), d, _ => 20f);
+            var wall = new[] { new LandmarkWall { Line = new[] { new float2(0, 0), new float2(100, 0) }, Height = 7, Base = 7, Top = 3 } };
+            var open = Buildings.OpenAtRoads(wall, new double2(1000, 1000), _ => 20f, roads);
+            Assert.AreEqual(2, open.Length, "one gate");
+            Assert.AreEqual(0f, open[0].Line[0].x, 0.01f); Assert.AreEqual(100f, open[1].Line[open[1].Line.Length - 1].x, 0.01f, "the ends stay");
+            float left = 50 - open[0].Line[open[0].Line.Length - 1].x, right = open[1].Line[0].x - 50;
+            Assert.That(left, Is.InRange(3f + Buildings.GateClearM, 5f)); Assert.That(right, Is.InRange(3f + Buildings.GateClearM, 5f));
+            Assert.AreSame(wall, Buildings.OpenAtRoads(wall, new double2(1000, 1000), _ => 20f, null), "no roads known: as drawn before");
         }
 
         [Test]

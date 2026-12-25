@@ -19,6 +19,7 @@ namespace Rally.Gameplay
             sights?.Dispose();
             sights = null;
             CreateBoats();   // GameController.Boats.cs
+            CreateBridgeShapes();   // GameController.BridgeShapes.cs
             CreateShips();   // GameController.Ships.cs
             CreateBirds();   // GameController.Birds.cs
             CreateTrout();   // GameController.Trout.cs
@@ -33,6 +34,7 @@ namespace Rally.Gameplay
         void UpdateSights(float3 cameraPos, float3 carPos)
         {
             UpdateBoats(cameraPos);   // GameController.Boats.cs
+            UpdateBridgeShapes(cameraPos, carPos);   // GameController.BridgeShapes.cs
             UpdateShips(cameraPos);   // GameController.Ships.cs
             UpdateBirds(cameraPos, carPos);   // GameController.Birds.cs
             UpdateTrout(cameraPos);   // GameController.Trout.cs
@@ -47,7 +49,7 @@ namespace Rally.Gameplay
             FrameProbe.Stop("sights.update", t0);
         }
 
-        void DisposeSights() { sights?.Dispose(); sights = null; DisposeBoats(); DisposeShips(); DisposeBirds(); DisposeTrout(); DisposeSeaMammals(); DisposeSports(); DisposeShops(); DisposeNature(); }
+        void DisposeSights() { sights?.Dispose(); sights = null; DisposeBoats(); DisposeShips(); DisposeBirds(); DisposeTrout(); DisposeSeaMammals(); DisposeSports(); DisposeShops(); DisposeBridgeShapes(); DisposeNature(); }
 
         /// <summary>The sights layer (review shots, tests); null when off.</summary>
         public SightLayer Sights => sights;

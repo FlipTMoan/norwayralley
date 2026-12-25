@@ -2,6 +2,7 @@ using System;
 using Rally.Core;
 using Rally.Geo;
 using Rally.World;
+using Rally.Vehicle;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -57,11 +58,22 @@ namespace Rally.Gameplay
             RefreshSettings();
         }
 
+        /// <summary>LEARNER keeps the wheels this far (m) from a bridge's or a tunnel's edge, so the car is led along before its body drags on the railing or the wall (owner 2026-12-25).</summary>
+        const float RailRoom = 0.4f;
+
         /// <summary>The car's question to the world: unknown where the coarse tile's ground and roads are not ready yet (no push there).</summary>
         LearnerGround LearnerProbe(float2 xz)
         {
             if (world == null || !TileReady(TileKey.At(TileKind.Coarse, FloatingOrigin.ToUtm(xz)))) return LearnerGround.Unknown;
-            return world.CarMayDrive(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
+            return world.CarMayDrive(xz, RailRoom) && !InClosedLane(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
+        }
+
+        /// <summary>The side of the road under a wheel, for its dust and snow (Vehicle/CarPowder): past the carriageway, out to a little beyond the shoulder.</summary>
+        RoadVerge RoadEdgeAt(float2 xz)
+        {
+            if (world == null || roads == null || !world.RoadUnder(xz, 12, out var h) || h.Tunnel || h.Bridge) return RoadVerge.None;
+            if (h.Distance < h.Half - 0.15 || h.Distance > h.Flat + 0.5) return RoadVerge.None;
+            return roads.Kerbed(h.Id) ? RoadVerge.Kerb : RoadVerge.Shoulder;
         }
 
         /// <summary>The gearbox and sliding notes in SETTINGS while LEARNER overrides them (null: the usual notes).</summary>
@@ -95,7 +107,7 @@ namespace Rally.Gameplay
             for (int i = 0; i < 4; i++)
                 if (world.CarMayDrive(LearnerGuide.Wheel(new LearnerCar { FrontAxle = car.Spec.FrontAxle, RearAxle = car.Spec.FrontAxle - car.Spec.Wheelbase, HalfTrack = car.Spec.Track * 0.5f }, s.Pos.xz, s.Yaw, i))) on++;
             var g = car.Guide;
-            RallyLog.Info(FormattableString.Invariant($"learnerlog: {(learner ? "ON" : "OFF")} t {flow.StageTime:0.00} speed {s.SpeedKmh:0} km/h steer {car.LastInput.Steer:0.00} surface {SurfaceName(s, false)} onroad {(s.OnRoad ? 1 : 0)} wheels on car surface {on}/4 {road} armed {(g.Armed ? 1 : 0)} pull {g.Bias:0.00} holds {g.Holds} penalty {flow.PenaltyTime:0.0} damage {car.Damage * 100f:0.0}%"));
+            RallyLog.Info(FormattableString.Invariant($"learnerlog: {(learner ? "ON" : "OFF")} t {flow.StageTime:0.00} speed {s.SpeedKmh:0} km/h steer {car.LastInput.Steer:0.00} surface {SurfaceName(s, false)} onroad {(s.OnRoad ? 1 : 0)} wheels on car surface {on}/4 {road} armed {(g.Armed ? 1 : 0)} pull {g.Bias:0.00} holds {g.Holds} penalty {flow.PenaltyTime:0.0} damage {car.Damage * 100f:0.0}%") + WorksDebug());
         }
     }
 }

@@ -98,6 +98,62 @@ namespace Rally.World
             set.Count++;
         }
 
+        /// <summary>
+        /// Ramparts are open where a car road goes through them (Akershus, 59.90666, 10.73787: the gate road ran into an unbroken wall, 2026-12-24): a wall whose centre line crosses a road's
+        /// carriageway on the ground, or a road tube that comes out of the ground there, leaves out the stretch that would stand on it (<see cref="GateClearM"/> free on either side). A road
+        /// along its foot opens nothing.
+        /// </summary>
+        public static LandmarkWall[] OpenAtRoads(LandmarkWall[] walls, double2 anchor, Func<Rally.Core.Utm33, float> ground, IRoadQuery roads)
+        {
+            if (roads == null || walls.Length == 0) return walls;
+            var cars = roads as IDrivableRoads; var open = new List<LandmarkWall>();
+            // How far inside the road's free width a point is (m; negative: outside), and whether it is on the carriageway itself.
+            float On(float2 q, out bool lane)
+            {
+                var p = new Rally.Core.Utm33(anchor.x + q.x, anchor.y + q.y); float best = -99f; lane = false;
+                if (roads.Nearest(p, 12, RoadLayer.Ground, out var g) && !g.Bridge && !g.Tunnel && (cars == null || cars.CarWay(g.Id))) { best = g.Half + GateClearM - (float)g.Distance; lane = g.Distance < g.Half; }
+                if (roads.TunnelSegmentCount > 0 && roads.Nearest(p, 12, RoadLayer.Tunnel, out var t) && (cars == null || cars.CarWay(t.Id)) && t.RoadY + Rally.Core.RoadConstants.TunnelCrown(t.Half, t.Tube) > ground(p) - 1f)
+                {
+                    best = math.max(best, t.TubeHalf + Rally.Core.RoadConstants.TunnelWallThick - (float)t.Distance); lane |= t.Distance < t.Half;
+                }
+                return best;
+            }
+            foreach (var w in walls)
+            {
+                if (w.Line == null || w.Line.Length < 2) { open.Add(w); continue; }
+                // Along the line every half metre: free of the road over the whole foot, and crossing it.
+                var at = new List<float2>(); var shut = new List<bool>(); var gate = new List<bool>();
+                for (int i = 0; i + 1 < w.Line.Length; i++)
+                {
+                    float2 a = w.Line[i], b = w.Line[i + 1], n = math.normalizesafe(b - a); n = new float2(n.y, -n.x) * (w.Base * 0.5f); int k = math.max(1, (int)math.ceil(math.distance(a, b) / 0.5f));
+                    for (int j = i == 0 ? 0 : 1; j <= k; j++)
+                    {
+                        var p = math.lerp(a, b, j / (float)k); float on = On(p, out bool lane);
+                        at.Add(p); gate.Add(lane); shut.Add(math.max(on, math.max(On(p + n, out _), On(p - n, out _))) <= 0f);
+                    }
+                }
+                if (!gate.Contains(true)) { open.Add(w); continue; }
+                var cut = new bool[at.Count];
+                for (int i = 0; i < cut.Length; i++)
+                {
+                    if (!gate[i]) continue;
+                    for (int j = i; j >= 0 && !(shut[j] && j != i); j--) cut[j] = true;
+                    for (int j = i; j < cut.Length && !(shut[j] && j != i); j++) cut[j] = true;
+                }
+                for (int i = 0; i < cut.Length; i++)
+                {
+                    if (cut[i]) continue;
+                    var line = new List<float2>(); int from = i; while (i < cut.Length && !cut[i]) i++;
+                    for (int j = from; j < i; j++) if (j == from || j == i - 1 || math.lengthsq(math.normalizesafe(at[j] - at[j - 1]) - math.normalizesafe(at[j + 1] - at[j])) > 1e-6f) line.Add(at[j]);   // its corners
+                    if (i - from > 3) open.Add(new LandmarkWall { Line = line.ToArray(), Height = w.Height, Base = w.Base, Top = w.Top });
+                }
+            }
+            return open.ToArray();
+        }
+
+        /// <summary>Free width beside a carriageway in a rampart's gate (m).</summary>
+        public const float GateClearM = 0.75f;
+
         /// <summary>A point or wall record (<see cref="Landmarks.PointsIn"/>) on its tile: the meshes and, for walls, their collider.</summary>
         static void AddPointLandmark(BuildingSet set, LandmarkSpec spec, Rally.Core.Utm33 origin, Func<Rally.Core.Utm33, float> groundUtm, IRoadQuery roads = null)
         {
@@ -108,6 +164,7 @@ namespace Rally.World
                 return;
             }
             if (spec.Shape == LandmarkShape.Arch) { set.Landmarks.Add(Torghatten.Build(spec, origin, groundUtm)); return; }   // the rock round the hole, no collider
+            if (spec.Walls.Length > 0) spec = spec.With(OpenAtRoads(spec.Walls, spec.Anchor, groundUtm, roads));
             float2 anchor = (float2)(spec.Anchor - new double2(origin.E, origin.N));
             float G(float2 p) => groundUtm(origin + (double2)p);
             var piece = LandmarkMeshes(spec, anchor, G, null);

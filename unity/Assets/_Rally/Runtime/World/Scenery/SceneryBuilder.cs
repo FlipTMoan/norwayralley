@@ -24,6 +24,8 @@ namespace Rally.World
         void Shores(Bounds25833 bounds, Utm33 anchor, List<ShoreEdge> output);
         /// <summary>The map features of the coarse tile under a point (null until its overlay is in).</summary>
         Features FeaturesAt(Utm33 p);
+        /// <summary>The sea, a mapped lake or a mapped river at a point (false where its tile is not in).</summary>
+        bool InWater(Utm33 p) => false;
     }
 
     /// <summary>The mapped paths (RoadGraphData.Paths) of the coarse tile under a point, for a world that knows them (the cemeteries' stones keep off them).</summary>

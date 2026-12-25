@@ -4,7 +4,7 @@ using Unity.Mathematics;
 namespace Rally.Gameplay
 {
     /// <summary>
-    /// RECOVER (owner 2026-12-10, after coastlinedrive.com): the car put back on the nearest drivable road after a crash, stuck
+    /// TO ROAD (owner 2026-12-10, after coastlinedrive.com; named RECOVER until 2026-12-25): the car put back on the nearest drivable road after a crash, stuck
     /// off the road or in water. Pure decisions, no Unity types: where it goes (<see cref="Pose"/>), when it may
     /// (<see cref="Allowed"/>), and what it costs on a timed stage (<see cref="PenaltySeconds"/>, GameFlow.OnRecover).
     /// </summary>
@@ -54,7 +54,7 @@ namespace Rally.Gameplay
         /// </summary>
         public static string Refusal(Phase phase, bool repairing, bool held, float sinceLast)
         {
-            if (phase != Phase.Racing) return phase == Phase.Countdown ? "WAIT FOR THE START" : "RECOVER WORKS WHILE DRIVING";
+            if (phase != Phase.Racing) return phase == Phase.Countdown ? "WAIT FOR THE START" : "WORKS WHILE DRIVING";
             if (repairing) return "REPAIR UNDER WAY";
             if (held) return "LOADING AHEAD - CAR HELD";
             if (sinceLast < CooldownSeconds) return "";   // silently ignored: a double tap
@@ -65,7 +65,7 @@ namespace Rally.Gameplay
     }
 
     /// <summary>
-    /// When to suggest RECOVER ("STUCK? RECOVER (BACKSPACE)" and the button lit): racing, off the road or in water, and under
+    /// When to suggest TO ROAD ("STUCK? BACK TO THE ROAD (BACKSPACE)" and its button shown): racing, off the road or in water, and under
     /// <see cref="StuckSpeed"/> for <see cref="StuckSeconds"/> s. Moving faster than <see cref="MovingSpeed"/>, back on the road
     /// or not racing clears it. (The car sim keeps the car on its wheels, so there is no roof case to watch.)
     /// </summary>
