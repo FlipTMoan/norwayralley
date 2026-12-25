@@ -5,7 +5,7 @@ namespace Rally.World
 {
     /// <summary>
     /// The females (owner 2026-12-25: "for ducks and passerines make sure to have female versions in addition"): the male's build in the female's plumage, for every duck
-    /// and every songbird whose sexes can be told apart from some metres. The hens of mallard and eider are with their drakes in <see cref="Of"/>.
+    /// and every songbird whose sexes can be told apart from some metres, and the snowy owl. The hens of mallard and eider are with their drakes in <see cref="Of"/>.
     /// </summary>
     public static partial class BirdModels
     {
@@ -88,9 +88,17 @@ namespace Rally.World
                 }
                 case BirdSpecies.KingEiderHen:   // a warm rusty brown, the bill dark and without the shield
                 {
-                    Color rust = C(0.50f, 0.33f, 0.20f), bark = C(0.30f, 0.19f, 0.12f), fawn = C(0.60f, 0.43f, 0.28f);
+                    Color rust = C(0.42f, 0.30f, 0.20f), bark = C(0.27f, 0.19f, 0.13f), fawn = C(0.50f, 0.38f, 0.27f);
                     Duck(bark, rust, rust, bark, fawn, fawn, bark, C(0.22f, 0.21f, 0.20f));
                     f.Inner = rust; f.Band = none; f.Bar = C(0.70f, 0.62f, 0.52f); f.Bill = 0.09f; f.BillDeep = 0.036f;
+                    break;
+                }
+
+                case BirdSpecies.SnowyOwlHen:   // white with dark bars on the breast and spots on the back and the wings; the face stays white
+                {
+                    Color snow = C(0.92f, 0.91f, 0.88f), bars = C(0.62f, 0.60f, 0.56f), spot = C(0.24f, 0.21f, 0.18f);
+                    f.Back = new Coat(bars, bars, snow, snow); f.Breast = new Coat(bars, bars, snow, snow); f.Crown = new Coat(bars, snow, white, white); f.Inner = f.Outer = C(0.80f, 0.79f, 0.75f); f.WingTip = bars; f.TailEnd = bars; f.TailBand = 0.05f;
+                    f.Below = snow; f.BelowTip = C(0.74f, 0.73f, 0.70f); f.Fleck = spot; f.Flecks = OwlBars; f.Band = bars;
                     break;
                 }
 
@@ -220,6 +228,12 @@ namespace Rally.World
             }
             return f;
         }
+
+        static readonly (Part, float, float, float, float)[] OwlBars =
+        {
+            (Part.Wing, 0.3f, 0.5f, 0.012f, 0.02f), (Part.Wing, 0.6f, 1.1f, 0.012f, 0.02f), (Part.Wing, 0.9f, 0.5f, 0.012f, 0.02f), (Part.Wing, 2.25f, 1f, 0.012f, 0.018f),
+            (Part.Body, 4.2f, 2.2f, 0.01f, 0.03f), (Part.Body, 3.8f, 2.5f, 0.01f, 0.03f), (Part.Body, 3.4f, 2.1f, 0.01f, 0.03f), (Part.Body, 2.9f, 2.5f, 0.01f, 0.03f), (Part.Body, 2.4f, 2.1f, 0.01f, 0.03f),
+        };
 
         /// <summary>The streaked breast and flanks of the brown finches and buntings.</summary>
         static readonly (Part, float, float, float, float)[] Streaks =

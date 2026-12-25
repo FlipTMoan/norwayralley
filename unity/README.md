@@ -1150,6 +1150,14 @@ buzzard (fjellvåk), long-tailed skua (fjelljo), dotterel (boltit), ring ouzel (
 **Birds of prey, 156 species** (owner 2026-12-24): pygmy owl (spurveugle), great grey owl (lappugle), hen harrier (myrhauk), merlin (dvergfalk), gyrfalcon (jaktfalk), hobby (lerkefalk). They, goshawk,
 sparrowhawk, hawk owl, peregrine and the buzzards have rates of their own (`BirdRules.HostRate`); `WinterHunter` species are out by day and in the blue light all winter.
 
+**Females and finger feathers** (owner 2026-12-25): the ducks and the songbirds whose sexes can be told apart have a female model of their own (35 with mallard and eider), and a flock holds both: about half and
+half, pairs in spring, more females and brown young birds after the summer. A click on one says "bokfink (hunn)", "chaffinch (female)". Eagles, buzzards, hawks, harrier and osprey soar on wings that end in
+separate finger feathers, as do raven, crows, crane and heron; falcons have pointed wings, owls round ones.
+
+**Owls, 161 species** (owner 2026-12-25): eagle owl (hubro), Ural owl (slagugle), Tengmalm's owl (perleugle), long-eared owl (hornugle) and snowy owl (snøugle) join the five there were, each in its part of the country and
+rare: the eagle owl on the coast's crags and, more rarely, on the steep sides of the big valleys, the Ural owl in eastern Hedmark only, the great grey owl in Hedmark first, the snowy owl on the northern fells. By day the night
+owls sit still in a tree or on a rock; in the dusk and at night they fly. More of them in good vole years.
+
 **51 more, 150 species** (owner 2026-12-23: "make 50 more species", "Make it 150 species"): coast — razorbill (alke), shag (toppskarv), common scoter (svartand), fulmar (havhest), common tern
 (makrellterne), lesser black-backed gull (sildemåke), Arctic skua (tyvjo), ringed plover (sandlo), rock pipit (skjærpiplerke), dunlin (myrsnipe), brent goose (ringgås), in winter little auk (alkekonge),
 king eider (praktærfugl), glaucous gull (polarmåke), great northern diver (islom); lakes and brooks — teal (krikkand), great crested grebe (toppdykker), Slavonian grebe (horndykker), coot (sothøne),
