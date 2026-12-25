@@ -59,6 +59,8 @@ namespace Rally.Gameplay
         /// <summary>The NVDB limit at a point and heading: the coarse tile's Fartsgrense polylines (0 when its signs data is not in).</summary>
         int SpeedLimitHere(Utm33 p, double2 heading)
         {
+            int lowered = WorksLimit(p, heading);   // roadworks (GameController.Roadworks.cs)
+            if (lowered > 0) return lowered;
             if (!overlays.TryGetValue(TileKey.At(TileKind.Coarse, p), out var d) || d.Signs == null) return 0;
             return SpeedLimitRule.KmhAt(d.Signs.SpeedLimits, p, heading);
         }
@@ -106,6 +108,7 @@ namespace Rally.Gameplay
             else if (fallback)
                 (pos, dir) = Recovery.Pose(fallbackPos, fallbackDir, route.RoadWidth, guide);
             else { Say("NO ROAD NEAR - RECOVER GOES TO THE START", 2.5f); return; }
+            ClearOfWorks(ref pos, ref dir);   // GameController.Roadworks.cs
             var xz = FloatingOrigin.ToWorldXZ(new Utm33(pos.x, pos.y));
             if (!world.IsLoaded(xz)) { Say("ROAD NOT LOADED YET", 1.5f); return; }
             var from = s.Pos;

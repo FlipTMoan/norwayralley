@@ -61,7 +61,7 @@ namespace Rally.Gameplay
         LearnerGround LearnerProbe(float2 xz)
         {
             if (world == null || !TileReady(TileKey.At(TileKind.Coarse, FloatingOrigin.ToUtm(xz)))) return LearnerGround.Unknown;
-            return world.CarMayDrive(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
+            return world.CarMayDrive(xz) && !InClosedLane(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
         }
 
         /// <summary>The gearbox and sliding notes in SETTINGS while LEARNER overrides them (null: the usual notes).</summary>

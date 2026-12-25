@@ -233,6 +233,7 @@ namespace Rally.Gameplay
             RestoreQuality();   // GameController.Quality.cs
             FloatingOrigin.Rebased -= OnRebased;
             session?.Close();
+            DisposeRoadworks();   // GameController.Roadworks.cs
             signs?.Dispose();
             signs = null;
             lights?.Dispose();
@@ -376,6 +377,7 @@ namespace Rally.Gameplay
             world.PropColliders = new PropColliderPool();
             signs = new SignLayer(world.Root, world.PropColliders, (p, level) => world.HeightAtLevel(FloatingOrigin.ToWorldXZ(p), level));   // the ground the car drives on, at the post's road's level
             world.GroundChanged += signs.GroundChanged;   // the posts are checked where the ground changed
+            world.GroundChanged += WorksGroundChanged;    // and what stands at roadworks
             lights = new LightLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
             world.Lights = lights;
             CreateSpeedCameras();   // GameController.SpeedCameras.cs
@@ -928,6 +930,7 @@ namespace Rally.Gameplay
             var plants = SignalPlacement.Place(set, roads, key.Bounds, PropInTunnel, out var st);
             trafficSignals.SetTile(key, plants);
             if (overlays.TryGetValue(key, out var od)) od.SignalsDone = true;
+            WorksTileReady(key);   // GameController.Roadworks.cs
             RallyLog.Info($"overlay: {key} traffic signals: {st.Plants} plants ({st.Dark} dark), {st.Poles} poles ({st.Synthesized} made up for plants without points); skipped {st.LaneOnly} lane-signal points/plants, {st.NoRoad} away from the roads, {st.InTunnel} in a tunnel, {st.OnRoad} on a road, {st.Skipped} plants with nothing drawn, {st.Stacked} points stacked at one placeholder spot");
         }
 
@@ -1351,6 +1354,7 @@ namespace Rally.Gameplay
             if (tile.Key.Kind == TileKind.Coarse)
             {
                 roads.RemoveTile(tile.Key); signs?.RemoveTile(tile.Key); lights?.RemoveTile(tile.Key); trafficSignals?.RemoveTile(tile.Key); overlays.Remove(tile.Key);
+                WorksTileGone(tile.Key);   // GameController.Roadworks.cs
                 roadsShown.Remove(tile.Key); roadsInSince.Remove(tile.Key); roadsCarved.Remove(tile.Key);
                 ShowRoads();   // a tile that waited for this tile's roads need not any more
             }
@@ -1866,6 +1870,7 @@ namespace Rally.Gameplay
             world.Update(carPos, velocity, MainCamera, dt);
             FrameProbe.Stop("world.update", tWorld);
             if (car != null) tunnelShade?.Update(world, carPos);
+            UpdateRoadworks(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Roadworks.cs
             long tSigns = FrameProbe.Start();
             signs?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             long tLights = FrameProbe.Start();
@@ -1934,7 +1939,7 @@ namespace Rally.Gameplay
             ref var s = ref car.State;
             float end = stage != null && walk == null ? stage.Length - FinishBefore : float.PositiveInfinity;
             long t0 = FrameProbe.Start(), w0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            if (arrow == null) arrow = new RoadArrow();
+            if (arrow == null) arrow = new RoadArrow { Round = RoundWorks };   // round a closed lane (GameController.Roadworks.cs)
             // behind a tall car the chase camera sees the road only further out
             float seen = Rig != null && Rig.CurrentMode == CameraRig.Mode.Chase ? RoadArrow.SeenOver(CarHeight(), Rig.ChaseBack, Rig.ChaseUp) : 0f;
             if (flow.Phase == Phase.Countdown || flow.Phase == Phase.Racing) arrow.Update(route, world, s.Pos, s.Yaw, s.Speed, carS, end, dt, seen);
@@ -2082,6 +2087,13 @@ namespace Rally.Gameplay
                     hud.NoteArrow = hud.NoteDistance > StraightBeforeM ? 0f : Rally.UI.TurnArrow.For((int)t.Severity, t.Angle > 0f);
                 }
                 else hud.NoteKind = "";
+                if (WorksAhead(q.S, out float toWorks, out bool ourLane) && (next < 0 || toWorks < math.max(0f, turns[next].Entry - q.S)))
+                {
+                    // Roadworks before the next turn: the lights' distance, and over to the left where our lane is the closed one.
+                    hud.NoteKind = "ROADWORKS";
+                    hud.NoteDistance = (int)math.floor(toWorks / 50f + 0.5f) * 50;
+                    hud.NoteArrow = ourLane && toWorks < 50f ? Rally.UI.TurnArrow.For(0, true) : 0f;
+                }
             }
             hud.StageTime = flow.StageTime; hud.PenaltyTime = flow.PenaltyTime;
             hud.Status = StatusLine();
@@ -3171,6 +3183,7 @@ namespace Rally.Gameplay
             DisposeOpponents();   // GameController.Opponents.cs
             DisposeTraffic();   // GameController.Traffic.cs
             trafficAsked = false;
+            DisposeRoadworks();   // GameController.Roadworks.cs: before the layers its signs and lights stand in
             if (car != null) Destroy(car.gameObject);
             car = null; audio = null; tunnelShade = null;
             signs?.Dispose(); signs = null;

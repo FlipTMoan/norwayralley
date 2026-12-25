@@ -12,8 +12,7 @@ namespace Rally.Roads
     public struct WorksBox { public WorksSolid Kind; public float S, Lat, HalfLength, HalfWidth, Height; }
 
     /// <summary>A loose thing that flies off when it is hit: a cone (940) or a marker board (906) on a foot.</summary>
-    public struct WorksLoose { public bool Board; public float S, Lat; /// <summary>The board's face looks back along the axis (−1) or on along it (+1).</summary>
-        public sbyte Face; }
+    public struct WorksLoose { public bool Board; public float S, Lat; }
 
     /// <summary>
     /// One roadworks site with shuttle lights (N301 appendix 3, plan 2.03 "Fast arbeid med bruk av trafikklyssignaler"), in its own frame: an axis
@@ -31,6 +30,8 @@ namespace Rally.Roads
         /// <summary>Signs before the works (m): 110 with 132 at 200, the limit at 125 (A) and 150 (B).</summary>
         public const float WarnAt = 200f, LimitAtA = 125f, LimitAtB = 150f;
         public const float Step = 5f;
+        /// <summary>The lights' <see cref="TrafficPlant.Use"/> (the word is NVDB's for real ones: a junction, a crossing).</summary>
+        public const string Use = "Vegarbeid";
 
         public long Id;
         public ulong Seed;
@@ -158,6 +159,23 @@ namespace Rally.Roads
             return math.sqrt(vz * vz + 2f * decel * math.max(0f, to - 5f));
         }
 
+        /// <summary>Speed race cars keep past the works (m/s) and what they brake down to it with (m/s²).</summary>
+        public const float RaceSpeed = 17f, RaceBrake = 4f;
+
+        /// <summary>The road as a race car sees it at a point of its middle line (<paramref name="tangent"/>: the way it drives): the middle's shift to
+        /// the right into the free lane, the half width left there, and the speed for it; false away from the works.</summary>
+        public bool Narrow(double2 p, double2 tangent, ref float half, out float shift, out float speed)
+        {
+            shift = 0f; speed = float.PositiveInfinity;
+            if (!Project(p, out float s, out float lat)) return false;
+            bool with = math.dot(tangent, Tangent(s)) >= 0;
+            float over = Over(s);
+            speed = SpeedCap(s, with, RaceSpeed, RaceBrake);
+            shift = (FreeMid - lat) * over * (with ? 1f : -1f);
+            half = math.lerp(half, FreeWidth * 0.5f, over);
+            return over > 0f || !float.IsPositiveInfinity(speed);
+        }
+
         /// <summary>The place a car is put down at instead of a spot between the lights: before the stop line of its own way, in its own lane.</summary>
         public bool PutBack(double2 p, double2 heading, out double2 pos, out double2 dir)
         {
@@ -216,10 +234,10 @@ namespace Rally.Roads
         public List<WorksLoose> Loose()
         {
             var l = new List<WorksLoose>(40);
-            for (int k = 0; k < 5; k++) { float s = -TaperIn + 1f + k * (TaperIn - 1f) / 5f; l.Add(new WorksLoose { Board = true, Face = -1, S = s, Lat = ClosedEdge(s) + LooseIn }); }
+            for (int k = 0; k < 5; k++) { float s = -TaperIn + 1f + k * (TaperIn - 1f) / 5f; l.Add(new WorksLoose { Board = true, S = s, Lat = ClosedEdge(s) + LooseIn }); }
             int n = (int)math.ceil(Length / 5f);
-            for (int k = 0; k <= n; k++) l.Add(new WorksLoose { Board = k % 3 == 0, Face = (sbyte)(k * 2 <= n ? -1 : 1), S = Length * k / n, Lat = FreeEdge + LooseIn });
-            for (int k = 1; k <= 3; k++) { float s = Length + k * 5f; l.Add(new WorksLoose { Board = true, Face = 1, S = s, Lat = ClosedEdge(s) + LooseIn }); }
+            for (int k = 0; k <= n; k++) l.Add(new WorksLoose { Board = k % 3 == 0, S = Length * k / n, Lat = FreeEdge + LooseIn });
+            for (int k = 1; k <= 3; k++) { float s = Length + k * 5f; l.Add(new WorksLoose { Board = true, S = s, Lat = ClosedEdge(s) + LooseIn }); }
             return l;
         }
 
@@ -231,7 +249,7 @@ namespace Rally.Roads
             TrafficPlant Make(long id, int group, float light, float line, int way)
             {
                 double2 at = At(light, way * VergeLat), dir = Tangent(line) * way, right = new double2(dir.y, -dir.x);
-                var p = new TrafficPlant { Id = id, Kind = PlantKind.Cycle, Use = "Vegarbeid", Centre = at, Offset = offset, Timing = Timing };
+                var p = new TrafficPlant { Id = id, Kind = PlantKind.Cycle, Use = Use, Centre = at, Offset = offset, Timing = Timing };
                 var pole = new SignalPole { Id = id, Position = new Utm33(at.x, at.y), ToRoad = -right };
                 pole.Heads.Add(new PlacedHead { Kind = SignalHeadKind.Main, Lamps = 3, Group = group, Facing = -dir });
                 p.Poles.Add(pole);

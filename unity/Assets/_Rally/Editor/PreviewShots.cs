@@ -79,6 +79,7 @@ namespace Rally.Editor
             SignalCycle.FlashAllDark = Array.IndexOf(args, "-previewSignalFlash") >= 0;
             lookSpots = Arg(args, "-previewLook");
             poseSpec = Arg(args, "-previewPoses");
+            worksShots = Array.IndexOf(args, "-previewWorks") >= 0;   // PreviewWorks.cs: the roadworks site of &works=N, surveyed and shot
             timesSpec = Arg(args, "-previewTimes");   // PreviewTime.cs
             carAtSpec = Arg(args, "-previewCarAt");
             stageSpec = Arg(args, "-previewStage");
@@ -248,6 +249,7 @@ namespace Rally.Editor
                         if (boatSurvey) { BoatAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBoats
                         if (windLevels != null) { WindPlan(); step = 80; return; }   // -previewWind: the water and trees in each wind (PreviewWind.cs)
                         if (birdSurvey) { BirdAudit(); return; }   // -previewBirds (PreviewBirds.cs): the survey, then its own shots
+                        if (worksShots) { step = 95; return; }   // -previewWorks (PreviewWorks.cs)
                         if (sportsSurvey) { SportsAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewSports (PreviewSports.cs)
                         if (forestSurvey) { ForestAudit(); if (!bench && scenerySpec == null && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewForest
                         if (cemeterySurvey) { CemeteryAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewCemetery
@@ -296,6 +298,9 @@ namespace Rally.Editor
                         return;
                     case 90:   // -previewInside (PreviewInside.cs)
                         InsideTick(now);
+                        return;
+                    case 95:   // -previewWorks (PreviewWorks.cs)
+                        WorksTick(now);
                         return;
                     case 80:   // -previewWind (PreviewWind.cs)
                         WindTick(now);

@@ -101,6 +101,18 @@ namespace Rally.World
             for (int i = from; i < to; i++) Pixels[i] = c;
         }
 
+        /// <summary>White turned into <paramref name="c"/> on what is painted so far, by how white a pixel is (the edges of black and red keep their blend).</summary>
+        public void WhiteTo(Color c)
+        {
+            int from = Mathf.Max(0, clipY0) * Width, to = Mathf.Min(clipY1, Height) * Width;
+            for (int i = from; i < to; i++)
+            {
+                var p = Pixels[i];
+                float w = Mathf.Min(p.r, Mathf.Min(p.g, p.b));
+                if (w > 0.1f) Pixels[i] = new Color(p.r - w * (1 - c.r), p.g - w * (1 - c.g), p.b - w * (1 - c.b), p.a);
+            }
+        }
+
         public void Circle(float cx, float cy, float r, Color c)
             => Shape(cx - r, cy - r, cx + r, cy + r, c, p => math.length(p - new float2(cx, cy)) - r);
 

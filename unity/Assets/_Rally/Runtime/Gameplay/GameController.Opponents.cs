@@ -655,6 +655,7 @@ namespace Rally.Gameplay
                 // own (2.25 m half, gravel: the safe side) where they are not loaded yet.
                 c.Path.HalfAt = xz => roads != null && roads.NearestCarRoad(FloatingOrigin.ToUtm(xz), 4, Rally.World.RoadLayer.Any, out var hit) ? hit.Half : 0f;
                 c.Path.SurfaceAt = world.SurfaceAt;
+                c.Path.Narrow = NarrowByWorks;   // GameController.Roadworks.cs: round a closed lane
                 oppViews[i] = OpponentView(PrefabOf(pick), new Color(who.Paint.x, who.Paint.y, who.Paint.z), i + 1, out oppPivots[i], out oppSpins[i]);
                 oppRenderers[i] = Array.FindAll(oppViews[i].GetComponentsInChildren<Renderer>(true), r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off);
                 oppShadow[i] = true;

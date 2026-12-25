@@ -49,7 +49,10 @@ namespace Rally.Roads
         struct Candidate { public RoadLink Link; public double2 P; public double D2; public ulong H; public double Order; }
 
         /// <summary>The tile's site for the week, or null when no place in it will do.</summary>
-        public RoadworksSite Plan(TileKey key, int week)
+        public RoadworksSite Plan(TileKey key, int week) { RoadworksSite found = null; for (var it = PlanSteps(key, week, s => found = s); it.MoveNext();) { } return found; }
+
+        /// <summary><see cref="Plan"/> with a step per place tried, for a frame's work budget.</summary>
+        public System.Collections.IEnumerator PlanSteps(TileKey key, int week, Action<RoadworksSite> done)
         {
             Refused.Clear();
             var cells = new Dictionary<(long way, long i, long j), Candidate>();
@@ -83,15 +86,15 @@ namespace Rally.Roads
             list.Sort((x, y) => x.Order != y.Order ? x.Order.CompareTo(y.Order) : x.H.CompareTo(y.H));
             for (int k = 0; k < list.Count && k < MaxTries; k++)
             {
+                yield return null;
                 var c = list[k];
                 var r = new RallyRandom(c.H);
                 float length = math.round(math.lerp(MinLength, MaxLength, r.NextFloat() * r.NextFloat()) / 5f) * 5f;   // short ones more often
                 var way = r.NextFloat() < 0.5f ? East(c.Link, c.P) : -East(c.Link, c.P);
                 var site = Try(c.Link, c.P, way, length, c.H);
                 if (site == null && length > MinLength) site = Try(c.Link, c.P, way, MinLength, c.H);
-                if (site != null) return site;
+                if (site != null) { done(site); yield break; }
             }
-            return null;
         }
 
         /// <summary>The road's direction at a point, the one to the east (north when it runs due north): the same whichever way its link was cut.</summary>

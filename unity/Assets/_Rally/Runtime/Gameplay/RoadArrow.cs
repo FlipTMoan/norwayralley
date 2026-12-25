@@ -138,6 +138,18 @@ namespace Rally.Gameplay
             go.SetActive(false);
         }
 
+        /// <summary>Leads the arrow's points round a closed lane (roadworks); null: straight along the route.</summary>
+        public Func<float2, float2> Round;
+
+        /// <summary>The path moved by <see cref="Round"/>, its directions taken again where it moved.</summary>
+        public static void LeadRound(Func<float2, float2> round, List<float2> points, List<float2> tangents)
+        {
+            bool moved = false;
+            for (int i = 0; i < points.Count; i++) { var p = round(points[i]); moved |= math.lengthsq(p - points[i]) > 1e-4f; points[i] = p; }
+            if (!moved) return;
+            for (int i = 0; i < points.Count; i++) tangents[i] = math.normalizesafe(points[math.min(points.Count - 1, i + 1)] - points[math.max(0, i - 1)], tangents[i]);
+        }
+
         public void Hide()
         {
             Visible = false;
@@ -156,6 +168,7 @@ namespace Rally.Gameplay
             float length = ShaftLength + HeadLength;
             int n = Path(route, carPos.xz, fwd, carS, endS, smoothedAhead, length, points, tangents);
             if (n < 3) { Hide(); return; }
+            if (Round != null) LeadRound(Round, points, tangents);
             Fade = Build(ground, carPos, points, tangents, verts, colours, normals, uvs, tris, out var tail, out var tip);
             if (Fade <= 0.01f) { Hide(); return; }
             Tail = tail; Tip = tip; TipDirection = tangents[n - 1];
