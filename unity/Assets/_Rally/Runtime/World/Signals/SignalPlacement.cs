@@ -58,6 +58,7 @@ namespace Rally.World
         public string Use;
         public double2 Centre;
         public float Offset;
+        public SignalTiming Timing = SignalTiming.Junction;
         /// <summary>A dark plant's red flash is on (an incident; the tests switch it).</summary>
         public bool Flashing;
         public readonly List<SignalPole> Poles = new List<SignalPole>();

@@ -379,7 +379,7 @@ namespace Rally.Gameplay
             lights = new LightLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
             world.Lights = lights;
             CreateSpeedCameras();   // GameController.SpeedCameras.cs
-            trafficSignals = new SignalLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
+            trafficSignals = new SignalLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial()) { Clock = SignalClock };
             world.Signals = trafficSignals;
             verges = new VergeLayer(world.Root, new TileVergeWorld(world, signs, lights));
             world.Trees.TileAdded += key => verges?.Invalidate(key.Bounds);   // the plants keep clear of the new trunks
@@ -1735,6 +1735,14 @@ namespace Rally.Gameplay
         }
 
         void Say(string text, float seconds) { transient = text; transientUntil = Time.time + seconds; }
+
+        /// <summary>The clock of every traffic light (s): the host's in a friends room, so all see the same phase; else the game's own.</summary>
+        double SignalClock()
+        {
+            if (session == null || session.Closed) return Time.timeAsDouble;
+            double now = PeerBridge.NowMs;
+            return (session.IsHost || session.Clock.Samples == 0 ? now : session.Clock.ToHost(now)) / 1000;
+        }
 
         /// <summary>
         /// The red-light rule while racing (stage and free drive): the car's step since the last frame against the stop lines of

@@ -525,7 +525,7 @@ namespace Rally.Traffic
                     var at = p + line.Dir * ahead;
                     if (math.abs(math.dot(at - line.Point, new double2(-line.Dir.y, line.Dir.x))) > line.Half) continue;
                     bool stop = SignalCycle.MustStop(plant, line.Group, SignalTime, 0);
-                    if (!stop && plant.Kind == PlantKind.Cycle && SignalCycle.Vehicle(plant.Offset, line.Group, SignalTime) == SignalState.Amber)
+                    if (!stop && plant.Kind == PlantKind.Cycle && SignalCycle.Vehicle(plant, line.Group, SignalTime) == SignalState.Amber)
                         stop = front - SignalShort > c.V * c.V / (2f * decel);
                     if (stop) best = math.min(best, math.max(front - SignalShort, 0f));
                 }
