@@ -8,7 +8,8 @@ _Updated 2026-12-25 (Unity: 25 bird sites; birds where and when they live, by co
 - **25 BIRD SITES**, a fourth tab in CHOOSE ROUTE: from Østensjøvannet to Pasvik, each with its best months, the birds to look for and DRIVE THERE, 1 to 2.5 km before it, today or (IN MAY and so on) in a month when the birds are there. A stamp when you come close.
   All are public places with a road; none needs a ferry. The choice is ours, by fame, spread over the country and what can be seen from a road.
 - **More of the right birds there**: 15 to 23 kinds a site, each in the months it is really seen there (from GBIF's open counts, 2010 to 2026), on top of the ordinary birds. Few in the quiet months, and the
-  row says so; a month in TIME brings the season. Waders stand at the water's edge. Birds of prey and owls are left out of the lists. As many birds drawn at once as before.
+  row says so; a month in TIME brings the season. Waders stand at the water's edge. Birds of prey and owls are left out of the lists. As many birds drawn at once as before,
+  but where there are more than that, those in view now come first, here and everywhere (a phone draws 70 at most: until now most of them were beside or behind the car).
 - @@CHECK@@
 
 ## 2026-12-25 — Unity: birds where and when they live

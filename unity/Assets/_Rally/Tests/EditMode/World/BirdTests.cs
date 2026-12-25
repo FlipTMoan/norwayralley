@@ -636,6 +636,27 @@ namespace Rally.Tests.World
             finally { layer.Dispose(); }
         }
 
+        [Test]
+        public void WhenThereAreMoreBirdsThanDrawnThoseInViewComeFirst()
+        {
+            var layer = new BirdLayer(new TestWorld()) { Density = 50f };
+            try
+            {
+                var focus = new Utm33(500, 200);   // the sea to the south, houses to the north
+                Plan(layer, focus);
+                var cam = FloatingOrigin.ToWorld(focus, 12f);
+                int SeaBirds(float north)
+                {
+                    layer.Draw(cam, 1000, new BirdTime(June, 40f), draw: false, look: new float3(0f, 0f, north));
+                    Assert.AreEqual(BirdLayer.MaxDrawn, layer.DrawnLast, "as many as ever");
+                    return layer.Stats.Drawn[(int)BirdSpecies.Eider] + layer.Stats.Drawn[(int)BirdSpecies.EiderHen] + layer.Stats.Drawn[(int)BirdSpecies.Cormorant];
+                }
+                int south = SeaBirds(-1f), behind = SeaBirds(1f);
+                Assert.Greater(south, 2 * behind, "eiders and cormorants, looking out to sea and away from it");
+            }
+            finally { layer.Dispose(); }
+        }
+
         // --- names ----------------------------------------------------------------------------------------------------------
 
         [Test]

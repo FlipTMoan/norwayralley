@@ -757,14 +757,15 @@ namespace Rally.World
 
         /// <summary>
         /// Poses this frame's birds and draws them (<paramref name="sceneSeconds"/>: the scene clock; <paramref name="time"/>: local
-        /// time, sun and weather for who is about). <paramref name="draw"/> false: pose only (tests, timings).
+        /// time, sun and weather for who is about). <paramref name="draw"/> false: pose only (tests, timings). <paramref name="look"/>: the way the
+        /// camera looks; when there are more birds than may be drawn, those in view come first (zero: nearest first, all round).
         /// </summary>
-        public void Draw(float3 cameraWorld, double sceneSeconds, in BirdTime time, Camera camera = null, bool draw = true)
+        public void Draw(float3 cameraWorld, double sceneSeconds, in BirdTime time, Camera camera = null, bool draw = true, float3 look = default)
         {
             foreach (var l in batches) l.Clear();
             Array.Clear(Stats.Drawn, 0, Stats.Drawn.Length);
             DrawnLast = 0; BatchesLast = 0; EaglesDrawn.Clear();
-            lastEye = cameraWorld; lastSeconds = sceneSeconds; lastTime = time;
+            lastEye = cameraWorld; lastSeconds = sceneSeconds; lastTime = time; lastLook = look;
             if (!dateSet) return;
             int cap = DrawCap(Near, Share);
             float reachScale = Near ? 0.75f : 1f;
@@ -772,12 +773,16 @@ namespace Rally.World
             var cam = FloatingOrigin.ToUtm(cameraWorld);
             long fx = CellOf(cam.E, BirdRules.Cell), fy = CellOf(cam.N, BirdRules.Cell);
             int n = 0;
+            float2 ahead = math.normalizesafe(look.xz);
+            bool any = math.all(ahead == 0f);
+            for (int pass = any ? 1 : 0; pass < 2; pass++)   // the groups in view, then the others
             for (int oi = 0; oi < offsets.Length && n < cap; oi++)
             {
                 if (!cells.TryGetValue(Key(fx + offsets[oi].x, fy + offsets[oi].y), out var cell)) continue;
                 foreach (var g in cell.Groups)
                 {
                     if (n >= cap) break;
+                    if (!any && InView(g, cameraWorld.xz, ahead) != (pass == 0)) continue;
                     var sp = g.G.Species;
                     if (!BirdRules.Out(g.G, time) || !BirdRules.Kept(g.G, Share)) continue;
                     float reach = BirdRules.DrawM(sp) * reachScale;
@@ -841,6 +846,14 @@ namespace Rally.World
                 var mesh = MeshOf(s);
                 if (mesh != null) Graphics.RenderMeshInstanced(rp, mesh, 0, batches[s], count);
             }
+        }
+
+        /// <summary>Whether a group may be in the picture: within 72° of the way the camera looks, or close by (its loop or its scatter reaching round the camera).</summary>
+        static bool InView(Group g, float2 eye, float2 ahead)
+        {
+            float2 to = FloatingOrigin.ToWorldXZ(new Utm33(g.Anchor.x, g.Anchor.y)) - eye;
+            float d = math.length(to), round = g.Mode == BirdMode.Flying || g.Mode == BirdMode.Hovering ? g.LoopR : 15f;
+            return math.dot(to, ahead) + round > 0.3f * d;
         }
 
         /// <summary>One bird's place, turn and wing pose at scene time <paramref name="t"/>; false when it is not drawn (flown off).</summary>
