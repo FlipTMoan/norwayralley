@@ -151,6 +151,9 @@ namespace Rally.Traffic
         /// <summary>Who is in each site's one lane now: bit 1 somebody driving with its axis, bit 2 against it (filled once a step).</summary>
         readonly List<int> inLane = new List<int>();
 
+        /// <summary>Who is in a site's one lane at the last step: bit 1 with its axis, bit 2 against it (0 for a site not near).</summary>
+        public int InLane(RoadworksSite w) { int k = Works.IndexOf(w); return k >= 0 && k < inLane.Count ? inLane[k] : 0; }
+
         void LookAtWorks(IReadOnlyList<TrafficObstacle> obstacles)
         {
             inLane.Clear();

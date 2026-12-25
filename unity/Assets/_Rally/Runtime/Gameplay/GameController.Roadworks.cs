@@ -448,7 +448,7 @@ namespace Rally.Gameplay
                 bool with = math.dot(t, f) >= 0;
                 float off = math.degrees((float)math.atan2((f.x * t.y - f.y * t.x) * (with ? 1 : -1), math.abs(math.dot(t, f))));
                 var plant = with ? site.LightA : site.LightB;
-                return FormattableString.Invariant($" works s {s:0.0} lat {lat:0.00} line {site.Line(s, (with ? 0.5f : -0.5f) * site.Half):0.00} way {(with ? 'A' : 'B')} heading {off:0.0} toline {(with ? site.LineA - s : s - site.LineB):0.0} light {SignalCycle.Vehicle(plant, with ? 0 : 1, SignalClock())}");
+                return FormattableString.Invariant($" works s {s:0.0} lat {lat:0.00} line {site.Line(s, (with ? 0.5f : -0.5f) * site.Half):0.00} way {(with ? 'A' : 'B')} heading {off:0.0} toline {(with ? site.LineA - s : s - site.LineB):0.0} light {SignalCycle.Vehicle(plant, with ? 0 : 1, SignalClock())} lane {trafficSim?.InLane(site) ?? 0}");
             }
             return "";
         }
