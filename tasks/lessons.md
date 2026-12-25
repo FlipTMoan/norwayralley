@@ -2504,3 +2504,6 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-25
 - **A place kept for later is kept on the map (`Utm33`), never in scene metres.** The origin moves every 2 km. The free-drive start was a `RoutePose` in scene metres: `R` was right in every short test and kilometres
   off after a long drive. Try anything that goes back to an earlier place after 5 km, not after 500 m.
+- **A text field in UI Toolkit takes the focus back on Enter and Esc**, after a `Blur()` in the same key event: the field looked left but `IsTyping` stayed true and the next Esc did nothing. Rule: blur in
+  `schedule.Execute`, and press Esc twice in a real browser.
+- **The theme colours what my own style sheet forgets**: ListView rows and buttons turned light grey under the mouse, with light text. Rule: move the mouse over a new list in the web build before calling it done.
