@@ -13,7 +13,8 @@ _Updated 2026-12-25 (Unity: 25 bird sites; birds where and when they live, by co
 - Checked: every start and road by `bake/check_sights.py --birds`; all 25 starts and viewpoints looked at in a web build; the bird survey at five sites in their best month, all fault counts 0, groups with and without
   the site's own: Tautra (May) 193 and 73, Vardø (March) 195 and 29, Fokstumyra (July) 86 and 19, Runde (June) 200 and 109, Grandefjæra (August) 121 and 62; tabs and rows at 320, 360, 393, 852 and 1280 px; stamps earned
   driving at Tautra (PC) and Skogvoll (phone size); clicks at Tautra's viewpoint name a shelduck at 29 m and a greylag goose at 62 m. Small birds and birds beyond some 100 m stay specks at their real size.
-- Not checked: a real phone, a friends room, frame time on a quiet PC. Not in the lists because the game has no model of them: Steller's eider, ruff, godwits.
+- Frame time, 60 s driven from Tautra's viewpoint in web builds with and without the sites (PC shared with other work): 67.3 and 69.3 ms a frame on average, the birds' own part 0.26 and 0.18 ms.
+- Not checked: a real phone, a friends room. Not in the lists because the game has no model of them: Steller's eider, ruff, godwits.
 
 ## 2026-12-25 — Unity: birds where and when they live
 
