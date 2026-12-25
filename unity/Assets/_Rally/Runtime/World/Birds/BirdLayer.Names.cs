@@ -27,6 +27,7 @@ namespace Rally.World
             var sp = g.G.Species;
             if (!asked.Near(at, BirdRules.Length(sp) * 0.5f, out float score)) return;
             var (no, en) = NamesOf(sp);
+            if (BirdRules.Female(sp, k, g.G.Seed, date)) { no += " (hunn)"; en += " (female)"; }
             asked.Take(score, no, en, at, () => PoseMember(g, ref g.M[k], (float)(lastSeconds % 100000.0), out var p, out _, out _) ? p : (float3?)null);
         }
 

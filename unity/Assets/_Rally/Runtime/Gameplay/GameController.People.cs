@@ -163,7 +163,7 @@ namespace Rally.Gameplay
                 var person = new RoadPerson(plan, path, 1.4f * k, PersonFree);
                 int slot = 0;
                 while (people.Exists(p => p.Slot == slot)) slot++;
-                var view = PersonView.Create(person, PersonLook.Of(plan.Kind, plan.Look + (uint)k * 5u, now.WinterClothes, now.Dark), world.Root, PersonToWorld, world.HeightAtLevel, RallyLayers.Actors);
+                var view = PersonView.Create(person, PersonLook.Of(plan.Kind, plan.Look + (uint)k * 5u, now.WinterClothes, now.Dark), world.Root, PersonToWorld, PersonGround, RallyLayers.Actors);
                 people.Add(new PersonOut { Person = person, View = view, Slot = slot });
             }
             var u = FloatingOrigin.ToUtm(car.State.Pos);
@@ -276,6 +276,14 @@ namespace Rally.Gameplay
                 if (math.abs(math.dot(d, along)) < b.HalfLength + 0.5f && math.abs(d.x * along.y - d.y * along.x) < b.HalfWidth + 0.5f) return false;
             }
             return world.WaterAt(PersonToWorld(p)).Depth <= 0.05f;
+        }
+
+        /// <summary>What he stands or lies on: the road as the car has it; past the road's shoulder the terrain as it is drawn, which lies up to 0.3 m under the car's ground there.</summary>
+        float PersonGround(float2 xz, float level)
+        {
+            float y = world.HeightAtLevel(xz, level);
+            var u = FloatingOrigin.ToUtm(xz);
+            return roads.Nearest(u, 16, World.RoadLayer.Any, out var h) && h.Distance <= h.Flat ? y : math.min(y, world.CarvedHeightAt(u));
         }
 
         /// <summary>The cars the people see: the player's, the traffic and the AI drivers near.</summary>
