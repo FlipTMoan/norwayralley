@@ -6,9 +6,9 @@ _Updated 2026-12-25 (Unity: MY BIRDS; a short Help; RECOVER repairs the car and 
 
 - Owner: "Add a checklist of birds seen and clicked which is stored locally. List should be editable, contain places where species was seen etc."
 - A click or tap on a bird shows its name as before and now also puts it on the list: species, sex where the dress tells it, the place in words ("Fokstumyra naturreservat, near
-  Dombås"), the game's date and hour, the real date and the car. The name label says NEW, 24 OF 156. The same species again within 1 km on the same day of the game is counted, not
+  Dombås"), the game's date and hour, the real date and the car. The name label says NEW and how many of the species are seen. The same species again within 1 km on the same day of the game is counted, not
   listed twice.
-- **MY BIRDS** (SETTINGS, or a click on the bird's name label): all 156 species in six groups with a tick, how often, first when and last where; ALL / SEEN / NOT SEEN and a
+- **MY BIRDS** (SETTINGS, or a click on the bird's name label): all species in six groups with a tick, how often, first when and last where; ALL / SEEN / NOT SEEN and a
   search. A click on a species shows its sightings: place and note to type in, SHOW ON MAP, DRIVE THERE, DELETE. A species can be ticked by hand. DELETE ALL asks first.
 - Kept in this browser only (at most 1,000 sightings), not sent to friends. CLEAR CACHE keeps it. The Help said no position is ever stored: corrected, these places are.
 

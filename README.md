@@ -367,7 +367,7 @@ builder still works only inside the loaded world.
   stage; Firefox, which shows a prompt, is asked at the first SAVE ROUTE).
   SETTINGS → LOCAL CACHE shows the size and has CLEAR CACHE (pressed twice): it
   removes the fetched map data and the stored start-screen view, never MY ROUTES or MY BIRDS.
-- **MY BIRDS** (Unity, 2026-12-25): a bird you click goes onto a checklist of the 156 species with the
+- **MY BIRDS** (Unity, 2026-12-25): a bird you click goes onto a checklist of all the species with the
   place, date, sex and a note you can write; edit it under SETTINGS → MY BIRDS. Kept in your browser only
   ([details](unity/README.md#my-birds-the-birds-clicked-2026-12-25)).
 - **Carved roads**: the route is stamped into the shared height field before

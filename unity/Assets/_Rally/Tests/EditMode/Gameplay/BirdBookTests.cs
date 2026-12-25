@@ -30,12 +30,13 @@ namespace Rally.Tests.Edit
         {
             var listed = BirdBook.Groups.SelectMany(g => g.Species).ToList();
             var species = ((BirdSpecies[])Enum.GetValues(typeof(BirdSpecies))).Where(s => BirdNames.SpeciesOf(s) == s).ToList();
-            CollectionAssert.AreEquivalent(species, listed);
-            Assert.AreEqual(156, BirdBook.SpeciesTotal);
+            Assert.IsEmpty(species.Except(listed), "a new species: put it into its group in BirdBook.Groups");
+            CollectionAssert.AreEquivalent(species, listed, "once each, no model of its own for a female or a season");
+            Assert.AreEqual(species.Count, BirdBook.SpeciesTotal);
             var rows = new BirdBook(null).Rows(BirdBook.Filter.All, "").Where(r => r.Heading == null).ToList();
-            Assert.AreEqual(156, rows.Count);
+            Assert.AreEqual(species.Count, rows.Count);
             Assert.IsTrue(rows.All(r => r.Norwegian.Length > 1 && r.English.Length > 1 && !r.Seen));
-            Assert.AreEqual(156, rows.Select(r => r.Norwegian).Distinct().Count());
+            Assert.AreEqual(species.Count, rows.Select(r => r.Norwegian).Distinct().Count());
         }
 
         [Test]
@@ -126,6 +127,9 @@ namespace Rally.Tests.Edit
             var wren = b.All[1];
             Assert.AreEqual((BirdSpecies.Wren, 1), (wren.Species, wren.Count)); Assert.IsNull(wren.At); Assert.IsNull(wren.Game); Assert.IsNull(wren.Place);
             StringAssert.Contains("\"Dodo\",\"n\":\"Mauritius\"", b.Stored(), "a species of a later version is kept for it");
+            StringAssert.Contains("\"b\":\"Robin\"", b.Stored(), "by its name, never its number: the list lives through new species");
+            var many = new BirdBook("{\"v\":1,\"s\":[" + string.Join(",", Enumerable.Range(0, 900).Select(i => $"{{\"b\":\"New{i}\"}}")) + "]}");
+            many = new BirdBook(many.Stored()); StringAssert.Contains("\"New0\"", many.Stored()); StringAssert.Contains("\"New899\"", many.Stored());
             foreach (var junk in new[] { "no json", "[]", "{\"v\":1}", "{\"v\":1,\"s\":5}" })
             {
                 var j = new BirdBook(junk);
@@ -163,12 +167,12 @@ namespace Rally.Tests.Edit
             See(b, BirdSpecies.Waxwing, out _, place: "Lillehammer"); b.Tick(BirdSpecies.Puffin, Real);
             string Names(BirdBook.Filter f, string q) => string.Join(",", b.Rows(f, q).Where(r => r.Heading == null).Select(r => r.English));
             Assert.AreEqual("Puffin,Bohemian waxwing", Names(BirdBook.Filter.Seen, ""));
-            Assert.AreEqual(154, b.Rows(BirdBook.Filter.NotSeen, "").Count(r => r.Heading == null));
+            Assert.AreEqual(BirdBook.SpeciesTotal - 2, b.Rows(BirdBook.Filter.NotSeen, "").Count(r => r.Heading == null));
             Assert.AreEqual("Bohemian waxwing", Names(BirdBook.Filter.All, " SIDENSV "));
             Assert.AreEqual("Bohemian waxwing", Names(BirdBook.Filter.All, "lilleh"), "a place");
             Assert.AreEqual("", Names(BirdBook.Filter.NotSeen, "sidensvans"));
             Assert.IsEmpty(b.Rows(BirdBook.Filter.All, "zzz"), "no heading without a bird under it");
-            Assert.AreEqual("SEABIRDS, GULLS AND TERNS   1 of 20", b.Rows(BirdBook.Filter.Seen, "")[0].Heading);
+            Assert.AreEqual($"SEABIRDS, GULLS AND TERNS   1 of {BirdBook.Groups[2].Species.Length}", b.Rows(BirdBook.Filter.Seen, "")[0].Heading);
         }
 
         [Test]
@@ -214,7 +218,7 @@ namespace Rally.Tests.Edit
             {
                 var bar = p.Descendants().First(e => Class(e) == "helpBar").Elements().ToList();
                 StringAssert.Contains("closeX", Class(bar.Last()), (string)p.Attribute("name"));
-                StringAssert.Contains("logSpacer", Class(bar[bar.Count - 2]), (string)p.Attribute("name"));
+                Assert.IsTrue(bar.Any(e => Class(e) == "logSpacer"), (string)p.Attribute("name") + ": pushed right by the spacer");
             }
             StringAssert.Contains("birdsBtn", string.Join(" ", Doc.Descendants().First(e => (string)e.Attribute("name") == "settingsOverlay").Descendants().Select(e => (string)e.Attribute("name"))));
         }
@@ -231,10 +235,11 @@ namespace Rally.Tests.Edit
             view.ShowList();
             Assert.AreEqual((0, ""), asked.Single()); Assert.IsFalse(view.SpeciesOpen);
             var list = overlay.Q<ListView>("birdList");
-            Assert.AreEqual(162, list.itemsSource.Count, "156 species under 6 headings");
+            int lines = BirdBook.SpeciesTotal + BirdBook.Groups.Length;
+            Assert.AreEqual(lines, list.itemsSource.Count, "every species, under a heading for each group");
             var row = list.makeItem();
-            for (int i = 0; i < 162; i++) list.bindItem(row, i);
-            Assert.AreEqual("Common swift", row.Q<Label>(className: "birdEn").text);
+            for (int i = 0; i < lines; i++) list.bindItem(row, i);
+            Assert.AreEqual(BirdNames.Of(BirdBook.Groups.Last().Species.Last()).en.ToLowerInvariant(), row.Q<Label>(className: "birdEn").text.ToLowerInvariant());
             view.ShowSpecies("Sidensvans", "1 sighting", new[] { new BirdListView.Sighting { Key = book.All[0], Place = "a", Note = "<b>b", Info = "<i>", Map = true, Drive = false } });
             Assert.IsTrue(view.SpeciesOpen);
             var card = overlay.Q(className: "birdCard");

@@ -1698,7 +1698,7 @@ Owner: "Add a checklist of birds seen and clicked which is stored locally. List 
 
 - **A click or tap on a bird** that shows its name (`GameController.AnimalNames.cs`) records a sighting (`GameController.BirdBook.cs`, `BirdBook.See`): the species (a female, a white
   ptarmigan or a diver in summer dress is its species), the sex where the dress tells it, the place, the bird's position, the game's date and hour, the real date, the car. The label's second
-  line says `NEW, 24 of 156`, `sighting no. 3` or `counted 2 times here today`, and MY BIRDS: a click on the label opens the species. The same species within 1 km on the same day of
+  line says `NEW, 24 of 156` (the total comes from the groups in the code), `sighting no. 3` or `counted 2 times here today`, and MY BIRDS: a click on the label opens the species. The same species within 1 km on the same day of
   the game is counted on the sighting it has. Mammals, whales and trout only show their names.
 - **The place in words** (`BirdBook.PlaceText`): the protected area, the village, town or city district within 2 km and the town round it ("Grünerløkka, Oslo"), farther off "near Dombås"
   (up to 30 km), else the coordinates. Names from the wildlife bundle's areas and `Resources/PlaceNames.txt`; nothing is asked of a server.
@@ -1709,7 +1709,8 @@ Owner: "Add a checklist of birds seen and clicked which is stored locally. List 
 - **SHOW ON MAP** opens the route screen on the place with a named pin (`rallyMap.open({bird})`). **DRIVE THERE** starts free drive on the nearest road (`?drive=`), as for the 50 sights; not
   offered in a friends' room, where it would move everybody there. Ticks by hand have no position, so neither.
 - **Stored** in localStorage `rally.birds` only: `{"v":1,"s":[{"b":"Waxwing","n":"Dombås","p":[62.075,9.125],"g":"2026-06-10 14:00","d":"2026-12-25","x":"mf","c":"Porsche 911","k":2,"t":"note"}]}`,
-  about 150 characters a sighting. At most 1,000: then the oldest sighting of the species with the most goes, but never a species' first, and those with a note last. A record with a species
+  about 150 characters a sighting. At most 1,000: then the oldest sighting of the species with the most goes, but never a species' first, and those with a note last. A species is stored by its name in `BirdSpecies`, never its number, so a list lives through new species (a new one must
+  be put into a group of `BirdBook.Groups`; the test names it if not). A record with a species
   this version does not know is kept as it is; a broken field is left out; a text that cannot be read at all is put aside as `rally.birds.unread` and a new list begun; a newer format is
   shown and not written over. When the browser refuses to store (full, or switched off) the popup says so and the list lasts for the visit. CLEAR CACHE does not touch it. Two tabs: the list is read
   again before each click when the other tab has changed it.

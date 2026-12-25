@@ -38,7 +38,7 @@ namespace Rally.Gameplay
         public const double SamePlaceM = 1000;
         /// <summary>A place this near names the spot; farther off, up to <see cref="NearKm"/>, it is "near" it.</summary>
         public const double AtKm = 2, NearKm = 30;
-        const int Version = 1, MaxOthers = 200;
+        const int Version = 1;
 
         public readonly List<BirdSighting> All = new List<BirdSighting>();
         /// <summary>Entries of a later version of the game (a species this one does not know): not shown, written back as they were.</summary>
@@ -48,7 +48,7 @@ namespace Rally.Gameplay
         /// <summary>The save could not be read at all.</summary>
         public bool Unreadable { get; private set; }
 
-        /// <summary>The species grouped as in the owner's review figures; every species once (BirdBookTests).</summary>
+        /// <summary>The species grouped as in the owner's review figures. A new species of BirdSpecies goes into one of them; BirdBookTests names the ones left out.</summary>
         public static readonly (string Title, BirdSpecies[] Species)[] Groups =
         {
             ("BIRDS OF PREY, OWLS, GROUSE, CRANE AND HERON", new[]
@@ -95,7 +95,7 @@ namespace Rally.Gameplay
             }),
         };
 
-        /// <summary>How many species there are to see (156).</summary>
+        /// <summary>How many species there are to see.</summary>
         public static readonly int SpeciesTotal = Total();
         static int Total() { int n = 0; foreach (var g in Groups) n += g.Species.Length; return n; }
 
@@ -116,7 +116,7 @@ namespace Rally.Gameplay
             {
                 if (!(e is Dictionary<string, object> d)) continue;   // no sighting
                 if (All.Count < MaxSightings && Read(d) is BirdSighting s) All.Add(s);
-                else if (others.Count < MaxOthers) others.Add(d);
+                else if (others.Count < MaxSightings) others.Add(d);
             }
         }
 
