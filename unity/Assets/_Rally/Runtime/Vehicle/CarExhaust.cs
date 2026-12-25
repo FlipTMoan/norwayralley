@@ -113,7 +113,7 @@ namespace Rally.Vehicle
             var cam = Camera.main;
             bool seen = cam == null || (cam.transform.position - transform.position).sqrMagnitude < CullDistance * CullDistance;
             bool underWater = s.WaterDepth > 0.5f;
-            float rate = seen && !underWater ? look.Rate : 0f;
+            float rate = seen && !underWater && !car.EngineOff ? look.Rate : 0f;
             var colour = new Color(look.Grey, look.Grey, look.Grey * 1.02f, look.Alpha);
             foreach (var p in Pipes)
             {

@@ -2042,7 +2042,7 @@ namespace Rally.Gameplay
             if (car != null)
             {
                 ref var s = ref car.State;
-                hud.SpeedKmh = s.SpeedKmh; hud.HoldKmh = car.Hold.Kmh; HoldHint(s); hud.Rpm = s.Rpm; hud.Redline = car.Spec.Redline; hud.TopSpeed = car.Spec.TopSpeed; hud.Gear = s.Gear; hud.Manual = !car.Automatic;
+                hud.SpeedKmh = s.SpeedKmh; hud.HoldKmh = car.Hold.Kmh; HoldHint(s); UpdateEngineSwitch(); hud.Rpm = car.EngineOff ? 0f : s.Rpm; hud.Redline = car.Spec.Redline; hud.TopSpeed = car.Spec.TopSpeed; hud.Gear = s.Gear; hud.Manual = !car.Automatic;
                 // On the limiter in manual for a while: say how to get out of it (Q/E had switched the box to manual unnoticed).
                 limiterTime = s.Limiter && !car.Automatic && flow.Phase == Phase.Racing ? limiterTime + Time.deltaTime : 0f;
                 if (limiterTime > 1.5f) { limiterTime = -6f; Say("MANUAL GEARBOX ON THE LIMITER — E (RB) shifts up, G automatic", 4f); }
