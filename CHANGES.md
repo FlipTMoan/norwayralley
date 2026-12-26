@@ -145,6 +145,15 @@ Not published yet. Nothing of it driven or looked at in the browser yet; start t
 - The night owls sit still by day (one in four is seen) and fly in the dusk and the night. The other birds are where they were.
 
 
+## 2026-12-26 — Unity: ordinary bridges climb evenly
+
+Not published yet.
+
+- **No arch on a bridge that climbs.** Every ordinary deck had an arch of up to 1 m; on a short one that climbs 4 % or more it made the climb twice as steep. A level deck keeps it.
+- **A deck lifted over a road comes down over its length**, not in the last metres before a tunnel mouth or a split: Vesterveien at Hanneviktunnelen fell 3 m in 5 m (62 %), now 10 %.
+- A split on a bridge close to the bank is raised towards it (Breivikskiftet bru, Sotraveien), and a lifted deck stays level to an end that is up to 2 m lower (Drammensbrua).
+- Of 406 ordinary bridges looked at, 82 had more than 15 % somewhere before the two changes of today, now 26.
+
 ## 2026-12-26 — Unity: smoother roads at the ends of large bridges
 
 Not published yet.

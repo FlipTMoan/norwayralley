@@ -399,7 +399,9 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   at the deck's ends: the approaches rise to it in the network fit. The road under it keeps its own grade; with the deck more
   than `PassOver` above it, its carve and the car's ground are its own. Measured at Buøy (`-previewCrossings`): 3.0 / 2.4 /
   1.0 m → 6.6 / 8.6 / 8.8 m. `TunnelTests.OverpassBridge_OnFlatGround_…`. Beyond that ramp the level falls at 4 %, or 2 % steeper than the deck itself, until the deck is back on its own height
-  (2026-12-26: it was held level to the deck's end, and Fetsund bru's east end stood 11 m too high).
+  (2026-12-26: it was held level to the deck's end, and Fetsund bru's east end stood 11 m too high); an end up to `LevelDrop` (2 m) lower is still held level. A fixed end (a split, a tunnel mouth)
+  of an ordinary deck is reached over the way from the nearest road under it at 5 %, or as steep as its headroom asks for (`Bridges.EaseToPins`); 10 % where that road is right at the end.
+  A deck that climbs `ArchGrade` (4 %) or more has no arch.
 - Known limits: a way is graded once, with the water known then (its own tile's OSM water and tiles already built);
   `HeightAt` without a reference height answers the deck (a camera or sign under a bridge sees the deck); a road under an
   overpass is carved under the deck (layer rule, see Tunnels); an ordinary deck is
