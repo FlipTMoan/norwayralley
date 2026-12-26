@@ -412,7 +412,7 @@ Package 1 of `tasks/plan_20261223_tourist_sites.md` (owner: "The top 50 tourist 
 - **The road on them** (`BridgeTable.Crown`, one line in `RoadNetwork.DeckProfile`): the surveyed heights (NVDB 60, 825, 640; a C2 cubic B-spline), ends included, so ribbon, carve,
   car ground and structure have one source. The old ends stood on the terrain model's ground at the abutments, metres too low beside water: Storseisundbrua climbed 12.8 % where the real one climbs 9.
   A pinned end (a tunnel mouth: `StructureJoins`; a split) keeps its height, the difference fades out over 40 m a metre, at most 45 % of the deck. A split inside a large bridge takes the survey (`InsideY`).
-  A deck chain that goes on over 30 m past the bridge comes up to it there. On 48 mostly short ones the road stays as graded (`Form & 256`: too few surveyed points, or `WHOLE` in the script: Sandesund, Kvellandsbrua Østgående).
+  A deck chain that goes on over 30 m past the bridge comes up to it there. On 48 mostly short ones the road stays as graded (`Form & 256`: too few surveyed points, or `WHOLE` in the script: Kvellandsbrua Østgående, Evanger V, Brattsund).
   `KEEP` (`Form & 512`, `1024`: one end stays as graded) is empty. A deck split less than 20 m from the bridge's end takes the survey (`NearLarge`); a deck beside the lanes on the same structure too (`BridgeTable.Beside`).
 - **The roads up to them** (`RoadNetwork.BridgeApproaches`): within 160 m along every road that runs on from a deck's end, the ground the fit pulls towards lies within 6 % of that end's height
   (the terrain model has the real embankment half washed out).

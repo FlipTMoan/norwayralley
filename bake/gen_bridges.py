@@ -146,7 +146,8 @@ def free(ax, s, half, r, reach, lo, hi):
 # Ends that keep the height the deck had, and bridges that stay as graded altogether: where the roads behind them still cannot come up to the survey
 # (from -previewBridgeSet all). Empty since the decks beside a large bridge come up to it too (RoadNetwork.ReachOf).
 KEEP = set()
-WHOLE = {"Kvellandsbrua - Østgående"}   # the survey is the road in the valley under it
+WHOLE = {"Kvellandsbrua - Østgående",   # the survey is the road in the valley under it
+         "Evanger V", "Brattsund"}   # the road behind ends at a trunk road after 24 m, or falls to a quay: 5 and 10 % as graded, 12 % on the survey
 def form_float(kn): return kn.get("form", 0) & 32
 def code(b):
     m = re.search(r"\((\d+)\)", b["type"] or ""); return int(m[1]) if m else 0
