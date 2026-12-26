@@ -307,7 +307,7 @@ namespace Rally.Tests.World
                 Assert.AreEqual(0, asked.Count, "driving: nothing is read");
                 Run(1f, 60f);
                 Assert.Greater(asked.Count, 2, "a town in May: several species");
-                Assert.That(most, Is.InRange(2, BirdChoir.MaxVoices));
+                Assert.That(most, Is.InRange(2, BirdChoir.ChorusVoices)); Assert.Greater(most, BirdChoir.MaxVoices, "a May morning: the chorus");
                 Assert.LessOrEqual(choir.Clips, BirdChoir.MaxClips);
                 foreach (var src in GameObject.Find("birdsong").GetComponentsInChildren<AudioSource>())
                     if (src.clip != null)
@@ -329,7 +329,7 @@ namespace Rally.Tests.World
                 Assert.AreEqual(0, choir.Clips, "nothing is held on the drive");
                 choir.Near = true; most = 0;
                 Run(1f, 60f);
-                Assert.That(most, Is.InRange(1, BirdChoir.NearMaxVoices)); Assert.LessOrEqual(choir.Clips, BirdChoir.NearMaxClips);
+                Assert.That(most, Is.InRange(1, BirdChoir.NearChorusVoices)); Assert.LessOrEqual(choir.Clips, BirdChoir.NearChorusClips);
             }
             finally { choir.Dispose(); layer.Dispose(); }
         }
