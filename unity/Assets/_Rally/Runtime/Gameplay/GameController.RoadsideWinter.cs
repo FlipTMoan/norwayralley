@@ -20,12 +20,15 @@ namespace Rally.Gameplay
     /// </summary>
     public sealed partial class GameController
     {
-        static readonly int RoadWinterId = Shader.PropertyToID("_RoadWinter"), RoadWeatherId = Shader.PropertyToID("_RoadWeather");
+        static readonly int RoadWinterId = Shader.PropertyToID("_RoadWinter"), RoadWeatherId = Shader.PropertyToID("_RoadWeather"), RoadLookId = Shader.PropertyToID("_RoadLook"), RoadWaterId = Shader.PropertyToID("_RoadWater");
+        /// <summary>Rally/Road's look of 2026-12-26 (roughness, sun highlight, sky and land in the wet); false: the plain one before it (link <c>&amp;roadlook=0</c>, A/B).</summary>
+        public static bool RoadLook = true;
+        /// <summary>The road held this wet: the film and how full its puddles are, 0..1 (link <c>&amp;wet=FILM[,PUDDLES]</c>, PreviewShots -previewRoadLook); null: by the weather.</summary>
+        public static (float film, float puddles)? WetHeld;
         RoadsideWinterLayer roadside;
         float4 roadWinter, roadWinterTarget, roadWeather, roadWeatherTarget;
         bool roadWinterSet, wetQueryRead;
-        float? wetQuery;
-        float rainWet, freshSnow, nextRoadside;
+        float rainWet, freshSnow, nextRoadside, puddles, roadTempC = float.NaN;
 
         RoadsideWinterLayer Roadside => roadside ??= new RoadsideWinterLayer(
             p => world.HeightAt(FloatingOrigin.ToWorldXZ(p)),
@@ -128,18 +131,25 @@ namespace Rally.Gameplay
                 nextRoadside = Time.unscaledTime + 1f;
                 var w = Sky != null ? Sky.Weather : default;
                 bool aboveZero = float.IsNaN(w.TempC) || w.TempC > 0.5f;
-                rainWet = CarPowder.Wetness(rainWet, aboveZero ? w.PrecipMmH : 0f, dt);
+                float rain = aboveZero ? w.PrecipMmH : 0f;
+                float tempC = Sky != null ? Sky.WeatherTarget.TempC : float.NaN;   // (the eased weather keeps an old temperature when the new one has none)
+                roadTempC = !float.IsNaN(tempC) ? tempC : rain > 0f ? 8f : GroundFog.ClimateTempC(winterDate.DayOfYear, 14f, winterLat) - 0.0065f * winterHeight;   // no forecast: the season's
+                rainWet = CarPowder.Wetness(rainWet, rain, dt);
+                // A stage that starts in the rain: it has rained for a while (else a dry road, and ten minutes to the puddles).
+                if (!roadWinterSet && rain >= 0.1f) { rainWet = 1f; puddles = RoadWater.Fill(0f, rain, roadTempC, 600f); }
+                puddles = RoadWater.Fill(puddles, rain, roadTempC, dt);
                 if (!wetQueryRead)
                 {
-                    wetQueryRead = true; wetQuery = RoadsideWinter.WetFromQuery(BrowserDom.UrlParams());
+                    wetQueryRead = true; WetHeld = RoadsideWinter.WetFromQuery(BrowserDom.UrlParams());
                     foreach (var part in BrowserDom.UrlParams().TrimStart('?').Split('&'))   // debug: &roaddbg=N switches Rally/Road's parts off (Road.shader _RoadDebug)
                         if (part.StartsWith("roaddbg=", StringComparison.Ordinal) && int.TryParse(part.Substring(8), out int dbg)) Shader.SetGlobalFloat("_RoadDebug", dbg);
+                    if (BrowserDom.UrlParams().Contains("roadlook=0")) RoadLook = false;
                 }
                 bool snowing = !aboveZero && w.PrecipMmH >= 0.1f;
                 freshSnow = math.lerp(freshSnow, snowing ? 1f : 0f, 1f - math.exp(-dt / (snowing ? 120f : 1800f)));
                 float ground = SnowCover.Ground(winterDate, winterLat, winterHeight, winterCoast);
                 float road = WinterRoads.SnowCover(winterDate, winterLat, winterHeight, winterCoast);
-                roadWeatherTarget = new float4(wetQuery ?? math.max(rainWet, NatureSpray), freshSnow, RoadsideWinter.Thaw(ground, road, w.TempC), winterLat < 65.0 ? 1f : 0f);
+                roadWeatherTarget = new float4(WetHeld?.film ?? math.max(rainWet, NatureSpray), freshSnow, RoadsideWinter.Thaw(ground, road, w.TempC), winterLat < 65.0 ? 1f : 0f);
                 roadWinterTarget = RoadsideWinter.RoadShaderParams(winterDate, winterLat, winterCoast);
                 if (!roadWinterSet) { roadWinterSet = true; roadWinter = roadWinterTarget; roadWeather = roadWeatherTarget; }
                 Roadside.SetSeason(RoadsideWinter.PoleSeason(winterDate, ground), SnowCover.ShaderParams(winterDate, winterLat, winterCoast));
@@ -153,6 +163,13 @@ namespace Rally.Gameplay
                 Shader.SetGlobalVector(RoadWinterId, (Vector4)roadWinter);
                 Shader.SetGlobalVector(RoadWeatherId, (Vector4)roadWeather);
             }
+            {
+                var w = Sky != null ? Sky.Weather : default;
+                float ice = RoadWater.Frozen(roadTempC);
+                Shader.SetGlobalVector(RoadWaterId, new Vector4(WetHeld?.puddles ?? puddles, ice > 0f ? 0f : math.saturate(w.PrecipMmH / 3f), ice, 0f));
+            }
+            // y: the land, clouds, lamps and drop rings in the wet road; phones and QUALITY without the water reflection keep the cheap terms (the sky).
+            Shader.SetGlobalVector(RoadLookId, new Vector4(RoadLook ? 1f : 0f, !nearDetail && QualityLadder.IsOn(QualityFeature.WaterMirror) ? 1f : 0f, 0f, 0f));
             if (!roadsideWaits) roadside?.Update(FloatingOrigin.ToUtm(carPos));
             SetPoleBeam();
         }
