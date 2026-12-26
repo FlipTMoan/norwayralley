@@ -2633,3 +2633,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   minutes (move whole trains, or hold one at the station before the single track).
 - A cell index that samples a segment every half cell misses the cells it only cuts a corner of: 1.4 km of track had no drawn track "beside" it. Sample finer than the smallest reach asked for, or walk the cells.
 - rasterio's `boundless=True` on a big VRT takes seconds per window; plain windows take milliseconds.
+- The barriers were down and LEARNER drove through them at 120 km/h (Hørsandvegen by Hamar, web build): NVDB has that crossing registered, so its plant was kept with stop lines made from its poles. Vinstra, the test
+  place, has no NVDB plant and worked. Rule: where registered data replaces ours, test one place of each kind, by driving there and not only with a picture.
+- A Dictionary of Lists as a spatial index took 2.9 MB for 50,000 points, sorted arrays 0.25 MB. Rule: measure the managed size of every table that stays for the whole visit.
+- A UI Toolkit Label with a child is not measured by its text (the red cross lay on the letters), and the web build's font has no en dash. Rule: look at every new label in the web build, not only in the editor.

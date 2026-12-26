@@ -217,6 +217,24 @@ namespace Rally.Tests.Edit
             Assert.IsFalse(SignalCycle.MustStop(c.Plant, 0, 0)); c.Plant.Flashing = true; Assert.IsTrue(SignalCycle.MustStop(c.Plant, 0, 0));
         }
 
+        /// <summary>A crossing NVDB has registered keeps its lamps, but the traffic stops at the game's barriers whatever its poles say (Hørsandvegen by Hamar, 60.79212, 11.27437).</summary>
+        [Test]
+        public void ARegisteredCrossingStopsTheTrafficAtTheBarriersToo()
+        {
+            var rail = Clock.Rail; int site = Array.FindIndex(rail.SiteKind, k => k == 3); var at = rail.SiteAt[site]; double2 track = default; foreach (var k in rail.Crossings) if (k.Site == site) rail.At(k.Link, k.S, out track);
+            var road = new double2(track.y, -track.x); var w = new RoadWay { Id = 5 }; w.Tags["highway"] = "secondary"; for (int i = -30; i <= 30; i++) { var q = at + road * i * 10; w.Nodes.Add(new Utm33(q.x, q.y)); }
+            var d = new RoadGraphData(); d.Ways.Add(w); var key = TileKey.At(TileKind.Coarse, new Utm33(at.x, at.y)); var g = new RoadGraph(); g.SetTile(key, d, _ => 100f);
+            var root = new GameObject("crossing test"); var own = new TrafficPlant { Id = 77, Kind = PlantKind.Dark, Centre = at + 3 }; own.Poles.Add(new SignalPole { Id = 1 }); var plants = new List<TrafficPlant> { own };
+            var x = new LevelCrossings(Clock, root.transform, null, _ => 100f);
+            try
+            {
+                x.SetTile(key, g, plants); LevelCrossings.Crossing c = null; foreach (var y in x.All) if (y.Site == site) c = y;
+                Assert.IsNotNull(c); Assert.AreSame(own, c.Plant); Assert.AreEqual(1, plants.Count, "one set of lamps"); Assert.AreEqual(2, own.Lines.Count);
+                foreach (int way in new[] { -1, 1 }) Assert.Less(LevelCrossings.Cap(own.Lines, at - road * way * 40, road * way), 20f, "stops from both sides");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
         [Test]
         public void LearnerStopsBeforeTheLineAndNotBehindIt()
         {

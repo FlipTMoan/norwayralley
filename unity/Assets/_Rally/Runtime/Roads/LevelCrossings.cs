@@ -89,7 +89,8 @@ namespace Rally.Roads
                 if (!roads.Nearest(new Utm33(at.x, at.y), 9, RoadLayer.Ground, out var hit) || hit.Bridge || hit.Tunnel) continue;
                 var c = Plan(kv.Key, KindOn(rail.SiteKind[kv.Key], roads.KindOf(hit.Id)), kv.Value.nodes, kv.Value.track, hit.Point, hit.Tangent, hit.Half); if (c == null) continue;
                 TrafficPlant own = null; foreach (var p in plants) if (p.Kind == PlantKind.Dark && math.distance(p.Centre, at) < 45) own = p;
-                if (own != null) c.Plant = own; else plants.Add(c.Plant);
+                if (own == null) plants.Add(c.Plant);
+                else { foreach (var q in own.Lines) RallyLog.Info(FormattableString.Invariant($"DBGX site {c.Site}: line {math.dot(q.Point - at, c.Road):0.0} along {math.dot(q.Point - at, new double2(c.Road.y, -c.Road.x)):0.0} aside, dir {math.dot(q.Dir, c.Road):0.00} half {q.Half:0.0}; ours {math.dot(c.Plant.Lines[0].Point - at, c.Road):0.0} {math.dot(c.Plant.Lines[1].Point - at, c.Road):0.0} use {own.Use}")); own.Lines.Clear(); own.Lines.AddRange(c.Plant.Lines); c.Plant = own; }   // its lamps, but the traffic stops at these barriers (Hørsandvegen by Hamar: LEARNER drove through them)
                 l.Add(c); bySite[c.Site] = c;
             }
         }

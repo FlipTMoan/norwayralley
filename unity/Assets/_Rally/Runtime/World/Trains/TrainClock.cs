@@ -178,11 +178,11 @@ namespace Rally.World
             return hi;
         }
 
-        /// <summary>"R14 Asker – Kongsvinger" and the next stop.</summary>
+        /// <summary>"R14 Asker - Kongsvinger" (a plain hyphen: the web build's font has no dash) and the next stop.</summary>
         public string Describe(in TrainNow n)
         {
             var p = n.Run.Pattern; string from = Name(p.Station[0]), to = Name(p.Station[p.Station.Length - 1]);
-            string s = Table.Lines[p.Line].Code + "  " + from + " – " + to;
+            string s = Table.Lines[p.Line].Code + "  " + from + " - " + to;
             int next = n.Pose.Stands ? n.Pose.Stop + 1 : n.Pose.Stop;
             if (n.Pose.Stands) { s += "\n" + Name(p.Station[n.Pose.Stop]); if (next < p.Station.Length) s += " · next stop " + Name(p.Station[next]); }
             else s += "\nnext stop " + Name(p.Station[next]);
