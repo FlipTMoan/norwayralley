@@ -82,8 +82,8 @@ namespace Rally.Editor
                         var p = Vector3.Lerp(pa, pb, f); var q = ((float3)p).xz + outw * 0.05f;
                         float ground = world.CarvedHeightAt(FloatingOrigin.ToUtm(q)), g = p.y - ground;
                         if (g <= 0.02f || g <= gap) continue;
-                        float next = DrawnRoadY(q, p.y + 0.3f, p.y - 0.05f);
-                        if (!float.IsNaN(next)) continue;   // another surface goes on there (at most 5 cm lower)
+                        // Another surface goes on there (at most 5 cm lower). Not DrawnRoadY: a hit's barycentric coordinates copy the whole mesh, a quarter of an hour in a town.
+                        if (Physics.Raycast(new Vector3(q.x, p.y + 0.3f, q.y), Vector3.down, 0.35f, 1 << TyreLayer, QueryTriggerInteraction.Collide)) continue;
                         gap = g; at = q; y = p.y;
                     }
                     if (gap <= 0) continue;
