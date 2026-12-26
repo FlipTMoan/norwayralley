@@ -153,7 +153,9 @@ namespace Rally.Roads
                 V(ref verts[nv++], sh, -shoulder);
                 // The turn's first and last foot are the side skirts' own, so nothing stands open between them.
                 V(ref verts[nv++], k == 0 ? verts[row + 5].Pos : k == EndArc ? verts[row].Pos : sh + new float3(dir.x * SkirtOut, -math.lerp(SkirtDrop, EndDrop, sin), dir.y * SkirtOut), -shoulder - SkirtOut);
-                if (wGround != null) for (int j = 0; j < 3; j++) verts[ring + j].Normal.y = 1 + WholeEdge(sh, sh + new float3(dir.x, 0, dir.y) * SkirtOut, origin);
+                if (wGround == null) continue;
+                float whole = WholeEdge(sh, ref verts[ring + 2].Pos, k > 0 && k < EndArc, origin);
+                for (int j = 0; j < 3; j++) verts[ring + j].Normal.y = 1 + whole;
             }
             var up = new float3(0, 1, 0);
             Tri(verts, idx, c, c + 1, c + 1 + 3 * EndArc, up);   // between the row and the fan's middle: next to nothing, but no crack where a taper has moved the row

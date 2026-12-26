@@ -518,7 +518,7 @@ namespace Rally.Roads
                 }
                 int seg = 0, prevCode = -1, prevOut = -1;
                 bool kerbed = (line.Style & RoadMarkings.KerbBit) != 0;   // its edge is straight already
-                wGround = kerbed ? null : bp.Ground;
+                wGround = CloseEnds ? bp.Ground : null; wKerbed = kerbed;
                 quadsAt.Clear(); rowsAt.Clear();
                 wNear = 0;
                 SortMouths(st);
@@ -571,7 +571,7 @@ namespace Rally.Roads
                     prevOut = outBase; prevCode = code;
                     quadsAt.Add(quad); rowsAt.Add(outBase);
                 }
-                wGround = kerbed ? null : bp.Ground;
+                wGround = CloseEnds ? bp.Ground : null; wKerbed = kerbed;
                 WriteEnds(st, stations, quadsAt, rowsAt, bp.Areas, origin, ref verts, ref nv, idx);
             }
             wStrips = null; wGround = null;
@@ -814,22 +814,28 @@ namespace Rally.Roads
                 vx.UV3 = new float2(layer, k <= 2 ? coverNeg : coverPos);
             }
             if (wGround == null) return;
-            float wholeNeg = WholeEdge(verts[v0 + 1].Pos, verts[v0].Pos, origin), wholePos = WholeEdge(verts[v0 + 4].Pos, verts[v0 + 5].Pos, origin);
+            // The skirts' feet follow falling ground down (not off a bridge, not in a tube).
+            var on = st.Smp[wSeg]; var to = st.Smp[math.min(wSeg + 1, st.Smp.Count - 1)];
+            bool deep = wLeft <= 0f && !on.Bridge && !to.Bridge && !on.Tunnel && !to.Tunnel;
+            float wholeNeg = WholeEdge(verts[v0 + 1].Pos, ref verts[v0].Pos, deep, origin), wholePos = WholeEdge(verts[v0 + 4].Pos, ref verts[v0 + 5].Pos, deep, origin);
             for (int k = 0; k < Rows; k++) verts[v0 + k].Normal.y = 1 + (k <= 2 ? wholeNeg : wholePos);
         }
 
-        /// <summary>The natural ground (NaN: unknown) while a run without kerbs is written, else null.</summary>
-        static System.Func<Utm33, float> wGround;
+        /// <summary>The natural ground (NaN: unknown) while a run is written, else null; a run with kerbs has a straight edge already.</summary>
+        static System.Func<Utm33, float> wGround; static bool wKerbed;
+        /// <summary>The skirt goes this far under the natural ground (m; the coarse ground is carved some 0.4 m lower), at most so far under the edge.</summary>
+        const float SkirtUnder = 0.6f, SkirtMost = 4f;
 
         /// <summary>
         /// 1 where the ground falls away beside the shoulder's edge, 0 where it meets it. Rally/Road leaves a ragged outer edge out of the shoulder; over falling ground the skirt stands
         /// free there and one saw through between them ("Road hanging air", Gamvik 2026-12-26), so the edge is whole. It rides on the length of the normal (1 + this): no more memory.
         /// </summary>
-        static float WholeEdge(float3 edge, float3 foot, Utm33 origin)
+        static float WholeEdge(float3 edge, ref float3 foot, bool deep, Utm33 origin)
         {
-            if (!CloseEnds) return 0f;   // A/B
-            float g = wGround(new Utm33(origin.E + (edge.x + foot.x) * 0.5, origin.N + (edge.z + foot.z) * 0.5));
-            return float.IsNaN(g) ? 0f : math.smoothstep(0.08f, 0.2f, edge.y - g);
+            float g = wGround(new Utm33(origin.E + foot.x, origin.N + foot.z));
+            if (float.IsNaN(g)) return 0f;
+            if (deep) foot.y = math.min(foot.y, math.max(g - SkirtUnder, edge.y - SkirtMost));
+            return wKerbed ? 0f : math.smoothstep(0.08f, 0.2f, edge.y - g);
         }
 
         /// <summary>The build's strips and segment grid while its stations are written (<see cref="MakeMesh"/>), and the strip being written.</summary>

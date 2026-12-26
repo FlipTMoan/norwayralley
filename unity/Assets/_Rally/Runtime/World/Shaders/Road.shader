@@ -113,7 +113,7 @@ Shader "Rally/Road"
         if (!Junction(i) && across > i.halfW + 0.02 && i.cover > 0) return -1;
         if (across > outer + 0.01 || kerbed || InTube(i)) return 1;
         float ragged = VNoise(i.positionWS.xz * 2.3) * 0.65 + VNoise(i.positionWS.xz * 7.1) * 0.35;
-        return ragged - saturate((across - (outer - 0.45)) / 0.45) * saturate(2 - length(i.normalWS) - _RoadRim) + 0.02;   // whole over falling ground: no gap to the skirt
+        return ragged - saturate((across - (outer - 0.45)) / 0.45) * saturate(2 - length(i.normalWS) - max(_RoadRim, saturate(distance(i.positionWS, _WorldSpaceCameraPos) / 50 - 1))) + 0.02;   // whole over falling ground, and past 100 m (the coarse ground again): no gap to the skirt
     }
     half4 DepthFrag(Varyings i) : SV_Target { clip(EdgeKeep(i)); return 0; }
     ENDHLSL

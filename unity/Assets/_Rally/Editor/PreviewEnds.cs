@@ -96,7 +96,7 @@ namespace Rally.Editor
                     if (math.lengthsq(((float3)w).xz) > EndSurveyM * EndSurveyM) continue;
                     rims++;
                     var u = FloatingOrigin.ToUtm(((float3)w).xz + out2 * 0.1f); float lower = w.y - world.CarvedHeightAt(u);
-                    if (lower < 0.15f || nor[i].magnitude > 1.6f || Shader.GetGlobalFloat("_RoadRim") > 0.6f) continue;
+                    if (lower < 0.15f || nor[i].magnitude > 1.6f || Shader.GetGlobalFloat("_RoadRim") > 0.6f || math.length(((float3)w).xz) > 100f) continue;
                     slits++; slitAt.Add((lower, new double2(u.E, u.N)));
                 }
                 var ids = new Dictionary<(int, int, int), int>(v.Length); var id = new int[v.Length];
