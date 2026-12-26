@@ -53,7 +53,7 @@ namespace Rally.Editor
         static double mudT0;
         static float2 mudSpot;
         static int step;
-        static double waitUntil, started, treesSince;
+        static double waitUntil, started, treesSince; static int waitFrame;
         static readonly Queue<(string name, Action pose)> shots = new Queue<(string, Action)>();
         static RenderTexture rt;
         static string pending;
@@ -280,7 +280,7 @@ namespace Rally.Editor
                         step = stageSpec != null ? 40 : 2;
                         return;
                     case 2:   // pose → render one frame into the target → read back
-                        if (now < waitUntil) return;
+                        if (now < waitUntil || pending != null && Time.frameCount < waitFrame) return;   // (a frame longer than the wait: nothing drawn yet, a black shot)
                         if (pending != null)
                         {
                             Save(pending);
@@ -292,6 +292,7 @@ namespace Rally.Editor
                         cam.targetTexture = rt;
                         pending = name;
                         waitUntil = now + 0.6;   // a few frames: LOD, culling and shadows follow the camera
+                        waitFrame = Time.frameCount + 4;
                         return;
                     case 3:   // shots done; the exhaust under throttle (if asked); the bench (if asked) measures from the same start pose
                         if (exhaust && exhaustT0 == 0)
@@ -1014,7 +1015,7 @@ namespace Rally.Editor
 
         /// <summary>
         /// A pose's optional fourth part "KEY=VALUE,…", which holds for the poses after it too: <c>t</c> the time (as -previewTimes; the season,
-        /// the verges and the snow get 15 s to follow), <c>w</c> the weather, <c>fov</c> the vertical field of view (a photo's), <c>_Name</c> a shader's global number (A/B).
+        /// the verges and the snow get 15 s to follow), <c>w</c> the weather, <c>fov</c> the vertical field of view (a photo's), <c>tone</c> the tone curve (1 Neutral, 2 ACES), <c>_Name</c> a shader's global number (A/B).
         /// </summary>
         static void PoseOptions(CameraRig rig, string name, string options)
         {
@@ -1029,6 +1030,7 @@ namespace Rally.Editor
                     if (kv[0] == "t") { if (TimeChoice.Parse(kv[1]) is TimeChoice t) game.Sky.Choose(t); }
                     else if (kv[0] == "w") game.Sky.WeatherMode = WeatherChoice.Parse(kv[1]) ?? game.Sky.WeatherMode;
                     else if (kv[0] == "fov") cam.fieldOfView = v;
+                    else if (kv[0] == "tone") { if (game.Style.PostProfile.TryGet<UnityEngine.Rendering.Universal.Tonemapping>(out var tm)) tm.mode.value = (UnityEngine.Rendering.Universal.TonemappingMode)(int)v; }
                     else Shader.SetGlobalFloat(kv[0], v);
                 }));
                 if (kv[0] == "t" || kv[0] == "w") for (int i = 0; i < 25; i++) shots.Enqueue(($"skip_{name}_{i}", () => { }));
