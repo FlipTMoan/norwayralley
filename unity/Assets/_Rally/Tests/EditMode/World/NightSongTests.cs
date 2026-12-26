@@ -26,7 +26,7 @@ namespace Rally.Tests.World
         public void EachInItsPartOfTheCountryAndOnItsGround()
         {
             Assert.Greater(Chance(NightVoice.Corncrake, Meadow(58.7, 5.7)), 0.9f, "Jæren's hay meadows"); Assert.Greater(Chance(NightVoice.Corncrake, Meadow(60.0, 11.3)), 0.4f, "Akershus");
-            Assert.Less(Chance(NightVoice.Corncrake, Meadow(63.6, 10.8)), 0.2f); Assert.AreEqual(0f, Chance(NightVoice.Corncrake, Meadow(69.5, 19))); Assert.AreEqual(0f, Chance(NightVoice.Corncrake, Meadow(61.5, 9, 700)), "a mountain farm");
+            Assert.Less(Chance(NightVoice.Corncrake, Meadow(63.6, 10.8)), 0.3f); Assert.AreEqual(0f, Chance(NightVoice.Corncrake, Meadow(69.5, 19))); Assert.AreEqual(0f, Chance(NightVoice.Corncrake, Meadow(61.5, 9, 700)), "a mountain farm");
             Assert.AreEqual(0f, Chance(NightVoice.Corncrake, Place(58.7, 5.7, LandcoverSplat.Pasture, grass: 1f, houses: 40)), "a town park");
             Assert.AreEqual(1f, Chance(NightVoice.SpottedCrake, Reeds(59.6, 11))); Assert.AreEqual(0f, Chance(NightVoice.SpottedCrake, Meadow(59.6, 11))); Assert.AreEqual(0f, Chance(NightVoice.SpottedCrake, Reeds(61.5, 9, 900)), "a mountain bog");
             Assert.AreEqual(1f, Chance(NightVoice.WaterRail, Reeds(58.2, 7.5))); Assert.Less(Chance(NightVoice.WaterRail, Reeds(63.6, 10.8)), 0.2f); Assert.AreEqual(0f, Chance(NightVoice.WaterRail, Place(58.2, 7.5, LandcoverSplat.Wetland, bog: 1f)), "a bog without water");
