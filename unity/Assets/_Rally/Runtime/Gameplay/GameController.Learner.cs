@@ -48,11 +48,21 @@ namespace Rally.Gameplay
             RallyLog.Info($"learner: {LearnerGuide.Name(learner)} ({(OnStartScreen ? "start screen" : "while driving")})");
         }
 
+        /// <summary>
+        /// The car's guide gets both its questions here, for every new car and every switch: where a car may drive, and whether the road goes on. The second was only set by the switch, so a game
+        /// started with LEARNER on (everybody's) drove without the rule that keeps the speed at the roadside (26 Dec 2026).
+        /// </summary>
+        void GuideCar()
+        {
+            car.Learner = learner ? learnerProbe ??= LearnerProbe : null;
+            car.Guide.Road = LearnerRoad;
+        }
+
         /// <summary>The flow, the car (a new one too: SpawnCar) and the HUD follow the setting.</summary>
         void ApplyLearner()
         {
             flow.Learner = learner;
-            if (car != null) { car.Learner = learner ? learnerProbe ??= LearnerProbe : null; car.Guide.Road = LearnerRoad; }
+            if (car != null) GuideCar();
             if (Hud == null) return;
             Hud.SetLearner(learner);
             RefreshSettings();
@@ -176,7 +186,7 @@ namespace Rally.Gameplay
             for (int i = 0; i < 4; i++)
                 if (world.CarMayDrive(LearnerGuide.Wheel(new LearnerCar { FrontAxle = car.Spec.FrontAxle, RearAxle = car.Spec.FrontAxle - car.Spec.Wheelbase, HalfTrack = car.Spec.Track * 0.5f }, s.Pos.xz, s.Yaw, i))) on++;
             var g = car.Guide;
-            RallyLog.Info(FormattableString.Invariant($"learnerlog: {(learner ? "ON" : "OFF")} t {flow.StageTime:0.00} speed {s.SpeedKmh:0} km/h steer {car.LastInput.Steer:0.00} surface {SurfaceName(s, false)} onroad {(s.OnRoad ? 1 : 0)} wheels on car surface {on}/4 {road} armed {(g.Armed ? 1 : 0)} pull {g.Bias:0.00} holds {g.Holds} penalty {flow.PenaltyTime:0.0} damage {car.Damage * 100f:0.0}%") + WorksDebug());
+            RallyLog.Info(FormattableString.Invariant($"learnerlog: {(learner ? "ON" : "OFF")} t {flow.StageTime:0.00} speed {s.SpeedKmh:0} km/h steer {car.LastInput.Steer:0.00} surface {SurfaceName(s, false)} onroad {(s.OnRoad ? 1 : 0)} wheels on car surface {on}/4 {road} armed {(g.Armed ? 1 : 0)} pull {g.Bias:0.00} holds {g.Holds} goes on {(g.Road == null ? "NOT WIRED" : g.Road(s.Pos.xz, s.Vel, out _, out _) ? "1" : "0")} penalty {flow.PenaltyTime:0.0} damage {car.Damage * 100f:0.0}%") + WorksDebug());
         }
     }
 }

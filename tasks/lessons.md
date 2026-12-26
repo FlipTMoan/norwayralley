@@ -2618,3 +2618,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   functions) before using them as a colour, and hold every calibrated colour against ground photos too.
 - A float named `line` (a reserved word in HLSL) stopped the terrain, verge and tree shaders: no ground at all in the pictures, while the C# compile and all 2249 tests were green. Rule: after every change to a
   shader or an include, one picture and `grep "Shader error"` in its log before the commit.
+
+## 2026-12-26 — a rule that was right in the tests and never ran in the game
+- LEARNER's "the roadside never takes the speed" got its question about the road (`LearnerGuide.Road`) only from the switch, not when a car is spawned. The unit tests set it themselves and passed; three rounds of
+  "fixes" on top of it changed nothing for a player who starts with LEARNER on, which is everybody. The car stood at the same house corner in every test drive.
+- Rule: a new hook is wired in the one method that makes the object (`GuideCar`, called by `SpawnCar` and by the switch), and the game's own log says whether it works (`goes on 1/0/NOT WIRED`).
+- Rule: when a fix leaves a test drive's fault unchanged, first prove that the new code runs there, before improving it.

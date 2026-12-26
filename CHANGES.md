@@ -14,6 +14,7 @@ _Updated 2026-12-26 (Unity: natural colours of grass, trees and heath; Unity: HA
   roundabout before it stopped it for good. Straight into a roundabout or a T the car goes on round at 40 km/h.
 - On a bridge that climbs, LEARNER took the deck ahead for the end of the road once it lay more than a metre higher than the car, and braked (Fetsund bru, 87 to 62 km/h). It now looks ahead at the road's
   own height. Beside a pedestrian street it follows the street for cars.
+- All of this now also works when the game starts with LEARNER on; before, it needed the L plate to be pressed.
 - Owner: "The snow sticks should not stop the car wen driven into, the should bend down and pop back up when car has passed". The poles were never solid (it was LEARNER's edge beside them); they stood
   stiff through the car. Now they fold down in the car's direction and swing back up behind it (`PoleBend`).
 
