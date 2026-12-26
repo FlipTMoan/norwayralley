@@ -33,9 +33,10 @@ namespace Rally.Gameplay
             if (car != null && carLamps != null)
             {
                 ref var s = ref car.State;
+                float daylight = tunnelShade != null ? tunnelShade.Daylight : 1f;
                 bool high = carEffects != null && carEffects.Beam == HeadlightRule.Beam.High;
                 carLamps.Show(CarLamps.HeadLamp(s.Damage.LightsL, high), CarLamps.HeadLamp(s.Damage.LightsR, high), CarLamps.Braking(s, car.LastInput, car.Frozen), CarLamps.Reversing(s, car.LastInput),
-                    LampDark(tunnelShade != null ? tunnelShade.Daylight : 1f), LampMist(), s.Grounded);
+                    LampDark(daylight), LampMist(), LampWet(daylight), s.Grounded);
             }
             if (race == null || oppLamps == null) return;
             for (int i = 0; i < race.Cars.Length; i++)
@@ -64,12 +65,16 @@ namespace Rally.Gameplay
             l.Sense.Step(speed, dt);
             TunnelSpot spot = default;
             bool inTube = world != null && world.TunnelAt(at.xz, out spot);
+            float daylight = TunnelShade.DaylightAt(inTube, spot, at.y);
             l.Show(CarLamps.HeadLamp(damage.LightsL, false), CarLamps.HeadLamp(damage.LightsR, false), l.Sense.Brake, l.Sense.Reverse,
-                LampDark(TunnelShade.DaylightAt(inTube, spot, at.y)), LampMist(), grounded);
+                LampDark(daylight), LampMist(), LampWet(daylight), grounded);
         }
 
         /// <summary>How dark it is for a lamp 0..1: the scene's own darkness, or the tunnel's.</summary>
         static float LampDark(float daylight) => math.max(WindowLights.Darkness(SceneState.Current.ExposureEv), 1f - daylight);
+
+        /// <summary>How wet the road under a car is, 0..1 (GameController.RoadsideWinter); dry in a tunnel.</summary>
+        float LampWet(float daylight) => roadWeather.x * daylight;
 
         /// <summary>Fog and thick snow or rain round the lamps, 0..1.</summary>
         static float LampMist() => math.saturate((SceneState.Current.FogDensityScale - 1f) / SceneLook.FogThickening);

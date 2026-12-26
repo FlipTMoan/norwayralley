@@ -825,7 +825,7 @@ Head and tail lamps are always lit (Norwegian law), brake and reversing lamps wh
 
 - `Vehicle/CarLampTable.cs`: where each car's lamps are (the right side; the left mirrors it), measured on the models. Each lens is a small net on the model's own surface; its depths are read off the prefab in the editor
   and kept in `Vehicle/Resources/CarLamps/shapes.bytes` (5 KB).
-- `Vehicle/CarLamps.cs` + `Rally/CarLamps`: one mesh and one additive draw a car: the lenses, a glow a lamp (never under 1.5 pixels, wider in mist, dark by day) and a red shine on the road behind. On the phone budget and once QUALITY
+- `Vehicle/CarLamps.cs` + `Rally/CarLamps`: one mesh and one additive draw a car: the lenses, a glow a lamp (never under 1.5 pixels, wider in mist, dark by day) and a red shine on the road behind a braking car, or on a wet road. On the phone budget and once QUALITY
   turns full traffic off: small glows and no shine.
 - Brake lamps: the player's from the pedals, the others' from how fast they slow down (`CarLampSense`; the state packet has no pedals). A head lamp is dark from 60 % damage, as its beam. With the engine stopped the lamps stay on.
 - A new car: a row in `CarLampTable.For`, read off the straight pictures of `-executeMethod Rally.Editor.PreviewCarLamps.Measure -lampOut DIR`, then `PreviewCarLamps.Bake` (a test fails until it is run), then

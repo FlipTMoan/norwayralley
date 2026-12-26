@@ -90,8 +90,11 @@ namespace Rally.Tests.Edit.Vehicle
                 var block = new MaterialPropertyBlock();
                 r.GetPropertyBlock(block);
                 Assert.AreEqual(1f, block.GetVector("_CarLampRear").x, "tail lamps lit from the start");
-                l.Show(0f, 1f, true, false, 1f, 0f, true);
+                l.Show(0f, 1f, true, false, 1f, 0f, 0f, true);
                 r.GetPropertyBlock(block);
+                Assert.AreEqual(1f, block.GetVector("_CarLampFront").z, "a braking car reddens a dry road");
+                l.Show(0f, 1f, false, false, 1f, 0f, 0f, true); r.GetPropertyBlock(block); Assert.AreEqual(0f, block.GetVector("_CarLampFront").z, "tail lamps alone do not");
+                l.Show(0f, 1f, true, false, 1f, 0f, 1f, true); r.GetPropertyBlock(block);
                 Assert.AreEqual(1f, block.GetVector("_CarLampRear").y, "brake"); Assert.AreEqual(0f, block.GetVector("_CarLampFront").x, "the broken left one");
             }
             finally { Object.DestroyImmediate(car); }

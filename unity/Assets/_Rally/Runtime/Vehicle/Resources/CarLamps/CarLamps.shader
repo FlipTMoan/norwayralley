@@ -4,7 +4,7 @@
 // (TEXCOORD0.x): 0 a lens (TEXCOORD1.xy −1..1 across it), 1 a glow (at the lamp's middle; TEXCOORD1 = its corner and the lens's half size),
 // 2 the shine (TEXCOORD1.xy −1..1). TEXCOORD0.y the lamp (CarLampPart: 1 head, 2 tail and brake, 3 brake, 4 reversing), .z its side
 // (−1 left, 1 right), .w how round the lens is (0 a rectangle … 1 an ellipse). NORMAL = where the lamp points.
-// _CarLampRear = (tail lamps, brake, reversing, how dark it is 0..1), _CarLampFront = (left and right head lamp, shine on the road, mist 0..1);
+// _CarLampRear = (tail lamps, brake, reversing, how dark it is 0..1), _CarLampFront = (left and right head lamp, shine on the road 0..1, mist 0..1);
 // _CarLampPlain 1 = small glows (phones, QUALITY without full traffic). By day only the lenses show, and the head lamps from afar.
 // A lamp is seen from in front of it and a little from the side, never through the car. Same numbers for every car: target 3.5.
 Shader "Rally/CarLamps"
@@ -46,9 +46,9 @@ Shader "Rally/CarLamps"
                 float dark = _CarLampRear.w, mist = _CarLampFront.w;
                 float part = v.kind.y;
                 bool head = part < 1.5, back = part > 3.5;
-                float lit = head ? (v.kind.z < 0 ? _CarLampFront.x : _CarLampFront.y) : back ? 0.45 * _CarLampRear.z
+                float lit = head ? (v.kind.z < 0 ? _CarLampFront.x : _CarLampFront.y) : back ? 0.33 * _CarLampRear.z
                           : (part < 2.5 ? 0.34 * _CarLampRear.x : 0) + 1.1 * _CarLampRear.y;
-                float3 color = head ? float3(1.0, 0.94, 0.82) : back ? float3(1.0, 0.97, 0.9) : float3(1.0, 0.035, 0.018);
+                float3 color = head ? float3(1.0, 0.88, 0.66) : back ? float3(1.0, 0.95, 0.86) : float3(1.0, 0.035, 0.018);
 
                 float3 ws = TransformObjectToWorld(v.positionOS), axis = TransformObjectToWorldDir(v.normalOS);
                 float3 toCam = _WorldSpaceCameraPos - ws;
@@ -60,7 +60,7 @@ Shader "Rally/CarLamps"
                 {
                     cs = Nearer(ws, toCam, 0.03);
                     // Seen from afar a lens is a few pixels: brighter instead of smaller (as Rally/TrafficBody).
-                    gain = (head || back ? 2.2 : 1) * smoothstep(-0.3, -0.1, facing) * lerp(0.55, 1, smoothstep(-0.1, 0.6, facing)) * (1 + min(d * 0.03, 3));
+                    gain = (head ? 1.3 : 1) * smoothstep(-0.3, -0.1, facing) * lerp(0.55, 1, smoothstep(-0.1, 0.6, facing)) * (1 + min(d * 0.03, 3));
                     cover = head || back ? 0 : 0.75;
                     o.at = float4(v.at.xy, v.kind.w, 0);
                 }
@@ -69,11 +69,11 @@ Shader "Rally/CarLamps"
                     float plain = _CarLampPlain;
                     float seen = smoothstep(0.02, 0.45, facing);
                     // The glow's standard deviation: the lens and a rim, wider in mist, never under 1.5 pixels.
-                    float sigma = (sqrt(v.at.z * v.at.w) * 0.6 + lerp(0.045, 0.03, plain)) * (1 + 0.8 * mist * (1 - 0.5 * plain));
+                    float sigma = (sqrt(v.at.z * v.at.w) * 0.55 + lerp(0.035, 0.025, plain)) * (back ? 0.7 : 1) * (1 + 0.8 * mist * (1 - 0.5 * plain));
                     float px = 2.0 / (_ScreenParams.y * max(abs(UNITY_MATRIX_P._m11), 1e-4)) * d;   // metres a pixel
                     float s = max(sigma, 1.5 * px);
                     float show = max(dark, head ? saturate(d / 60 - 0.5) : 0);
-                    gain = seen * show * (head || back ? 0.2 : 0.3) * lerp(1, 0.75, saturate(s / sigma - 1)) * (1 + min(d * 0.02, 2));
+                    gain = seen * show * (head ? 0.16 : 0.28) * lerp(1, 0.75, saturate(s / sigma - 1)) * (1 + min(d * 0.02, 2));
                     float k = lit * gain > 0.002 ? 3 * s : 0;                                       // off: no pixels
                     cs = TransformWorldToHClip(ws + toCam * min(0.45, d * 0.1));
                     cs.xy += v.at.xy * k * float2(abs(UNITY_MATRIX_P._m00), abs(UNITY_MATRIX_P._m11));
@@ -81,7 +81,7 @@ Shader "Rally/CarLamps"
                 }
                 else
                 {
-                    gain = 0.016 * _CarLampFront.z * dark * saturate(1.5 - d * 0.02);
+                    gain = 0.012 * _CarLampFront.z * dark * saturate(1.5 - d * 0.02);
                     cs = Nearer(ws, toCam, 0.2);
                     if (lit * gain < 1e-4) cs = float4(0, 0, -10, 1);
                     o.at = float4(v.at.xy, 0, 2);

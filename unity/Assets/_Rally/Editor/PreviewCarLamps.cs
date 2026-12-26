@@ -75,7 +75,7 @@ namespace Rally.Editor
                     RenderSettings.fogColor = s.FogColor; RenderSettings.fogDensity = fog > 0f ? 0.02f : 0.0007f; cam.backgroundColor = s.FogColor;
                     exposure.postExposure.Override(s.PostExposure + s.DayLift);
                     float dark = WindowLights.Darkness(s.ExposureEv);
-                    void Lamps(bool brake, bool reverse, float left = 1f) => lamps.Show(left, 1f, brake, reverse, dark, fog, true);
+                    void Lamps(bool brake, bool reverse, float left = 1f) => lamps.Show(left, 1f, brake, reverse, dark, fog, 0f, true);
                     void From(string view, float yaw, float back, float up, float fov = 60f)
                     {
                         cam.fieldOfView = fov;

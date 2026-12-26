@@ -47,7 +47,7 @@ namespace Rally.Vehicle
             r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
             var l = car.AddComponent<CarLamps>();
             l.lamps = r; l.block = new MaterialPropertyBlock();
-            l.Show(1f, 1f, false, false, 0f, 0f, true);
+            l.Show(1f, 1f, false, false, 0f, 0f, 0f, true);
             if (first) RallyLog.Info($"car lamps: on for {whose} ({kind}, {CarLampTable.For(kind).Length} a side)");
             return l;
         }
@@ -71,12 +71,13 @@ namespace Rally.Vehicle
         /// <summary>A head lamp's brightness from its damage (0 broken) and the beam.</summary>
         public static float HeadLamp(float damage, bool highBeam) => damage >= BrokenAt ? 0f : highBeam ? HighBeam : 1f;
 
-        /// <summary>What is lit this frame: the head lamps (<see cref="HeadLamp"/>), the brake and reversing lamps; how dark it is where the car is and the mist there (0..1); on its wheels: the shine lies on the road.</summary>
-        public void Show(float headLeft, float headRight, bool brake, bool reverse, float dark, float mist, bool grounded)
+        /// <summary>What is lit this frame: the head lamps (<see cref="HeadLamp"/>), the brake and reversing lamps; how dark it is where the car is and the mist there (0..1); how wet the road under it is (0..1, 0 also in the air): the red shine lies on a wet road, and behind a braking car on any.</summary>
+        /// <param name="grounded">On its wheels.</param>
+        public void Show(float headLeft, float headRight, bool brake, bool reverse, float dark, float mist, float wet, bool grounded)
         {
             // In steps: the block is only written when something changed.
             var r = new Vector4(1f, brake ? 1f : 0f, reverse ? 1f : 0f, math.round(math.saturate(dark) * 32f) / 32f);
-            var f = new Vector4(headLeft, headRight, grounded && !plain ? 1f : 0f, math.round(math.saturate(mist) * 16f) / 16f);
+            var f = new Vector4(headLeft, headRight, !grounded || plain ? 0f : brake ? 1f : math.round(math.saturate(wet) * 8f) / 8f, math.round(math.saturate(mist) * 16f) / 16f);
             if (r == rear && f == front) return;
             rear = r; front = f;
             block.SetVector(RearId, r); block.SetVector(FrontId, f);
