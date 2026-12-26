@@ -1210,6 +1210,11 @@ separate finger feathers, as do raven, crows, crane and heron; falcons have poin
 rare: the eagle owl on the coast's crags and, more rarely, on the steep sides of the big valleys, the Ural owl in eastern Hedmark only, the great grey owl in Hedmark first, the snowy owl on the northern fells. By day the night
 owls sit still in a tree or on a rock; in the dusk and at night they fly. More of them in good vole years.
 
+**Heard, not seen** (owner 2026-12-26): with the engine off on a night in May, June or July you may hear a corncrake (åkerrikse) rasp in a hay meadow in Rogaland or the lowlands of the east, a spotted crake (myrrikse) whip in
+a wet bog, a water rail (vannrikse) squeal like a pig in the reeds, a grasshopper warbler (gresshoppesanger) reel for minutes on Jæren, a thrush nightingale (nattergal) round the Oslofjord, a sedge warbler (sivsanger) in the
+willows by the water and a nightjar (nattravn) churr in open pine wood in the south-east. The rare ones are rare: at a random stop in Rogaland or the south-east some 5 nights in 100 have a corncrake within hearing. They are never drawn and do
+not count in MY BIRDS. Where they sing is made up anew every night from the kind of ground, never from where real ones have been found.
+
 **51 more, 150 species** (owner 2026-12-23: "make 50 more species", "Make it 150 species"): coast — razorbill (alke), shag (toppskarv), common scoter (svartand), fulmar (havhest), common tern
 (makrellterne), lesser black-backed gull (sildemåke), Arctic skua (tyvjo), ringed plover (sandlo), rock pipit (skjærpiplerke), dunlin (myrsnipe), brent goose (ringgås), in winter little auk (alkekonge),
 king eider (praktærfugl), glaucous gull (polarmåke), great northern diver (islom); lakes and brooks — teal (krikkand), great crested grebe (toppdykker), Slavonian grebe (horndykker), coot (sothøne),

@@ -52,7 +52,7 @@ namespace Rally.Tests.World
             return x;
         }
 
-        static readonly byte[] Placeholder = Encode(Tone(3000f, 1.5f), 22050);
+        internal static readonly byte[] Placeholder = Encode(Tone(3000f, 1.5f), 22050);
 
         [Test]
         public void TheFormatKeepsAWhistle([Values(400f, 1000f, 2500f, 4000f, 6500f, 8000f)] float hz)
@@ -238,7 +238,7 @@ namespace Rally.Tests.World
             {
                 bytes += t.bytes.Length;
                 var name = t.name.Split('_');
-                Assert.IsTrue(Enum.TryParse(name[0], out BirdSpecies s) && (BirdSong.Voice(s).Range > 0f || Array.IndexOf(OwlSong.Kinds, s) >= 0) && (name[1] == "song" || name[1] == "call"), t.name);
+                Assert.IsTrue(((Enum.TryParse(name[0], out BirdSpecies s) && (BirdSong.Voice(s).Range > 0f || Array.IndexOf(OwlSong.Kinds, s) >= 0)) || Enum.TryParse(name[0], out NightVoice _)) && (name[1] == "song" || name[1] == "call"), t.name);
                 var x = BirdSong.Decode(t.bytes, out int rate);
                 Assert.That(x.Length / (float)rate, Is.InRange(0.2f, 12f), t.name + " length");
                 float peak = 0f; foreach (float v in x) peak = math.max(peak, math.abs(v));
