@@ -1636,7 +1636,7 @@ which reads per-instance SH arrays under instancing.
   piece, a deck, a car park) a face `EndDrop` 3 m down, 0.55 m on a deck, with a triangle to the foot of either side's sloping skirt; 10 vertices. `KerbMesh` closes its strips' ends.
 - **Edges closed** (owner 2026-12-26, "Road hanging air", Gamvik): Rally/Road leaves a ragged rim out of the shoulder's last 0.45 m; where the ground lies lower one saw between it and the skirt. The rim is whole
   where the natural ground beside it is 8-20 cm lower (`RibbonMesh.WholeEdge`, on the length of the vertex normal, no more memory) and, where no fine terrain is in, everywhere (`_RoadRim` = 1 - `TileWorld.FineCover`
-  at the car): the coarse ground is carved some 0.4 m under every edge.
+  at the car): the coarse ground is carved some 0.4 m under every edge; past 100 m too. The side skirts' feet follow falling natural ground 0.6 m under it, at most 4 m (not on bridges or in tubes).
 - Survey `PreviewShots -previewEnds [N]` (`-previewEndsOpen`: as before), 600 m round the start: open edges over 2 cm per road end (must be 0) and elsewhere, shoulder edges with a gap to the skirt (must be 0),
   vertices, and pictures of N ends from beyond, the side and along, summer and winter.
 
