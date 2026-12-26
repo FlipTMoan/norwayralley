@@ -117,17 +117,23 @@ namespace Rally.Editor
             }
             var pick = list.OrderByDescending(x => x.fall).Take(endShots / 2).ToList();
             var rest = list.Where(x => !pick.Contains(x)).OrderBy(x => math.hash(new int2(x.i, 7))).Take(endShots - pick.Count);
+            var chosen = pick.Concat(rest).ToList();
+            foreach (string season in new[] { "", "winter_" })
+            {
             int n = 0;
-            foreach (var (i, fall) in pick.Concat(rest))
+            if (season != "") for (int w = 0; w < 16; w++) { bool set = w == 0; shots.Enqueue(("skip", () => { if (set) game.Sky.Choose(TimeChoice.Parse("2027-01-20T12:00").Value); if (rig != null) rig.enabled = false; })); }
+            foreach (var (i, fall) in chosen)
             {
                 var e = ends[i]; int k = n++;
                 var at = FloatingOrigin.ToWorldXZ(new Utm33(e.at.x, e.at.y)); var dir = (float2)e.outward; var sd = new float2(dir.y, -dir.x);
                 Debug.Log(FormattableString.Invariant($"PreviewShots end {k}: {LL(e.at)} way {e.way} {(world.Roads as RoadGraph)?.KindOf(e.way)} half {e.half:0.0} the ground falls {fall:0.0} m in 9 m"));
-                void Shot(string name, float2 from, float up) { for (int w = 0; w < 4; w++) shots.Enqueue(("skip", () => { if (rig != null) rig.enabled = false; Look(from, up, at, 0.1f); })); shots.Enqueue(($"22_end{k:00}_{name}", () => Look(from, up, at, 0.1f))); }
+                void Shot(string name, float2 from, float up) { for (int w = 0; w < 4; w++) shots.Enqueue(("skip", () => { if (rig != null) rig.enabled = false; Look(from, up, at, 0.1f); })); shots.Enqueue(($"22_{season}end{k:00}_{name}", () => Look(from, up, at, 0.1f))); }
                 Shot("beyond", at + dir * (e.half + 7f) + sd * 1.5f, 0.45f);
                 Shot("side", at + dir * 2f + sd * (e.half + 5.5f), 0.7f);
                 Shot("along", at - dir * 9f, 1.4f);
             }
+            }
+            if (roadLookSpec != null) RoadLookShots(rig);   // PreviewRoadLook.cs, in the same start
         }
     }
 }
