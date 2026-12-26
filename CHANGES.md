@@ -4,7 +4,10 @@ _Updated 2026-12-26 (Unity: FOLLOW MY GPS; LEARNER lets you off the road at walk
 
 ## 2026-12-26 — Unity: FOLLOW MY GPS
 
-Not published yet. Not tried in a real car yet.
+**Published 2026-12-26**: the game (release `unity-web`, build 4bd3a6a2), live 20:15 UTC, with all entries down to "no trees through bridges"; the map data is unchanged (rel11-data). Rollback: build 95afecba.
+Full suite on 422dbe22: 2,338 passed, 0 failed, 3 skipped; on 4bd3a6a2 the 102 tests of what changed after it. The live page started at phone size and driven on a PC, no errors. Site 943 MB of 1,000.
+Frame time against 95afecba (GTX 1060, 60 s, quiet runs): phone size 36.7 and 37.3 ms against 35.6, 36.3 and 34.6; Fetsund 67.5 against 62.9 and 67.2. RAM of the whole browser at phone size about 1,420 MB, as before: over
+the 1,000 MB older phones allow, first on the list now. Not tried on a real phone or, FOLLOW GPS, in a real car yet.
 
 - Owner: "Add a tracking mode where game uses GPS to place car at the right spot in right direction w bcontinous tracking".
 - **MODE: FOLLOW GPS** on the start screen, the third mode beside FREE and RACE, then START ENGINE (or a link with `&track=gps`), for a passenger with a phone or tablet in a real car: the game's car follows the real one, on the same road, in the right-hand lane, at the same speed.
@@ -15,14 +18,10 @@ Not published yet. Not tried in a real car yet.
 
 ## 2026-12-26 — Unity: birdwatching is a setting
 
-Not published yet.
-
 - Owner: "In settings add a toggle to turn on and off birding features(show birds, but no sounds, listing and names on clicking)". SETTINGS > BIRDWATCHING, ON until you change it, kept on the device. OFF: birds are still seen, but
   do not sing, have no names on a click and no MY BIRDS. The list you have is kept.
 
 ## 2026-12-26 — Unity: corncrake, crakes, nightingale and nightjar in the summer night
-
-Not published yet.
 
 - Owner: "add corncrake and spotted crake as well as water rail in suitable habitats w sound", "Some small birds do sing at night like Robin, blackbird , grasshopper warbler etc". Seven birds that are heard and never seen, with the
   engine off, mostly at night from May to July: corncrake, spotted crake, water rail, grasshopper warbler, thrush nightingale, sedge warbler and nightjar, each on its kind of ground, in its part of the country, in about
@@ -32,16 +31,12 @@ Not published yet.
 
 ## 2026-12-26 — Unity: the cars' own lamps can be seen
 
-Not published yet.
-
 - Owner: "When dark the front lights on cars should show. As well as tail lights". All 13 garage cars have lit head and tail lamps now, on your own car, on the RACE opponents and on friends' cars: faint by day, clear at dusk, at
   night, in fog and in tunnels, with a glow round them, so a car far off is a pair of lights. Brake lamps are much brighter, a small white lamp shows in reverse, and red falls on the road behind a braking car, or on a wet road
   (not on phones). A head lamp broken in a crash is dark. The lenses are where each model has its own; the Baja Bug has none behind and got two small ovals. The Volvo 240's tail
   lamps were white panels; they are red. The traffic had its lamps already.
 
 ## 2026-12-26 — Unity: birds by the light, and a dawn chorus in April and May
-
-Not published yet.
 
 - Owner: "Make sure only nocturnal birds are heard when dark, and daytime birds at daytime. Also Dawn and evening coruss should be quite intense in April may". The sun decides now, not the clock: with it more than 6 degrees
   down only owls, snipe and the small birds that do sing at night are heard (the woodcock a little into the dusk): April to June the robin and the bluethroat, now and then blackbird, redwing, song thrush, redstart and
@@ -53,8 +48,6 @@ Not published yet.
 
 ## 2026-12-26 — Unity: what passes outside is heard with the engine off
 
-Not published yet.
-
 - Owner: "The humm from passing cars should be heard when engine is off", "Make sure trains, close planes and waterfalls make sound when engine is off". Cars that pass hum by their speed and weight, from their own side,
   brighter close by, the tone falling as they go; planes near by roar at take-off and rumble high up, and the sound comes from where the plane was when it left it. Waterfalls are louder with the engine off. All of it faintly
   over an idling engine, not while driving. At most six things at once, three on phones.
@@ -63,22 +56,16 @@ Not published yet.
 
 ## 2026-12-26 — Unity: no route between two points: free drive instead of a standstill
 
-Not published yet.
-
 - Owner's phone: "LOAD FAILED: OSRM snapped both points to the same road". The route service knows no private and forest roads; START ENGINE asked it the same again, for ever. When it answers that there is no way, the game now
   starts a free drive on its own roads from the first point, and says so. When the service cannot be reached START ENGINE tries again, as before.
 
 ## 2026-12-26 — Unity: the map data is unpacked in the background
-
-Not published yet.
 
 - Owner: "Do 1. Threaded unpacking". Terrain tiles with their detail, the fine ground by the road and the map layers are unpacked by a Web Worker (`lib/unpack.js`, `Geo/Bundle/Unpacker`), not by the thread that draws. The heights are
   the same to the last bit (40 tiles, 2.6 million heights). Where a worker cannot run, fails or falls silent the game does it as before; `&worker=0` turns it off, `&probe` logs a checksum per tile.
 - **Phones** unpack in the game as before: the worker took 82 MB more at phone size and the drive was no smoother for it (`&worker=1` tries it). On PCs it uses its memory again instead of leaving it lying about.
 
 ## 2026-12-26 — Unity: no trees through bridges
-
-Not published yet.
 
 - Owner, on the phone: "Tree in middle of road" (59.91375, 11.13015). Roads on the ground keep 12 m to each side free of trees, a bridge only its own width, on a grid of 8 m that misses a narrow one: trees from the ground
   below stood up through the deck. Now no tree stands within 4 m of any bridge, so no crown reaches in over the road either.
