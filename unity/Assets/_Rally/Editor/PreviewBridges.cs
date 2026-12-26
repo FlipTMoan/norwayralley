@@ -207,7 +207,7 @@ namespace Rally.Editor
                     if (net != null) foreach (var pc in net.Pieces) if (pc.Way == way) { seen += pc.S[pc.S.Length - 1] - pc.S[0]; for (int i = 0; i < pc.S.Length; i++) if (pc.Pier[i]) at.Add(pc.S[i]); }
                     if (deckSet && net != null)   // the deck's steepest 5 m, its ends and middle, the steepest of the roads that share its end nodes within 40 m
                     {
-                        double steep = 0, mid = 0, beyond = 0; var hs = new List<(float s, double h)>(); var nodes = new HashSet<long>();
+                        double steep = 0, mid = 0, beyond = 0; string where = ""; bool deckProfile = Array.IndexOf(Environment.GetCommandLineArgs(), "-previewDeckProfile") >= 0; var hs = new List<(float s, double h)>(); var nodes = new HashSet<long>();
                         foreach (var pc in net.Pieces) if (pc.Way == way) { nodes.Add(RoadGraph.NodeKey(pc.Raw.Nodes[0])); nodes.Add(RoadGraph.NodeKey(pc.Raw.Nodes[pc.Raw.Nodes.Count - 1])); for (int i = 0; i < pc.S.Length; i++) hs.Add((pc.S[i], pc.Heights[i])); }
                         hs.Sort((x, y) => x.s.CompareTo(y.s)); for (int i = 1; i < hs.Count; i++) if (hs[i].s - hs[i - 1].s > 0.5f) steep = math.max(steep, math.abs(hs[i].h - hs[i - 1].h) / (hs[i].s - hs[i - 1].s));
                         if (hs.Count > 0) mid = hs[hs.Count / 2].h;
@@ -215,8 +215,8 @@ namespace Rally.Editor
                             if (pc.Way != way && pc.Raw.Nodes.Count > 1)
                                 for (int e = 0; e < 2; e++)
                                     if (nodes.Contains(RoadGraph.NodeKey(pc.Raw.Nodes[e == 0 ? 0 : pc.Raw.Nodes.Count - 1])))
-                                        for (int i = 1; i < pc.S.Length; i++) { double d = e == 0 ? pc.S[i] : pc.RawLength - pc.S[i - 1]; if (d < 40 && pc.S[i] - pc.S[i - 1] > 0.5f) beyond = math.max(beyond, math.abs(pc.Heights[i] - pc.Heights[i - 1]) / (pc.S[i] - pc.S[i - 1])); }
-                        said[pass] = hs.Count == 0 ? "" : FormattableString.Invariant($"steepest {steep * 100:0} % ends {hs[0].h:0.0} {hs[hs.Count - 1].h:0.0} middle {mid:0.0} road on {beyond * 100:0} %");
+                                        for (int i = 1; i < pc.S.Length; i++) { double d = e == 0 ? pc.S[i] : pc.RawLength - pc.S[i - 1]; if (d < 40 && pc.S[i] - pc.S[i - 1] > 0.5f) { double q = math.abs(pc.Heights[i] - pc.Heights[i - 1]) / (pc.S[i] - pc.S[i - 1]); if (q > beyond) { beyond = q; where = FormattableString.Invariant($"{pc.Way}{(pc.Bridge[i] ? " bridge" : "")} at {d:0}: {pc.Heights[i - 1]:0.0} {pc.Heights[i]:0.0}"); } } }
+                        said[pass] = hs.Count == 0 ? "" : FormattableString.Invariant($"steepest {steep * 100:0} % ends {hs[0].h:0.0} {hs[hs.Count - 1].h:0.0} middle {mid:0.0} road on {beyond * 100:0} %") + (beyond > 0.08 ? $" ({where})" : "") + (deckProfile ? " profile" + string.Concat(hs.ConvertAll(x => FormattableString.Invariant($" {x.s:0}:{x.h:0.0}"))) : "");
                     }
                     if (seen < length - 3) { whole = false; break; }   // not all of it in this region
                     at.Sort(); at.Add(length); some[pass] = at.Count - 2; for (int i = 1; i < at.Count; i++) gaps[pass] = math.max(gaps[pass], at[i] - at[i - 1]); said[pass] = deckSet ? said[pass] : string.Join(",", at.GetRange(1, at.Count - 2).ConvertAll(x => x.ToString("0", iv)));

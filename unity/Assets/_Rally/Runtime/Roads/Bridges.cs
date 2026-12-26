@@ -97,6 +97,8 @@ namespace Rally.Roads
             double PointSeg(double2 p, double2 a, double2 b) { var ab = b - a; double l2 = math.lengthsq(ab); double t = l2 > 1e-12 ? math.saturate(math.dot(p - a, ab) / l2) : 0; return math.distance(p, a + t * ab); }
             return math.min(math.min(PointSeg(a0, b0, b1), PointSeg(a1, b0, b1)), math.min(PointSeg(b0, a0, a1), PointSeg(b1, a0, a1)));
         }
+        /// <summary>A deck that climbs this much from end to end has no arch; a level one its whole arch (<see cref="ApplyProfile"/>).</summary>
+        public const double ArchGrade = 0.04;
         /// <summary>Ramp length per metre of headroom lift (<see cref="KeepHeadroom"/>).</summary>
         public const double HeadroomRun = 40;
         /// <summary>A/B switch for previews: true holds a falling deck level from a road under it to its lower end, as before 2026-12-26 (<see cref="KeepHeadroom"/>).</summary>
@@ -284,7 +286,7 @@ namespace Rally.Roads
                 double chord = (y1 - y0) / L;
                 double m0 = i0 > 0 ? (y0 - roadY[i0 - 1]) / math.max(1e-6, s[i0] - s[i0 - 1]) : chord;
                 double m1 = i1 + 1 < n ? (roadY[i1 + 1] - y1) / math.max(1e-6, s[i1 + 1] - s[i1]) : chord;
-                double arch = math.min(1, 0.02 * L), need = 0;
+                double arch = math.min(1, 0.02 * L) * math.saturate(1 - math.abs(chord) / ArchGrade), need = 0;   // on a deck that climbs it would add up to 6 % to the climb
                 for (int i = i0; i <= i1; i++)
                 {
                     double t = (s[i] - s0) / L, t2 = t * t, t3 = t2 * t;
@@ -356,7 +358,7 @@ namespace Rally.Roads
         {
             int n = s.Length;
             if (under == null || under.Count == 0 || n < 2) return;
-            var top = new double[n]; double fall = math.max(0.04, math.abs(h[n - 1] - h[0]) / math.max(1, s[n - 1] - s[0]) + 0.02);
+            var top = new double[n]; double chord = math.abs(h[n - 1] - h[0]) / math.max(1, s[n - 1] - s[0]), fall = math.max(math.clamp(chord + 0.02, 0.04, 0.05), chord);
             for (int i = 0; i < n; i++) top[i] = double.NegativeInfinity;
             foreach (var (sc, g, reach) in under)
             {
