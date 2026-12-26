@@ -88,6 +88,14 @@ namespace Rally.Roads
             return onGround[w.Id] = parts;
         }
 
+        /// <summary>Some of the way lies on a bridge (by its tag, or where the table has one).</summary>
+        public static bool HasDeck(RoadWay w)
+        {
+            var b = w.Tag("bridge"); if (b != null && b != "no") return true;
+            var t = w.Tag("tunnel"); if (t != null && t != "no") return false;
+            var parts = OnGround(w); return parts.Count != 1 || parts[0].Count != w.Nodes.Count;   // (whole: its own points)
+        }
+
         // ---- bridges ------------------------------------------------------------------------------------------------------------------
 
         /// <summary>Half the deck (m), its thickness on a short bridge and on a long one, its edge beam over the ballast, a pier's half size, the metres between piers.</summary>

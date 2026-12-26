@@ -120,7 +120,7 @@ namespace Rally.Roads
                     int n = math.max(1, (int)math.ceil(math.distance(a, c) / Step));
                     for (int k = 1; k <= n; k++) pts.Add(math.lerp(a, c, (double)k / n));
                 }
-                if (trains) Decks(b, o, own, pts, ground, clear);
+                if (trains && RailTracks.HasDeck(w)) Decks(b, o, own, pts, ground, clear);
                 float prevY = float.NaN; bool prevStreet = false;
                 double along = 0;   // metres along the drawn stretches (the sleepers keep their spacing)
                 for (int i = 0; i + 1 < pts.Count; i++)
