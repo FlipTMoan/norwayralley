@@ -154,7 +154,7 @@ namespace Rally.World
                 {
                     int a = Links[i].First + k; linkOf[a] = i;
                     if (k + 1 == Links[i].Count) break;
-                    double2 p = Point(a), q = Point(a + 1); int n = (int)(math.distance(p, q) / (Cell * 0.5)) + 1; long was = long.MinValue;
+                    double2 p = Point(a), q = Point(a + 1); int n = (int)(math.distance(p, q) / 8) + 1; long was = long.MinValue;
                     for (int j = 0; j <= n; j++)
                     {
                         var c = math.lerp(p, q, (double)j / n); long key = Key((int)math.floor(c.x / Cell), (int)math.floor(c.y / Cell));

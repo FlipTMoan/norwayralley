@@ -2603,3 +2603,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - "I saw no holes" came from films at half a second a picture; twelve pictures from one place, with the change on and off, showed slits of sky at once. To compare two versions: the same camera, the same moment, only the switch changed.
 - A saving in one pass must be looked at in the picture too: a cheaper shadow pass gave shadows that are not there, twice.
 - Graphics card milliseconds from its load are worth nothing unless its clock is written down with them: on a busy PC the clock drops and every build looks dearer.
+
+## 2026-12-26 — trains by the timetable: a table that is right on paper still puts two trains in one place
+
+- Whole minutes, one median timetable per run and the shortest way over the tracks put 1,074 pairs of trains inside each other on a weekday. None of the unit tests saw it; a survey that asks "where is everything every
+  10 seconds" did. Rule: for anything that moves by a table, simulate the whole day and count overlaps before looking at pictures.
+- Causes, by size: both directions on one track of a double line (let the first routing vote which way each track runs, then route again), an express on the old line beside the new fast one (cost by speed, not length),
+  minutes (move whole trains, or hold one at the station before the single track).
+- A cell index that samples a segment every half cell misses the cells it only cuts a corner of: 1.4 km of track had no drawn track "beside" it. Sample finer than the smallest reach asked for, or walk the cells.
+- rasterio's `boundless=True` on a big VRT takes seconds per window; plain windows take milliseconds.
