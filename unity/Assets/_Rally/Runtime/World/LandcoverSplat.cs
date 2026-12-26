@@ -59,9 +59,9 @@ namespace Rally.World
         public static (int species, float crown, int cls) Decode(Color32 c) => (c.r >> 6, c.g / 255f, (int)math.round(c.b / (float)ClassStep));
 
         public static void Build(CoverRaster cover, Features features, HeightGrid grid, double latitude, int res,
-            NativeArray<Color32> splat, NativeArray<Color32> splat2, NativeArray<Color32> coverOut)
+            NativeArray<Color32> splat, NativeArray<Color32> splat2, NativeArray<Color32> coverOut, float4 heath = default)
         {
-            float treeLine = TreeLine(latitude), snowLine = SnowLine(latitude);
+            float latitudeLine = TreeLine(latitude), snowLine = SnowLine(latitude);   // heath: HeathLine.Share at the tile's corners (SW, SE, NW, NE)
             float cell = grid.SizeM / res;
             // Cover class per cell from the OSM polygons (point-in-polygon at the cell centre, bounded by the polygon's box).
             var cls = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);
@@ -93,21 +93,23 @@ namespace Rally.World
                     float x = (i + 0.5f) * cell, y = (j + 0.5f) * cell;
                     float h = grid.SampleCells(x / grid.CellM, y / grid.CellM);
                     float slope = SlopeAt(grid, x, y);
-                    if (h > treeLine && hcode == 0) crown *= math.saturate(1f - (h - treeLine) / 100f);   // the forest thins out to the tree line; a wood the map has a height for is there
+                    float share = math.lerp(math.lerp(heath.x, heath.y, (i + 0.5f) / res), math.lerp(heath.z, heath.w, (i + 0.5f) / res), (j + 0.5f) / res), treeLine = HeathLine.Line(latitudeLine, share);
+                    if (h > latitudeLine && hcode == 0) crown *= math.saturate(1f - (h - latitudeLine) / 100f);   // the forest thins out to the tree line; a wood the map has a height for is there
                     byte scatter = c;
                     if (sr16 == SpeciesNone && hcode == 0 && leaf[k] != ClearMark && (c == Residential || crown <= 0f && (c == Open || c == Built)))
                     {
-                        crown = OutsideTrees(c, by[k], treeLine - h, e0 + i, n0 + j);
+                        crown = OutsideTrees(c, by[k], treeLine - h, e0 + i, n0 + j, share);
                         if (crown > 0f)
                         {
-                            float g = Hash(e0 + i, n0 + j, 11);
-                            species = g < 0.75f ? SpeciesDeciduous : g < 0.9f ? SpeciesSpruce : SpeciesPine;
+                            species = OutsideSpecies(Hash(e0 + i, n0 + j, 11), latitude, by[k]);
                             hcode = HeightCode((byte)math.min(255f, OutsideTop(treeLine - h, e0 + i, n0 + j) * 4f));
                             if (c == Built) scatter = Open;   // the ground stays the yard's, the scatter may plant
                         }
                     }
                     bool shore = c != Water && (h < 2f || NextToWater(cls, res, i, j));
-                    var w = Weights(c, species, crown, h, slope, treeLine, snowLine, shore);
+                    bool kept = c == Pasture || c == Residential || c == Built;   // meadows and gardens stay green among the heath
+                    var w = Weights(c, species, crown, h, slope, kept ? latitudeLine : treeLine, snowLine, shore);
+                    if (kept && share > 0f) w.c0.z = math.max(w.c0.z, (c == Pasture ? 0.9f : 0.6f) * share * (1f - math.csum(w.c0) - math.csum(w.c1)));
                     splat[k] = new Color32(B(w.c0.x), B(w.c0.y), B(w.c0.z), B(w.c0.w));
                     splat2[k] = new Color32(B(w.c1.x), B(w.c1.y), B(w.c1.z), B(w.c1.w));
                     coverOut[k] = new Color32((byte)(species * 64 + hcode), B(crown), (byte)(scatter * ClassStep + (scatter != Glacier && species == SpeciesDeciduous && NearWater(cls, wetLines, res, i, j) ? MoistFlag : 0)), ForestCover.Code(ForestCover.PerCell(species, crown, scatter, hcode, treeLine - h)));   // R: species × 64 + canopy height code

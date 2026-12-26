@@ -14,6 +14,7 @@ namespace Rally.World
         Harebell, Cranesbill, Wolfsbane, GlobeFlower, Foxglove, Bracken, Meadowsweet, RedClover, Vetch, Heather, Crowberry,
         CottonGrass, LadysMantle, Bistort,
         Bilberry, Fern, Lichen,   // the forest floor (2026-12-10): blueberry scrub, lady / oak fern, reindeer-lichen tufts on pine heath
+        Bearberry, MossCampion, MountainAvens,   // the heath by the sea in the north (2026-12-26): red mats in autumn, a pink cushion, a white creeper
         Willow = 32, Juniper, BirchSapling, GreyAlder, Raspberry, DogRose, DwarfBirch, Rowan, Hazel, BogMyrtle,
     }
 
@@ -21,7 +22,7 @@ namespace Rally.World
     /// The verge look of a part of Norway, from its bioclimatic zone and section (<see cref="VergeRules.RegionFor"/>): one
     /// palette each in <see cref="VergeRules.Palettes"/>.
     /// </summary>
-    public enum VergeRegion : byte { SouthLowland, Boreal, North, Oceanic, Continental, LowAlpine, HighAlpine }
+    public enum VergeRegion : byte { SouthLowland, Boreal, North, Oceanic, Continental, LowAlpine, HighAlpine, ArcticHeath }
 
     /// <summary>One plant (a clump of crossed cards, or a bush) on a verge, in the cell's local metres.</summary>
     public struct VergePlant
@@ -105,6 +106,7 @@ namespace Rally.World
             k[(int)VergeKind.LadysMantle] = K(0.3f, 0.5f, 0.62f, 0.72f, 0.3f); k[(int)VergeKind.Bistort] = K(0.25f, 0.3f, 0.95f, 0.86f, 0.86f);
             k[(int)VergeKind.Bilberry] = K(0.32f, 1.1f, 0.2f, 0.32f, 0.14f); k[(int)VergeKind.Fern] = K(0.6f, 1.0f, 0.26f, 0.42f, 0.14f);
             k[(int)VergeKind.Lichen] = K(0.1f, 0.9f, 0.78f, 0.8f, 0.68f);
+            k[(int)VergeKind.Bearberry] = K(0.1f, 0.8f, 0.24f, 0.32f, 0.14f); k[(int)VergeKind.MossCampion] = K(0.07f, 0.35f, 0.72f, 0.42f, 0.56f); k[(int)VergeKind.MountainAvens] = K(0.1f, 0.6f, 0.5f, 0.55f, 0.4f);
             k[(int)VergeKind.Willow] = K(2.2f, 2.2f); k[(int)VergeKind.Juniper] = K(2.2f, 1.0f); k[(int)VergeKind.BirchSapling] = K(3.6f, 1.9f);
             k[(int)VergeKind.GreyAlder] = K(3.5f, 2.6f); k[(int)VergeKind.Raspberry] = K(1.3f, 1.6f); k[(int)VergeKind.DogRose] = K(1.6f, 1.8f);
             k[(int)VergeKind.DwarfBirch] = K(0.6f, 1.2f); k[(int)VergeKind.Rowan] = K(3.0f, 1.8f); k[(int)VergeKind.Hazel] = K(3.0f, 2.8f);
@@ -144,6 +146,8 @@ namespace Rally.World
                 case VergeKind.Heather: return (212, 262);
                 case VergeKind.CottonGrass: return (158, 205);
                 case VergeKind.Bistort: return (163, 205);
+                case VergeKind.MossCampion: return (148, 184);   // with the shift to 70° N: end of June to early August
+                case VergeKind.MountainAvens: return (146, 180);
                 default: return (0, 0);
             }
         }
@@ -211,10 +215,17 @@ namespace Rally.World
             new Palette { Name = "middle and high alpine (MA, HA)", Mown = VergeKind.AlpineTuft, Tall = VergeKind.AlpineTuft, TallBand = 3f, GrassDensity = 0.35f,
                 FlowerShare = 0.15f, ShrubDensity = 0f, GrassTint = new Color(1.0f, 0.95f, 0.85f),
                 Flowers = new[] { (VergeKind.Crowberry, 1f), (VergeKind.Bistort, 0.5f) }, Shrubs = new (VergeKind, float)[0] },
+            // Owner 2026-12-26: "in the north the alpine flora goes down to sealevel, not so many flowers and lush grass". The mown strip keeps low green grass (a roadside is a little greener than
+            // the heath); beyond it thin tufts among the heath's own plants; what flowers is low and in few places. No lupins, daisies or buttercups.
+            new Palette { Name = "heath by the sea in the north (HeathLine)", Tall = VergeKind.AlpineTuft, TallBand = 3f, GrassDensity = 0.6f, FlowerShare = 0.5f,
+                ShrubDensity = 0.22f, ShrubScale = 0.7f, GrassTint = new Color(1.0f, 0.98f, 0.85f),
+                Flowers = new[] { (VergeKind.Crowberry, 5f), (VergeKind.Bearberry, 2f), (VergeKind.Lichen, 1.5f), (VergeKind.Heather, 0.5f), (VergeKind.Bistort, 0.6f), (VergeKind.MossCampion, 0.6f), (VergeKind.MountainAvens, 0.5f) },
+                Shrubs = new[] { (VergeKind.DwarfBirch, 4f), (VergeKind.Willow, 1.5f), (VergeKind.Juniper, 0.4f) } },
         };
 
         /// <summary>The wet-ground plants that replace a palette's flowers on a bog.</summary>
         static readonly (VergeKind kind, float weight)[] BogFlowers = { (VergeKind.CottonGrass, 3f), (VergeKind.Meadowsweet, 1f) };
+        static readonly (VergeKind kind, float weight)[] ArcticBog = { (VergeKind.CottonGrass, 3f), (VergeKind.Crowberry, 1.5f) };
         static readonly (VergeKind kind, float weight)[] BogShrubs = { (VergeKind.DwarfBirch, 3f), (VergeKind.Willow, 1f), (VergeKind.BogMyrtle, 0.5f) };
 
         /// <summary>
@@ -230,11 +241,25 @@ namespace Rally.World
             else if (height < treeLine - 300f && zone >= BioZone.LA) zone = BioZone.NB;
             if (zone >= BioZone.MA) return VergeRegion.HighAlpine;
             if (zone == BioZone.LA) return VergeRegion.LowAlpine;
-            if (section == BioSection.C1) return VergeRegion.Continental;
+            if (section == BioSection.C1 && northing <= NorthN) return VergeRegion.Continental;   // Tana, Alta and Karasjok are in it too, and are green (2026-12-26)
             if (section == BioSection.O3 || (section == BioSection.O2 && zone <= BioZone.MB)) return VergeRegion.Oceanic;
             if (zone == BioZone.NB || northing > NorthN) return VergeRegion.North;
             if (zone == BioZone.BN) return VergeRegion.SouthLowland;
             return VergeRegion.Boreal;
+        }
+
+        /// <summary>
+        /// The region of one plant: <see cref="RegionFor"/>, and on open ground in the north the heath by the sea where <see cref="HeathLine"/> says so. In patches of the noise the ground's colour
+        /// goes by (TerrainClipmap, RallyAlpine), with a ragged edge a plant or two wide, so heath and meadow run into each other and plants and ground agree. Fields, meadows, gardens and woods stay
+        /// what they are. <paramref name="q"/>: the noise coordinate; <paramref name="r"/>: the plant's own 0..1.
+        /// </summary>
+        public static VergeRegion RegionAt(BioZone zone, BioSection section, float height, float treeLine, double northing, float share, int cls, float crown, float2 q, float r)
+        {
+            var region = RegionFor(zone, section, height, treeLine, northing);
+            if (share <= 0f || region >= VergeRegion.LowAlpine || crown > 0.35f || cls == LandcoverSplat.Forest || cls == LandcoverSplat.Field || cls == LandcoverSplat.Pasture
+                || cls == LandcoverSplat.Built || cls == LandcoverSplat.Residential) return region;
+            float heath = HeathLine.Alpine(height, treeLine, share, VNoise(q + 57.1f, 64f));
+            return heath > 0.3f + 0.3f * r ? VergeRegion.ArcticHeath : region;
         }
 
         /// <summary>Lupins line the main roads (and the E6 in the north) and stay off the minor ones in the north and up high.</summary>
@@ -351,6 +376,9 @@ namespace Rally.World
         public static float Cluster(float2 q) => 0.7f * VNoise(q + 71.9f, 2f) + 0.3f * VNoise(q + 3.3f, 1f);
         public const float ClusterIn = 0.5f, ClusterOut = 0.72f, ClusterReach = 1.5f;
 
+        /// <summary>On the heath by the sea in the north this share of the plants beyond the mown strip is the heath's own (crowberry first), the rest thin low grass.</summary>
+        const float HeathPlants = 0.65f;
+
         public static bool Herb(in VergeSite s, int2 lattice, float2 q, out VergeKind kind, out float scale, out Color tint)
         {
             kind = VergeKind.Mown; scale = 1f; tint = Color.white;
@@ -377,9 +405,10 @@ namespace Rally.World
             float share = s.Snow || rock ? 0f : pal.FlowerShare * (Forest(s) ? 0.6f : 1f);
             bool bog = s.Cls == LandcoverSplat.Wetland;
             float drift = Drift(q), cluster = Cluster(q);
-            if (share > 0 && (drift > 1f - share ? cluster > ClusterIn : drift > 1f - share * ClusterReach && cluster > ClusterOut) && Rand(lattice, 14) < 0.95f)
+            bool arctic = s.Region == VergeRegion.ArcticHeath;
+            if (share > 0 && (arctic ? Rand(lattice, 26) < HeathPlants : drift > 1f - share ? cluster > ClusterIn : drift > 1f - share * ClusterReach && cluster > ClusterOut) && Rand(lattice, 14) < 0.95f)
             {
-                kind = Pick(bog && s.Region < VergeRegion.LowAlpine ? BogFlowers : pal.Flowers, PatchPick(q), s);
+                kind = Pick(bog && s.Region < VergeRegion.LowAlpine ? BogFlowers : bog && arctic ? ArcticBog : pal.Flowers, arctic ? 0.5f * (PatchPick(q) + Rand(lattice, 27)) : PatchPick(q), s);   // (the heath is mixed, not one kind a patch)
                 if (kind == VergeKind.Lupin && Rand(lattice, 15) < 0.12f) kind = VergeKind.LupinPink;   // mixed stands: mostly blue-violet (hagelupin)
                 if (Flowering(kind, s.Day, s.Northing, s.Height))
                 {
@@ -393,7 +422,7 @@ namespace Rally.World
                 return true;
             }
             kind = pal.Tall; scale = size * (0.7f + 0.3f * fade) * Tussock(q);
-            if (bog && s.Region < VergeRegion.LowAlpine && Rand(lattice, 16) < 0.25f) kind = VergeKind.CottonGrass;
+            if (bog && (s.Region < VergeRegion.LowAlpine || s.Region == VergeRegion.ArcticHeath) && Rand(lattice, 16) < 0.25f) kind = VergeKind.CottonGrass;
             return true;
         }
 
@@ -407,6 +436,7 @@ namespace Rally.World
             var g = lattice + new int2(0x2000000, 0x2000000);   // another point of the hash: independent of the herb at this index
             if (!Herb(s, g, q, out kind, out scale, out tint)) return false;
             var pal = Palettes[(int)s.Region];
+            if (s.Region == VergeRegion.ArcticHeath && kind != pal.Mown) return false;   // no sward there: the ground shows between the plants
             if (kind != pal.Mown && kind != pal.Tall && kind != VergeKind.CottonGrass) { kind = pal.Tall; scale = (0.8f + 0.3f * Rand(g, 12)) * Tussock(q); tint = pal.GrassTint * (0.9f + 0.2f * Rand(g, 13)) * BladeTint(g, q, s.Day); }
             return true;
         }
@@ -430,6 +460,7 @@ namespace Rally.World
         public static bool Floor(in VergeSite s, int2 lattice, float2 q, float reach, out VergeKind kind, out float scale, out Color tint)
         {
             kind = VergeKind.Bilberry; scale = 1f; tint = Color.white;
+            if (s.Region == VergeRegion.ArcticHeath) return Heath(s, lattice, q, reach, out kind, out scale, out tint);
             if (Bare(s) || s.Edge < FloorFrom || s.Edge > reach || !Forest(s) || s.Region >= VergeRegion.LowAlpine
                 || s.Cls == LandcoverSplat.Rock || s.Cls == LandcoverSplat.Wetland || Built(s)) return false;
             float shade = 0.85f + 0.3f * Rand(lattice, 34);
@@ -459,6 +490,21 @@ namespace Rally.World
         }
 
         /// <summary>
+        /// The heath by the sea in the north beyond the bushes: low plants by <see cref="GroundHabitat"/> on every fourth lattice point, thinning out with the distance (there is no meadow there any more
+        /// to draw, so it is less than before in all).
+        /// </summary>
+        static bool Heath(in VergeSite s, int2 lattice, float2 q, float reach, out VergeKind kind, out float scale, out Color tint)
+        {
+            float shade = 0.85f + 0.3f * Rand(lattice, 34);
+            kind = VergeKind.Crowberry; scale = 0.75f + 0.5f * Rand(lattice, 37); tint = new Color(shade, shade, shade);
+            if (Bare(s) || s.Edge < FloorFrom || s.Edge > reach || s.Cls == LandcoverSplat.Rock) return false;
+            if (Rand(lattice, 35) > 0.32f * (1f - 0.5f * math.saturate((s.Edge - FloorFrom) / math.max(reach - FloorFrom, 1f)))) return false;
+            kind = GroundHabitat.Pick(new TreeSite { Zone = BioZone.LA, Section = BioSection.O1, Lat = 70f, Height = s.Height, Below = -s.Height, Moist = VNoise(q + 77.7f, 30f), Bog = s.Cls == LandcoverSplat.Wetland },
+                Rand(lattice, 36));
+            return true;
+        }
+
+        /// <summary>
         /// The bush at a bush lattice point, or false: 3–12 m out, in thickets (patch noise at <paramref name="q"/>), density by
         /// palette and land cover (forest edge dense, open land less, fields few), none on built-up land or rock.
         /// </summary>
@@ -473,7 +519,7 @@ namespace Rally.World
             // Thickets and gaps, not an orchard: bushes only where the patch noise is high, denser there.
             float patch = math.saturate((VNoise(q + 311.7f, 24f) - 0.45f) * 4f);
             if (pal.ShrubDensity <= 0 || Rand(lattice, 21) > pal.ShrubDensity * land * ramp * patch * 1.6f) return false;
-            kind = Pick(bog && s.Region < VergeRegion.HighAlpine ? BogShrubs : pal.Shrubs, Rand(lattice, 22), s);
+            kind = Pick(bog && s.Region != VergeRegion.HighAlpine ? BogShrubs : pal.Shrubs, Rand(lattice, 22), s);
             scale = pal.ShrubScale * (0.7f + 0.6f * Rand(lattice, 23));
             float shade = 0.88f + 0.24f * Rand(lattice, 24);
             tint = new Color(shade, shade, shade);

@@ -280,7 +280,7 @@ namespace Rally.World
                 cs.SetInt("_Slot", slot); cs.SetInt("_Slice", tile.Slice); cs.SetInt("_Capacity", Capacity); cs.SetInt("_Res", res); cs.SetInt("_N", atlas.N);
                 cs.SetFloat("_CellM", tile.Key.CellM); cs.SetFloat("_CoverCell", tile.Key.SizeM / res);
                 cs.SetFloat("_Density", Density); cs.SetFloat("_Scale", Scale);
-                cs.SetFloat("_TreeLine", tile.TreeLine); cs.SetFloat("_SnowLine", tile.SnowLine);
+                cs.SetFloat("_TreeLine", tile.PlantLine); cs.SetFloat("_SnowLine", tile.SnowLine);
                 cs.SetFloat("_Belt", ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale);
                 cs.SetInt("_Seed", unchecked((int)seed));
                 cs.SetBuffer(kScatter, "_Kinds", kindBuffer);
@@ -322,7 +322,7 @@ namespace Rally.World
                 var job = new ScatterJob
                 {
                     Res = res, N = atlas.N, Capacity = Capacity, CellM = tile.Key.CellM, CoverCell = tile.Key.SizeM / res,
-                    Density = Density, TreeLine = tile.TreeLine, SnowLine = tile.SnowLine, Scale = Scale, Seed = seed,
+                    Density = Density, TreeLine = tile.PlantLine, SnowLine = tile.SnowLine, Scale = Scale, Seed = seed,
                     Kinds = kinds, Belt = ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale,
                     Cover = tile.Cover, Heights = tile.Grid.Heights, Mask = tile.Mask,
                     Out = cpuInstances.GetSubArray(slot * Capacity, Capacity), Count = jobCount,

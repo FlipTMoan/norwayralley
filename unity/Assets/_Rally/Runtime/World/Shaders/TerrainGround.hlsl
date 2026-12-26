@@ -117,6 +117,20 @@ float GroundHeightMask(float2 wxz, out float found, out float mask)
 TEXTURE2D(_FarHeights); SAMPLER(sampler_FarHeights);
 float4 _FarMap;         // world xz of the reference sample, its texel (FarTerrain.Render)
 float4 _FarBounds;      // world xz min / max of the valid samples
+// Where the mountain's plants come down to the shore in the north (World/HeathLine): 8 x 8 nodes 8 km apart round the camera, 0..1; _HeathMap: world xz of the first, 1 / 8000, 1 where any is over 0.
+float4 _HeathNodes[16], _HeathMap;
+float RallyHeathNode(int k) { return _HeathNodes[k >> 2][k & 3]; }
+float RallyHeathShare(float2 wxz)
+{
+    float share = 0;
+    UNITY_BRANCH if (_HeathMap.w > 0.5)
+    {
+        float2 t = clamp((wxz - _HeathMap.xy) * _HeathMap.z, 0, 6.999), c = floor(t), f = t - c;
+        int k = (int)c.y * 8 + (int)c.x;
+        share = lerp(lerp(RallyHeathNode(k), RallyHeathNode(k + 1), f.x), lerp(RallyHeathNode(k + 8), RallyHeathNode(k + 9), f.x), f.y);
+    }
+    return share;
+}
 float4 _FarLines;       // tree line (m), unused, curvature (1 - k) / 2R, sample spacing (m)
 float _RallyEdgeBand;
 

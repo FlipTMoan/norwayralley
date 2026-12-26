@@ -464,6 +464,24 @@ namespace Rally.Editor
                     for (int i = 0; i < 30; i++) p.Disc(p.R(0.05f, 0.95f) * W, p.R(0f, 0.5f) * H, p.R(0.01f, 0.02f), p.Vary(new Color(0.6f, 0.62f, 0.5f), 0.08f));
                     break;
 
+                // ---- the heath by the sea in the north (2026-12-26) ----
+                case VergeKind.Bearberry:
+                    // Flat mats of small leathery leaves on creeping stems, a few red berries.
+                    for (int i = 0; i < 16; i++) p.Blade(p.R(0.1f, 0.9f) * W, p.R(0.2f, 0.7f) * H, p.R(-0.6f, 0.6f), 0.004f, p.Vary(Wood, 0.12f));
+                    for (int i = 0; i < 240; i++) p.Ellipse(p.R(0.04f, 0.96f) * W, p.R(0f, 0.9f) * H * p.R(0.5f, 1f), 0.014f, 0.008f, p.R(0, 3.14f), p.Vary(new Color(0.22f, 0.32f, 0.12f), 0.18f));
+                    for (int i = 0; i < 7; i++) p.Disc(p.R(0.1f, 0.9f) * W, p.R(0.3f, 0.7f) * H, 0.008f, new Color(0.62f, 0.10f, 0.08f));
+                    break;
+                case VergeKind.MossCampion:
+                    // A tight green cushion covered with small pink flowers.
+                    for (int i = 0; i < 260; i++) { float x = p.R(-1f, 1f); p.Disc((0.5f + 0.44f * x) * W, p.R(0f, 0.8f) * H * Mathf.Sqrt(1 - x * x), 0.012f, p.Vary(new Color(0.26f, 0.40f, 0.16f), 0.15f)); }
+                    for (int i = 0; i < 70; i++) { float x = p.R(-0.95f, 0.95f); p.Disc((0.5f + 0.44f * x) * W, p.R(0.35f, 0.9f) * H * Mathf.Sqrt(1 - x * x), 0.017f, p.Vary(new Color(0.86f, 0.45f, 0.64f), 0.08f)); }
+                    break;
+                case VergeKind.MountainAvens:
+                    // Mountain avens (reinrose): dark little leaves close to the ground, white eight-petalled flowers with a yellow middle on short stalks.
+                    for (int i = 0; i < 200; i++) p.Ellipse(p.R(0.05f, 0.95f) * W, p.R(0f, 0.45f) * H, 0.015f, 0.006f, p.R(0, 3.14f), p.Vary(new Color(0.24f, 0.34f, 0.16f), 0.15f));
+                    Heads(p, 6, 0.6f, 0.95f, 0.004f, (q, t) => { Cluster(q, t, 0.03f, 0.022f, 12, 0.014f, new Color(0.96f, 0.96f, 0.92f)); q.Disc(t.x, t.y, 0.010f, new Color(0.90f, 0.76f, 0.24f)); });
+                    break;
+
                 // ---- bushes ----
                 case VergeKind.Willow:
                     Bush(p, (u, v) => Oval(u, v, 0.55f, 0.45f), 9, new Color(0.4f, 0.32f, 0.24f), 900, 0.06f, 0.012f, new Color(0.5f, 0.6f, 0.42f), new Color(0.25f, 0.33f, 0.2f));

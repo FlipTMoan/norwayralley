@@ -202,7 +202,11 @@ Shader "Rally/Verge"
         albedo = lerp(albedo, i.ground.rgb * i.color.rgb * dot(tex.rgb, float3(0.2126, 0.7152, 0.0722)) / 0.105, max(i.ground.a, 0.85 * straw * step(0.01, i.ground.a)) * (1 - petal));
         // Bushes turn with the birches' leaf season: autumn yellow-orange, a few days apart per bush (LeafSeason.hlsl).
         float turn = (i.uv.w < 0.25 ? 1 : 0) * _LeafSeason.z * RallyLeafColour(i.positionWS.y, (Hash21(floor(i.positionWS.xz / 3.2)) - 0.5) * 0.3);
-        albedo = lerp(albedo, float3(0.55, 0.34, 0.05) * saturate(dot(albedo, float3(0.3, 0.55, 0.15)) * 7), turn * 0.85);
+        // Dwarf birch and bearberry turn red (their atlas cells: VergeKind 38 and 29, eight a row from the top), the bearberry with the heath it stands on.
+        float2 cell = floor(i.uv.xy * 8);
+        float dwarf = cell.x == 6 && cell.y == 3 ? 1 : 0, bearberry = cell.x == 5 && cell.y == 4 ? 1 : 0;
+        turn = max(turn, bearberry * RallyHeathAutumn(i.positionWS.y));
+        albedo = lerp(albedo, lerp(float3(0.55, 0.34, 0.05), float3(0.50, 0.10, 0.04), max(dwarf, bearberry)) * saturate(dot(albedo, float3(0.3, 0.55, 0.15)) * 7), turn * 0.85);
         albedo = lerp(albedo, dot(albedo, float3(0.3, 0.55, 0.15)) * float3(1.3, 1.0, 0.62), RallyLeafless(i.positionWS.y) * (abs(i.uv.w - 0.5) < 0.25 ? 0 : 1));   // dormant: straw (not the juniper)
         albedo = lerp(albedo, float3(0.11, 0.075, 0.065) * i.color.rgb, twig);   // bare twigs, dark red-brown
         float snow = max(i.color.a * saturate(n.y * 1.6 - 0.2), RallyTreeSnow(i.positionWS.y) * 0.4 * twig * saturate(n.y * 2 - 0.4));

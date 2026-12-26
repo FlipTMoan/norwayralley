@@ -67,15 +67,15 @@ namespace Rally.Editor
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 new ScatterJob
                 {
-                    Res = res, N = t.Atlas.N, Capacity = cap, CellM = k.CellM, CoverCell = k.SizeM / res, Density = veg.Density, TreeLine = t.TreeLine, SnowLine = t.SnowLine,
+                    Res = res, N = t.Atlas.N, Capacity = cap, CellM = k.CellM, CoverCell = k.SizeM / res, Density = veg.Density, TreeLine = t.PlantLine, SnowLine = t.SnowLine,
                     Scale = veg.Scale, Seed = seed, Kinds = kinds, Belt = ShrubBelt.Share(VegetationQuality.Current) * t.BeltScale,
                     Cover = t.Cover, Heights = t.Grid.Heights, Mask = t.Mask, Out = o, Count = c, Extra = extra, ExtraCount = 0,
                 }.Execute();
-                sb.AppendLine(FormattableString.Invariant($"tile {k}: {c[0]} trees ({VegetationRenderer.SpeciesCounts(o, c[0])}), tree line {t.TreeLine:0}, belt {t.BeltScale:0.00}, {sw.Elapsed.TotalMilliseconds:0.0} ms"));
+                sb.AppendLine(FormattableString.Invariant($"tile {k}: {c[0]} trees ({VegetationRenderer.SpeciesCounts(o, c[0])}), tree line {t.PlantLine:0}, belt {t.BeltScale:0.00}, {sw.Elapsed.TotalMilliseconds:0.0} ms"));
                 using (var w = new BinaryWriter(File.Create(Path.Combine(outDir, $"forest_{k.I}_{k.J}.bin"))))
                 {
                     w.Write(k.I); w.Write(k.J); w.Write(t.Atlas.N); w.Write(res); w.Write(c[0]);
-                    w.Write(k.CellM); w.Write(t.TreeLine); w.Write(t.SnowLine); w.Write(0f); w.Write(0f); w.Write(1f); w.Write(t.BeltScale); w.Write(veg.Density); w.Write(veg.Scale);
+                    w.Write(k.CellM); w.Write(t.PlantLine); w.Write(t.SnowLine); w.Write(0f); w.Write(0f); w.Write(1f); w.Write(t.BeltScale); w.Write(veg.Density); w.Write(veg.Scale);
                     w.Write(seed);
                     w.Write(t.Grid.Heights.Reinterpret<byte>(4).ToArray()); w.Write(t.Mask.ToArray()); w.Write(t.Cover.Reinterpret<byte>(4).ToArray());
                     w.Write(o.GetSubArray(0, c[0]).Reinterpret<byte>(TreeInstance.Stride).ToArray());

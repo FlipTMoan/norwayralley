@@ -1622,6 +1622,13 @@ which reads per-instance SH arrays under instancing.
   150 m, small ones 110 m). The pictures: `far_trees.png` (1024 × 2048: 4 × 4 species of 4 × 4 views of 64 × 128, baked at twice the size and averaged) on one quad of 1 × 1 m; what differs by species
   (size, shape, colours, season, switch distances) stands in arrays (`RallyFarKinds`, `VegetationRenderer.SetFarKinds`). On the CPU path a far tree carries its species in its matrix (m10).
   `-executeMethod Rally.Editor.TreeBuilder.RebuildTrees` bakes all trees (needs a display); `-previewTreeSheet "summer=TIME;autumn=TIME"` shoots every tree for review.
+- **Heath to the shore in the north** (2026-12-26, owner: "in the north the alpine flora goes down to sealevel, not so many flowers and lush grass"; `World/HeathLine`). One number a place, 0..1, says how
+  far the plants' line comes down from the latitude's tree line (300 m at least) to 150 m under the sea; `heathline.bytes`, 8 km grid from 65.7° N, straight lines between nodes, baked by
+  `unity/Tools/bake_heathline.py` from the wood on the low ground (SR16) and the climate zones. The zones alone do not do it: Artsdatabanken has the outer coast of Finnmark in the north boreal zone
+  like the Tana valley; the difference is that no wood stands there. Readers: the ground's layers (`LandcoverSplat.Build`, by the tile's corners), its colour near (`RallyAlpine`), under the plants
+  (`GroundTone`) and far (`TerrainFar`) through `_HeathNodes` / `RallyHeathShare`, trees, shrub belt and boulders (`TerrainTile.PlantLine`), the verge (`VergeRules.RegionAt`). NOT readers, they keep
+  `TerrainTile.TreeLine`: farm fields, houses, birds, sheep, snow poles. Fields, meadows, gardens, yards and woods stay green. Verge region `ArcticHeath`: thin low grass, crowberry, bearberry,
+  lichen, dwarf birch, willow, cotton grass on bogs, a few low flowers (moss campion, mountain avens, bistort) in July; beyond 12 m `GroundHabitat` picks the plants.
 - **Stems** (2026-12-26): the bark tubes are wound inwards, and the shader's flip for back faces lit every stem from behind: black in the sun. No flip now (Rally/Tree, Hidden/Rally/TreeBake).
 - **Lowland spruce** (2026-12-26): whorls closer together towards the top at LOD 0 and 1, and LOD 2 is overlapping steep skirts (148 triangles); before, both were discs with sky between. **Pine**: more branches at LOD 1 and 2.
 - **Birch leaf masses** (2026-12-23, `FoliageAtlas.Birch`): each card is a few forking twigs ending in puffs of small leaves (it was one long twig with leaves on both

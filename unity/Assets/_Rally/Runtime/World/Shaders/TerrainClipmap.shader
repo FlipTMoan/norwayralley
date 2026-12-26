@@ -338,7 +338,7 @@ Shader "Rally/TerrainClipmap"
                 [unroll] for (int Ls = 1; Ls < 9; Ls++) w[Ls] = Ls == 7 ? max(w[7], seasonSnow) : w[Ls] * (1 - seasonSnow);
                 float others = w[1] + w[2] + w[3] + w[4] + w[5] + w[6] + w[7] + w[8];
                 w[0] = saturate(1 - others);
-                float alpine = w[0] * RallyAlpine(i.positionWS.y, _FarLines.x, VergeNoise(sq + 57.1, 64)) * (1 - mask);
+                float alpine = w[0] * RallyAlpine(i.positionWS.y, _FarLines.x, RallyHeathShare(wxz), VergeNoise(sq + 57.1, 64)) * (1 - mask);
 
                 // Height blend: each layer's albedo alpha is its height (stones stand out of the moss, grass out of the
                 // soil), so transitions follow the texture instead of a soft cross-fade.

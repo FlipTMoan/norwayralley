@@ -21,7 +21,7 @@ float3 RallyGroundTone(float2 wxz, float height)
     float bare = s0.a + s1.b + s1.a, grass = saturate(1 - s0.r - s0.g - s0.b - s1.r - s1.g - bare) + 0.02;
     float2 q = wxz + _VergeOrigin.xy;
     q -= floor(q / 8192.0) * 8192.0;
-    float alpine = grass * RallyAlpine(height, _FarLines.x, RallyPeriodicNoise(q + 57.1, 64)) * (1 - mask);
+    float alpine = grass * RallyAlpine(height, _FarLines.x, RallyHeathShare(wxz), RallyPeriodicNoise(q + 57.1, 64)) * (1 - mask);
     s1.r += alpine; grass -= alpine;
     float3 c = float3(0.0717, 0.0864, 0.0259) * grass + float3(0.0708, 0.0746, 0.0224) * s0.r + float3(0.0800, 0.0930, 0.0270) * s0.g
              + float3(0.0843, 0.1139, 0.0330) * s0.b + float3(0.0846, 0.0871, 0.0504) * s1.r + float3(0.0886, 0.0757, 0.0417) * s1.g;

@@ -116,7 +116,7 @@ Shader "Rally/TerrainFar"
                 float3 n = normalize(float3(hx0 - hx1, 2 * s, hz0 - hz1));
                 float slope = 1 - n.y;
                 float n1 = VNoise(wxz / 900), n2 = VNoise(wxz / 230 + 7.3), n3 = VNoise(wxz / 2100 + 3.1);
-                float tree = _FarLines.x;
+                float tree = lerp(_FarLines.x, -150, RallyHeathShare(wxz));   // (World/HeathLine)
 
                 // Below the tree line the forest canopy as the near terrain draws it past its trees (TerrainClipmap crownFar):
                 // spruce / pine dark blue-green, the birch belt lighter towards the line; above it olive heath with pale lichen,

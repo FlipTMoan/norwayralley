@@ -5,14 +5,16 @@ namespace Rally.World
 {
     /// <summary>
     /// Which low plants cover the ground of a wood, a heath or a bog (2026-12-26, group 2 of tasks/plan_20261226_vegetation_types.md; sources in tasks/report_20261226_tree_habitats.md): the
-    /// weight of each at a place, from the same <see cref="TreeSite"/> as the trees (Wood 0 = open ground). The shares are estimates. Pure. NOT USED YET: VergeRules.Floor still goes by the
-    /// forest map's species alone (as much reindeer lichen in a pine wood by the sea as in Østerdalen) and has nothing on open heath.
+    /// weight of each at a place, from the same <see cref="TreeSite"/> as the trees (Wood 0 = open ground). The shares are estimates. Pure. Used on the
+    /// heath by the sea in the north (VergeRules.Heath). NOT YET elsewhere: VergeRules.Floor still goes by the forest map's species alone (as much reindeer lichen in a pine wood by the sea as in
+    /// Østerdalen) and there is nothing on open heath in the south.
     /// </summary>
     public static class GroundHabitat
     {
         public static readonly VergeKind[] Plants =
         {
             VergeKind.Bilberry, VergeKind.Heather, VergeKind.Crowberry, VergeKind.Lichen, VergeKind.Fern, VergeKind.TallGrass, VergeKind.CottonGrass, VergeKind.Juniper, VergeKind.DwarfBirch, VergeKind.Willow,
+            VergeKind.Bearberry, VergeKind.MossCampion, VergeKind.MountainAvens,
         };
 
         /// <summary>0 on the outer west coast … 1 in the driest inland.</summary>
@@ -75,7 +77,10 @@ namespace Rally.World
             {
                 case VergeKind.DwarfBirch: return 0.35f * high * scrubby * (1f - 0.7f * coastSouth);
                 case VergeKind.Willow: return 0.7f * high * scrubby * s.Moist;
-                case VergeKind.Crowberry: return 0.05f + 0.25f * high;
+                case VergeKind.Crowberry: return 0.05f + 0.25f * high + 0.45f * high * north;   // the north's heaths are crowberry first
+                case VergeKind.Bearberry: return 0.15f * high * north * dry;
+                case VergeKind.MossCampion: return 0.05f * high * dry;
+                case VergeKind.MountainAvens: return 0.04f * high * dry;   // on lime; no rock map in the game says where, so a little everywhere
                 case VergeKind.Bilberry: return 0.05f + 0.12f * high * scrubby;
                 case VergeKind.Lichen: return 0.4f * high * inland * dry;
                 case VergeKind.Heather: return 0.2f * (1f - 0.6f * high);
@@ -83,6 +88,15 @@ namespace Rally.World
                 case VergeKind.TallGrass: return 0.6f * (1f - high) + 0.1f;
                 default: return 0f;
             }
+        }
+
+        /// <summary>One plant for a draw 0..1.</summary>
+        public static VergeKind Pick(in TreeSite s, float u)
+        {
+            float sum = 0; foreach (var k in Plants) sum += Weight(k, s);
+            float x = u * sum;
+            foreach (var k in Plants) { x -= Weight(k, s); if (x < 0f) return k; }
+            return VergeKind.Crowberry;
         }
 
         /// <summary>The plants' shares, in the order of <see cref="Plants"/> (they add up to 1; all 0 in a yard).</summary>

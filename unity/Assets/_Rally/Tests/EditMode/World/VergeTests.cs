@@ -79,7 +79,7 @@ namespace Rally.Tests.World
         [TestCase(62.075, 9.125, BioZone.MB, BioSection.C1, VergeRegion.Continental, 650f, TestName = "Dombås")]
         [TestCase(61.565, 7.995, BioZone.MA, BioSection.O1, VergeRegion.HighAlpine, 1400f, TestName = "Sognefjellet")]
         [TestCase(69.65, 18.96, BioZone.MB, BioSection.O1, VergeRegion.North, 20f, TestName = "Tromsø")]
-        [TestCase(69.97, 23.27, BioZone.MB, BioSection.C1, VergeRegion.Continental, 20f, TestName = "Alta")]
+        [TestCase(69.97, 23.27, BioZone.MB, BioSection.C1, VergeRegion.North, 20f, TestName = "Alta")]
         [TestCase(59.65, 6.35, BioZone.BN, BioSection.O2, VergeRegion.Oceanic, 50f, TestName = "Sauda")]
         [TestCase(59.62, 7.99, BioZone.MB, BioSection.O1, VergeRegion.Boreal, 470f, TestName = "Vinje")]
         public void BioclimateGridAndRegionAtKnownPlaces(double lat, double lon, BioZone zone, BioSection section, VergeRegion region, float height)
