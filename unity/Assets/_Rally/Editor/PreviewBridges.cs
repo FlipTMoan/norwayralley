@@ -27,6 +27,7 @@ namespace Rally.Editor
     /// with the register's piers: how many have a pier inside their longest span. Writes DIR/pierset.txt.
     /// <c>-previewPower</c>: the power lines of the coarse tiles within 3 km of the start placed again: poles in the sea, a lake or a river (must be 0; and as it was
     /// before 2026-12-25), the longest span and the lowest wire over water, spans left out over bridge decks. Writes DIR/power.txt.
+    /// <c>-previewNoLift</c>: no deck lifted over dry land under it (Bridges.LiftOverLand).
     /// <c>-previewBridgesOff</c>: decks graded and drawn as before (BridgeTable.On).
     /// </summary>
     public static partial class PreviewShots
@@ -36,6 +37,7 @@ namespace Rally.Editor
         static void BridgeArgs(string[] args)
         {
             bridgeSurvey = Array.IndexOf(args, "-previewBridges") >= 0; powerSurvey = Array.IndexOf(args, "-previewPower") >= 0; bridgeSet = Arg(args, "-previewBridgeSet"); pierSet = Arg(args, "-previewPierSet") ?? Arg(args, "-previewDeckSet"); deckSet = Arg(args, "-previewDeckSet") != null;
+            Bridges.LiftOverLand = Array.IndexOf(args, "-previewNoLift") < 0;
             BridgeTable.On = BridgePiers.On = Array.IndexOf(args, "-previewBridgesOff") < 0;
         }
 

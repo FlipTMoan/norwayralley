@@ -111,6 +111,25 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void ADeckThatForksBeforeTheEnd_HasBothEndsAtTheSurvey()
+        {
+            var b = Named("Brevik"); var end = b.Origin + (double2)b.At(b.Length, out var d); var split = b.Origin + (double2)b.At(b.Length - 32, out _); var side = end + (double2)new float2(-d.y, d.x) * 5;
+            RoadWay Way(long id, double2 p, double2 q, bool deck) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "trunk"; if (deck) w.Tags["bridge"] = "yes"; w.Nodes.Add(new Utm33(p.x, p.y)); w.Nodes.Add(new Utm33(q.x, q.y)); return w; }
+            var on = side + (double2)d * 60;
+            var reach = RoadNetwork.ReachOf(new[] { Way(1, split, end, true), Way(2, split, side, true), Way(3, side, on, false) });
+            var at = reach[RoadGraph.NodeKey(new Utm33(side.x, side.y))]; Assert.IsTrue(at.Exists(x => x.d == 0 && math.abs(x.y - b.RoadY(b.Length)) < 1e-3), "the fork's other end");
+            Assert.IsTrue(reach[RoadGraph.NodeKey(new Utm33(on.x, on.y))].Exists(x => math.abs(x.d - 60) < 0.1));
+        }
+
+        [Test]
+        public void ARoadUnderADeckAtAFlatAngle_LiftsItAlongItsSlope()
+        {
+            int n = 120; var s = new double[n]; var h = new double[n]; for (int i = 0; i < n; i++) { s[i] = i * 5; h[i] = 126 - 0.02 * s[i]; }
+            var was = (double[])h.Clone(); Bridges.KeepHeadroom(s, h, new List<(double, double, double)> { (9, 126 - 0.18 - RoadConstants.OverpassClearance - RoadConstants.DeckThickness + 0.3, 600) });
+            for (int i = 0; i < n; i++) Assert.AreEqual(was[i] + 0.3, h[i], 1e-6, "Fetsund bru: 0.3 m up all along, not level to its other end");
+        }
+
+        [Test]
         public void OrdinaryBridge_IsLeftAlone()
         {
             var b = Named("Tromsøbrua"); b.At(b.Length / 2, out var d); var mid = b.Origin + (double2)b.At(b.Length / 2, out _);
