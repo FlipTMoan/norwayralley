@@ -9,7 +9,7 @@ Not published yet.
 - Owner: "When dark the front lights on cars should show. As well as tail lights". All 13 garage cars have lit head and tail lamps now, on your own car, on the RACE opponents and on friends' cars: faint by day, clear at dusk, at
   night, in fog and in tunnels, with a glow round them, so a car far off is a pair of lights. Brake lamps are much brighter, a small white lamp shows in reverse, and red falls on the road behind a braking car, or on a wet road
   (not on phones). A head lamp broken in a crash is dark. The lenses are where each model has its own; the Baja Bug has none behind and got two small ovals. The Volvo 240's tail
-  lamps shone white by themselves, day and night; they are red. The traffic had its lamps already.
+  lamps were white panels; they are red. The traffic had its lamps already.
 
 ## 2026-12-26 — Unity: birds by the light, and a dawn chorus in April and May
 
