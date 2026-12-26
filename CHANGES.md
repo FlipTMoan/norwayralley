@@ -191,6 +191,20 @@ Not published yet. Nothing of it driven or looked at in the browser yet; start t
 - The night owls sit still by day (one in four is seen) and fly in the dusk and the night. The other birds are where they were.
 
 
+## 2026-12-26 — Unity: smoother roads at the ends of large bridges
+
+Not published yet.
+
+- **Decks beside a large bridge come up to it too**, not only the roads: slip roads and short decks behind its end fell to the terrain model's ground (Puddefjordsbroen, Stavanger bybru, Askøybrua: 33 % became 11 %).
+- **A tunnel mouth close behind a bridge** stood on the terrain model's cliff; it comes within reach of the bridge's end (Åstfjordbrua: 35 % became 7 %).
+- **A deck that the map splits just before the bridge's end** takes the surveyed height there (Loftesnesbrui: a dip of 1.8 m).
+- The service road beside the lanes of Varoddbrua sør lies at the lanes' height; the girder no longer stands over it.
+- **A deck that forks just before the end** keeps both branches at the surveyed height (Breviksbrua, Loftesnesbrui, Askøybrua).
+- **Headroom over a road lifts the deck only where the road passes.** A deck that falls was held level from there to its lower end: Fetsund bru stood 11 m too high at its east end.
+- **No deck is lifted over dry land under it** any more, only over water, roads and railways: the E18 east of Kristiansand stood on a deck 9 m over the hillside it lies on.
+- Surveyed at both ends of 356 large bridges: 23 of 710 roads are steeper than 12 % within 100 m of the bridge (33 before), 85 steeper than 8 % (89), and no part of a bridge stands over a lane (14).
+  Steeper than before: a side street to the river at Åmot (8 to 14 %, the land falls as much) and the road west of Loftesnesbrui (9.5 to 10.5 %, its deck 23 to 6 %).
+
 ## 2026-12-25 — Unity: no road in the sky by Dokka
 
 - Farm roads of 0.5 to 14 km, most of them near Dokka, have `bridge=yes` along their whole length in OpenStreetMap. The game lifted each "bridge" until it cleared the highest land under it: decks up to 140 m over the valley.

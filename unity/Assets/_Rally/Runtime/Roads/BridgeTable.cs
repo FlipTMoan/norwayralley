@@ -139,6 +139,24 @@ namespace Rally.Roads
             return best;
         }
 
+        /// <summary>
+        /// The large bridge whose structure carries this deck beside its own lanes: most of it runs parallel to the axis in one stretch, within 6 m of the edge (the walkway
+        /// with a service road on Varoddbrua sør, graded on its own 1 to 2 m under the lanes, the girder standing over it). Null for a slip road, which leaves the axis.
+        /// </summary>
+        static BridgeSpec Beside(IReadOnlyList<double2> pts, out int i0, out int i1)
+        {
+            i0 = 0; i1 = pts.Count - 1; if (!On || pts.Count < 3) return null;
+            var l = Near(pts[pts.Count / 2]); BridgeSpec best = null; float bestOff = float.MaxValue;
+            if (l != null) foreach (var b in l)
+            {
+                float lo = float.MaxValue; int first = -1, last = -1, on = 0; var offs = new float[pts.Count];
+                for (int i = 0; i < pts.Count; i++) { float s = b.Station(pts[i], out offs[i]); if (s < -2 || s > b.Length + 2) offs[i] = float.MaxValue; lo = math.min(lo, offs[i]); }
+                for (int i = 0; i < pts.Count; i++) if (offs[i] < lo + 2) { if (first < 0) first = i; last = i; on++; }
+                if (lo < b.Half + b.Sep / 2 + 6 && on == last - first + 1 && on > 0.6f * pts.Count && lo < bestOff) { best = b; bestOff = lo; i0 = first; i1 = last; }
+            }
+            return best;
+        }
+
         /// <summary>Metres of run per metre of difference where a deck's pinned end leaves the surveyed curve (<see cref="Crown"/>).</summary>
         public const float EndRun = 40;
         /// <summary>A deck chain that reaches at most this far (m) past the axis' end ends there with the bridge.</summary>
@@ -154,7 +172,7 @@ namespace Rally.Roads
         /// </summary>
         public static void Crown(IReadOnlyList<double2> pts, double[] st, double[] h, bool pin0 = false, bool pin1 = false)
         {
-            var b = Of(pts, out int i0, out int i1);
+            var b = Of(pts, out int i0, out int i1) ?? Beside(pts, out i0, out i1);
             if (b == null || (b.Form & 256) != 0) return;
             bool forward = b.Station(pts[i1], out _) > b.Station(pts[i0], out _);
             pin0 |= (b.Form & (forward ? 512 : 1024)) != 0; pin1 |= (b.Form & (forward ? 1024 : 512)) != 0;   // an end that keeps its height (bake/gen_bridges.py KEEP)
@@ -196,12 +214,27 @@ namespace Rally.Roads
             return double.NaN;
         }
 
-        /// <summary>The surveyed road height at a node inside a large bridge (a split of its deck there), else NaN.</summary>
-        public static double InsideY(double2 p)
+        /// <summary>The surveyed height at a large bridge's end for a node beside it: the other carriageway of a deck that forks just before the end (Breviksbrua, Loftesnesbrui: 5 and 7 m to the side), else NaN.</summary>
+        public static double EndBeside(double2 p)
         {
             var l = On ? Near(p) : null;
             if (l != null)
-                foreach (var b in l) { if ((b.Form & 256) != 0) continue; float s = b.Station(p, out float off); if (off < AxisReach + b.Sep / 2 && s > 20 && s < b.Length - 20) return b.RoadY(s); }
+                foreach (var b in l)
+                {
+                    if ((b.Form & 256) != 0) continue;
+                    float s = b.Station(p, out float off); if (off > b.Half + b.Sep / 2 + 6) continue;
+                    if ((b.Form & 512) == 0 && math.abs(s) < 4) return b.RoadY(0);
+                    if ((b.Form & 1024) == 0 && math.abs(s - b.Length) < 4) return b.RoadY(b.Length);
+                }
+            return double.NaN;
+        }
+
+        /// <summary>The surveyed road height at a node inside a large bridge (a split of its deck there), over <paramref name="margin"/> m from its ends, else NaN.</summary>
+        public static double InsideY(double2 p, float margin = 20)
+        {
+            var l = On ? Near(p) : null;
+            if (l != null)
+                foreach (var b in l) { if ((b.Form & 256) != 0) continue; float s = b.Station(p, out float off); if (off < AxisReach + b.Sep / 2 && s > margin && s < b.Length - margin) return b.RoadY(s); }
             return double.NaN;
         }
     }

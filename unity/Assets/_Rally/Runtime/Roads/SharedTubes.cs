@@ -243,7 +243,13 @@ namespace Rally.Roads
             }
             for (int k = 0; k < regions.Count; k++)
             {
-                if (!decks.ContainsKey(regions[k].key)) continue;
+                if (!decks.ContainsKey(regions[k].key))   // no bridge by a mouth here: only when a large one's end is near a mouth (RoadNetwork.ReachOf)
+                {
+                    if (!BridgeTable.On) continue;
+                    var reach = RoadNetwork.ReachOf(small[k].Ways); bool near = false; foreach (long e in reach.Keys) near |= EndNodes.Contains(e);
+                    if (pause()) yield return null;
+                    if (!near) continue;
+                }
                 var here = new HashSet<long>(LongKeys.Comparer); foreach (var w in small[k].Ways) here.Add(w.Id);
                 var context = new List<RoadWay>(); foreach (var w in tubes) if (!here.Contains(w.Id)) context.Add(w); foreach (var w in AtNodes) if (!here.Contains(w.Id)) context.Add(w);
                 for (var steps = RoadNetwork.BuildSteps(regions[k].key, small[k], ground, wet, null, tubeContext: context, shared: this, pinsOnly: true); steps.MoveNext();) yield return null;
