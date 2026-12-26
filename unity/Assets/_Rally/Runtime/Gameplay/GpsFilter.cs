@@ -21,6 +21,8 @@ namespace Rally.Gameplay
         public double CourseSigma;
         /// <summary>The car stands; set by <see cref="GpsFilter"/>.</summary>
         public bool Still;
+        /// <summary>As the browser gave it: no speed to speak of (<see cref="GpsFilter.StillSpeed"/>).</summary>
+        public readonly bool Stands => Speed < GpsFilter.StillSpeed;
         /// <summary>The position's error per axis (m) the filters count with.</summary>
         public double Sigma => math.clamp(Accuracy / 1.5, 3.0, 40.0);
     }

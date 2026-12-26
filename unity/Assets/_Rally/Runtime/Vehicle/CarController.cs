@@ -302,6 +302,7 @@ namespace Rally.Vehicle
             if (Shield > 0f) Shield -= dt;
             if (Moved != null)
             {
+                guide.Disarm();   // learner mode, on or off: nothing pulls now, and handed back the car starts it afresh
                 int gear = state.Gear;
                 float real = math.clamp(Time.deltaTime, 0.0001f, 0.5f);   // the real car does not wait for a slow frame
                 if (Moved(real) is CarTrack to) lastInput = CarMove.Step(ref state, Spec, Ground, to, real);

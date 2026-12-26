@@ -52,11 +52,19 @@ namespace Rally.Gameplay
         public static bool GpsFromQuery(string query) => Array.IndexOf((query ?? "").TrimStart('?').Split('&'), "track=gps") >= 0;
 
         /// <summary>FOLLOW MY GPS: the browser asks the player now; with the first position the world there loads (unless it is loaded), and the car follows.</summary>
-        async void FollowGps()
+        bool FollowGps()
         {
-            if (session != null && !session.Closed) { Say("LEAVE THE FRIENDS ROOM FIRST", 5f); return; }
+            if (session != null && !session.Closed) { Say("LEAVE THE FRIENDS ROOM FIRST", 5f); return false; }
+            StartGps();
+            return true;
+        }
+
+        async void StartGps()
+        {
             int turn = ++gpsTurn;
             gpsOn = true; gpsHas = false; gps = null; gpsRoads = null; gpsLeap = 0; gpsLoading = false; gpsState = -1; gpsCame = gpsDropped = 0; gpsPose = default;
+            RallyLog.Veil = GpsLog.WithoutPlace;
+            gpsSays = null; gpsLogAt = 0f; gpsSince = Time.unscaledTime;
             BrowserDom.GpsWatch(true);
             Hud?.SetGps(true);
             if (world == null) status = "WAITING FOR GPS";
@@ -71,7 +79,7 @@ namespace Rally.Gameplay
             if (turn != gpsTurn) return;
             if (!(mask != null ? LocatedStart.Covered(here, mask) : LocatedStart.Covered(here, NorwayOutline.Rings, LocatedStart.OutlineBuffer))) { StopGps("OUTSIDE NORWAY: NO ROADS HERE"); return; }
             Say("FOR PASSENGERS, NOT FOR THE DRIVER", 7f);
-            if (car != null && route != null && route.Free && math.distance(gpsLast.P, CarAt()) < GpsReloadM)
+            if (car != null && route != null && route.Free && link.Kind == ShareLinks.Kind.Free && math.distance(gpsLast.P, CarAt()) < GpsReloadM)
             {
                 startHere = hereFix = hereSettled = true;   // from now on the player's own place: not in the address bar or the LOG (GameController.StartHere.cs)
                 StartEngine();
@@ -95,6 +103,7 @@ namespace Rally.Gameplay
         void StopGps(string say)
         {
             if (!gpsOn) return;
+            bool loading = gpsLoading;   // a load that failed has its own words on the start screen
             gpsOn = gpsAsked = gpsLoading = false; gpsTurn++;
             BrowserDom.GpsWatch(false);
             BrowserDom.UrlReplace(ShareLinks.Without(BrowserDom.UrlParams(), "track"));
@@ -110,9 +119,10 @@ namespace Rally.Gameplay
             worksRead = false;        // the made-up roadworks again, on the tiles that come (GameController.Roadworks.cs)
             ResetFreeWildlife();
             Hud?.SetGps(false);
-            if (world == null && pendingQuery != null) status = StartChoice.Prompt(StartChoice.Of(pendingQuery));
+            if (world == null && pendingQuery != null && !loading) status = StartChoice.Prompt(StartChoice.Of(pendingQuery));
             if (say != null) Say(say, 5f);
             RallyLog.Info("gps: off" + (say != null ? " (" + say.ToLowerInvariant() + ")" : ""));
+            RallyLog.Veil = null;
         }
 
         /// <summary>Update, every frame: the positions that have come, and a car that is there taken over.</summary>
@@ -142,9 +152,11 @@ namespace Rally.Gameplay
                 gpsHas = true; gpsCame++;
                 if (gps != null && !gps.Take(gpsLast)) gpsDropped++;
             }
+            LogGps();
             if (car == null) return;
-            if (car.Moved == null)
+            if (car.Moved == null)   // every new car: the first, another one chosen in MENU, a place loaded anew
             {
+                RallyLog.Info("gps: moves the car from now on (no driving, crashes, fines, animals, roadworks or clock)");
                 car.Moved = MoveByGps;
                 car.Repair(); car.Hold.Off(); car.Engine.Reset();
                 gpsLeap = 1; gpsFrame = 0;
@@ -160,9 +172,24 @@ namespace Rally.Gameplay
                 foreach (var p in gpsAhead) path.Add(new Utm33(p.x, p.y));
                 world?.Scheduler.SetPrefetchPath(path);
             }
-            if (Time.unscaledTime < gpsLogAt) return;
-            gpsLogAt = Time.unscaledTime + 30f;
-            RallyLog.Info(FormattableString.Invariant($"gps: {gpsCame} positions, {gpsDropped} not used, accuracy {gpsLast.Accuracy:0} m; the car {(gpsPose.OnRoad ? gpsPose.Tunnel ? "in a tunnel" : "on a road" : "off the roads")} at {gpsPose.Speed * 3.6f:0} km/h"));
+        }
+
+        string gpsSays; float gpsSince;
+
+        /// <summary>
+        /// The LOG's line while the mode is on: at every change of state, and every 30 s (every 10 s before the first position): what it does, how old and how good
+        /// the last position is, and the kind of road it is matched to. Never which road or where.
+        /// </summary>
+        void LogGps()
+        {
+            double age = gpsHas ? math.max(0, BrowserDom.GpsNow() - gpsLast.Time) : double.PositiveInfinity;
+            string says = GpsLog.State(gpsHas, gpsLoading, gpsLeap != 0, age, gpsLast.Stands, gpsPose);
+            if (says == gpsSays && Time.unscaledTime < gpsLogAt) return;
+            gpsSays = says;
+            gpsLogAt = Time.unscaledTime + (gpsHas ? 30f : 10f);
+            if (!gpsHas) { RallyLog.Info(FormattableString.Invariant($"gps: on, {says} for {Time.unscaledTime - gpsSince:0} s{(gpsState == 5 ? " (the device has none now)" : "")}")); return; }
+            string road = gpsPose.OnRoad ? $"matched to a {roads?.KindOf(gpsPose.Link.Id) ?? "road"}{(gpsPose.Tunnel ? " in a tunnel" : "")}" : "no road matched";
+            RallyLog.Info(FormattableString.Invariant($"gps: on, {says}; {road}, {gpsPose.Speed * 3.6f:0} km/h; position {age:0.0} s old, accuracy {gpsLast.Accuracy:0} m; {gpsCame} come, {gpsDropped} not used"));
         }
 
         /// <summary>A course from true north (degrees, negative: unknown) as a way in the map's grid.</summary>
@@ -225,6 +252,7 @@ namespace Rally.Gameplay
             double silent = gps?.Silent(BrowserDom.GpsNow()) ?? 0;
             if (gpsPose.Tunnel && silent > 4) return "TUNNEL: GOING ON WITHOUT GPS";
             if (gpsLast.Accuracy > GpsFilter.WorstAccuracy) return FormattableString.Invariant($"WEAK GPS SIGNAL: {math.min(gpsLast.Accuracy, 9999):0} M");
+            if (gpsLast.Stands) return null;   // a phone that lies still in a standing car may say nothing new
             return silent > 20 ? "NO GPS SIGNAL" : silent > 5 || gpsLast.Accuracy > 50 ? "WEAK GPS SIGNAL" : null;
         }
     }

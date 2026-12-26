@@ -1686,7 +1686,11 @@ namespace Rally.Gameplay
         public void StartEngine()
         {
             if (gpsOn && gpsLoading || gpsOn && world == null) return;   // on its way to where the device is (GameController.Gps.cs)
-            if (gpsAsked && !gpsOn && pendingQuery != null) { FollowGps(); return; }   // &track=gps
+            if (gpsAsked && !gpsOn)   // &track=gps, once: refused (a friends' room) START loads as usual
+            {
+                gpsAsked = false;
+                if (FollowGps()) return;
+            }
             if (pendingQuery != null) { LoadChosenStart(); return; }   // nothing loaded yet: START loads the choice (GameController.StartChoice.cs)
             if (audio != null) audio.Started = true;
             if (flow.Phase == Phase.Loading && !flow.StartWanted) RallyLog.Info("start: START ENGINE while loading, the countdown starts once this stage is ready (no reload)");
@@ -2985,6 +2989,7 @@ namespace Rally.Gameplay
 
         void NewSession(bool host)
         {
+            StopGps("IN A ROOM: STOPPED FOLLOWING YOUR GPS");   // an invite answered late or a way back into a room: HOST and JOIN refuse before this (GameController.Gps.cs)
             LeaveRoomSky();   // GameController.RoomSky.cs
             session?.Close();
             mySlot = -1;

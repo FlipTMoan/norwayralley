@@ -338,6 +338,32 @@ namespace Rally.Tests.Gameplay
             }
         }
 
+        /// <summary>The LOG while the mode is on tells nothing closer than 0.01° (about 1 km) of where the player is.</summary>
+        [Test]
+        public void TheLogDoesNotTellThePlace()
+        {
+            Assert.AreEqual("a site at 63.41,10.39, 120 m", GpsLog.WithoutPlace("a site at 63.41234,10.39876, 120 m"));
+            Assert.AreEqual("near 63.41, 10.40, accuracy about 8 m", GpsLog.WithoutPlace("near 63.41, 10.40, accuracy about 8 m"));
+            Assert.AreEqual("overlay: Coarse(place) speed cameras: 2 boxes", GpsLog.WithoutPlace("overlay: Coarse(1112,27466) speed cameras: 2 boxes"));
+            Assert.AreEqual("roads 12 for (place) +888 m", GpsLog.WithoutPlace("roads 12 for " + BundleSource.Where(new Bounds25833(-11890, 6565898, -11002, 6566786))));
+            Assert.AreEqual("at (place), (place)", GpsLog.WithoutPlace("at " + new Utm33(269712.3, 7037654.9) + ", way 41361089"));
+            string own = "gps: on, following on the road; matched to a primary, 62 km/h; position 0.8 s old, accuracy 8 m; 30 come, 1 not used";
+            Assert.AreEqual(own, GpsLog.WithoutPlace(own));
+        }
+
+        [Test]
+        public void TheLogSaysWhatTheModeDoes()
+        {
+            var road = new GpsPose { Valid = true, OnRoad = true }; var tube = road; tube.Tunnel = true; var field = new GpsPose { Valid = true };
+            Assert.AreEqual("waiting for the first position", GpsLog.State(false, false, false, double.PositiveInfinity, false, default));
+            Assert.AreEqual("no position good enough for a road yet", GpsLog.State(true, false, false, 1, false, default));
+            Assert.AreEqual("following on the road", GpsLog.State(true, false, false, 1, false, road));
+            Assert.AreEqual("following off the roads", GpsLog.State(true, false, false, 1, false, field));
+            StringAssert.Contains("no signal", GpsLog.State(true, false, false, 10, false, road));
+            StringAssert.Contains("tunnel", GpsLog.State(true, false, false, 90, false, tube));
+            Assert.AreEqual("following on the road", GpsLog.State(true, false, false, 60, true, road), "a phone in a standing car may say nothing new");
+        }
+
         /// <summary>The game's traffic: a slower car ahead in our lane speeds up, one we would be inside leaves, the oncoming one stays.</summary>
         [Test]
         public void TheTrafficMakesWay()
