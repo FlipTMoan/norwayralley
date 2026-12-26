@@ -101,7 +101,7 @@ namespace Rally.Roads
         /// <summary>The style an end is drawn with: the run's surface, no lines; a polygon's UVs (UV0.x = metres inside the kerb).</summary>
         static float2 EndUv1(Strip st) => new float2(st.Line.Lanes.Half + 16 * (st.Line.Style | RoadMarkings.UnmarkedBit), -1);
 
-        /// <summary>A face down from the row's shoulder edges and carriageway (rows 1 to 4), a little outwards.</summary>
+        /// <summary>A face down from the row's shoulder edges and carriageway (rows 1 to 4), a little outwards, and a triangle to the foot of either side's sloping skirt (rows 0 and 5).</summary>
         static void FlatEnd(Strip st, bool start, int row, float drop, Vertex[] verts, ref int nv, IndexBuffer idx)
         {
             var uv1 = EndUv1(st);
@@ -119,6 +119,11 @@ namespace Rally.Roads
                     vx.UV = new float2(skirt, vx.UV.y); vx.UV1 = uv1; vx.UV2 = float2.zero; vx.UV3 = new float2(vx.UV3.x, 0);
                 }
             for (int k = 0; k < 3; k++) Face(verts, idx, b + 2 * k, b + 2 * k + 2, b + 2 * k + 3, b + 2 * k + 1, outward);
+            for (int k = 0; k < 2; k++)
+            {
+                verts[nv] = verts[b + 6 * k]; verts[nv].Pos = verts[row + 5 * k].Pos;
+                Tri(verts, idx, nv++, b + 6 * k, b + 6 * k + 1, outward);
+            }
         }
 
         /// <summary>The cross section turned about the end point: a fan (the carriageway), the shoulder's ring and the skirt's.</summary>
@@ -145,9 +150,11 @@ namespace Rally.Roads
                 var dir = math.normalizesafe(new float2(sh.x - centre.x, sh.z - centre.z), outward);
                 V(ref verts[nv++], kerb, 0);
                 V(ref verts[nv++], sh, -shoulder);
-                V(ref verts[nv++], sh + new float3(dir.x * SkirtOut, -EndDrop, dir.y * SkirtOut), -shoulder - SkirtOut);
+                // The turn's first and last foot are the side skirts' own, so nothing stands open between them.
+                V(ref verts[nv++], k == 0 ? verts[row + 5].Pos : k == EndArc ? verts[row].Pos : sh + new float3(dir.x * SkirtOut, -math.lerp(SkirtDrop, EndDrop, sin), dir.y * SkirtOut), -shoulder - SkirtOut);
             }
             var up = new float3(0, 1, 0);
+            Tri(verts, idx, c, c + 1, c + 1 + 3 * EndArc, up);   // between the row and the fan's middle: next to nothing, but no crack where a taper has moved the row
             for (int k = 0; k < EndArc; k++)
             {
                 int a = c + 1 + 3 * k, b = a + 3;

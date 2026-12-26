@@ -127,10 +127,15 @@ namespace Rally.Editor
                 var e = ends[i]; int k = n++;
                 var at = FloatingOrigin.ToWorldXZ(new Utm33(e.at.x, e.at.y)); var dir = (float2)e.outward; var sd = new float2(dir.y, -dir.x);
                 Debug.Log(FormattableString.Invariant($"PreviewShots end {k}: {LL(e.at)} way {e.way} {(world.Roads as RoadGraph)?.KindOf(e.way)} half {e.half:0.0} the ground falls {fall:0.0} m in 9 m"));
-                void Shot(string name, float2 from, float up) { for (int w = 0; w < 4; w++) shots.Enqueue(("skip", () => { if (rig != null) rig.enabled = false; Look(from, up, at, 0.1f); })); shots.Enqueue(($"22_{season}end{k:00}_{name}", () => Look(from, up, at, 0.1f))); }
+                void Shot(string name, float2 from, float up, bool plants = false)
+                {
+                    void Pose() { foreach (var go in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) if (go.name.StartsWith("Verge ")) go.enabled = plants; Look(from, up, at, 0.1f); }
+                    for (int w = 0; w < 4; w++) shots.Enqueue(("skip", () => { if (rig != null) rig.enabled = false; Pose(); }));
+                    shots.Enqueue(($"22_{season}end{k:00}_{name}", Pose));
+                }
                 Shot("beyond", at + dir * (e.half + 7f) + sd * 1.5f, 0.45f);
                 Shot("side", at + dir * 2f + sd * (e.half + 5.5f), 0.7f);
-                Shot("along", at - dir * 9f, 1.4f);
+                Shot("along", at - dir * 9f, 1.4f, true);   // the only one with the roadside's plants: they hide the end from low down
             }
             }
             if (roadLookSpec != null) RoadLookShots(rig);   // PreviewRoadLook.cs, in the same start
