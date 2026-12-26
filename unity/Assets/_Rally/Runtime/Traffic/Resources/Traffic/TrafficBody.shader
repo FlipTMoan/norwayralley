@@ -4,6 +4,7 @@
 // _Skin (VehicleSkin, painted in code, one per type): colour = paint × r + g, b gloss, a lamp lens (b 1 the lamp, 0 its indicator).
 // Lamp channels (VehicleMesh.LampChannel): 1 head, 2 tail, 3 brake (tail + brake), 4 high brake lamp. _Lamps = (dipped beams and tail
 // lamps, brake, left, right indicator); an indicator is left or right by its side of the car. _Paint.w = how dirty the car is (0..1).
+// A parked car (ParkedCars) has _Lamps.x under 0: lamps off, and that much snow on what faces up.
 // Lit like Rally/Boats: sun with shadows, ambient probe, street lamps, fog and height fog; on top of it a clear coat: the sky and the
 // ground of the ambient probe mirrored by Fresnel over a horizon line, and the sun's glint. Road dirt from the sill up (_Dirt, from
 // TrafficView: dust in summer, salt on a winter road). Ambient, dirt and both fogs are worked out per vertex (a smooth body barely differs
@@ -40,7 +41,7 @@ Shader "Rally/TrafficBody"
         float4 positionWS : TEXCOORD0;   // w the lamp: > 0 a head lamp, < 0 a red one
         float4 normalWS : TEXCOORD1;     // w dirt
         float4 color : TEXCOORD2;        // a: 1 the paint and its clear coat are on it, + 2 the skin applies
-        float3 uv : TEXCOORD3;           // z the indicator
+        float3 uv : TEXCOORD3;           // z the indicator; under 0 the snow on a parked car
         float4 ambient : TEXCOORD4;      // a: how bright the ground is to the sky; _Plain: the mirror's share on glass
         float4 mirrored : TEXCOORD5;     // the sky; _Plain: what this vertex mirrors, and its share on paint
         float4 fog : TEXCOORD6;          // colour × a + rgb
@@ -62,6 +63,8 @@ Shader "Rally/TrafficBody"
         o.positionCS = TransformWorldToHClip(p);
         float4 paint = UNITY_ACCESS_INSTANCED_PROP(TrafficProps, _Paint);
         float4 lamps = UNITY_ACCESS_INSTANCED_PROP(TrafficProps, _Lamps);
+        float snowed = max(-lamps.x, 0);   // a parked car: no lamps, and the snow on it
+        lamps.x = max(lamps.x, 0);
         bool coated = v.color.a > 0.5, skinned = v.uv.y > 0.5;
         o.color = float4(coated ? v.color.rgb * paint.rgb : v.color.rgb, (coated ? 1 : 0) + (skinned ? 2 : 0));
         float ch = v.uv.x, e = 0;
@@ -73,6 +76,7 @@ Shader "Rally/TrafficBody"
         if (skinned) e *= 1 + min(distance(p, _WorldSpaceCameraPos) * 0.03, 3);
         o.positionWS = float4(p, e);
         o.uv = float3(v.uv.zw, ch > 0.5 && ch < 3.5 ? 2.5 * (v.positionOS.x < 0 ? lamps.z : lamps.w) : 0);
+        if (snowed > 0) o.uv.z = -snowed * smoothstep(0.45, 0.85, normalize(v.normalOS).y);   // on roof, bonnet and boot; less on the screens
         o.normalWS = float4(n, _Dirt.a * paint.w * smoothstep(1.05, 0.15, v.positionOS.y));
         float3 sky = SampleSH(float3(0, 1, 0));
         float ground = 0.7 * SampleSH(float3(0, -1, 0)).g / max(sky.g, 1e-4);
@@ -100,6 +104,8 @@ Shader "Rally/TrafficBody"
         if (!skinned) { skin = float4(1, 0, coat, i.positionWS.w != 0 ? 1 : 0); turn = 0; }
         float paint = skin.r * coat, lens = skin.a, gloss = skin.b * (1 - 0.8 * i.normalWS.w), glass = gloss * (1 - paint) * (1 - lens);
         float3 albedo = lerp(i.color.rgb * skin.r + skin.g, _Dirt.rgb, i.normalWS.w * (1 - lens));
+        float snow = smoothstep(0.15, 0.45, -i.uv.z);
+        albedo = lerp(albedo, float3(0.80, 0.82, 0.86), snow); gloss *= 1 - snow; glass *= 1 - snow; paint *= 1 - snow;
         Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS.xyz));
         float3 sun = light.color * light.shadowAttenuation;
         float3 color = albedo * (sun * saturate(dot(n, light.direction)) + i.ambient.rgb + RallyAdditionalLights(i.positionWS.xyz, n, i.positionCS));
@@ -115,7 +121,7 @@ Shader "Rally/TrafficBody"
             color += sun * gloss * (glint * 1.6 + h8 * h8 * 0.04 * paint);
         }
         float3 lamp = (i.positionWS.w > 0 ? float3(1.0, 0.97, 0.88) : float3(-1.0, -0.05, -0.03)) * i.positionWS.w;
-        color += lens * lerp(lamp, i.uv.z * float3(1.0, 0.45, 0.03), turn);
+        color += lens * lerp(lamp, max(i.uv.z, 0) * float3(1.0, 0.45, 0.03), turn);
         return half4(color * i.fog.a + i.fog.rgb, 1);
     }
     float3 _LightDirection;

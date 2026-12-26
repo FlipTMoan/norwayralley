@@ -109,19 +109,15 @@ namespace Rally.Gameplay
         void UpdateTraffic(float dt)
         {
             if (!trafficAsked) { trafficLevel = TrafficWanted(); trafficAsked = true; if (trafficLevel != TrafficLevel.Off) RallyLog.Info($"traffic: {trafficLevel} (cap {TrafficCap(trafficLevel)})"); }
-            if (trafficLevel == TrafficLevel.Off || car == null || roads == null || RaceRunning) { DisposeTraffic(); return; }   // a race runs on a closed road: the AI drivers use its whole width
+            if (trafficLevel == TrafficLevel.Off || car == null || roads == null || RaceRunning) { StopTraffic(); DrawCars(); return; }   // a race runs on a closed road: the AI drivers use its whole width
             long t0 = FrameProbe.Start(), w0 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (trafficNet == null)
             {
                 trafficNet = new TrafficNet();
                 trafficSim = new TrafficSim(trafficNet);
-                trafficView = new TrafficView();
             }
             var lim = TrafficLimits(trafficLevel, world != null && world.Scheduler.Budget < 1f, QualityLadder.Current);
             trafficSim.Cap = lim.cap; trafficSim.Reach = lim.reach;
-            trafficView.NearM = lim.nearM; trafficView.FarM = lim.farM;
-            trafficView.Detailed = TrafficDetailed(world != null && world.Scheduler.Budget < 1f, QualityLadder.Current);
-            trafficView.Lod0M = math.min(TrafficLod0M(world != null && world.Scheduler.Budget < 1f, QualityLadder.Current), lim.nearM);
             // The lane graph: rebuilt in slices when the roads changed; the old one serves meanwhile.
             if (trafficBuild == null && trafficNet.Stale(roads) && Time.unscaledTime - trafficNetAt > TrafficNetEvery)
             {
@@ -190,10 +186,7 @@ namespace Rally.Gameplay
                 if (trafficSim.Pushes.Count > 0) break;   // the player's box has moved: the rest of the frame is let go
             }
             FrameProbe.Stop(".traffic", t0);
-            long t1 = FrameProbe.Start();
-            trafficView.Shadows = QualitySettings.shadows != ShadowQuality.Disable;
-            trafficView.Draw(trafficSim, MainCamera, Time.timeAsDouble, null);   // every camera, like the boats
-            FrameProbe.Stop(".traffic.draw", t1);
+            DrawCars();
             if (!FrameProbe.Enabled) return;
             trafficMs.Add((float)MsSince(w0));
             if (Time.unscaledTime < trafficNextLog) return;
@@ -203,8 +196,25 @@ namespace Rally.Gameplay
             double sum = 0; foreach (var x in trafficMs) sum += x;
             float p95 = trafficMs[Math.Min(trafficMs.Count - 1, (int)Math.Ceiling(0.95 * trafficMs.Count) - 1)];
             RallyLog.Info(FormattableString.Invariant(
-                $"traffic: cap {trafficSim.Cap} ring {trafficSim.Reach:0} m draw {trafficView.FarM:0} m, avg {sum / trafficMs.Count:0.000} ms p95 {p95:0.000} ms max {trafficMs[trafficMs.Count - 1]:0.00} ms over {trafficMs.Count} frames, live {trafficSim.LiveCount}, drawn {trafficView.Drawn}, draws {trafficView.Draws}, nearest {trafficView.Nearest:0} m, lanes {trafficNet.Lanes.Count}"));
+                $"traffic: cap {trafficSim.Cap} ring {trafficSim.Reach:0} m draw {trafficView.FarM:0} m, avg {sum / trafficMs.Count:0.000} ms p95 {p95:0.000} ms max {trafficMs[trafficMs.Count - 1]:0.00} ms over {trafficMs.Count} frames, live {trafficSim.LiveCount}, drawn {trafficView.Drawn}, parked {trafficView.StillDrawn}, draws {trafficView.Draws}, nearest {trafficView.Nearest:0} m, lanes {trafficNet.Lanes.Count}"));
             trafficMs.Clear();
+        }
+
+        /// <summary>The traffic, when there is any, and the parked cars (GameController.ParkedCars.cs) in one view.</summary>
+        void DrawCars()
+        {
+            bool still = parked != null && parked.Count > 0 && car != null && !(world.CameraInTube);
+            if (trafficSim == null && !still) { if (parked == null) { trafficView?.Dispose(); trafficView = null; } return; }
+            long t1 = FrameProbe.Start();
+            trafficView ??= new TrafficView();
+            bool near = world != null && world.Scheduler.Budget < 1f; int step = QualityLadder.Current;
+            var lim = TrafficLimits(TrafficLevel.Normal, near, step);
+            trafficView.NearM = lim.nearM; trafficView.FarM = lim.farM;
+            trafficView.Detailed = TrafficDetailed(near, step) && trafficLevel != TrafficLevel.Off;   // TRAFFIC: OFF: the parked cars with the small skins, a quarter of the memory
+            trafficView.Lod0M = math.min(TrafficLod0M(near, step), lim.nearM);
+            trafficView.Shadows = QualitySettings.shadows != ShadowQuality.Disable;
+            trafficView.Draw(trafficSim, MainCamera, Time.timeAsDouble, null, still ? parked.Still : null, still ? parked.Count : 0, still ? parked.Reach : 0f);   // every camera, like the boats
+            FrameProbe.Stop(".traffic.draw", t1);
         }
 
         /// <summary>
@@ -244,8 +254,14 @@ namespace Rally.Gameplay
 
         void DisposeTraffic()
         {
-            trafficView?.Dispose();
-            trafficView = null; trafficSim = null; trafficNet = null; trafficBuild = null;
+            StopTraffic();
+            trafficView?.Dispose(); trafficView = null;
+        }
+
+        /// <summary>No traffic; its view stays for the parked cars.</summary>
+        void StopTraffic()
+        {
+            trafficSim = null; trafficNet = null; trafficBuild = null;
             trafficNetAt = -999f;
         }
     }
