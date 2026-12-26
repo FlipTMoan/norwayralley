@@ -1608,6 +1608,7 @@ namespace Rally.Gameplay
             car.Winter = winter;
             car.GearboxChanged += auto => { autoShift = auto; Hud?.SetGearbox(auto); Say("GEARBOX: MANUAL — Q/E to shift, G for automatic", 3f); };
             car.Learner = learner ? learnerProbe ??= LearnerProbe : null;   // GameController.Learner.cs
+            car.GritAt = GritAt;   // GameController.RoadGrit.cs
             car.EdgeAt = RoadEdgeAt;   // the dust and snow of a wheel on the road's side (GameController.Learner.cs)
             car.SetRoute(route);
             car.MayStand = world.CarMayDrive;
@@ -1678,6 +1679,7 @@ namespace Rally.Gameplay
         {
             Rig?.Shift(new Vector3((float)delta.x, 0, (float)delta.y));
             actors?.Shift((float2)delta);
+            otherDust?.Clear();
             // Ghosts are placed from UTM every frame (WireToWorld), the stage line is UTM, the ribbons sit under world.Root.
         }
 
@@ -1935,6 +1937,7 @@ namespace Rally.Gameplay
             if (session != null && !session.Closed) session.SendState(Packet(ref s, carS));
             UpdateFinishStop(dt);   // GameController.FinishCard.cs: the smooth stop and the time card
             UpdateOpponents(dt);   // GameController.Opponents.cs: the RACE field on the stage (MODE, &opp=N)
+            UpdateOtherDust(dt);   // GameController.RoadGrit.cs: a frame behind the traffic below
             UpdateTraffic(dt);   // GameController.Traffic.cs: road traffic round the player (&traffic=low|normal; off by default for now)
             UpdateCarContact();   // GameController.CarContact.cs: friends' cars are solid, contacts push and damage
             if (Rig != null) Rig.Shake = CameraShake(s.Grounded, s.OnRoad, s.SurfaceKind, s.Speed);
@@ -3212,6 +3215,7 @@ namespace Rally.Gameplay
             actors = null;
             ClearPeople(); peopleRoads = null;   // GameController.People.cs
             DisposeOpponents();   // GameController.Opponents.cs
+            DisposeOtherDust();   // GameController.RoadGrit.cs
             DisposeTraffic();   // GameController.Traffic.cs
             trafficAsked = false;
             DisposeRoadworks();   // GameController.Roadworks.cs: before the layers its signs and lights stand in

@@ -110,7 +110,7 @@ namespace Rally.Opponents
             var layered = ground as ILayeredGround;
             if (layered != null) layered.ReferenceY = State.Pos.y;
             // Past the end of the line it stops (brake under half: a full brake at a standstill selects reverse).
-            var input = Finished || Dnf ? new CarInput { Brake = 0.45f, GripMode = GripMode, Tyres = Path.Tyres, Winter = Path.Winter }
+            var input = Finished || Dnf ? new CarInput { Brake = 0.45f, GripMode = GripMode, Tyres = Path.Tyres, Winter = Path.Winter, Grit = Path.Grit }
                                  : Driver.Drive(State, Spec, Path, S, GripMode, dt);
             input.Frozen = frozen;
             LastInput = input;
@@ -136,7 +136,7 @@ namespace Rally.Opponents
             if (!frozen && !Finished && !Dnf)
             {
                 var p0 = Path.At(S);
-                var sm = TyreGrip.Apply(SurfaceModel.For(p0.Surface), p0.Surface, Path.Winter, Path.Tyres);
+                var sm = TyreGrip.Apply(SurfaceModel.For(p0.Surface), p0.Surface, Path.Winter, Path.Tyres, Path.Grit);
                 // Hills as CarSim takes them (SlopeG along the slope); the car runs on the racing line, shorter than the stage line in a bend.
                 float a = Accel(Spec, sm, Spec.GripBonus(p0.Surface), KinSpeed) - CarSim.SlopeG * p0.Grade * math.rsqrt(1f + p0.Grade * p0.Grade);
                 KinSpeed = math.max(0f, math.min(KinSpeed + a * dt, math.min(Path.SpeedAt(S), Driver.SpeedCap)));

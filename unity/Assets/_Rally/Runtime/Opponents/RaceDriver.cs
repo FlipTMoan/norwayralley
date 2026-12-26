@@ -64,10 +64,10 @@ namespace Rally.Opponents
         /// <summary>One frame of input for a car at stage metre <paramref name="s"/> on <paramref name="path"/>.</summary>
         public CarInput Drive(in CarState st, in CarSpec spec, PathBuffer path, float s, SlideMode mode, float dt)
         {
-            var input = new CarInput { GripMode = mode, Tyres = path.Tyres, Winter = path.Winter };
+            var input = new CarInput { GripMode = mode, Tyres = path.Tyres, Winter = path.Winter, Grit = path.Grit };
             float v = math.max(0f, st.VF);
             var here = path.At(s);
-            var (mu, brk) = SpeedProfile.Grip(spec, here.Surface, path.Winter, path.Tyres);
+            var (mu, brk) = SpeedProfile.Grip(spec, here.Surface, path.Winter, path.Tyres, path.Grit);
 
             // Speed: the profile a moment ahead.
             float look = 1f + v * LookTime;

@@ -146,6 +146,7 @@ namespace Rally.Gameplay
                     if (BrowserDom.UrlParams().Contains("roadlook=0")) RoadLook = false;
                 }
                 bool snowing = !aboveZero && w.PrecipMmH >= 0.1f;
+                if (!roadWinterSet && snowing) freshSnow = 1f;   // a stage that starts in the snow: it has fallen for a while
                 freshSnow = math.lerp(freshSnow, snowing ? 1f : 0f, 1f - math.exp(-dt / (snowing ? 120f : 1800f)));
                 float ground = SnowCover.Ground(winterDate, winterLat, winterHeight, winterCoast);
                 float road = WinterRoads.SnowCover(winterDate, winterLat, winterHeight, winterCoast);
@@ -170,6 +171,7 @@ namespace Rally.Gameplay
             }
             // y: the land, clouds, lamps and drop rings in the wet road; phones and QUALITY without the water reflection keep the cheap terms (the sky).
             Shader.SetGlobalVector(RoadLookId, new Vector4(RoadLook ? 1f : 0f, !nearDetail && QualityLadder.IsOn(QualityFeature.WaterMirror) ? 1f : 0f, 0f, 0f));
+            UpdateGrit(carPos);   // GameController.RoadGrit.cs
             if (!roadsideWaits) roadside?.Update(FloatingOrigin.ToUtm(carPos));
             SetPoleBeam();
         }

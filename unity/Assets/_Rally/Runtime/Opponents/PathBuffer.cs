@@ -37,6 +37,8 @@ namespace Rally.Opponents
         public CarSpec Spec;
         public Tyres Tyres;
         public WinterRoad Winter;
+        /// <summary>The sand in the wheel tracks where the player is (Core/RoadGrit), as <see cref="Winter"/>.</summary>
+        public float Grit;
         /// <summary>Share of the grip limit the profile asks for (plan §2.3: NORMAL 0.86–0.93).</summary>
         public float Skill = 0.9f;
         /// <summary>0: with something in hand. 1 (HARD): brakes later and takes crests faster (<see cref="SpeedProfile.BrakeUse"/>, <see cref="SpeedProfile.CrestUse"/>).</summary>

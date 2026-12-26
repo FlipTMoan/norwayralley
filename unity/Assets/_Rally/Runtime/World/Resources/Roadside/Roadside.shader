@@ -16,6 +16,7 @@ Shader "Rally/Roadside"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "../../Shaders/SnowSeason.hlsl"
     #include "../../Shaders/AdditionalLights.hlsl"
+    float4 _RoadGrit;      // GameController.RoadGrit: y how dirty the snow is by the days since a snowfall 0..1, z 1 = on
     float4 _RoadWeather;   // x rain wetness, y fresh snow, z thaw (GameController.RoadsideWinter)
     #define RALLY_BANK_SINK 0.06
     struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 slope : TEXCOORD1; float4 color : COLOR; };
@@ -116,7 +117,13 @@ Shader "Rally/Roadside"
                     albedo = float3(0.84, 0.87, 0.91) * (0.93 + 0.1 * noise);
                     float thaw = saturate(_RoadWeather.z);
                     float dirt = i.color.r * (0.2 + 0.45 * i.color.g + 0.35 * thaw) * (0.55 + 0.45 * noise + 0.3 * i.color.b);
+                    // By the days since it snowed (Core/RoadGrit.Dirt): clean after a snowfall, then grey and speckled with sand and grit to about half a metre up.
+                    float low = 1 - smoothstep(0.25, 0.65, i.uv.x * i.uv.y * min(i.amount, 1));
+                    dirt *= _RoadGrit.z > 0.5 ? 0.25 + 0.75 * _RoadGrit.y : 1;
+                    float thrown = saturate(_RoadGrit.y) * low * (0.25 + 0.75 * i.color.r) * (0.5 + 0.5 * i.color.g) * (0.55 + 0.6 * noise);
+                    float grit = smoothstep(0.62, 0.8, VNoise(i.positionWS.xz * 23 + i.positionWS.y * 17)) * saturate(1.3 - dist / 25);
                     albedo = lerp(albedo, float3(0.42, 0.40, 0.37), saturate(dirt));
+                    albedo = lerp(albedo, float3(0.30, 0.275, 0.24), saturate(thrown * (0.75 + 0.5 * grit)));
                     albedo *= 1 - 0.15 * thaw;
                     // Snow scatters: a wrapped diffuse keeps the shade side blue-white, not grey.
                     float ndl = saturate((dot(n, light.direction) + 0.3) / 1.3);

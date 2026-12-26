@@ -89,7 +89,7 @@ namespace Rally.Opponents
 
             // The nearest car in the way ahead (overlapping sideways with where this car is, or where it aims).
             // Seen as far as this car needs to stop, so a car standing after a bend or a sudden stop ahead is braked for in time.
-            float decel = StopShare * SpeedProfile.Grip(me.Spec, here.Surface, me.Path.Winter, me.Path.Tyres).mu * CarSim.Gravity;
+            float decel = StopShare * SpeedProfile.Grip(me.Spec, here.Surface, me.Path.Winter, me.Path.Tyres, me.Path.Grit).mu * CarSim.Gravity;
             int j = -1; float best = math.clamp(a.Speed * a.Speed / (2f * decel) + 20f, Ahead, MaxAhead);
             float aimLat = float.IsNaN(d.LatTarget) ? here.Offset : d.LatTarget;
             for (int k = 0; k < cars.Length; k++)

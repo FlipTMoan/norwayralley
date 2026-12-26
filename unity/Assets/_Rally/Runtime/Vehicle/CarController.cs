@@ -231,6 +231,10 @@ namespace Rally.Vehicle
 
         /// <summary>What lies at the side of the road under a wheel (world xz): nothing (on the carriageway, off the road, on a bridge, in a tunnel), a gravel shoulder or a town street's kerb. Set by the game.</summary>
         [System.NonSerialized] public System.Func<float2, RoadVerge> EdgeAt;
+        /// <summary>The sand on the road at a point 0..1 (Core/RoadGrit; GameController.RoadGrit): grip and dust. Null: none.</summary>
+        [System.NonSerialized] public System.Func<float2, float> GritAt;
+        /// <summary>Where a wheel stands on the map (0 and 1 the front ones).</summary>
+        public float2 WheelXZ(int wheel) { var w = CarSim.WheelOffset(Spec, wheel); return state.Pos.xz + CarSim.Forward(state.Yaw) * w.y + CarSim.Right(state.Yaw) * w.x; }
 
         /// <summary>STOP / START ENGINE on the drift button while the car stands (<see cref="EngineSwitch"/>), and the event of a change (true: stopped).</summary>
         [System.NonSerialized] public EngineSwitch Engine;
@@ -308,6 +312,7 @@ namespace Rally.Vehicle
             input.GripMode = learner ? SlideMode.Minimal : Driver != null ? Driver.GripMode : GripMode;
             input.Tyres = Tyres;
             input.Winter = Winter;
+            input.Grit = GritAt == null ? 0f : 0.5f * (GritAt(WheelXZ(0)) + GritAt(WheelXZ(1)));   // under the front wheels
             int gearBefore = state.Gear;
             var before = state.Pos.xz;
             float yawBefore = state.Yaw;
