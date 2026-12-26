@@ -13,7 +13,7 @@ namespace Rally.Gameplay
 {
     /// <summary>
     /// GPS tracking mode (owner 2026-12-26: "Add a tracking mode where game uses GPS to place car at the right spot in right direction w bcontinous tracking";
-    /// tasks/plan_20261226_gps_tracking.md): FOLLOW MY GPS on the start screen, or START ENGINE on a <c>&amp;track=gps</c> link, for a passenger with a phone or tablet in a real
+    /// tasks/plan_20261226_gps_tracking.md): MODE: FOLLOW GPS on the start screen (or a <c>&amp;track=gps</c> link) and START ENGINE, for a passenger with a phone or tablet in a real
     /// car. The device's positions (geo.jslib) go through <see cref="GpsFollower"/>, which gives a pose on the road for every frame; the car is
     /// put there (<see cref="CarController.Moved"/>), with no physics, contacts, animals, fines, roadworks or clock. STOP FOLLOWING hands over the wheel right there.
     /// Privacy: the position is used on this page only. It is not in the address bar, the LOG (0.01° at most), SHARE or a friends' room (refused while the mode is on);
@@ -48,13 +48,27 @@ namespace Rally.Gameplay
         void WireGps()
         {
             gpsAsked = GpsFromQuery(BrowserDom.UrlParams());
-            Hud.GpsClicked += () => { if (gpsOn) StopGps("STOPPED FOLLOWING: YOU DRIVE NOW"); else FollowGps(); };
+            Hud.GpsClicked += () => { if (gpsOn) StopGps("STOPPED FOLLOWING: YOU DRIVE NOW"); };
+            if (gpsAsked) ShowRaceChoice();
         }
 
-        /// <summary>The link's <c>&amp;track=gps</c>. Pure, for tests.</summary>
-        public static bool GpsFromQuery(string query) => Array.IndexOf((query ?? "").TrimStart('?').Split('&'), "track=gps") >= 0;
+        /// <summary>The link's <c>&amp;track=gps</c> or <c>&amp;mode=gps</c>. Pure, for tests.</summary>
+        public static bool GpsFromQuery(string query) { var q = (query ?? "").TrimStart('?').Split('&'); return Array.IndexOf(q, "track=gps") >= 0 || Array.IndexOf(q, "mode=gps") >= 0; }
 
-        /// <summary>FOLLOW MY GPS: the browser asks the player now; with the first position the world there loads (unless it is loaded), and the car follows.</summary>
+        /// <summary>
+        /// MODE on the start screen, a click on: FREE, RACE, FOLLOW GPS (owner 2026-12-26: "Let follow gps be one of the driving modes together w free and race"). Pure, for tests: 0 free, 1 race, 2 GPS.
+        /// </summary>
+        public static int NextMode(int mode, int dir) => ((mode + dir) % 3 + 3) % 3;
+
+        /// <summary>MODE: FOLLOW GPS chosen: START ENGINE follows. For this visit only: the saved mode stays FREE, so nobody's position is asked for unawares another day.</summary>
+        void ChooseGps(bool on)
+        {
+            gpsAsked = on;
+            if (pendingQuery != null) status = on ? "START ENGINE FOLLOWS YOUR GPS · " + GpsForWhom : StartChoice.Prompt(StartChoice.Of(pendingQuery));
+            else if (on) Say("START ENGINE FOLLOWS YOUR GPS · " + GpsForWhom, 5f);
+        }
+
+        /// <summary>START ENGINE in the mode FOLLOW GPS: the browser asks the player now; with the first position the world there loads (unless it is loaded), and the car follows.</summary>
         bool FollowGps()
         {
             if (session != null && !session.Closed) { Say("LEAVE THE FRIENDS ROOM FIRST", 5f); return false; }
@@ -65,12 +79,14 @@ namespace Rally.Gameplay
         async void StartGps()
         {
             int turn = ++gpsTurn;
+            raceOn = false;   // one mode at a time
             gpsOn = true; gpsHas = false; gps = null; gpsRoads = null; gpsLeap = 0; gpsLoading = false; gpsState = -1; gpsCame = gpsDropped = 0; gpsPose = default;
             RallyLog.Veil = GpsLog.WithoutPlace;
             gpsTold = false;
             gpsSays = null; gpsLogAt = 0f; gpsSince = Time.unscaledTime;
             BrowserDom.GpsWatch(true);
             Hud?.SetGps(true);
+            ShowRaceChoice();
             if (world == null) status = "WAITING FOR GPS";
             RallyLog.Info("gps: FOLLOW MY GPS, asking the browser");
             float asked = Time.realtimeSinceStartup;
@@ -112,7 +128,8 @@ namespace Rally.Gameplay
             bool loading = gpsLoading;   // a load that failed has its own words on the start screen
             gpsOn = gpsAsked = gpsLoading = false; gpsTurn++;
             BrowserDom.GpsWatch(false);
-            BrowserDom.UrlReplace(ShareLinks.Without(BrowserDom.UrlParams(), "track"));
+            string url = ShareLinks.Without(BrowserDom.UrlParams(), "track");
+            BrowserDom.UrlReplace(QueryValue(url, "mode") == "gps" ? ShareLinks.Without(url, "mode") : url);
             if (car != null)
             {
                 car.Moved = null;
@@ -125,6 +142,7 @@ namespace Rally.Gameplay
             worksRead = false;        // the made-up roadworks again, on the tiles that come (GameController.Roadworks.cs)
             ResetFreeWildlife();
             Hud?.SetGps(false);
+            ShowRaceChoice();
             if (world == null && pendingQuery != null && !loading) status = StartChoice.Prompt(StartChoice.Of(pendingQuery));
             if (say != null) Say(say, 7f);
             RallyLog.Info("gps: off" + (say != null ? " (" + say.ToLowerInvariant() + ")" : ""));

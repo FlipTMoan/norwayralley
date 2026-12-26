@@ -382,6 +382,8 @@ namespace Rally.Tests.Gameplay
         [Test]
         public void TheLinkAsksForTheMode()
         {
+            Assert.AreEqual(1, GameController.NextMode(0, 1)); Assert.AreEqual(2, GameController.NextMode(1, 1)); Assert.AreEqual(0, GameController.NextMode(2, 1)); Assert.AreEqual(2, GameController.NextMode(0, -1));   // FREE, RACE, FOLLOW GPS
+            Assert.IsTrue(GameController.GpsFromQuery("?mode=gps")); Assert.IsFalse(GameController.GpsFromQuery("?mode=race"));
             Assert.IsTrue(GameController.GpsFromQuery("?car=porsche&track=gps")); Assert.IsFalse(GameController.GpsFromQuery("?track=gpsx")); Assert.IsFalse(GameController.GpsFromQuery(null));
             Assert.IsTrue(ShareLinks.StartsHere("?track=gps"), "no stage: it starts where the player is");
         }

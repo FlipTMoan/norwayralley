@@ -378,7 +378,7 @@ Owner: "Add a tracking mode where game uses GPS to place car at the right spot i
 `tasks/plan_20261226_gps_tracking.md`; `Gameplay/GameController.Gps.cs`, `GpsFilter`, `GpsMatcher`, `GpsFollower`, `Vehicle/CarMove`,
 `Plugins/WebGL/geo.jslib`). For a passenger with a phone or tablet in a real car, not for the driver.
 
-- **FOLLOW MY GPS** under START ENGINE, or START ENGINE on a link with `&track=gps`: the browser asks for the position (high accuracy), the world loads
+- **MODE: FOLLOW GPS** on the start screen (FREE, RACE, FOLLOW GPS; owner: "Let follow gps be one of the driving modes together w free and race") and START ENGINE, or START ENGINE on a link with `&track=gps` or `&mode=gps`; the mode is for the visit, never saved: the browser asks for the position (high accuracy), the world loads
   there as free drive, and the game's car goes where the real one goes: the same road, the right-hand lane, the same speed. From MENU while driving the same button
   starts or stops it; **STOP FOLLOWING** among the buttons gives the player the wheel right there, the car rolling as it was.
 - The car is drawn **1.2 s behind** the positions, so that it moves evenly between them. It is moved, not driven: height, tilt and bank from the

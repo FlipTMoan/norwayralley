@@ -32,7 +32,7 @@ namespace Rally.UI
         public event System.Action ShareClicked;
         /// <summary>LEARNER on the start screen (GameController.Learner.cs toggles it).</summary>
         public event System.Action LearnerClicked;
-        /// <summary>FOLLOW MY GPS / STOP FOLLOWING on the start screen, and STOP FOLLOWING while driving (GameController.Gps.cs).</summary>
+        /// <summary>STOP FOLLOWING, on the start screen and while driving (GameController.Gps.cs; it is started with MODE: FOLLOW GPS and START ENGINE).</summary>
         public event System.Action GpsClicked;
         bool gps;
         /// <summary>The HUD's MENU button (Esc on a keyboard): back to the start screen.</summary>
@@ -307,7 +307,7 @@ namespace Rally.UI
             if (on) Rally.Core.TouchInput.Release();
             hud?.EnableInClassList("gps", on);
             var b = root?.Q<Button>("gpsBtn");
-            if (b != null) b.text = on ? "STOP FOLLOWING" : "FOLLOW MY GPS";
+            if (b != null) b.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;   // the mode is chosen with MODE
         }
 
         /// <summary>The named route being driven, upper left beside the L plate; null or empty hides it.</summary>

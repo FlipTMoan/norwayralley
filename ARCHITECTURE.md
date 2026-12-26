@@ -2022,7 +2022,7 @@ surface (`TileWorld.CarMayDrive`). Coverage uses the route map's own mask (`WebG
 
 ```mermaid
 flowchart LR
-  BTN[FOLLOW MY GPS / &track=gps] --> WATCH[geo.jslib watchPosition<br/>high accuracy · only while seen · wakeLock]
+  BTN[MODE: FOLLOW GPS + START ENGINE / &track=gps] --> WATCH[geo.jslib watchPosition<br/>high accuracy · only while seen · wakeLock]
   WATCH -->|"queue, 1 a second"| TAKE[GameController.UpdateGps<br/>true north → grid]
   TAKE -->|first| LOAD[LoadHere: free drive there]
   TAKE --> FILT[GpsFilter<br/>vague / stray / repeated out · standing still<br/>missing speed and course · plain position]

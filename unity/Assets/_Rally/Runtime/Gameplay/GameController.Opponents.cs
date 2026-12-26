@@ -161,24 +161,30 @@ namespace Rally.Gameplay
         void StepRace(string name, int dir)
         {
             if (!OnStartScreen) { Say("ESC or MENU: back to the start screen to change the race", 2.5f); return; }
-            if (name == "raceModeBtn") raceOn = !raceOn;
+            if (name == "raceModeBtn")
+            {
+                if (gpsOn) { Say("STOP FOLLOWING FIRST", 3f); return; }
+                int mode = NextMode(gpsAsked ? 2 : raceOn ? 1 : 0, dir);   // GameController.Gps.cs
+                raceOn = mode == 1;
+                if (gpsAsked != (mode == 2)) ChooseGps(mode == 2);
+            }
             else if (name == "raceOppBtn") raceCount = StepCount(raceCount, dir, OpponentsMax);
             else raceSkill = (Skill)(((int)raceSkill + dir + 3) % 3);
             BrowserDom.LocalSet("rally.mode", raceOn ? "race" : "free");
             BrowserDom.LocalSet("rally.opp", raceCount.ToString(CultureInfo.InvariantCulture));
             BrowserDom.LocalSet("rally.skill", raceSkill.ToString().ToLowerInvariant());
             string q = BrowserDom.UrlParams();
-            foreach (var k in new[] { "mode", "opp", "skill" }) q = ShareLinks.Without(q, k);   // the address bar follows (UpdateAddress)
+            foreach (var k in new[] { "mode", "opp", "skill", "track" }) q = ShareLinks.Without(q, k);   // the address bar follows (UpdateAddress)
             BrowserDom.UrlReplace(q);
             DisposeOpponents();   // the next frame on a stage makes the new field
-            RallyLog.Info($"race: {(raceOn ? $"{raceCount} AI cars, {raceSkill.ToString().ToUpperInvariant()}" : "FREE")} (start screen)");
+            RallyLog.Info($"race: {(raceOn ? $"{raceCount} AI cars, {raceSkill.ToString().ToUpperInvariant()}" : gpsAsked ? "FOLLOW GPS" : "FREE")} (start screen)");
         }
 
         /// <summary>RefreshSettings: the start screen's race buttons.</summary>
         void ShowRaceChoice()
         {
-            Hud.SetRaceChoice(raceOn ? "MODE: RACE" : "MODE: FREE", raceOn ? $"OPPONENTS: {math.min(raceCount, OpponentsMax)}" : null,
-                raceOn ? "SKILL: " + raceSkill.ToString().ToUpperInvariant() : null);
+            Hud?.SetRaceChoice(gpsOn || gpsAsked ? "MODE: FOLLOW GPS" : raceOn ? "MODE: RACE" : "MODE: FREE", raceOn && !gpsOn && !gpsAsked ? $"OPPONENTS: {math.min(raceCount, OpponentsMax)}" : null,
+                raceOn && !gpsOn && !gpsAsked ? "SKILL: " + raceSkill.ToString().ToUpperInvariant() : null);
         }
 
         /// <summary>A race on the endless stage needs this much road before it turns back (m).</summary>

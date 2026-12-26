@@ -7,7 +7,7 @@ _Updated 2026-12-26 (Unity: FOLLOW MY GPS; LEARNER lets you off the road at walk
 Not published yet. Not tried in a real car yet.
 
 - Owner: "Add a tracking mode where game uses GPS to place car at the right spot in right direction w bcontinous tracking".
-- **FOLLOW MY GPS** on the start screen (or a link with `&track=gps`), for a passenger with a phone or tablet in a real car: the game's car follows the real one, on the same road, in the right-hand lane, at the same speed.
+- **MODE: FOLLOW GPS** on the start screen, the third mode beside FREE and RACE, then START ENGINE (or a link with `&track=gps`), for a passenger with a phone or tablet in a real car: the game's car follows the real one, on the same road, in the right-hand lane, at the same speed.
   Cameras and looking round work; there are no crashes, fines, animals or clock. **STOP FOLLOWING** gives you the wheel where you are.
 - In a tunnel the car goes on without GPS and catches up outside. After a ferry or a long gap the picture goes dark while the new place loads.
 - The position stays on the device: not in links, the log or a friends' room (both refuse while it follows). The browser asks you first. The screen stays awake.

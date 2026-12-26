@@ -1703,6 +1703,7 @@ namespace Rally.Gameplay
             {
                 gpsAsked = false;
                 if (FollowGps()) return;
+                ShowRaceChoice();
             }
             if (pendingQuery != null) { LoadChosenStart(); return; }   // nothing loaded yet: START loads the choice (GameController.StartChoice.cs)
             if (audio != null) audio.Started = true;
