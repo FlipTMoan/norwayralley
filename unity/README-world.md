@@ -2557,7 +2557,7 @@ Log lines: `free drive: N road sectors planned ahead (… km, … animals)`, the
 - **Winter roads** (2026-12-09): the scene date also decides, with the car's latitude, height and bioclimatic section,
   whether the road is BARE, PACKED SNOW or ICE (`Core/WinterRoads.cs`); for now that changes only the grip with the
   player's tyres (`Vehicle/TyreGrip.cs`, see README.md "Settings, winter roads and tyres").
-- **Winter look** (2026-12-10, `Core/SnowCover.cs`): the same window (ground cap 145 days) as the shader global
+- **Winter look** (2026-12-10, `Core/SnowCover.cs`): the same window (ground cap 145 days; a metre up lengthens it by `WinterRoads.HeightDays`, less in spring since 2026-12-26) as the shader global
   `_SnowSeason` (`World/Shaders/SnowSeason.hlsl`, set and eased by `Gameplay/GameController.Snow.cs`; t = min(x + y·h, z),
   cover = smoothstep(t), leafless = smoothstep(t + w)). TerrainClipmap puts season snow into the snow layer and scales the
   others by (1 − snow), patchy by UTM-anchored noise, none on slopes past ~45°, and darkens forest land past the trees' 900 m
