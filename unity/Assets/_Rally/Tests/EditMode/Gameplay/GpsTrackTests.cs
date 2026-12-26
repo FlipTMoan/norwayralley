@@ -403,6 +403,16 @@ namespace Rally.Tests.Gameplay
             Assert.AreEqual(2, leaps, "the first position, and the leap"); Assert.AreEqual(Real(30 - GpsFollower.Lag), p.P.x, 8);
         }
 
+        /// <summary>Drawn for the first time 8 s after its first fix, as after a load: at the real car, at its speed.</summary>
+        [Test]
+        public void FirstDrawnLateItIsWhereTheRealCarIs()
+        {
+            var f = new GpsFollower(Graph(Way(1, "secondary", "width=7", 1000, 1000, 3000, 1000)));
+            for (int t = 0; t <= 8; t++) f.Take(new GpsFix { Time = t, P = new double2(1100 + 20 * t, 998), Accuracy = 6, Speed = 20, Course = new double2(1, 0) });
+            var p = f.Update(8.2, 1 / 30.0);
+            Assert.IsTrue(p.Jump); Assert.AreEqual(1100 + 20 * (8.2 - GpsFollower.Lag), p.P.x, 6); Assert.AreEqual(20f, p.Speed, 2f);
+        }
+
         /// <summary>A minute without a signal on a car park, and it is back on a road 400 m away: the road at once, not after the old guesses have faded.</summary>
         [Test]
         public void AfterAGapOffTheRoadsItStartsAfresh()

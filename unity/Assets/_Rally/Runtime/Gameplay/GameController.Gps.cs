@@ -255,8 +255,8 @@ namespace Rally.Gameplay
             double silent = gps?.Silent(BrowserDom.GpsNow()) ?? 0;
             if (gpsPose.Tunnel && silent > 4) return "TUNNEL: GOING ON WITHOUT GPS";
             if (gpsLast.Accuracy > GpsFilter.WorstAccuracy) return FormattableString.Invariant($"WEAK GPS SIGNAL: {math.min(gpsLast.Accuracy, 9999):0} M");
-            if (gpsLast.Stands) return null;   // a phone that lies still in a standing car may say nothing new
             if (flow.Phase == Phase.Intro) return "YOUR GPS MOVES THE CAR ON · START ENGINE GOES BACK TO IT";
+            if (gpsLast.Stands) return null;   // a phone that lies still in a standing car may say nothing new
             return silent > 20 ? "NO GPS SIGNAL" : silent > 5 || gpsLast.Accuracy > 50 ? "WEAK GPS SIGNAL" : null;
         }
     }

@@ -393,7 +393,7 @@ Owner: "Add a tracking mode where game uses GPS to place car at the right spot i
 - **Privacy**: the position is used on this page only. Not in the address bar, a link or the copied debug report (two decimals there); SHARE, HOST and JOIN refuse while it follows, and a room that opens anyway (an invite
   answered late) ends the following first. While it follows every LOG line goes through `GpsLog.WithoutPlace`: degrees cut to two decimals, map tiles, grid places and road numbers left out.
   Fetched: the map pieces of the area, as on any drive there; MAP, the small map (K) and the 3D map (Shift+K) fetch map pictures round the car when the player opens them. Kept on the device as on any drive: the last view's
-  picture for the start screen, and the place of a bird the player clicks. After STOP FOLLOWING it is a drive as any other: SHARE copies where the car stands, and hosting a room sends the road spot the drive started from.
+  picture for the start screen, stamps of sights passed, and the place of a bird the player clicks. After STOP FOLLOWING it is a drive as any other: SHARE copies where the car stands, and hosting a room sends the road spot the drive started from.
 - **LOG**: one line at every change and every 30 s (every 10 s before the first position): `gps: on, following on the road; matched to a primary, 62 km/h; position 0.8 s old, accuracy 8 m; 30 come, 1 not used`; `gps: moves the car from now on` for every new car.
 - **How well it follows** (`GpsTrackTests`: made-up drives over made-up roads, positions as a phone's: an error that wanders over half a minute, 1 a second, 0.1-0.4 s late; 8 drives each,
   measured against the real car at the moment drawn, the first 10 s left out; the filter was tuned on these same roads):

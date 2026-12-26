@@ -236,6 +236,12 @@ namespace Rally.Gameplay
             double t = now - Lag;
             // The fixes stop just before a tunnel: of two ways about as good, the one into the tunnel.
             if (road && !triedTunnel && now - knots[knots.Count - 1].T > 3) { triedTunnel = true; if (Matcher.PreferTunnel(math.max(100, 6 * v))) Follow(knots[knots.Count - 1].T + 1e-3); }
+            if (!placed)
+            {
+                // Drawn for the first time, maybe seconds after its first fix (the place was loading): where it is now, not after itself from there.
+                Target(t, 0);
+                if (road) { d = goalD; v = goalV; } else freeP = Goal;
+            }
             var pose = road ? OnRoad(t, dt) : Off(t, dt);
             pose.Valid = true;
             if (offFor > 0)
