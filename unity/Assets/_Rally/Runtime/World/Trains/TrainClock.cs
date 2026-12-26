@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using Rally.Core;
+using Unity.Mathematics;
+
+namespace Rally.World
+{
+    /// <summary>One train of the day.</summary>
+    public sealed class TrainRun
+    {
+        public TrainPattern Pattern; public int Start; public TrainConsist Consist;
+        /// <summary>Minutes it stands at its first station before it leaves and at its last after it came in (a train that goes back stays until then).</summary>
+        public float Before = Lone, After = Left;
+        internal const float Lone = 10f, Left = 5f;
+        internal TrainRun Next;
+    }
+
+    /// <summary>A train near the player now.</summary>
+    public struct TrainNow { public TrainRun Run; public float T; public TrainPose Pose; public double2 At; public float Distance; }
+
+    /// <summary>The trains of a day and where they are at a moment: from the clock and the tables alone. Pure.</summary>
+    public sealed class TrainClock
+    {
+        public readonly RailLines Rail; public readonly TrainTable Table;
+        readonly TrainRun[][] days = new TrainRun[3][];
+
+        public TrainClock(RailLines rail) { Rail = rail; Table = rail.Table; }
+
+        /// <summary>The trains of a day type (<see cref="TrainTable.DayBit"/>), those that come in and go out again joined into one train at the platform.</summary>
+        public TrainRun[] Day(byte bit)
+        {
+            ref var day = ref days[bit >> 1];
+            if (day != null) return day;
+            var l = new List<TrainRun>(1500); var kinds = new List<int[]>(1500); var stands = new Dictionary<long, List<(float a, float b, int run)>>();
+            foreach (var p in Table.Patterns)
+            {
+                if (p.Legs.Length == 0) continue;
+                int n = p.Station.Length; var line = Table.Lines[p.Line]; bool far = p.Arrive[n - 1] > 300;
+                for (int i = 0; i < p.Start.Length; i++)
+                {
+                    if ((p.Days[i] & bit) == 0) continue;
+                    // (a night train: on its way at three in the morning, four hours or more)
+                    float end = p.Start[i] + p.Arrive[n - 1]; bool night = p.Arrive[n - 1] > 240 && (p.Start[i] < 180 && end > 180 || p.Start[i] < 1620 && end > 1620);
+                    kinds.Add(TrainSets.For(line.Operator, line.Code, night, far));
+                    l.Add(new TrainRun { Pattern = p, Start = p.Start[i] });
+                    void Stand(long place, float a, float b) { if (!stands.TryGetValue(place, out var s)) stands[place] = s = new List<(float, float, int)>(); s.Add((a, b, l.Count - 1)); }
+                    if (!p.FromAbroad) Stand(p.FirstPlace, p.Start[i] + p.Leave[0], -1f);
+                    if (!p.ToAbroad) Stand(p.LastPlace, end, -2f);
+                }
+            }
+            // In at a last station, out again from the same track with the same kind of train: one train waits there, unless another uses the track in between.
+            foreach (var s in stands.Values)
+            {
+                s.Sort((x, y) => x.a != y.a ? x.a.CompareTo(y.a) : x.run.CompareTo(y.run));
+                for (int i = 0; i < s.Count; i++)
+                {
+                    var (t, what, run) = s[i];
+                    if (what != -2f) { if (i > 0 && l[run].Before == TrainRun.Lone) l[run].Before = math.clamp(t - s[i - 1].a - TrainRun.Left - 1f, 0.5f, TrainRun.Lone); continue; }
+                    if (i + 1 == s.Count) continue;
+                    var (u, then, other) = s[i + 1];
+                    if (then == -1f && u - t >= 1.5f && u - t <= 150f && ReferenceEquals(kinds[run], kinds[other])) { l[run].After = u - t; l[run].Next = l[other]; l[other].Before = 0f; }
+                    else l[run].After = math.clamp(u - t - 1f, 0.5f, TrainRun.Left);
+                }
+            }
+            var known = new HashSet<TrainRun>(); foreach (var r in l) if (r.Next != null) known.Add(r.Next);
+            for (int i = 0; i < l.Count; i++)
+            {
+                if (known.Contains(l[i])) continue;
+                uint h = (uint)(l[i].Pattern.Index * 7919 + l[i].Start * 31) * 2654435761u; var consist = TrainSets.All[kinds[i][(h >> 16) % (uint)kinds[i].Length]];
+                for (var r = l[i]; r != null; r = r.Next) r.Consist = consist;
+            }
+            l.Sort((a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start) : a.Pattern.Index.CompareTo(b.Pattern.Index));
+            return day = l.ToArray();
+        }
+
+        /// <summary>Minutes since a train's start, where it stands at a station included; false: it does not run now.</summary>
+        static bool On(TrainRun r, float minute, out float t)
+        {
+            var p = r.Pattern; t = minute - r.Start;
+            return t >= p.Leave[0] - r.Before && t < p.Arrive[p.Arrive.Length - 1] + r.After;
+        }
+
+        /// <summary>All trains within <paramref name="radius"/> m of a place at a local moment, the nearest first; those on the parts of their way outside the country left out.</summary>
+        public void Near(DateTime local, double2 place, double radius, List<TrainNow> into)
+        {
+            into.Clear();
+            for (int back = 0; back < 2; back++)
+            {
+                var date = local.Date.AddDays(-back); float minute = (float)((local - date).TotalMinutes);
+                foreach (var r in Day(TrainTable.DayBit(date)))
+                {
+                    if (!On(r, minute, out float t)) continue;
+                    var pose = TrainTable.Pose(r.Pattern, t, r.Consist.Length * 0.5f);
+                    var leg = r.Pattern.Legs[pose.Leg];
+                    if (pose.S < -r.Consist.Length || pose.S > leg.Length + r.Consist.Length) continue;
+                    var at = At(leg, pose.S, out _, out _, out _); double d = math.distance(at, place);
+                    if (d <= radius) into.Add(new TrainNow { Run = r, T = t, Pose = pose, At = at, Distance = (float)d });
+                }
+            }
+            into.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        }
+
+        /// <summary>A place on a leg: the point, its link and metres along it, the way the train faces (unit). Straight on past the leg's ends.</summary>
+        public double2 At(TrainLeg leg, float s, out int link, out float along, out double2 facing)
+        {
+            int lo = 0, hi = leg.State.Length;
+            while (hi - lo > 1) { int m = (lo + hi) >> 1; if (leg.At[m] <= s) lo = m; else hi = m; }
+            int state = leg.State[lo]; link = state >> 1; bool with = (state & 1) != 0;
+            along = with ? s - leg.At[lo] : leg.At[lo + 1] - s;
+            var p = Rail.At(link, along, out var d); facing = with ? d : -d; return p;
+        }
+
+        /// <summary>The seconds until the train's front reaches a place on its leg, at most <paramref name="most"/> (later: more than that); negative: it is past, since when its end is.</summary>
+        public static float SecondsTo(TrainNow n, float place, float most)
+        {
+            float half = n.Run.Consist.Length * 0.5f; var p = n.Run.Pattern;
+            float Front(float sec) { var q = TrainTable.Pose(p, n.T + sec / 60f, half); return q.Leg > n.Pose.Leg ? 1e9f : q.Leg < n.Pose.Leg ? -1e9f : q.S; }
+            if (n.Pose.S - half > place)
+            {
+                if (Front(-most) - half > place) return -most - 1f;
+                float a = -most, b = 0; for (int i = 0; i < 8; i++) { float m = (a + b) * 0.5f; if (Front(m) - half > place) b = m; else a = m; }
+                return a;
+            }
+            if (n.Pose.S + half >= place) return 0f;
+            if (Front(most) + half < place || Front(most) > 1e8f) return most + 1f;
+            float lo = 0, hi = most; for (int i = 0; i < 8; i++) { float m = (lo + hi) * 0.5f; if (Front(m) + half >= place) hi = m; else lo = m; }
+            return hi;
+        }
+
+        /// <summary>"R14 Asker – Kongsvinger" and the next stop.</summary>
+        public string Describe(in TrainNow n)
+        {
+            var p = n.Run.Pattern; string from = Name(p.Station[0]), to = Name(p.Station[p.Station.Length - 1]);
+            string s = Table.Lines[p.Line].Code + "  " + from + " – " + to;
+            int next = n.Pose.Stands ? n.Pose.Stop + 1 : n.Pose.Stop;
+            if (n.Pose.Stands) { s += "\n" + Name(p.Station[n.Pose.Stop]); if (next < p.Station.Length) s += " · next stop " + Name(p.Station[next]); }
+            else s += "\nnext stop " + Name(p.Station[next]);
+            return s;
+        }
+        string Name(int station) => Table.Stations[station].Name;
+    }
+}
