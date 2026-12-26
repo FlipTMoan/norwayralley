@@ -6,6 +6,7 @@ using Rally.Gameplay;
 using Rally.Net;
 using Rally.Opponents;
 using Rally.Vehicle;
+using Rally.World;
 using Unity.Mathematics;
 using static Rally.Tests.Edit.Opponents.OpponentRoads;
 
@@ -100,6 +101,36 @@ namespace Rally.Tests.Edit.Opponents
             }
             float Time(Skill s) { var r = Real("pass"); var car = Setup(r, CarKind.Carrera, WinterRoad.Bare, Tyres.Summer, Roster.GripUse(s, 0.75f)); car.Path.Attack = Roster.AttackOf(s); car.Place(0f, r.Ground, true); float t = 0f; for (; t < 600f && !car.Finished; t += Dt) car.Step(Dt, r.Ground, r.Route, true, false); Assert.AreEqual(0f, car.OffroadMetres, 0.5f, s.ToString()); return t; }
             Assert.Less(Time(Skill.Hard), 0.96f * Time(Skill.Normal));
+        }
+
+        /// <summary>A bridge 12 m over a valley that the stage line's own height follows down (Fetsund bru, owner 26 Dec 2026: "the team racing cars dissapear under the bridge level").</summary>
+        sealed class BridgeGround : IGround, ILayeredGround
+        {
+            public float ReferenceY { get; set; } = float.NaN;
+            public static float Valley(float z) => 100f - (z > 200f && z < 700f ? 12f : 0f);
+            public static bool Deck(float z) => z > 180f && z < 720f;
+            public float HeightAt(float2 p) => Deck(p.y) && (float.IsNaN(ReferenceY) || ReferenceY >= 99f) ? 100f : Valley(p.y);
+            public Surface SurfaceAt(float2 p) => Surface.Asphalt;
+            public WaterSample WaterAt(float2 p) => WaterSample.Dry;
+            public bool Loaded = true;
+            public bool IsLoaded(float2 p) => Loaded;
+            public bool TunnelAt(float2 p, out TunnelSpot spot) { spot = default; return false; }
+        }
+
+        [Test]
+        public void OpponentsStayOnABridge([Values(true, false)] bool physics, [Values(true, false)] bool roadsLate)
+        {
+            var road = Make("bridge", Course((1000f, 0f)), 3.5f, i => BridgeGround.Valley(i * 5f), _ => Surface.Asphalt);
+            for (int i = 0; i < road.Route.Samples.Length; i++) { ref var s = ref road.Route.Samples[i]; s.RoadY = s.Y = BridgeGround.Valley((float)s.S); }
+            var ground = new BridgeGround(); var car = Setup(road, CarKind.Carrera, WinterRoad.Bare, Tyres.Summer, 0.95f);
+            bool roads = !roadsLate;
+            car.Path.LevelAt = (c, dir, near) => { if (!roads) return float.NaN; float best = float.NaN; double least = double.MaxValue;
+                if (BridgeGround.Deck(c.y)) GameController.TakeLevel(new RoadHit { Distance = 0.5, Half = 3.5f, Tangent = new double2(0, 1), RoadY = 100f }, dir, near, ref best, ref least);
+                GameController.TakeLevel(new RoadHit { Distance = 0.2, Half = 3.5f, Tangent = new double2(1, 0), RoadY = 88f }, dir, near, ref best, ref least);   // a road crossing under it
+                return best; };
+            car.Place(60f, ground, physics); float low = 200f;
+            for (int f = 0; f < 60 * 60 && car.S < 900f; f++) { if (car.S > 120f) roads = true; car.Step(1f / 60f, ground, road.Route, physics && car.S < 400f, false); if (car.S > 185f && car.S < 715f) low = math.min(low, car.State.Pos.y); }
+            Assert.Greater(car.S, 890f); Assert.Greater(low, 99.5f, $"lowest on the bridge {low:0.0} m, the deck is at 100");
         }
 
         [Test]

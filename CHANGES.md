@@ -15,6 +15,12 @@ Not published yet.
 - Grip, markings and the winter road are as before. Phones, and QUALITY without the water reflection, mirror a plain sky only. `&roadlook=0` in the address shows the
   old road, `&wet=0.7,0.8` holds the wet film and the puddles. Tests: `RoadWaterTests`.
 
+## 2026-12-26 — Unity: racing opponents stay on bridges and in tunnels
+
+- Owner: "At fetsund bru the team racing cars dissapear under the bridge level". An opponent that is not close to the player took its height from the terrain, down by the river; so did one put
+  back into full physics there. All of them now follow the height of the road they drive on: the deck, the tunnel's floor or the ground, and a road that crosses under or over does not count.
+- Their speed plan reads those heights too: a valley under a bridge no longer looks like a dip and a crest to slow down for.
+
 ## 2026-12-26 — Unity: HARD opponents drive flat out
 
 - Owner: "In the hard skill level against opponents, they should not be restricted to speed limits". The opponents never had a speed limit, but three things held them back.

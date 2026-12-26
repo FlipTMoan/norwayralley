@@ -34,6 +34,14 @@ namespace Rally.Opponents
         /// <paramref name="half"/> width shrinks and <paramref name="speed"/> caps the profile (m/s); false where the road is open.</summary>
         public delegate bool Narrowing(float2 centre, float2 tangent, ref float half, out float shift, out float speed);
         public Narrowing Narrow;
+        /// <summary>
+        /// The height of the road the line runs on at a point, along a direction: the deck on a bridge, the floor in a tunnel, else the ground road; the one nearest
+        /// <paramref name="near"/> (the height a moment before; NaN: not known). NaN: no road loaded there. The stage line's own height is the terrain's: over Fetsund bru the river's,
+        /// so the AI cars that were not beside the player drove under the bridge (owner 2026-12-26), and over the mountain at a tunnel.
+        /// </summary>
+        public delegate float Level(float2 centre, float2 tangent, float near);
+        public Level LevelAt;
+        readonly bool[] levelled = new bool[Capacity];
         public CarSpec Spec;
         public Tyres Tyres;
         public WinterRoad Winter;
@@ -138,11 +146,32 @@ namespace Rally.Opponents
                 offset[r] = 0f;
             }
             hi = from + n;
+            for (int i = from; i < hi; i++) levelled[R(i)] = false;
+            LevelRoad(from, hi);
             Sectors++;
             int a = math.max(lo, from - Overlap);
             RacingLine.Relax(this, a, hi, carHalf + Margin);
             SpeedProfile.Limits(this, math.max(lo, a - 4), hi);
             SpeedProfile.Envelope(this, lo, hi);
+        }
+
+        void LevelRoad(int from, int to)
+        {
+            if (LevelAt == null) return;
+            for (int i = math.max(from, lo); i < math.min(to, hi); i++)
+            {
+                if (levelled[R(i)]) continue;
+                float y = LevelAt(centre[R(i)], tangent[R(i)], i > lo && levelled[R(i - 1)] ? roadY[R(i - 1)] : float.NaN);
+                if (float.IsNaN(y)) continue;
+                roadY[R(i)] = y; levelled[R(i)] = true;
+            }
+        }
+
+        /// <summary>The road's height from <paramref name="s"/> on for the next 25 m where the roads were not loaded yet when the sector was built (once a frame).</summary>
+        public void LevelNear(float s)
+        {
+            int i = Clamp((int)math.floor(s / Step) - 1);
+            LevelRoad(i, i + 11);
         }
 
         /// <summary>

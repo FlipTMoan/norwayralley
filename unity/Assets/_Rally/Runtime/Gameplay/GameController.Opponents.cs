@@ -656,6 +656,7 @@ namespace Rally.Gameplay
                 // own (2.25 m half, gravel: the safe side) where they are not loaded yet.
                 c.Path.HalfAt = xz => roads != null && roads.NearestCarRoad(FloatingOrigin.ToUtm(xz), 4, Rally.World.RoadLayer.Any, out var hit) ? hit.Half : 0f;
                 c.Path.SurfaceAt = world.SurfaceAt;
+                c.Path.LevelAt = RoadLevel;
                 c.Path.Narrow = NarrowByWorks;   // GameController.Roadworks.cs: round a closed lane
                 oppViews[i] = OpponentView(PrefabOf(pick), new Color(who.Paint.x, who.Paint.y, who.Paint.z), i + 1, out oppPivots[i], out oppSpins[i]);
                 oppRenderers[i] = Array.FindAll(oppViews[i].GetComponentsInChildren<Renderer>(true), r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off);
@@ -665,6 +666,25 @@ namespace Rally.Gameplay
             oppPlacedResets = -1;
             FloatingOrigin.Rebased += OnOpponentRebased;
             RallyLog.Info($"opp: race of {n} AI cars, skill {skill}, physics slots {PhysicsSlots}: {string.Join(", ", names)}");
+        }
+
+        /// <summary><see cref="PathBuffer.LevelAt"/> from the road graph.</summary>
+        float RoadLevel(float2 centre, float2 tangent, float near)
+        {
+            if (roads == null) return float.NaN;
+            var u = FloatingOrigin.ToUtm(centre);
+            float best = float.NaN; double least = double.MaxValue;
+            for (int k = 0; k < 3; k++)
+                if (roads.Nearest(u, 12, k == 0 ? Rally.World.RoadLayer.Ground : k == 1 ? Rally.World.RoadLayer.Deck : Rally.World.RoadLayer.Tunnel, out var h)) TakeLevel(h, tangent, near, ref best, ref least);
+            return best;
+        }
+
+        /// <summary>A road at a point counts when the point is on it and the line runs along it (a road crossing over or under does not); of several the one nearest the height before, or nearest in plan.</summary>
+        public static void TakeLevel(in Rally.World.RoadHit h, float2 tangent, float near, ref float best, ref double least)
+        {
+            if (h.Distance > h.Half + 1.0 || math.abs(math.dot((float2)h.Tangent, tangent)) < 0.8f) return;
+            double d = float.IsNaN(near) ? h.Distance : math.abs(h.RoadY - near);
+            if (d < least) { least = d; best = h.RoadY; }
         }
 
         void OnOpponentRebased(double2 delta)
