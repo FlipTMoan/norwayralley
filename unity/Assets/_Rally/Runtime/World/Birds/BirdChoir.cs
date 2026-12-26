@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Rally.World
 {
     /// <summary>
-    /// Plays the birds near the car (BirdSong's rules, the owls by OwlSong) while its engine is off, faintly over an idling one: each from its place, a few at once. The sounds are read
+    /// Plays the birds near the car (BirdSong's rules, the owls by OwlSong, the hidden night singers by NightSong) while its engine is off, faintly over an idling one: each from its place, a few at once. The sounds are read
     /// from Resources/Birdsong when a bird first needs one and the least used are let go; nothing is held once the car has driven for a while.
     /// The panner of the web player gives the direction; the loudness is ours, so it falls to nothing at the voice's range.
     /// </summary>
@@ -26,7 +26,11 @@ namespace Rally.World
             public ulong Seed;
             public Func<float3> Where;
             public float Range, Left;
+            /// <summary>Far voices of a still night (the owls, the night singers) fall off more slowly.</summary>
             public bool Owl;
+            /// <summary>A loop (a reeling warbler, a rasping corncrake): sounds for a whole bout, eased in and out over <see cref="Ease"/> seconds.</summary>
+            public bool Loop;
+            public float Age;
         }
 
         /// <summary>
@@ -46,6 +50,10 @@ namespace Rally.World
         readonly Dictionary<string, Clip> clips = new Dictionary<string, Clip>();   // a null value: no such sound
         readonly List<BirdLayer.Singer> near = new List<BirdLayer.Singer>();
         readonly List<BirdLayer.NightOwl> owls = new List<BirdLayer.NightOwl>();
+        readonly List<BirdLayer.NightSinger> hidden = new List<BirdLayer.NightSinger>();
+        /// <summary>Night singers that go on for minutes, at once: the others need room too.</summary>
+        public const int MaxLoops = 3, NearMaxLoops = 2;
+        const float Ease = 1.5f;
         readonly HashSet<string> told = new HashSet<string>();
         double last = double.NaN;
         float level, silent, listening;
@@ -75,14 +83,14 @@ namespace Rally.World
             foreach (var v in voices)
             {
                 if (v.Left <= 0f) continue;
-                v.Left -= dt;
+                v.Left -= dt; v.Age += dt;
                 if (v.Left <= 0f) { Stop(v); continue; }
                 Put(v, at, turn);
             }
             if (!(seconds >= last && seconds - last < 2.0)) { last = seconds; return; }   // the first time, or the clock was set
             chorus = BirdSong.Chorus(time);
             if (seconds - last < Tick * (1f - 0.5f * chorus)) return;
-            if (!Hoot(birds, at, turn, last, seconds, time, OwlSong.Calm(cloud, time.PrecipMmH, time.Fog, windMs))) Begin(birds, at, turn, last, seconds, time);
+            if (!Hoot(birds, at, turn, last, seconds, time, OwlSong.Calm(cloud, time.PrecipMmH, time.Fog, windMs)) && !Skulk(birds, at, turn, last, seconds, time)) Begin(birds, at, turn, last, seconds, time);
             last = seconds;
         }
 
@@ -93,7 +101,8 @@ namespace Rally.World
             foreach (var s in near) { string n = BirdRules.Name(s.Species); kinds.TryGetValue(n, out int k); kinds[n] = k + 1; }
             string here = ""; foreach (var kv in kinds) here += $" {kv.Key} {kv.Value},";
             string night = ""; foreach (var o in owls) night += $" {BirdRules.Name(o.Kind)},";
-            RallyLog.Info(FormattableString.Invariant($"birdsong: listening, level {level:0.00}, sun {time.SunDeg:0}, cloud {cloud:0.0}, rain {time.PrecipMmH:0.0} mm/h, wind {windMs:0.0} m/s, clock {seconds:0.00} after {last:0.00}, birds in hearing {near.Count}:{here} owls within 3 km {owls.Count}:{night} {squares} squares looked at"));
+            string skulk = ""; foreach (var h in hidden) skulk += $" {h.Kind},";
+            RallyLog.Info(FormattableString.Invariant($"birdsong: listening, level {level:0.00}, sun {time.SunDeg:0}, cloud {cloud:0.0}, rain {time.PrecipMmH:0.0} mm/h, wind {windMs:0.0} m/s, clock {seconds:0.00} after {last:0.00}, birds in hearing {near.Count}:{here} owls within 3 km {owls.Count}:{night} {squares} squares looked at, hidden night singers {hidden.Count}:{skulk}"));
         }
 
         void Begin(BirdLayer birds, float3 at, quaternion turn, double from, double to, in BirdTime time)
@@ -139,9 +148,35 @@ namespace Rally.World
             return false;
         }
 
+        /// <summary>The corncrake, the crakes, the reeling and the chattering warblers, the thrush nightingale and the nightjar: from the place each has this night, heard and never seen.</summary>
+        bool Skulk(BirdLayer birds, float3 at, quaternion turn, double from, double to, in BirdTime time)
+        {
+            birds.NightSingers(FloatingOrigin.ToUtm(at), time.Local, hidden);
+            if (hidden.Count == 0 || Sounding >= Most) return false;
+            int loops = 0; foreach (var v in voices) if (v.Left > 0f && v.Loop) loops++;
+            foreach (var h in hidden)
+            {
+                bool loop = NightSong.Loops(h.Kind);
+                float range = NightSong.Range(h.Kind);
+                if ((loop && loops >= (Near ? NearMaxLoops : MaxLoops)) || Calling(h.Seed) || math.distance(FloatingOrigin.ToWorld(h.At, h.Y), at) >= range) continue;
+                float share = NightSong.Hours(h.Kind, time.SunDeg, time.Local.Month) * NightSong.Season(h.Kind, Rally.Core.Proj.ToLatLon(h.At).Lat, h.SeaM, time.Local);
+                if (!NightSong.Singing(h.Kind, h.Seed, to, share, out float left) || (loop ? left < 2f * Ease : !BirdSong.Begins(h.Seed, NightSong.Every(h.Kind), 0.9f, from, to))) continue;
+                var clip = Take(h.Kind + "_song");
+                if (clip == null) continue;
+                return Sing(h, clip, at, turn, loop ? left : 0f);
+            }
+            return false;
+        }
+
+        bool Sing(BirdLayer.NightSinger h, Clip clip, float3 at, quaternion turn, float loopFor)
+        {
+            Play(h.Seed, () => FloatingOrigin.ToWorld(h.At, h.Y), NightSong.Range(h.Kind), true, clip, at, turn, loopFor);
+            return true;
+        }
+
         bool Calling(ulong seed) { foreach (var v in voices) if (v.Left > 0f && v.Seed == seed) return true; return false; }
 
-        void Play(ulong seed, Func<float3> where, float range, bool owl, Clip clip, float3 at, quaternion turn)
+        void Play(ulong seed, Func<float3> where, float range, bool owl, Clip clip, float3 at, quaternion turn, float loopFor = 0f)
         {
             Voice free = null;
             foreach (var v in voices) if (v.Left <= 0f) { free = v; break; }
@@ -157,7 +192,8 @@ namespace Rally.World
             free.Seed = seed; free.Where = where; free.Range = range; free.Owl = owl;
             free.Source.clip = clip.Audio;
             free.Source.pitch = clip.Speed * (0.98f + 0.04f * BirdRules.Unit(BirdRules.Hash(seed, 3)));   // two of a kind are not the same bird
-            free.Left = clip.Audio.length / free.Source.pitch + 0.1f;
+            free.Loop = free.Source.loop = loopFor > 0f; free.Age = 0f;
+            free.Left = free.Loop ? loopFor : clip.Audio.length / free.Source.pitch + 0.1f;
             Put(free, at, turn);
             free.Source.Play();
             if (told.Add(clip.Audio.name)) RallyLog.Info(FormattableString.Invariant($"birdsong: {clip.Audio.name}, {math.distance(where(), at):0} m away"));
@@ -168,7 +204,7 @@ namespace Rally.World
             var bird = v.Where();
             v.Source.transform.position = at + math.mul(turn, Heard(math.mul(math.conjugate(turn), bird - at)));
             float d = math.distance(bird, at);
-            v.Source.volume = Master * level * (v.Owl ? OwlSong.Gain(d, v.Range) : BirdSong.Gain(d, v.Range));
+            v.Source.volume = Master * level * (v.Loop ? math.saturate(math.min(v.Age, v.Left) / Ease) : 1f) * (v.Owl ? OwlSong.Gain(d, v.Range) : BirdSong.Gain(d, v.Range));
         }
 
         /// <summary>The direction (1 m, as the listener is turned) a bird is played from: never wholly in one ear.</summary>
