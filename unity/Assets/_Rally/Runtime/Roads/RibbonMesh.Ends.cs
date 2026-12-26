@@ -148,10 +148,12 @@ namespace Rally.Roads
                 sh.y = kerb.y - (RoadConstants.SurfaceLift(0, half) - RoadConstants.RoadRibbonLift);
                 if (k == 0) { kerb = pos; sh = posSh; } else if (k == EndArc) { kerb = neg; sh = negSh; }
                 var dir = math.normalizesafe(new float2(sh.x - centre.x, sh.z - centre.z), outward);
+                int ring = nv;
                 V(ref verts[nv++], kerb, 0);
                 V(ref verts[nv++], sh, -shoulder);
                 // The turn's first and last foot are the side skirts' own, so nothing stands open between them.
                 V(ref verts[nv++], k == 0 ? verts[row + 5].Pos : k == EndArc ? verts[row].Pos : sh + new float3(dir.x * SkirtOut, -math.lerp(SkirtDrop, EndDrop, sin), dir.y * SkirtOut), -shoulder - SkirtOut);
+                if (wGround != null) for (int j = 0; j < 3; j++) verts[ring + j].Normal.y = 1 + WholeEdge(sh, sh + new float3(dir.x, 0, dir.y) * SkirtOut, origin);
             }
             var up = new float3(0, 1, 0);
             Tri(verts, idx, c, c + 1, c + 1 + 3 * EndArc, up);   // between the row and the fan's middle: next to nothing, but no crack where a taper has moved the row

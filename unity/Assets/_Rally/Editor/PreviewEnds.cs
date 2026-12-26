@@ -50,6 +50,7 @@ namespace Rally.Editor
             var gapAt = new float[ends.Count]; var edgeAt = new string[ends.Count];
             long verts = 0, tris = 0, edges = 0; int side = 0, deck = 0; float sideWorst = 0;
             var sides = new List<(float gap, double2 p, string tag)>();
+            int rims = 0, slits = 0; var slitAt = new List<(float gap, double2 p)>();   // the shoulder's edge, and where its ragged rim stands over lower ground: one sees between it and the skirt
             // The drawn roads as probes: their triangles by 4 m squares (colliders of a town's meshes take a quarter of an hour to make).
             var tops = new List<(float3 a, float3 b, float3 c)>(); var square = new Dictionary<(int, int), List<int>>();
             foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
@@ -86,6 +87,18 @@ namespace Rally.Editor
                 if (mf.GetComponent<Renderer>().bounds.SqrDistance(new Vector3(0, mf.GetComponent<Renderer>().bounds.center.y, 0)) > EndSurveyM * EndSurveyM) continue;   // the tiles round the start
                 var m = mf.sharedMesh; var v = m.vertices; var uv3 = new List<Vector2>(); m.GetUVs(3, uv3); var o = mf.transform.position;
                 verts += v.Length;
+                var nor = m.normals; var uv0 = m.uv; var uv1 = new List<Vector2>(); m.GetUVs(1, uv1);
+                for (int i = 0; i < v.Length; i++)
+                {
+                    float half = uv1[i].x % 16; int code = (int)(uv1[i].x / 16);
+                    if (uv1[i].y != 0 || (code & RoadMarkings.KerbBit) != 0 || uv3[i].y > 0 || math.abs(math.abs(uv0[i].x - 0.5f) * 2 * half - half - RoadConstants.ShoulderOf(half)) > 0.02f) continue;
+                    var w = v[i] + o; var out2 = math.normalizesafe(((float3)w).xz - (i + 1 < v.Length && uv0[i].x < 0 ? ((float3)(v[i + 1] + o)).xz : ((float3)(v[i - 1] + o)).xz));
+                    if (math.lengthsq(((float3)w).xz) > EndSurveyM * EndSurveyM) continue;
+                    rims++;
+                    var u = FloatingOrigin.ToUtm(((float3)w).xz + out2 * 0.1f); float lower = w.y - world.CarvedHeightAt(u);
+                    if (lower < 0.15f || nor[i].magnitude > 1.6f) continue;
+                    slits++; slitAt.Add((lower, new double2(u.E, u.N)));
+                }
                 var ids = new Dictionary<(int, int, int), int>(v.Length); var id = new int[v.Length];
                 for (int i = 0; i < v.Length; i++) { var k = ((int)math.round(v[i].x * 200), (int)math.round(v[i].y * 200), (int)math.round(v[i].z * 200)); if (!ids.TryGetValue(k, out id[i])) ids[k] = id[i] = ids.Count; }
                 var once = new Dictionary<long, (int n, int a, int b, int c)>(LongKeys.Comparer);
@@ -133,10 +146,11 @@ namespace Rally.Editor
             int blind = ends.Count(e => e.round), open = gapAt.Count(g => g > 0.02f), openBlind = 0;
             for (int i = 0; i < ends.Count; i++) if (ends[i].round && gapAt[i] > 0.02f) openBlind++;
             var sb = new StringBuilder();
-            sb.Append(FormattableString.Invariant($"ends: {ends.Count} ({blind} blind), open over 2 cm: {open} ({openBlind} blind); open edges elsewhere (sides, junctions, car parks, paths): {side} of {edges}, worst {sideWorst:0.00} m; on bridges {deck}; ribbons {verts} vertices {tris} triangles; closed {(RibbonMesh.CloseEnds ? "yes" : "no")}\n"));
+            sb.Append(FormattableString.Invariant($"ends: {ends.Count} ({blind} blind), open over 2 cm: {open} ({openBlind} blind); open edges elsewhere (sides, junctions, car parks, paths): {side} of {edges}, worst {sideWorst:0.00} m; on bridges {deck}; shoulder edges {rims}, with a gap to the skirt {slits}; ribbons {verts} vertices {tris} triangles; closed {(RibbonMesh.CloseEnds ? "yes" : "no")}\n"));
             foreach (int i in Enumerable.Range(0, ends.Count).Where(i => gapAt[i] > 0.02f).OrderByDescending(i => gapAt[i]).Take(60))
                 sb.Append(FormattableString.Invariant($"  end {gapAt[i]:0.00} m at {LL(ends[i].at)} way {ends[i].way} {(world.Roads as RoadGraph)?.KindOf(ends[i].way)} half {ends[i].half:0.0} {(ends[i].round ? "blind" : "cut")} edge {edgeAt[i]}\n"));
             foreach (var s in sides.OrderByDescending(s => s.gap).Take(40)) sb.Append(FormattableString.Invariant($"  edge {s.gap:0.00} m at {LL(s.p)} tag {s.tag}\n"));
+            foreach (var s in slitAt.OrderByDescending(s => s.gap).Take(20)) sb.Append(FormattableString.Invariant($"  rim {s.gap:0.00} m over the ground at {LL(s.p)}\n"));
             File.WriteAllText(Path.Combine(outDir, "ends.txt"), sb.ToString());
             Debug.Log(FormattableString.Invariant($"PreviewShots survey {watch.Elapsed.TotalSeconds:0} s"));
             Debug.Log("PreviewShots " + sb.ToString().Split('\n')[0]);
