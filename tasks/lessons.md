@@ -2624,3 +2624,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   "fixes" on top of it changed nothing for a player who starts with LEARNER on, which is everybody. The car stood at the same house corner in every test drive.
 - Rule: a new hook is wired in the one method that makes the object (`GuideCar`, called by `SpawnCar` and by the switch), and the game's own log says whether it works (`goes on 1/0/NOT WIRED`).
 - Rule: when a fix leaves a test drive's fault unchanged, first prove that the new code runs there, before improving it.
+
+## 2026-12-26 — parked cars: a survey of zeros over ground that was one flat height
+- The first survey outside Unity had "0 faults" in seven places and no cars at all in two. Its reader asked the terrain cell in metres where it wants samples, so every place had one height, and its road network was built from the first tile's ways only.
+  The two empty places gave it away. Rule: before a survey counts, print a few of its inputs (heights over 500 m, roads found of roads asked); a strange zero is a fault of the survey until shown otherwise.
+- `Utm33` has no `Equals` of its own: comparing two with it boxes, 200 bytes a frame. Compare E and N.

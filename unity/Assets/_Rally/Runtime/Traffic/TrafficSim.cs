@@ -427,6 +427,7 @@ namespace Rally.Traffic
             var group = van ? VehicleSheet.Vans : VehicleSheet.Cars;
             var type = VehicleSheet.Pick(group, r.NextFloat());
             int ti = System.Array.IndexOf(VehicleSheet.All, type);
+            if (type.WhiteShare <= 0 || r.NextFloat() >= type.WhiteShare) r.NextFloat();   // the paint was drawn here until 2026-12-26 (VehicleSheet.Paint now): the rest of the draw, and so how everybody drives, stays as it was
             float limit = Net.KmhOf(l) / 3.6f;
             float v0 = math.min(limit, Net.Profile(l)[math.min((int)(s / TrafficNet.ProfileStep), Net.Profile(l).Length - 1)]);
             Cars[slot] = new TrafficCar
