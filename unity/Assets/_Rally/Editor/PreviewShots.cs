@@ -530,6 +530,7 @@ namespace Rally.Editor
             if (worksShots) { WorksPlan(rig); return; }   // -previewWorks (PreviewWorks.cs)
             if (stageSpec != null) { StageShots(rig); game.StartEngine(); return; }
             if (timesSpec != null) { TimeShots(rig, c, fwd); return; }
+            if (endSurvey) { EndReport(rig); return; }   // PreviewEnds.cs (and -previewRoadLook's pictures after its own)
             if (roadLookSpec != null) { RoadLookShots(rig); return; }
             if (scenerySpec != null) { SceneryShots(rig, c, fwd, hillDir); return; }
             if (damageShots) { DamageShots(); return; }
@@ -543,7 +544,6 @@ namespace Rally.Editor
             if (profileSurvey) { ProfileReport(); if (!tyreSurvey && !embankSurvey) return; }
             if (asphaltSurvey) { AsphaltReport(); if (!tyreSurvey) { Finish(0); return; } }   // PreviewAsphalt.cs
             if (tyreSurvey) { TyreReport(); return; }
-            if (endSurvey) { EndReport(rig); return; }   // PreviewEnds.cs
             if (embankSurvey) { EmbankReport(); return; }
             if (signSurvey) { SignReport(); return; }
             if (houseShots) { HouseShots(c); return; }
