@@ -50,6 +50,12 @@ namespace Rally.World
                 return data;
             }
         }
+        /// <summary>The table the drawn tracks follow (Roads/RailTracks sets it with the game's world); null: none.</summary>
+        public static RailLines InUse;
+
+        /// <summary>A train's track lies under a place in the open, or less than <paramref name="clear"/> m from its sleepers: no fence, stone or pole there.</summary>
+        public static bool OnBed(double2 p, double clear) => InUse != null && InUse.Nearest(p, default, 1.3 + clear, out int link, out float s, out _) && InUse.KindAt(link, s) != Tunnel;
+
         /// <summary>The timetable read with it.</summary>
         public readonly TrainTable Table;
 

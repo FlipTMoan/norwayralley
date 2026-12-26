@@ -58,7 +58,7 @@ namespace Rally.Editor
 
         static void TrainSurvey()
         {
-            var t = game.Trains; if (t == null) return; var rail = t.Clock.Rail; int n = 0, off = 0, buried = 0, high = 0, undrawn = 0; float worst = 0; var sb = new StringBuilder(); var legs = new HashSet<int>();
+            var t = game.Trains; if (t == null) return; var rail = t.Clock.Rail; int n = 0, off = 0, buried = 0, high = 0, undrawn = 0; float worst = 0; int trees = 0; var hits = new Unity.Collections.NativeList<TreeHit>(16, Unity.Collections.Allocator.Persistent); var sb = new StringBuilder(); var legs = new HashSet<int>();
             foreach (var p in t.Clock.Table.Patterns)
                 foreach (var leg in p.Legs)
                     for (int i = 0; i < leg.State.Length; i++)
@@ -71,12 +71,13 @@ namespace Rally.Editor
                             float along = (leg.State[i] & 1) != 0 ? leg.At[i] + s : leg.At[i + 1] - s; var at = t.Track(leg, along, out float y, out _, out _); var xz = FloatingOrigin.ToWorldXZ(new Utm33(at.x, at.y));
                             float drawn = kind == RailLines.Bridge ? rail.Height(link, s) + RailTracks.Top : RailMesh.SurfaceY(t.Roads, at), ground = world.CarvedHeightAt(new Utm33(at.x, at.y)); n++;
                             var ll = Proj.ToLatLon(new Utm33(at.x, at.y)); void Say(string what, float by) { if (sb.Length < 60000) sb.AppendLine(FormattableString.Invariant($"{what} {by:0.00} m at {ll.Lat:0.00000},{ll.Lon:0.00000} link {link} {(kind == RailLines.Bridge ? "bridge" : "ground")}")); }
+                            hits.Clear(); world.Trees.Query(xz, 2.2f, hits); trees += hits.Length; if (hits.Length > 0) Say("tree on the bed", math.distance(FloatingOrigin.ToWorldXZ(new Utm33(hits[0].Position.x, hits[0].Position.y)), xz));
                             if (float.IsNaN(drawn)) { undrawn++; Say("no track drawn", 0); continue; }
                             float d = y - RailMesh.RailTop - drawn; worst = math.max(worst, math.abs(d)); if (math.abs(d) > 0.5f) { off++; Say("train off the drawn track", d); }
                             if (ground > y + 0.3f) { buried++; Say("ground over the rails", ground - y); } else if (kind == RailLines.Ground && ground < y - 1.5f) { high++; Say("ground under the bed", y - ground); }
                         }
                     }
-            string head = FormattableString.Invariant($"trains' tracks in the loaded tiles: {n} places 10 m apart; train more than 0.5 m off the drawn track {off} (worst {worst:0.00}), no track drawn {undrawn}, ground over the rails {buried}, ground 1.5 m and more under the bed {high}");
+            string head = FormattableString.Invariant($"trains' tracks in the loaded tiles: {n} places 10 m apart; train more than 0.5 m off the drawn track {off} (worst {worst:0.00}), no track drawn {undrawn}, ground over the rails {buried}, ground 1.5 m and more under the bed {high}, trees within 2.2 m {trees}"); hits.Dispose();
             Debug.Log("PreviewShots: trains: " + head); File.WriteAllText(Path.Combine(outDir, "trains.txt"), head + "\n" + sb);
             sb.Clear(); foreach (var c in game.Crossings.All) { var ll = Proj.ToLatLon(new Utm33(c.At.x, c.At.y)); sb.AppendLine(FormattableString.Invariant($"crossing {c.Site} kind {c.Kind} at {ll.Lat:0.00000},{ll.Lon:0.00000} half {c.Half:0.0} arm {c.Arm:0.0} {(c.Plant.Use == LevelCrossings.Use ? "ours" : "NVDB's lamps")}")); }
             File.WriteAllText(Path.Combine(outDir, "crossings.txt"), sb.ToString());

@@ -17,7 +17,7 @@ namespace Rally.Roads
     {
         static RailLines lines; static readonly Dictionary<long, bool> carries = new Dictionary<long, bool>(LongKeys.Comparer);
         /// <summary>The table in use; set once when the game's world is made.</summary>
-        public static RailLines Lines { get => lines; set { lines = value; carries.Clear(); onGround.Clear(); } }
+        public static RailLines Lines { get => lines; set { lines = RailLines.InUse = value; carries.Clear(); onGround.Clear(); } }
         static readonly Dictionary<long, List<List<double2>>> onGround = new Dictionary<long, List<List<double2>>>(LongKeys.Comparer);
 
         /// <summary>The bed's drawn top over the table's height (as every paved area and strip over its ground).</summary>

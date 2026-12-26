@@ -121,7 +121,7 @@ namespace Rally.Gameplay
             foreach (var c in crossings.All) if (c.Flash && c.Closed < 0.999f) bell = math.min(bell, math.distance(FloatingOrigin.ToWorldXZ(new Utm33(c.At.x, c.At.y)), ear.xz));
             float closing = float.IsNaN(trainNearWas) || dt <= 0f || math.abs(trainNearWas - distance) > 90f * dt + 1f ? 0f : (trainNearWas - distance) / dt; trainNearWas = distance;
             bool inTube = car != null && tunnelShade != null && world.TunnelAt(car.State.Pos.xz, out _);
-            trainSound.Update(distance, speed, closing, side, diesel, bell, inTube ? 0f : 1f, dt);
+            trainSound.Update(distance, speed, closing, side, diesel, bell, PassingSound.Ear(car == null || car.EngineOff, inTube), dt);
         }
 
         /// <summary>After the car moved: a train is solid. It takes no notice; the car gets its speed, once per contact, and is pushed out of the way.</summary>
