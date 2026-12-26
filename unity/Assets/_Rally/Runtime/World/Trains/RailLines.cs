@@ -70,8 +70,8 @@ namespace Rally.World
                 double x = le, y = ln; double2 d = new double2(r.Z(), r.Z()); x += d.x; y += d.y; Add(x, y); d = math.normalize(d);
                 for (int k = 2; k < l.Count; k++)
                 {
-                    double f = r.U() * 8, g = r.Z(); var s = d * f + new double2(-d.y, d.x) * g;
-                    x += s.x; y += s.y; Add(x, y); d = math.normalize(s);
+                    double f = r.U() * (k == l.Count - 1 ? 1 : 8), g = r.Z(); var s = d * f + new double2(-d.y, d.x) * g;
+                    x += s.x; y += s.y; Add(x, y); d = math.normalizesafe(s, d);
                 }
                 void Add(double ax, double ay) { e.Add((int)math.round(ax * 16)); n.Add((int)math.round(ay * 16)); }
                 e[l.First] = le * 16; n[l.First] = ln * 16;   // kept in 1/16 of the step: the reader's rounding never shows
@@ -187,7 +187,7 @@ namespace Rally.World
             return link >= 0;
         }
 
-        /// <summary>Do trains of the timetable run on this OSM track? (most of its length lies on a link of the table)</summary>
+        /// <summary>Do trains of the timetable run on this OSM track? (most of its length, or 45 m of it, lies on a link of the table)</summary>
         public bool Carries(List<Utm33> nodes)
         {
             if (nodes == null || nodes.Count < 2) return false;
@@ -197,7 +197,7 @@ namespace Rally.World
                 double2 a = new double2(nodes[i].E, nodes[i].N), b = new double2(nodes[i + 1].E, nodes[i + 1].N); double len = math.distance(a, b); if (len < 0.01) continue;
                 all += len; if (Nearest((a + b) * 0.5, (b - a) / len, Near, out _, out _, out _)) on += len;
             }
-            return on > all * 0.5;
+            return on > all * 0.5 || on > 45;   // (a way that only leaves a train's track at a switch runs along it for less)
         }
 
         /// <summary>A point of OSM's track lies within this of its link (the table's points are within 1.2 m of OSM's; two tracks lie 4 m and more apart).</summary>

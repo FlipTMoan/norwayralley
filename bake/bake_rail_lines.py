@@ -13,8 +13,8 @@ Prepare (read only, ~4 min each):
 python3 bake/bake_rail_lines.py --trains .../trains.bytes --lines rail.gpkg --points railp.gpkg --dtm .../dtm10.vrt --roads .../norway.gpkg --out .../rail.bytes [--report report.json]
 
 Format (u = LEB128 varint, z = zigzag of it): "GRLN" 1 |
- links: u n, then per link: start z,z (0.25 m, from the last link's start), u points, first step z,z (0.25 m), then per point u along (2 m) and z sideways (0.25 m) of the
-   step before; u flags (1 siding, 2 electric) | u spans, per span u kind (1 bridge, 2 tunnel) u gap u length (m) | u crossings, per crossing u gap (m) u site |
+ links: u n, then per link: start z,z (0.25 m, from the last link's start), u points, first step z,z (0.25 m), then per point u along (2 m, the last point's 0.25 m) and z sideways (0.25 m)
+   of the step before; u flags (1 siding, 2 electric) | u spans, per span u kind (1 bridge, 2 tunnel) u gap u length (m) | u crossings, per crossing u gap (m) u site |
    heights (rail_heights.py): u parts the link is divided in, then per knot u parts on z step (0.1 m), straight between them, until the last part
  sites (level crossings): u n, per site u kind (0 not known, 1 none, 2 lamps, 3 half barriers, 4 full barriers)
  ways on: per link and direction (0 against its points, 1 with them) u n, per way z (link - this link) * 2 + direction
@@ -175,10 +175,11 @@ def simple(p, tol, q=0.25):
     p = np.array(shapely.LineString(p).simplify(tol).coords) / q; a = np.round(p[0]); e = np.round(p[1] - a)
     if not e.any(): e = np.array([1.0, 0.0])
     code = [e]; out = [a, a + e]; h = e / np.hypot(*e); a = a + e
-    for v in p[2:]:
-        d = v - a; f = max(0, round((d @ h) / 8)); g = round(d[1] * h[0] - d[0] * h[1])
-        if f == 0 and g == 0: continue
-        code.append((f, g)); s = h * f * 8 + np.array([-h[1], h[0]]) * g; a = a + s; out.append(a); h = s / np.hypot(*s)
+    for i, v in enumerate(p[2:]):
+        m = 1 if i == len(p) - 3 else 8   # the last point to 0.25 m: the next link begins there
+        d = v - a; f = max(0, round((d @ h) / m)); g = round(d[1] * h[0] - d[0] * h[1])
+        if f == 0 and g == 0 and m > 1: continue
+        code.append((f, g)); s = h * f * m + np.array([-h[1], h[0]]) * g; a = a + s; out.append(a); h = s / np.hypot(*s) if s.any() else h
     return code, np.array(out) * q
 
 
