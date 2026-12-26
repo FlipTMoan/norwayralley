@@ -26,8 +26,10 @@ namespace Rally.World
         public int[] Start; public byte[] Days;
         /// <summary>Minutes each start is moved so that no two trains are in one place.</summary>
         public float[] Moved;
-        /// <summary>Per start the stations (index into <see cref="Station"/>) where it waits longer, and how many minutes, until a train that comes the other way is by; null: none.</summary>
-        public (int stop, float minutes)[][] Waits;
+        /// <summary>Per start where it waits for a train that comes the other way, in order; null: nowhere.</summary>
+        public TrainWait[][] Waits;
+        /// <summary>Per start the minutes its first track is free before it leaves, and its last one after it came in.</summary>
+        public (int before, int after)[] Free;
         /// <summary>None when the train never enters the country.</summary>
         public TrainLeg[] Legs = Array.Empty<TrainLeg>();
         /// <summary>As the timetable has it: all stations, minutes from the one before, minutes standing.</summary>
@@ -35,6 +37,9 @@ namespace Rally.World
         /// <summary>Per station of <see cref="Station"/> the platform track (station * 64 + its number there); 0 abroad.</summary>
         public long[] Place = Array.Empty<long>();
     }
+
+    /// <summary>A wait for another train: at a stop (index into <see cref="TrainPattern.Station"/>), or <see cref="Metres"/> past it in a passing loop, and how many minutes.</summary>
+    public struct TrainWait { public int Stop; public float Metres, Minutes; }
 
     /// <summary>Where a train is: on which leg, how far its middle is along it, how fast (m/s), and the stop it stands at or runs to.</summary>
     public struct TrainPose { public int Leg; public double S; public float V; public bool Stands; public int Stop; }
@@ -68,7 +73,7 @@ namespace Rally.World
                 var p = new TrainPattern { Index = i, Line = r.U() }; int n = r.U();
                 p.RawStation = new int[n]; p.Run = new int[n]; p.Dwell = new int[n]; p.RawStation[0] = r.U();
                 for (int k = 1; k < n; k++) { p.RawStation[k] = r.U(); p.Run[k] = r.U(); p.Dwell[k] = r.U(); }
-                p.Start = new int[r.U()]; p.Days = new byte[p.Start.Length]; p.Moved = new float[p.Start.Length]; p.Waits = new (int, float)[p.Start.Length][]; int t = 0;
+                p.Start = new int[r.U()]; p.Days = new byte[p.Start.Length]; p.Moved = new float[p.Start.Length]; p.Waits = new TrainWait[p.Start.Length][]; p.Free = new (int, int)[p.Start.Length]; int t = 0;
                 for (int k = 0; k < p.Start.Length; k++) { t += r.U(); p.Start[k] = t; p.Days[k] = (byte)r.U(); }
                 Patterns[i] = p;
             }
@@ -134,8 +139,9 @@ namespace Rally.World
             // the timetable's whole minutes put trains inside each other on a busy line: moved apart, or held at a station before a single track (bake_rail_lines.dispatch)
             foreach (var p in Patterns) if (p.Legs.Length > 0) for (int k = 0; k < p.Moved.Length; k++)
                     {
-                        p.Moved[k] = r.Z() * 0.5f; int m = r.U(); if (m == 0) continue;
-                        p.Waits[k] = new (int, float)[m]; for (int j = 0; j < m; j++) p.Waits[k][j] = (r.U() + (p.FromAbroad ? 1 : 0), r.U() * 0.5f);
+                        p.Moved[k] = r.Z() * 0.5f; int m = r.U(); if (m > 0) p.Waits[k] = new TrainWait[m];
+                        for (int j = 0; j < m; j++) p.Waits[k][j] = new TrainWait { Stop = r.U() + (p.FromAbroad ? 1 : 0), Metres = r.U() * 10f, Minutes = r.U() * 0.5f };
+                        p.Free[k] = (r.U(), r.U());
                     }
         }
 
@@ -166,18 +172,52 @@ namespace Rally.World
         static int LegOf(TrainPattern p, int k) { int l = 0; while (l + 1 < p.Legs.Length && k > p.Legs[l + 1].First) l++; return l; }
 
         /// <summary>Where the middle of a train <paramref name="half"/> m long to each end is, <paramref name="t"/> minutes after its start (before: at its first station, after: at its last).</summary>
-        public static TrainPose Pose(TrainPattern p, double t, float half)
+        public static TrainPose Pose(TrainPattern p, double t, float half) => Pose(p, p.Arrive, p.Leave, null, t, half);
+
+        /// <summary>As <see cref="Pose(TrainPattern, double, float)"/> with a train's own times (<see cref="Work"/>).</summary>
+        internal static TrainPose Pose(TrainPattern p, float[] arrive, float[] leave, LoopStop[] loops, double t, float half)
         {
             int n = p.Station.Length, k = 1;
-            if (t <= p.Leave[0]) return Standing(p, 0, 0, half);
-            if (t >= p.Arrive[n - 1]) return Standing(p, n - 1, p.Legs.Length - 1, half);
-            int lo = 0, hi = n - 1; while (hi - lo > 1) { int m = (lo + hi) >> 1; if (p.Leave[m] <= t) lo = m; else hi = m; }
+            if (t <= leave[0]) return Standing(p, 0, 0, half);
+            if (t >= arrive[n - 1]) return Standing(p, n - 1, p.Legs.Length - 1, half);
+            int lo = 0, hi = n - 1; while (hi - lo > 1) { int m = (lo + hi) >> 1; if (leave[m] <= t) lo = m; else hi = m; }
             k = lo + 1;   // left stop lo, not yet left stop k
             int l = LegOf(p, k);
-            if (t >= p.Arrive[k]) return Standing(p, k, t > (p.Arrive[k] + p.Leave[k]) * 0.5f ? LegOf(p, math.min(n - 1, k + 1)) : l, half);
+            if (t >= arrive[k]) return Standing(p, k, t > (arrive[k] + leave[k]) * 0.5f ? LegOf(p, math.min(n - 1, k + 1)) : l, half);
             var leg = p.Legs[l];
-            float a = Fit(p, leg, k - 1, half), b = Fit(p, leg, k, half), D = b - a, T = (p.Arrive[k] - p.Leave[k - 1]) * 60f, x = (float)((t - p.Leave[k - 1]) * 60);
+            float a = Fit(p, leg, k - 1, half), b = Fit(p, leg, k, half), D = b - a, T = (arrive[k] - leave[k - 1]) * 60f, x = (float)((t - leave[k - 1]) * 60);
+            if (loops != null) foreach (var w in loops) if (w.From == lo) return Held(p, k, w, T / 60f, x / 60f, half);
             Run(D, T, x, out float s, out float v);
+            return new TrainPose { Leg = l, S = (double)a + s, V = v, Stop = k };
+        }
+
+        /// <summary>The minutes to a stop <paramref name="x"/> metres into a run of D metres in T minutes, and from it on (bake_rail_lines.halves has the same).</summary>
+        static (float one, float two) Halves(float D, float T, float x) => (math.max(MinSeconds(x) / 60f, T * x / D + 0.15f), math.max(MinSeconds(D - x) / 60f, T * (D - x) / D + 0.15f));
+
+        /// <summary>A stop in a passing loop on the way from stop <see cref="From"/>: metres on from it, the minutes to it and from it to the next stop.</summary>
+        internal struct LoopStop { public int From; public float Metres, One, Two; }
+
+        /// <summary>A train's own times where it waits for others: later at each station it waits at, as fast as it can (8 % and 6 s under its best) until it is on time again
+        /// (bake_rail_lines.timeline has the same).</summary>
+        internal static (float[] arrive, float[] leave, LoopStop[] loops) Work(TrainPattern p, TrainWait[] waits)
+        {
+            int n = p.Station.Length; var arrive = new float[n]; var leave = new float[n]; var loops = new List<LoopStop>(); float ready = float.MinValue; arrive[0] = p.Arrive[0];
+            for (int k = 0; k + 1 < n; k++)
+            {
+                float go = math.max(p.Leave[k], ready), T = p.Arrive[k + 1] - p.Leave[k], D = Metres(p, k + 1), metres = 0, extra = 0;
+                foreach (var w in waits) if (w.Stop == k) { if (w.Metres == 0f) go += w.Minutes; else { metres = w.Metres; extra = w.Minutes; } }
+                float late = go - p.Leave[k], run = late <= 0f ? T : math.max(math.min(T, MinSeconds(D) / 60f * 1.08f + 0.1f), T - late);
+                if (metres > 0f) { var (one, two) = Halves(D, run, metres); loops.Add(new LoopStop { From = k, Metres = metres, One = one, Two = two }); run = math.max(run + extra, one + two); }
+                leave[k] = go; arrive[k + 1] = go + run; ready = arrive[k + 1] + MinDwell;
+            }
+            leave[n - 1] = arrive[n - 1]; return (arrive, leave, loops.Count > 0 ? loops.ToArray() : null);
+        }
+
+        /// <summary>The run to stop k in <paramref name="T"/> minutes with a stop in a loop, <paramref name="x"/> minutes after it left the stop before.</summary>
+        static TrainPose Held(TrainPattern p, int k, in LoopStop at, float T, float x, float half)
+        {
+            int l = LegOf(p, k); var leg = p.Legs[l]; float a = Fit(p, leg, k - 1, half), D = Fit(p, leg, k, half) - a, X = math.clamp(leg.StopS[k - 1 - leg.First] + at.Metres - a, 1f, D - 1f), s, v;
+            if (x < at.One) Run(X, at.One * 60f, x * 60f, out s, out v); else if (x < T - at.Two) { s = X; v = 0f; } else { Run(D - X, at.Two * 60f, (x - T + at.Two) * 60f, out s, out v); s += X; }
             return new TrainPose { Leg = l, S = (double)a + s, V = v, Stop = k };
         }
 

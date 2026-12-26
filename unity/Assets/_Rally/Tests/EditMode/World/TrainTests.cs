@@ -109,11 +109,23 @@ namespace Rally.Tests.Edit
         [Test]
         public void AWaitHoldsTheTrainAtItsStation()
         {
-            var p = Find("R45", "Flåm", "Myrdal", 540); var on = new TrainRun { Pattern = p, Start = 540, Consist = TrainSets.All[TrainSets.VyFlam] }; var held = new TrainRun { Pattern = p, Start = 540, Consist = on.Consist, Waits = new[] { (3, 2f) } };
+            var p = Find("R45", "Flåm", "Myrdal", 540); var on = new TrainRun { Pattern = p, Start = 540, Consist = TrainSets.All[TrainSets.VyFlam] }; var held = new TrainRun { Pattern = p, Start = 540, Consist = on.Consist, Waits = new[] { new TrainWait { Stop = 3, Minutes = 2f } } };
             double leave = p.Leave[3]; Assert.AreEqual(on.Pose(leave - 1).S, held.Pose(leave - 1).S, 0.01); Assert.IsTrue(held.Pose(leave + 1.9).Stands); Assert.AreEqual(3, held.Pose(leave + 1.9).Stop);
-            Assert.AreEqual(on.Pose(leave + 3).S, held.Pose(leave + 5).S, 0.01); Assert.AreEqual(on.End + 2, held.End, 1e-4);
-            int waits = 0; float most = 0; foreach (var q in Table.Patterns) foreach (var w in q.Waits) if (w != null) { waits++; float all = 0; foreach (var (_, m) in w) all += m; most = math.max(most, all); }
-            Assert.Greater(waits, 50); Assert.LessOrEqual(most, 8f);
+            Assert.IsFalse(held.Pose(leave + 2.1).Stands); Assert.That(held.Arrive[4] - p.Arrive[4], Is.InRange(0.2f, 2f), "late, but catching up"); Assert.LessOrEqual(held.End, on.End + 2);
+            // in a passing loop on the way: it brakes, stands, runs on, and comes in that much later without a jump
+            float D = TrainTable.Metres(p, 4); var loop = new TrainRun { Pattern = p, Start = 540, Consist = on.Consist, Waits = new[] { new TrainWait { Stop = 3, Metres = math.round(D * 0.05f) * 10f, Minutes = 3f } } };
+            double last = loop.Pose(leave).S; bool stood = false; for (double t = leave; t < p.Arrive[4] + 3.2; t += 1.0 / 60) { var q = loop.Pose(t); Assert.GreaterOrEqual(q.S, last - 0.05); Assert.Less(q.S - last, 62); stood |= t > leave + 0.3 && t < p.Arrive[4] + 2.5 && q.V == 0; last = q.S; }
+            Assert.IsTrue(stood); Assert.AreEqual(on.Pose(p.Arrive[4] + 0.01).S, loop.Pose(loop.Arrive[4] + 0.01).S, 0.5); Assert.AreEqual(p.Arrive[4] + 3f, loop.Arrive[4], 0.6f);
+            int waits = 0; float most = 0; foreach (var q in Table.Patterns) foreach (var w in q.Waits) if (w != null) { waits++; float all = 0; foreach (var x in w) all += x.Minutes; most = math.max(most, all); }
+            Assert.Greater(waits, 50); Assert.LessOrEqual(most, 22f);
+        }
+
+        /// <summary>The waits for each other cost little: half the stops to the minute, 95 % within eight.</summary>
+        [Test]
+        public void TrainsKeepNearTheTimetable()
+        {
+            var l = new List<float>(); foreach (var r in Clock.Day(1)) for (int k = 1; k < r.Arrive.Length; k++) { Assert.GreaterOrEqual(r.Arrive[k], r.Leave[k - 1]); l.Add(math.abs(r.Arrive[k] - r.Pattern.Arrive[k])); }
+            l.Sort(); Assert.Less(l[l.Count / 2], 0.5f); Assert.Less(l[l.Count * 95 / 100], 8f); Assert.Less(l[l.Count - 1], 25f);
         }
 
         [Test]
@@ -228,7 +240,7 @@ namespace Rally.Tests.Edit
                     for (int i = 0; i < list.Length; i += 5)
                     {
                         if (list[i].s < leg.StopS[0] + 2500 || list[i].s > leg.StopS[leg.StopS.Length - 1] - 500) continue;
-                        double a = r.Pattern.Leave[leg.First], b = r.End;
+                        double a = r.Leave[leg.First], b = r.End;
                         for (int k = 0; k < 24; k++) { double m = (a + b) * 0.5; var q = r.Pose(m); if (q.Leg > l || q.Leg == l && q.S + half >= list[i].s) b = m; else a = m; }
                         TrainNow At(double t) => new TrainNow { Run = r, T = t, Pose = r.Pose(t) };
                         float before = TrainClock.SecondsTo(At(b - 20.0 / 60), list[i].s, LevelCrossings.Warn);

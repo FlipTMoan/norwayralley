@@ -451,10 +451,10 @@ flowchart LR
 ```
 
 - **No national graph at run time.** The baker walks the OSM rail graph once: a Viterbi walk per pattern over the platform tracks of its stations (right-hand running, no turning back on a switch, another track
-  where two trains would stand in each other); `dispatch` then moves or holds trains so that they keep apart. The table keeps each way as choices at switches, so the game only adds up lengths.
+  where two trains would stand in each other); `dispatch` then plans who waits for whom at stations and passing loops. The table keeps each way as choices at switches, so the game only adds up lengths.
 - **The clock decides.** `TrainTable.Pose(pattern, minutes, half length)` is a closed formula (0.9 m/s² up and down, even speed between), with doubles for time and metres; a friends' room needs no messages.
 - **The drawn track.** The table's line is within 1.2 m of OSM's; `TrainView` moves every wheel onto OSM's own line and the drawn bed's height, sampled every 4 m and kept until roads are drawn again.
-- **Crossings** ask `TrainClock.SecondsTo`, which inverts the same formula: a train at a platform before the crossing closes it only when it is about to leave.
+- **Crossings** ask `TrainClock.SecondsTo`, which inverts the same formula: a train that waits before the crossing closes it only when it is about to leave.
 - **Cost**: at most 5 trains on a PC, 2 on a phone (`GameController.TrainLimits`, with QUALITY's steps), one draw call per car, 1,300–8,200 triangles a train near and about a tenth of that past 260 m.
 
 ### Unity memory in the browser (2026-11-23)

@@ -40,6 +40,10 @@ namespace Rally.World
         public const int Vy75 = 0, Vy74 = 1, Vy74Double = 2, Vy75Old = 3, Vy74Old = 4, Vy69Three = 5, Vy69Two = 6, Vy70 = 7, Vy72 = 8, VyBergen = 9, VyFlam = 10, Fly71 = 11, Fly78 = 12,
             Sj76 = 13, Sj73Blue = 14, Sj73White = 15, Sj93 = 16, SjNight = 17, SjNordland = 18, Go73 = 19, GoNight = 20, Go69 = 21, Go72 = 22, Count = 23;
 
+        /// <summary>Old and new paint side by side, as photos show them today (Vy's few red and silver sets, SJ's dark blue and white type 73); false: the newest paint only. The owner has not
+        /// answered yet (2026-12-26); this is the one place to change.</summary>
+        public const bool OldPaintToo = true;
+
         static TrainConsist[] all;
         public static TrainConsist[] All => all ??= Make();
 
@@ -128,8 +132,9 @@ namespace Rally.World
             return c;
         }
 
-        static readonly int[] vy75 = { Vy75, Vy75, Vy75, Vy75, Vy75, Vy75Old }, vy74 = { Vy74, Vy74, Vy74, Vy74, Vy74, Vy74Old }, busy = { Vy74, Vy74Double, Vy74, Vy74Double, Vy74, Vy74Old },
-            l1 = { Vy72, Vy69Three, Vy72, Vy72, Vy69Three }, l2 = { Vy72, Vy75, Vy72, Vy69Three, Vy75 }, fly = { Fly71, Fly78 }, dovre = { Sj73Blue, Sj73Blue, Sj73White };
+        const int Old75 = OldPaintToo ? Vy75Old : Vy75, Old74 = OldPaintToo ? Vy74Old : Vy74, Old73 = OldPaintToo ? Sj73Blue : Sj73White;
+        static readonly int[] vy75 = { Vy75, Vy75, Vy75, Vy75, Vy75, Old75 }, vy74 = { Vy74, Vy74, Vy74, Vy74, Vy74, Old74 }, busy = { Vy74, Vy74Double, Vy74, Vy74Double, Vy74, Old74 },
+            local = { Vy72, Vy69Three, Vy72, Vy75, Vy72, Vy72, Vy69Three, Vy75 }, fly = { Fly71, Fly78 }, dovre = { Old73, Old73, Sj73White };
         static readonly Dictionary<int, int[]> one = new Dictionary<int, int[]>();
         static int[] Only(int c) { if (!one.TryGetValue(c, out var a)) one[c] = a = new[] { c }; return a; }
 
@@ -153,8 +158,7 @@ namespace Rally.World
                 case "R45": return Only(VyFlam);
                 case "R55": return Only(Vy69Two);
                 case "RX11": return Only(Vy70);
-                case "L1": return l1;
-                case "L2": return l2;
+                case "L1": case "L2": return local;   // (they share the platforms at Spikkestad: one comes in as the one, goes out as the other)
                 case "RE10": case "RE11": return busy;
                 case "RE20": case "RX20": case "F1": return vy74;
                 default: return vy75;

@@ -344,7 +344,7 @@ namespace Rally.World
                 // the natural ground round the ring and a road's cut or ditch beside it, not one slope read at the centre (that was the
                 // carved grid's, flat on a road's band).
                 // No house on a road (owner 2026-12-16): a wall on a drivable road's carriageway or shoulder, at grade, drops the house.
-                if (OnRoadBand(ring, origin, roads)) { set.OnRoadDropped++; continue; }
+                if (OnRoadBand(ring, origin, roads) || RailLines.HousesInTheWay.Contains(poly.Id)) { set.OnRoadDropped++; continue; }
                 float low = GroundUnderRing(ring, origin, ground, roads);
                 float sink = math.max(0.4f + s * math.max(length, width) * 0.5f, h - low + 0.4f);   // foundations reach the downhill ground
                 var wall = Hex(HouseStyles.WallRgb(style));

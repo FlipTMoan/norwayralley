@@ -18,9 +18,9 @@ def wkb(g): return g[8 + [0, 32, 48, 48, 64][(g[3] >> 1) & 7]:]
 
 
 class Link:
-    __slots__ = ("i", "a", "b", "p", "s", "len", "cls", "pref", "right", "left", "spans", "ways", "electric", "crossings", "way", "kmh")
+    __slots__ = ("i", "a", "b", "p", "s", "len", "cls", "pref", "right", "left", "spans", "ways", "electric", "crossings", "way", "kmh", "loop")
     # a, b end nodes; p points; s metres along; cls 0 main 1 siding 2 crossover 3 spur, yard; pref +1 / -1 / 0; right/left: share with a main track on that side
-    # way: +1 / -1 the direction most trains use on a line of several tracks (bake_rail_lines.py), 0 any
+    # way: +1 / -1 the direction most trains use on a line of several tracks (bake_rail_lines.py), 0 any; loop: a passing loop on a single line, one track per direction
     # spans [(kind 1 bridge 2 tunnel, from, to)]; crossings [(s, node)]
 
     def at(self, s):
@@ -86,7 +86,7 @@ def load(lines, points):
             if pieces[k][3]: l.spans.append((pieces[k][3], f, len(ns) - 1))
             pr += pieces[k][2] * (1 if e else -1); m = pieces[k][3 + 3]; kmh += (float(m) if m and m.isdigit() else 80) * (len(q) - 1); l.ways.append(pieces[k][4]); el += pieces[k][5] not in (None, "no")
         l.i = len(links); l.a, l.b = ns[0], ns[-1]; l.p = xy[ns]; l.cls = pieces[k0][1]; l.pref = (pr > 0) - (pr < 0); l.electric = el * 2 >= len(chain); l.kmh = kmh / max(1, len(ns) - 1)
-        l.s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l.p, axis=0).T))]); l.len = float(l.s[-1]); l.right = l.left = l.way = 0
+        l.s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l.p, axis=0).T))]); l.len = float(l.s[-1]); l.right = l.left = l.way = 0; l.loop = False
         sp = []
         for kind, i, j in l.spans:
             a, b = float(l.s[i]), float(l.s[j])
@@ -155,6 +155,40 @@ def turns(links):
     return nx
 
 
+def loops(links, nx):
+    """Passing loops on single lines: a siding beside the main track that a train can take instead of it. Each of the two belongs to one direction, the right one: trains that meet
+    there are on different tracks, and one can wait for the other."""
+    g = Grid(links, want=lambda l: l.cls == 1); n = 0
+    def round_(m, f, by):   # from the links before m on to one after it without m, over the siding
+        ends = set(nx[(m, f)])
+        if not ends: return False
+        todo = [((k, 1 - e), 0.0, False) for k, e in nx[(m, 1 - f)]]; seen = set()
+        while todo:
+            st, d, on = todo.pop()
+            if (st, on) in seen or d > 2 * links[m].len + 900: continue
+            seen.add((st, on))
+            for q in nx[st]:
+                if q[0] == m: continue
+                w = on or q[0] == by
+                if w and q in ends: return True
+                todo.append((q, d + links[q[0]].len, w))
+        return False
+    for l in links:
+        if l.cls != 0 or not 120 < l.len < 3000 or l.left + l.right > 0.3 or l.way: continue
+        p, d = l.at(l.len / 2), l.dir(l.len / 2); best = None
+        for k in g.near(p, 21):
+            m = links[k]
+            if m.len < 120: continue
+            s, off, dist = project(m, p)
+            if not 3 < dist < 20 or s < 5 or s > m.len - 5 or abs(m.dir(s) @ d) < 0.95: continue
+            q = m.at(s) - p; right = q[0] * d[1] - q[1] * d[0] > 0; f = 1 if right else 0
+            if (best is None or dist < best[0]) and round_(l.i, f, k): best = (dist, k, f, m.dir(s) @ d > 0)
+        if best is None: continue
+        _, k, f, along = best; m = links[k]; l.way = -1 if f else 1; l.loop = True; n += 1
+        if not m.way: m.way = (1 if f else -1) * (1 if along else -1); m.loop = True
+    return n
+
+
 def cost(l, f):
     c = l.len * (1, 1.25, 1.1, 6)[l.cls] + (0, 40, 60, 300)[l.cls]
     if l.cls == 0:
@@ -162,7 +196,7 @@ def cost(l, f):
         side = l.right if f else l.left      # another main track on the train's right: it is on the wrong one
         if l.pref: side = 1 if (l.pref > 0) != bool(f) else 0
         c += l.len * 0.6 * side
-    if l.way and (l.way > 0) != bool(f): c += 1500 + min(l.len, 2000) * 8   # against everybody else's direction
+    if l.way and (l.way > 0) != bool(f): c += 900 if l.loop else 1500 + min(l.len, 2000) * 8   # against everybody else's direction
     return c
 
 

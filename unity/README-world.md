@@ -2807,10 +2807,28 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
   stands 5 minutes; one that starts stands there 10 minutes before (less when another train needs the track).
 - **Types** (`TrainSets`): `For(operator, line, night, far)` says which trains share a line's work; the seeded choice is the same for everybody. `TrainMesh` builds a car from rows along the body, a front lofted from stations
   (`FrontOf`) and flat pieces for windows, doors and stripes; the paint is in the vertices as sRGB. A new paint is a `TrainPaint`, a line in `LookOf` and, if it has stripes, a case in `Stripes`.
+- **Meetings**: the timetable does not say where trains pass on a single line. The baker gives each track of a passing loop one direction (`rail_graph.loops`) and searches a plan (`dispatch`): every trip moved by
+  half minutes, or waiting at a station or in a loop (`TrainWait`); late, it runs faster until it is on time again (`TrainTable.Work`, the same rule in the baker's `timeline`).
+- **Paint**: `TrainSets.OldPaintToo` is the one switch for old and new paint side by side.
 - **Tracks** (`Roads/RailTracks`): a way of OSM that `RailLines.Carries` gets the table's height for its bed (`RibbonMesh.AreaSurfaceY`, still pulled to a road it crosses), a deck with piers over its bridges (no pier on a road)
   and a mouth at its tunnels; sidings, crossovers and dense tiles are drawn when trains use them. Other railways are as before.
 - **Level crossings** (`Roads/LevelCrossings`): put among the tile's signal plants by `PlaceSignals`; the plant is dark until a train comes. A crossing NVDB has registered keeps its own lamps.
-- **Not done**: freight trains, catenary, doors that open, platforms; about 400 pairs of trains a weekday meet on a single line between stations and run through each other (the timetable has no passing loops; `dispatch` in the baker moves or holds trains where that helps).
+- **Budget**: within 2 % of the frame (0.3 ms of 60 frames a second); not measured yet. `GameController.TrainLimits` by DETAIL RANGE and QUALITY's step (AUTO goes down the same ladder). Far cars are 60–420 triangles, near ones
+  250–1,300; one draw call a car, near cars within the shadow distance one more per cascade.
+
+  | | trains at most | drawn to | full cars to | shadows to | mirror and glint |
+  |---|---|---|---|---|---|
+  | FULL (PC), all on | 5 | 3,000 m | 260 m | 160 m | yes |
+  | FULL, far shadows off (step 2) | 5 | 3,000 m | 260 m | 80 m | yes |
+  | FULL, full traffic off (step 3) | 3 | 3,000 m | 120 m | 80 m | no |
+  | FULL, far traffic off (step 9) | 3 | 1,000 m | 120 m | 80 m | no |
+  | NEAR (phones, tablets), all on | 2 | 900 m | 110 m | 50 m | no |
+  | NEAR, full traffic off (step 3) | 1 | 900 m | 60 m | 50 m | no |
+  | NEAR, far traffic off (step 9) | 1 | 500 m | 60 m | 50 m | no |
+  | either, shadows off (step 12) | as above | as above | as above | none | no |
+
+  Barriers are drawn to 600 m, on phones 250 m. The places of all trains are looked up twice a second (0.2–0.3 ms on a PC), those near every frame; a car's mesh and about a kilometre of track are made a frame.
+- **Not done**: freight trains, catenary, doors that open, platforms; a few trains a day still meet on a single line (counted by the baker, `dispatch`).
 - Links: `&trains=0`, `&trains=<seconds>` (the next train here passes then). Tests: `TrainTests`.
 
 ### Trout (2026-12-23, `tasks/plan_20261223_wind_and_trout.md`)

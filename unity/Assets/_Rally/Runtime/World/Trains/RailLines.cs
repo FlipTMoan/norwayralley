@@ -29,6 +29,13 @@ namespace Rally.World
         readonly int[] pe, pn; readonly float[] ps, ks, kz;
         readonly int[] wayAt, ways;
 
+        /// <summary>
+        /// Buildings (OSM way ids) that stand on a train's track where the track is the surer of the two: not drawn (Buildings). 949820484: a 31 m² garage by Bergensbanen near Dale
+        /// (60.59375, 5.81797), 4.3 m of a mapped railway bridge run through it. Left standing, their track is drawn too coarsely to say who is wrong: the house 1041647867 on Randsfjordbanen
+        /// (60.09407, 10.12733: 0.2 m from the track's middle, a point every 70 m) and the hall 1185580162 at Sarpsborg (59.28186, 11.12748: a corner of it). Station roofs and snow sheds stay.
+        /// </summary>
+        public static readonly HashSet<long> HousesInTheWay = new HashSet<long> { 949820484 };
+
         static RailLines data; static bool tried;
         /// <summary>The game's table; null when it is missing.</summary>
         public static RailLines Data
