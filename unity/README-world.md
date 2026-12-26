@@ -1699,7 +1699,8 @@ with 2 samples, 4 more for the normal. The shadow pass must draw the same ground
 Only the near ground's clipmap may say which rings there are (`Clipmap.ShareView`).
 **Streams**: `Water.BuildMeshes` still lays the ribbons on the tile's base heights (bounds, triggers); the vertex shader sets the height again: flat across, but no higher than the ground on the downhill side, never over
 its cap under a road (the vertex normal carries the way from the middle and the cap). Drawn to 1.3 km (rivers from 5 m wide: 3.5 km). Where it is steeper than ~20° the water turns white. A 16 m cell of a sloped river area
-that falls more than 24° is drawn with the streams (`SteepCell`).
+that falls more than 24° is drawn with the streams (`SteepCell`). Only where water runs into it from above (`Water.FallingWater`): the map's outline laps up
+the rock beside a river too; and none that is joined to a named fall's bed (`NatureSites.SameFallM`).
 **Waterfalls**: `SightRules.FallLine` finds the line (the mapped way, the nearest stream within 30 m, or the baked bearing), downhill, from the lip to the pool; under 3 m of drop there is none.
 
 ### Flagpoles and flag days (2026-12-12, `tasks/plan_20261212_flagpoles.md`)
