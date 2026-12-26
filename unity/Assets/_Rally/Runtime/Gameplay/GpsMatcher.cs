@@ -246,7 +246,7 @@ namespace Rally.Gameplay
             freeCost += (f.Speed > 5.5 ? FreePerFixFast : FreePerFix) * keep;
             Afresh(f, first);
             Thin();
-            Choose(first);
+            Choose(first, f.Still);
             foreach (var g in guesses) Forget(g.Step);
         }
 
@@ -363,7 +363,7 @@ namespace Rally.Gameplay
             guesses.Clear(); guesses.AddRange(next);
         }
 
-        void Choose(bool first)
+        void Choose(bool first, bool still)
         {
             GpsGuess best = null, on = null;
             foreach (var g in guesses)
@@ -377,7 +377,7 @@ namespace Rally.Gameplay
                 if (best != on && (best.Cost < on.Cost - (Kin(best, on) ? 1.5 : 4) || freeCost < on.Cost - 4)) on = best;
                 Shown = freeCost < on.Cost - 4 ? null : on;
             }
-            else Shown = best != null && best.Cost < freeCost - (first ? -0.5 : 1.5) ? best : null;
+            else Shown = best != null && best.Cost < freeCost - (first ? still ? -1.5 : -0.5 : 1.5) ? best : null;   // a car that stands at the start stands on a road more often than 10 m beside one
             // Costs from the best, and fading: what was sure a minute ago is not for ever.
             double least = math.min(freeCost, best?.Cost ?? freeCost);
             foreach (var g in guesses) g.Cost = (g.Cost - least) * Fade;
