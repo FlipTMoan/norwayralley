@@ -42,7 +42,8 @@ namespace Rally.Traffic
     /// </summary>
     public sealed class ParkedCars
     {
-        public const float PlanAhead = 90f, Drop = 70f;
+        /// <summary>Planned this far past the drawn range, and always before the verges' shrubs are planted (VergeLayer.ShrubRadius 260 m): they make room.</summary>
+        public const float PlanAhead = 90f, PlanLeast = 280f, Drop = 70f;
         public const double StepMs = 1.0, LoadingMs = 6.0;
         public const int SeatsPerFrame = 8;
         /// <summary>The snow cover from which the snowbanks stand (RoadsideWinterLayer.MinBankCover): nobody parks in one.</summary>
@@ -161,7 +162,7 @@ namespace Rally.Traffic
 
         void Scan(double2 eye, bool all)
         {
-            float plan = scene.DrawM + PlanAhead;
+            float plan = math.max(scene.DrawM + PlanAhead, PlanLeast);
             dropped.Clear();
             foreach (var c in cells.Values)
             {
@@ -235,9 +236,8 @@ namespace Rally.Traffic
             k.Bad = float.IsNaN(along + across) || twist > MaxTwist || math.abs(along) > SeatPitch * t.Wheelbase || math.abs(across) > SeatRoll * 2f * (float)track
                 || !float.IsNaN(s.Level) && math.abs((fl + fr + bl + br) * 0.25f - s.Level) > 0.35f;
             if (k.Bad) return;
-            var fwd = new Vector3((float)f.x * t.Wheelbase, along, (float)f.y * t.Wheelbase); var side = new Vector3((float)(r.x * 2 * track), across, (float)(r.y * 2 * track));
-            var up = Vector3.Cross(fwd, side).normalized;
-            k.Turn = Quaternion.LookRotation(fwd, up);
+            var fwd = math.normalize(new float3((float)f.x * t.Wheelbase, along, (float)f.y * t.Wheelbase)); var side = new float3((float)(r.x * 2 * track), across, (float)(r.y * 2 * track));
+            k.Turn = quaternion.LookRotation(fwd, math.normalize(math.cross(fwd, side)));
             // Its middle on the plane through the wheels; as deep as the wheel that hangs, so none stands in the air.
             k.Y = (fl + fr + bl + br) * 0.25f - along * (t.FrontAxleZ + t.RearAxleZ) * 0.5f / t.Wheelbase - twist - 0.01f;
         }

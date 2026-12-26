@@ -15,8 +15,8 @@ namespace Rally.Tests.Traffic
     /// <summary>Parked cars (owner 2026-12-26): when a place is taken, where a car may stand, its four wheels on the ground, nobody comes or goes in view, a hit.</summary>
     public class ParkedCarsTests
     {
-        static readonly TileKey Tile = TileKey.At(TileKind.Coarse, new Utm33(263000, 6650000));
-        static double2 O => new double2(Tile.Origin.E, Tile.Origin.N) + 600;
+        static readonly TileKey Here = TileKey.At(TileKind.Coarse, new Utm33(263000, 6650000));
+        static double2 O => new double2(Here.Origin.E, Here.Origin.N) + 600;
 
         /// <summary>A village on a slope of <see cref="Slope"/>: a street with villas on both sides, a cross street, a shop with a car park, a cabin, a farm and a track out of it.</summary>
         sealed class Village : IParkedWorld
@@ -32,9 +32,9 @@ namespace Rally.Tests.Traffic
                 for (int i = 0; i < 16; i++) { double x = 15 + 25 * i; if (math.abs(x - 200) < 22) continue; House("house", new double2(x, 16), 11, 8); House("house", new double2(x, -16), 11, 8); }
                 House("retail", new double2(250, 150), 30, 20);
                 var lot = new RoadArea { Id = id++, Kind = "parking" }; foreach (var p in new[] { new double2(215, 95), new double2(290, 95), new double2(290, 130), new double2(215, 130) }) lot.Outer.Add(U(p)); W.Areas.Add(lot);
-                FloatingOrigin.Set(Tile.Origin);
+                FloatingOrigin.Set(Here.Origin);
                 WorkBudget.Reset();
-                G.SetTile(Tile, W, _ => 100f);
+                G.SetTile(Here, W, _ => 100f);
             }
             static Utm33 U(double2 p) => new Utm33(O.x + p.x, O.y + p.y);
             void Street(string kind, double2 a, double2 b)

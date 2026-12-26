@@ -128,7 +128,7 @@ namespace Rally.Traffic
             {
                 if (output.Count >= MaxHomes) break;
                 if (!In(h.C, 0) || h.Small) continue;
-                AtHouse(h);
+                for (var it = AtHouse(h); it.MoveNext();) yield return null;
                 yield return null;
             }
             int before = output.Count;
@@ -219,7 +219,7 @@ namespace Rally.Traffic
 
         static bool Home(HouseKind k) => k == HouseKind.Detached || k == HouseKind.Terraced || k == HouseKind.Farmhouse || k == HouseKind.SmallApartments || k == HouseKind.LargeApartments;
 
-        void AtHouse(House h)
+        IEnumerator AtHouse(House h)
         {
             ulong seed = (ulong)h.B.Id * 0x9E3779B97F4A7C15UL ^ 0x7061726BUL;
             ParkedKind kind; int want = 1;
@@ -227,15 +227,15 @@ namespace Rally.Traffic
             if (h.Kind == HouseKind.Detached || h.Kind == HouseKind.Farmhouse)
                 foreach (var o in houses) if (o.Kind == HouseKind.Barn && math.distancesq(o.C, h.C) < 80 * 80) { barn = true; break; }
             if (h.Shop || h.Kind == HouseKind.Commercial) { kind = ParkedKind.Shop; want = 1 + (int)(VehicleSheet.Draw(seed, 20) * 3f); }
-            else if (h.Kind == HouseKind.Church) { if (h.Area < 60f) return; kind = ParkedKind.Church; want = 3; }
+            else if (h.Kind == HouseKind.Church) { if (h.Area < 60f) yield break; kind = ParkedKind.Church; want = 3; }
             else if (h.Kind == HouseKind.Cabin) kind = ParkedKind.Cabin;
             else if (barn || h.Kind == HouseKind.Farmhouse) { kind = ParkedKind.Farm; want = 2; }
             else if (h.Kind == HouseKind.Detached) { kind = ParkedKind.House; want = 2; }
             else { kind = ParkedKind.Row; want = math.clamp((int)(h.HL * 2 / 8.0), 1, 4); }
             if (kind == ParkedKind.Row || kind == ParkedKind.Shop || kind == ParkedKind.Church)
-                foreach (var (a, _) in lots) if (Reaches(a.Outer, h.C, h.HL + 45)) return;   // they park there
+                foreach (var (a, _) in lots) if (Reaches(a.Outer, h.C, h.HL + 45)) yield break;   // they park there
             // The car road the house stands by, on its own level.
-            if (!map.Roads.Nearest(U(h.C), kind == ParkedKind.Cabin || kind == ParkedKind.Farm ? 60 + h.HL : 45 + h.HL, RoadLayer.Ground, out var road)) { Refused[(int)Why.Road]++; return; }
+            if (!map.Roads.Nearest(U(h.C), kind == ParkedKind.Cabin || kind == ParkedKind.Farm ? 60 + h.HL : 45 + h.HL, RoadLayer.Ground, out var road)) { Refused[(int)Why.Road]++; yield break; }
             // Every place at its walls: alongside a wall, or with the nose to it; the nearest to the road first.
             tries.Clear();
             var v = Right(h.U);
@@ -255,6 +255,7 @@ namespace Rally.Traffic
             int put = 0;
             for (int i = 0; i < tries.Count && i < 24 && put < want; i++)
             {
+                if (i % 4 == 3) yield return null;
                 ulong own = seed + (ulong)put * 0xD6E8FEB86659FD93UL;
                 if (put > 0) type = ParkedRules.TypeOf(own, kind);
                 if (put > 0 && kind == ParkedKind.House && VehicleSheet.Draw(seed, 21) > 0.7f) break;   // one-car homes
@@ -456,9 +457,9 @@ namespace Rally.Traffic
             if (float.IsNaN(ground)) return Why.Ground;
             if (g.TunnelSegmentCount > 0 && g.Nearest(u, 25, RoadLayer.Tunnel, out var tube) && tube.Distance < tube.TubeHalf + 5 && math.abs(tube.RoadY - ground) < 9) return Why.Deck;
             // The roads: on a car park off the drawn aisles, in a yard behind the shoulder and the snowbank, by the street clear of every other road's mouth.
-            for (int k = 0; k < 7; k++)
+            for (int k = 0; k < 9; k++)   // its middle, corners, sides, nose and tail
             {
-                var q = k == 0 ? p : p + f * (k < 5 ? (k & 1) == 0 ? -hl : hl : 0) + r * (k < 5 ? (k - 1 & 2) == 0 ? -hw : hw : k == 5 ? -hw : hw);
+                var q = k == 0 ? p : k < 5 ? p + f * ((k & 1) == 0 ? -hl : hl) + r * ((k - 1 & 2) == 0 ? -hw : hw) : k < 7 ? p + r * (k == 5 ? -hw : hw) : p + f * (k == 7 ? -hl : hl);
                 if (!lot && g.JunctionSurfaceAt(U(q), out _, out _)) return Why.Junction;
                 if (street ? !g.Nearest(U(q), 16, RoadLayer.Ground, way, out var hit) : !g.Nearest(U(q), 20, RoadLayer.Ground, out hit)) { if (k == 0 && !street) break; continue; }
                 if (street)
