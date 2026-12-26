@@ -299,6 +299,23 @@ Shader "Rally/Road"
                 return float4(sum, 1 - open);
             }
 
+            // The street lamps in a wet road at night (World/Lights/LightLayer.WetLamps: the nearest ahead of the camera, w how bright 0..1): the long
+            // streaks of a damp road, a lamp's own picture in a puddle. No real lights: their pools of light are drawn over the road (LightPool.shader).
+            float4 _WetLamps[8];
+            float _WetLampCount;
+            float3 LampShine(float3 p, float3 n, float3 V, float rough)
+            {
+                float sum = 0;
+                [loop] for (int k = 0; k < (int)_WetLampCount; k++)
+                {
+                    float3 to = _WetLamps[k].xyz - p;
+                    float d2 = max(dot(to, to), 1);
+                    float3 l = to * rsqrt(d2);
+                    sum += _WetLamps[k].w * saturate(l.y * 6) / d2 * SunSpec(n, V, l, rough, 0.03);   // a street lamp throws little light flatter than ~10°
+                }
+                return sum * 25 * float3(1.0, 0.81, 0.65);   // 25: about what lights the road under a 9 m mast as LightPool's _PoolGain does
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 // The ragged edge is clipped at the end: the derivatives below (fwidth, BumpFromHeight) need every pixel of the 2×2
@@ -621,6 +638,7 @@ Shader "Rally/Road"
                     }
                     float aoS = lerp(ao, 1, 0.7 * wet);
                     color += open2 * (SkySpec(saturate(dot(ns, V)), rw) * aoS * (env - albedo * SampleSH(n)) + sun * aoS * lerp(0.6, 1, wet) * SunSpec(ns, V, L, rw, 0.04));   // (0.6: the stones of a dry road shade each other)
+                    [branch] if (mirror && wet > 0.05 && _WetLampCount > 0.5) color += open2 * wet * LampShine(i.positionWS, ns, V, rw);
                     [branch] if (pool > 0.004)
                     {
                         // Open water: level (not the road's slope), a mirror broken by the rain's rings near the camera and dulled by them further off.
@@ -642,6 +660,7 @@ Shader "Rally/Road"
                         float3 lit = sun * saturate(L.y) + ambient + lamps;   // (the headlights: a line under water stays readable)
                         float3 under = gravel ? lerp(albedo * lit * 0.7, float3(0.17, 0.125, 0.08) * lit, 0.6) : albedo * lit * 0.8;
                         float3 water = lerp(under, sky, F) + sun * SunSpec(nw, V, L, 0.1 + 0.1 * rain, 0.02);
+                        [branch] if (mirror && _WetLampCount > 0.5) water += LampShine(i.positionWS, nw, V, 0.12 + 0.1 * rain);
                         // Frozen: grey ice, white where air lies under it, a dull shine.
                         [branch] if (_RoadWater.z > 0.01)
                         {
