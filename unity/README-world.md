@@ -369,7 +369,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   grading (pinned ends since 2026-11-20, so a tagged way's ends stay on its banks), junction easing never moves a span's interior and
   ignores a deck more than `PassOver` (2.5 m) above or below, then `Bridges.ApplyProfile`: a Hermite cubic between the
   abutments with the approach grades, a 2 % arch (≤ 1 m), and where needed a lift to 2.5 m over the water (over the sea
-  plane at least) or 0.8 m over dry ground, ramped out over 15–90 m and tapered to nothing at the way's own ends.
+  plane at least) (until 2026-12-26 also 0.8 m over dry ground: `Bridges.LiftOverLand`, off), ramped out over 15–90 m and tapered to nothing at the way's own ends.
 - **Carve:** a span is a `CarveSegment.DeckOnly` (out to `RoadConstants.DeckHalf`, reach + 10 m): it takes part in
   "nearest wins" but leaves the cells it wins natural, so nothing under a bridge is carved and an approach road's
   embankment stops where the deck is nearer (no end cap filling the river). Its footprint is 128 on the mask (no trees).
