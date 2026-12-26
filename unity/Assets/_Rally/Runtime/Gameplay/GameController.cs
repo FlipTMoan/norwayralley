@@ -2137,7 +2137,7 @@ namespace Rally.Gameplay
         /// <summary>The status line: phase first, a transient message next, else empty.</summary>
         string StatusLine()
         {
-            if (Time.time >= transientUntil && GpsLine() is string gpsSays) return gpsSays;   // GameController.Gps.cs
+            if ((flow.Phase == Phase.Loading || Time.time >= transientUntil) && GpsLine() is string gpsSays) return gpsSays;   // GameController.Gps.cs
             switch (flow.Phase)
             {
                 case Phase.Loading: return flow.StartWanted ? (status.Length > 0 ? "ENGINE STARTS WHEN READY · " + status : "ENGINE STARTS WHEN READY") : status;   // the tile numbers are on the LOG bar
