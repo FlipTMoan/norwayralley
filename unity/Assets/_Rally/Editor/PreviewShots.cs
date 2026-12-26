@@ -91,6 +91,7 @@ namespace Rally.Editor
             minorSurvey = Array.IndexOf(args, "-previewMinor") >= 0;
             continuity = Array.IndexOf(args, "-previewContinuity") >= 0;
             tyreSurvey = Array.IndexOf(args, "-previewTyres") >= 0;   // PreviewTyres.cs
+            EndSurveyArgs(args);   // PreviewEnds.cs
             asphaltSurvey = Array.IndexOf(args, "-previewAsphalt") >= 0;   // PreviewAsphalt.cs: asphalt continuous (2026-12-16)
             signSurvey = Array.IndexOf(args, "-previewSigns") >= 0;
             if (signSurvey) Rally.Roads.TunnelMesh.Portals = new List<(double e, double n, float y, long way, long cutBy)>();   // PreviewSigns.LayerSurvey: the portals built
@@ -275,6 +276,7 @@ namespace Rally.Editor
                         if (signSurvey || signalSurvey) { step = 50; return; }   // -previewSigns / -previewSignals: the sign post / traffic-signal survey once the overlays are in
                         if (profileSurvey || pairSurvey) { step = 50; return; }   // -previewProfile: the long-section survey once the overlays are in (PreviewProfile.cs)
                         if (tramRadius > 0) { step = 50; return; }   // -previewTrams: the track survey once the overlays are in (PreviewTrams.cs)
+                        if (endSurvey) { step = 50; return; }   // -previewEnds (PreviewEnds.cs)
                         if (tyreSurvey || asphaltSurvey) { step = 50; return; }   // -previewTyres: the tyre / drawn road survey once the overlays are in
                         if (embankSurvey) { step = 50; return; }   // -previewEmbank: the road body survey once the overlays are in (PreviewEmbank.cs)
                         Plan();
@@ -541,6 +543,7 @@ namespace Rally.Editor
             if (profileSurvey) { ProfileReport(); if (!tyreSurvey && !embankSurvey) return; }
             if (asphaltSurvey) { AsphaltReport(); if (!tyreSurvey) { Finish(0); return; } }   // PreviewAsphalt.cs
             if (tyreSurvey) { TyreReport(); return; }
+            if (endSurvey) { EndReport(rig); return; }   // PreviewEnds.cs
             if (embankSurvey) { EmbankReport(); return; }
             if (signSurvey) { SignReport(); return; }
             if (houseShots) { HouseShots(c); return; }

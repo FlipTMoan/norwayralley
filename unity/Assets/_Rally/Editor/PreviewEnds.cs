@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Rally.Core;
+using Rally.Gameplay;
+using Rally.Geo;
+using Rally.Presentation;
+using Rally.Roads;
+using Rally.World;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Rally.Editor
+{
+    /// <summary>
+    /// <c>-previewEnds [N]</c> (2026-12-26, owner: "at en of road make sure we dont see underneath rendered planes"): every open edge of the drawn roads, car parks and paths (an edge with one
+    /// triangle) of the loaded tiles. An edge stands open where the drawn ground 5 cm outside it lies more than 2 cm lower and no other drawn surface goes on there. Counted per road end (an
+    /// open edge within the road's band of an end of a run) and, apart, along the sides. DIR/ends.txt: the numbers, the worst places. Then N ends (10) are shot from beyond, low down and
+    /// from the side: the steepest, the others spread over the kinds. <c>-previewEndsOpen</c>: the ends as before (A/B).
+    /// </summary>
+    public static partial class PreviewShots
+    {
+        static bool endSurvey;
+        static int endShots = 10;
+
+        static void EndSurveyArgs(string[] args)
+        {
+            endSurvey = Array.IndexOf(args, "-previewEnds") >= 0;
+            RibbonMesh.CloseEnds = Array.IndexOf(args, "-previewEndsOpen") < 0;
+            if (!endSurvey) return;
+            if (int.TryParse(Arg(args, "-previewEnds"), out int n)) endShots = n;
+            RibbonMesh.EndsRecord = new List<(long, double2, double2, float, bool)>();
+        }
+
+        static void EndReport(CameraRig rig)
+        {
+            TyreColliders();   // PreviewTyres.cs: the drawn roads as probes
+            var ends = new List<(long way, double2 at, double2 outward, float half, bool round)>();
+            var seen = new HashSet<(long, long, long)>();
+            foreach (var e in RibbonMesh.EndsRecord) if (seen.Add((e.way, (long)math.round(e.at.x * 10), (long)math.round(e.at.y * 10)))) ends.Add(e);   // a tile built twice
+            const double cell = 16;
+            var near = new Dictionary<(int, int), List<int>>();
+            for (int i = 0; i < ends.Count; i++) { var k = ((int)math.floor(ends[i].at.x / cell), (int)math.floor(ends[i].at.y / cell)); if (!near.TryGetValue(k, out var l)) near[k] = l = new List<int>(); l.Add(i); }
+            var gapAt = new float[ends.Count];
+            long verts = 0, tris = 0, edges = 0; int side = 0; float sideWorst = 0;
+            var sides = new List<(float gap, double2 p, string tag)>();
+            foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+            {
+                if (!mf.name.StartsWith("Ribbon") || mf.sharedMesh == null) continue;
+                var m = mf.sharedMesh; var v = m.vertices; var uv3 = new List<Vector2>(); m.GetUVs(3, uv3); var o = mf.transform.position;
+                verts += v.Length;
+                var ids = new Dictionary<(int, int, int), int>(v.Length); var id = new int[v.Length];
+                for (int i = 0; i < v.Length; i++) { var k = ((int)math.round(v[i].x * 200), (int)math.round(v[i].y * 200), (int)math.round(v[i].z * 200)); if (!ids.TryGetValue(k, out id[i])) ids[k] = id[i] = ids.Count; }
+                var once = new Dictionary<long, (int n, int a, int b, int c)>();
+                for (int s = 0; s < m.subMeshCount; s++)
+                {
+                    var t = m.GetTriangles(s); tris += t.Length / 3;
+                    for (int i = 0; i < t.Length; i += 3)
+                        for (int k = 0; k < 3; k++)
+                        {
+                            int a = t[i + k], b = t[i + (k + 1) % 3], c = t[i + (k + 2) % 3]; if (id[a] == id[b]) continue;
+                            long key = id[a] < id[b] ? ((long)id[a] << 32) | (uint)id[b] : ((long)id[b] << 32) | (uint)id[a];
+                            once[key] = once.TryGetValue(key, out var e) ? (e.n + 1, e.a, e.b, e.c) : (1, a, b, c);
+                        }
+                }
+                foreach (var e in once.Values)
+                {
+                    if (e.n != 1) continue;
+                    edges++;
+                    Vector3 pa = v[e.a] + o, pb = v[e.b] + o, pc = v[e.c] + o;
+                    var ab = math.normalizesafe(((float3)(pb - pa)).xz); var outw = new float2(ab.y, -ab.x);
+                    if (math.dot(outw, ((float3)(pc - pa)).xz) > 0) outw = -outw;
+                    float gap = 0; float2 at = default; float y = 0;
+                    foreach (float f in new[] { 0.15f, 0.5f, 0.85f })
+                    {
+                        var p = Vector3.Lerp(pa, pb, f); var q = ((float3)p).xz + outw * 0.05f;
+                        float ground = world.CarvedHeightAt(FloatingOrigin.ToUtm(q)), g = p.y - ground;
+                        if (g <= 0.02f || g <= gap) continue;
+                        float next = DrawnRoadY(q, p.y + 0.3f, p.y - 0.05f);
+                        if (!float.IsNaN(next)) continue;   // another surface goes on there (at most 5 cm lower)
+                        gap = g; at = q; y = p.y;
+                    }
+                    if (gap <= 0) continue;
+                    var u = FloatingOrigin.ToUtm(at); var up = new double2(u.E, u.N);
+                    int best = -1; double bd = double.MaxValue; int cx = (int)math.floor(up.x / cell), cy = (int)math.floor(up.y / cell);
+                    for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++)
+                        if (near.TryGetValue((cx + dx, cy + dy), out var l)) foreach (int i in l) { double d = math.distance(ends[i].at, up); if (d < RoadConstants.FlatHalf(ends[i].half) + 0.7 && d < bd) { bd = d; best = i; } }
+                    if (best >= 0) gapAt[best] = math.max(gapAt[best], gap);
+                    else { side++; sideWorst = math.max(sideWorst, gap); sides.Add((gap, up, uv3.Count > 0 ? uv3[e.a].y.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : "")); }
+                }
+            }
+            string LL(double2 p) { var ll = Proj.ToLatLon(new Utm33(p.x, p.y)); return FormattableString.Invariant($"{ll.Lat:0.00000},{ll.Lon:0.00000}"); }
+            int blind = ends.Count(e => e.round), open = gapAt.Count(g => g > 0.02f), openBlind = 0;
+            for (int i = 0; i < ends.Count; i++) if (ends[i].round && gapAt[i] > 0.02f) openBlind++;
+            var sb = new StringBuilder();
+            sb.Append(FormattableString.Invariant($"ends: {ends.Count} ({blind} blind), open over 2 cm: {open} ({openBlind} blind); open edges elsewhere (sides, junctions, car parks, paths): {side} of {edges}, worst {sideWorst:0.00} m; ribbons {verts} vertices {tris} triangles; closed {(RibbonMesh.CloseEnds ? "yes" : "no")}\n"));
+            foreach (int i in Enumerable.Range(0, ends.Count).Where(i => gapAt[i] > 0.02f).OrderByDescending(i => gapAt[i]).Take(60))
+                sb.Append(FormattableString.Invariant($"  end {gapAt[i]:0.00} m at {LL(ends[i].at)} way {ends[i].way} {(world.Roads as RoadGraph)?.KindOf(ends[i].way)} half {ends[i].half:0.0} {(ends[i].round ? "blind" : "cut")}\n"));
+            foreach (var s in sides.OrderByDescending(s => s.gap).Take(40)) sb.Append(FormattableString.Invariant($"  edge {s.gap:0.00} m at {LL(s.p)} tag {s.tag}\n"));
+            File.WriteAllText(Path.Combine(outDir, "ends.txt"), sb.ToString());
+            Debug.Log("PreviewShots " + sb.ToString().Split('\n')[0]);
+
+            // The pictures: the ground 8 m past the end against the end's own height says how steep it is there.
+            var list = new List<(int i, float fall)>();
+            for (int i = 0; i < ends.Count; i++)
+            {
+                if (!ends[i].round) continue;
+                var e = ends[i]; var past = e.at + e.outward * 9;
+                float a = world.CarvedHeightAt(new Utm33(e.at.x, e.at.y)), b = world.CarvedHeightAt(new Utm33(past.x, past.y));
+                if (!float.IsNaN(a) && !float.IsNaN(b) && math.distance(FloatingOrigin.ToWorldXZ(new Utm33(e.at.x, e.at.y)), ((float3)cam.transform.position).xz) < 900) list.Add((i, a - b));
+            }
+            var pick = list.OrderByDescending(x => x.fall).Take(endShots / 2).ToList();
+            var rest = list.Where(x => !pick.Contains(x)).OrderBy(x => math.hash(new int2(x.i, 7))).Take(endShots - pick.Count);
+            int n = 0;
+            foreach (var (i, fall) in pick.Concat(rest))
+            {
+                var e = ends[i]; int k = n++;
+                var at = FloatingOrigin.ToWorldXZ(new Utm33(e.at.x, e.at.y)); var dir = (float2)e.outward; var sd = new float2(dir.y, -dir.x);
+                Debug.Log(FormattableString.Invariant($"PreviewShots end {k}: {LL(e.at)} way {e.way} {(world.Roads as RoadGraph)?.KindOf(e.way)} half {e.half:0.0} the ground falls {fall:0.0} m in 9 m"));
+                void Shot(string name, float2 from, float up) { for (int w = 0; w < 4; w++) shots.Enqueue(("skip", () => { if (rig != null) rig.enabled = false; Look(from, up, at, 0.1f); })); shots.Enqueue(($"22_end{k:00}_{name}", () => Look(from, up, at, 0.1f))); }
+                Shot("beyond", at + dir * (e.half + 7f) + sd * 1.5f, 0.45f);
+                Shot("side", at + dir * 2f + sd * (e.half + 5.5f), 0.7f);
+                Shot("along", at - dir * 9f, 1.4f);
+            }
+        }
+    }
+}

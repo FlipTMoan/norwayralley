@@ -113,6 +113,8 @@ namespace Rally.Roads
             public List<(int seg, int o, int oseg)> Near;
             /// <summary>The samples' positions and graded heights (copies, for the hot loops).</summary>
             public double2[] P; public float[] Y;
+            /// <summary>Its first / last sample is a road's blind end (<see cref="MarkBlindEnds"/>).</summary>
+            public bool BlindStart, BlindEnd;
         }
 
         /// <summary>
@@ -467,6 +469,7 @@ namespace Rally.Roads
                 var uit = UnionIt(strips, stripOf, plans, gaps, zoneKmh, unions);
                 while (uit.MoveNext()) yield return true;
             }
+            MarkBlindEnds(strips);
             JunctionsBuilt?.Invoke(own, junctions, lines);
             result.Value = new BuildPlan { Strips = strips, Plans = plans, Zone = zoneKmh, Gaps = gaps, Unions = unions.Value };
         }
@@ -480,6 +483,8 @@ namespace Rally.Roads
             IndexBuffer tarmac = scratchTarmac, gravel = scratchGravel;
             tarmac.N = gravel.N = 0;
             List<Station> stations = scratchStations, extra = scratchExtra;
+            var quadsAt = new List<bool>(); var rowsAt = new List<int>();   // for the ends (RibbonMesh.Ends)
+            LastRoundEnds = LastFlatEnds = LastEndVerts = 0;
             // Per run, by row: the offset from the centre, its sign, the skirt's extra reach and drop, the surface lift, u.
             float[] rowOff = new float[Rows], rowSign = new float[Rows], rowOut = new float[Rows], rowDrop = new float[Rows], rowLift = new float[Rows], rowU = new float[Rows];
             for (int si = 0; si < strips.Count; si++)
@@ -512,6 +517,7 @@ namespace Rally.Roads
                     scratchVerts = verts;
                 }
                 int seg = 0, prevCode = -1, prevOut = -1;
+                quadsAt.Clear(); rowsAt.Clear();
                 wNear = 0;
                 SortMouths(st);
                 lastSignNeg = lastSignPos = -1;   // before the first mouth d < 0
@@ -544,11 +550,13 @@ namespace Rally.Roads
                     int outBase = nv;
                     WriteStation(st, q, code, half, along, i, rowOff, rowSign, rowOut, rowDrop, rowLift, rowU, origin, verts, ref nv);
                     if (i == 0 || code == prevCode) inBase = outBase;
+                    bool quad = false;
                     if (i > 0)
                     {
                         var p = stations[i - 1];
                         if (IsDrawn(st.Drawn, (p.S + q.S) * 0.5f) && Owns(own, (p.P + q.P) * 0.5))
                         {
+                            quad = true;
                             uint a = (uint)prevOut, b = (uint)inBase;
                             int gap = GapSides(st, (p.S + q.S) * 0.5f);
                             for (uint k = 0; k < Rows - 1; k++)
@@ -559,7 +567,9 @@ namespace Rally.Roads
                         }
                     }
                     prevOut = outBase; prevCode = code;
+                    quadsAt.Add(quad); rowsAt.Add(outBase);
                 }
+                WriteEnds(st, stations, quadsAt, rowsAt, bp.Areas, origin, ref verts, ref nv, idx);
             }
             wStrips = null;
             EmitGaps(bp.Gaps, bp.Unions, own, origin, ref verts, ref nv, tarmac, gravel);

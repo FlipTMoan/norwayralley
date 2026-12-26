@@ -555,7 +555,7 @@ namespace Rally.Roads
         /// Register a tile's roads: its runs inside the padded tile (for the ribbon mesh) cut from the networks of the regions the
         /// padded tile touches (<see cref="RegionsFor"/>), so overlapping copies agree exactly whatever the load order.
         /// <paramref name="surfaces"/> (NVDB Vegdekke and Vegbredde, optional) sets the material and the width per 5 m sample: the
-        /// nearest polyline within <see cref="SurfaceMaxDist"/> wins, else the OSM tag / road class (<see cref="ProfileGrader.IsPaved"/>).
+        /// nearest polyline within <see cref="SurfaceMaxDist"/> wins, else the OSM tag / road class (<see cref="ProfileGrader.IsPaved"/>); a short dead end without a tag is gravel (<see cref="DeadEnds"/>).
         /// A run is cut where the material or the width changes (the pieces share the boundary sample), so each RoadPolyline, its
         /// segments and its links have one material. A region without a network yet gets one built from <paramref name="data"/>,
         /// <paramref name="ground"/> and <paramref name="wet"/> (tests, and the game when a region's answer is missing): the data must
@@ -671,6 +671,7 @@ namespace Rally.Roads
                     int n = pc.Points.Count;
                     bool closed = NodeKey(way.Nodes[0]) == NodeKey(way.Nodes[way.Nodes.Count - 1]);
                     bool osmPaved = ProfileGrader.IsPaved(way.Tags);
+                    var deadEnds = osmPaved ? DeadEnds.Of(way) : null;   // a short dead end without a surface tag: gravel
                     var fallback = way.Tags != null && way.Tags.TryGetValue("surface", out var st) && !string.IsNullOrEmpty(st) ? SurfaceSource.OsmTag : SurfaceSource.Default;
                     var paved = new bool[n];
                     var source = new SurfaceSource[n];
@@ -678,7 +679,7 @@ namespace Rally.Roads
                     {
                         var tangent = math.normalizesafe(pc.Points[math.min(i + 1, n - 1)] - pc.Points[math.max(i - 1, 0)]);
                         var measured = surfaceIndex?.Nearest(pc.Points[i], tangent, SurfaceMaxDist);
-                        paved[i] = measured.HasValue ? measured.Value == Surface.Asphalt : osmPaved;
+                        paved[i] = measured.HasValue ? measured.Value == Surface.Asphalt : osmPaved && !DeadEnds.At(deadEnds, pc.S[i]);
                         source[i] = measured.HasValue ? SurfaceSource.Nvdb : fallback;
                     }
                     AbsorbShortRuns(paved, MinSurfaceRun);
