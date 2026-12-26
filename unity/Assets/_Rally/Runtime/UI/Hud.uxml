@@ -77,6 +77,7 @@
           <ui:Label name="tyrePrompt" text="" tooltip="Change the tyres in SETTINGS" class="tyrePrompt" />
           <ui:Button name="mapBtn" text="CHOOSE ROUTE" tooltip="Map, place search, MY ROUTES, the national tourist routes, 50 sights and 25 bird sites" class="routeButton" />
           <ui:Button name="startButton" text="START ENGINE" class="bigButton" />
+          <ui:Button name="gpsBtn" text="FOLLOW MY GPS" tooltip="For a passenger in a real car: the game's car goes where this phone or tablet goes, on the same road at the same speed. The position stays on this device" class="gpsButton" />
           <ui:Label name="startInfo" text="" class="startInfo" />
           <ui:VisualElement class="row startOptions">
             <ui:Button name="settingsBtn" text="SETTINGS" tooltip="Car and tyres, gearbox, sliding, time of day, weather, camera, sound, steering wheel (O)" class="toggleButton" />
@@ -126,6 +127,7 @@
       <ui:Button name="menuButton" text="MENU" class="logButton drivingHud" />
       <ui:Button name="mapButton" text="MAP" class="logButton drivingHud" />
       <ui:Button name="helpButton" text="?" class="logButton helpButton drivingHud" />
+      <ui:Button name="gpsStop" text="STOP FOLLOWING" tooltip="The car no longer follows the GPS: you drive on from here" class="logButton gpsStop drivingHud" />
       <ui:Button name="recoverButton" text="RECOVER" tooltip="The car repaired and back at the start, the clock at zero (R)" class="logButton drivingHud" />
       <ui:Button name="roadButton" text="TO ROAD" tooltip="Stuck: back onto the road right here, the damage kept (Backspace, gamepad View); +5 s on a stage" class="logButton drivingHud roadButton" />
       <ui:Button name="timeButton" text="TIME" tooltip="Time of day: NOW, DAWN, NOON, DUSK, NIGHT (U, Shift+U back)" class="logButton drivingHud" />
@@ -240,6 +242,9 @@
           <ui:VisualElement class="helpRow"><ui:Label text="TOP 10" class="helpCell helpKey helpCol0" /><ui:Label text="the ten best times on each route, kept on this device. LEARNER runs are kept apart" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="RACE" class="helpCell helpKey helpCol0" /><ui:Label text="MODE on the start screen: 1 to 7 AI drivers" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="SHARE" class="helpCell helpKey helpCol0" /><ui:Label text="copies a link to this place with your car and settings" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:Label text="IN A REAL CAR" class="helpHead" />
+          <ui:VisualElement class="helpRow"><ui:Label text="FOLLOW MY GPS" class="helpCell helpKey helpCol0" /><ui:Label text="for a passenger, not for the driver: the game&apos;s car goes where this phone or tablet goes, on the same road at the same speed. Allow the position when the browser asks. It is used on this device only" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="STOP FOLLOWING" class="helpCell helpKey helpCol0" /><ui:Label text="you drive on from there. In a tunnel the car goes on without GPS" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:Label text="FRIENDS" class="helpHead" />
           <ui:Label text="TEAM: HOST A ROOM, then send the link, the 6-character code or the QR code. The host answers LET IN or NO. Everyone has the host&apos;s time and weather, and the cars can bump into each other. Without a room server the browsers connect directly and can see each other&apos;s internet address, so share codes only with people you know." class="helpText" />
           <ui:Label text="CAR, TIME AND WEATHER" class="helpHead" />

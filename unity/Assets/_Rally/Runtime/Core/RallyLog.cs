@@ -18,10 +18,12 @@ namespace Rally.Core
         public static int Version { get; private set; }
         public static int Count => lines.Count;
         public static event Action<string> Written;
+        /// <summary>Set while no line may say where the player is (GameController.Gps.cs): every line goes through it first; null: as written.</summary>
+        public static Func<string, string> Veil;
 
-        public static void Info(string msg) { Write("INFO", msg); UnityEngine.Debug.Log("[rally] " + msg); }
-        public static void Warn(string msg) { Write("WARN", msg); UnityEngine.Debug.LogWarning(msg); }
-        public static void Error(string msg) { Write("ERR ", msg); UnityEngine.Debug.LogError(msg); }
+        public static void Info(string msg) { if (Veil != null) msg = Veil(msg); Write("INFO", msg); UnityEngine.Debug.Log("[rally] " + msg); }
+        public static void Warn(string msg) { if (Veil != null) msg = Veil(msg); Write("WARN", msg); UnityEngine.Debug.LogWarning(msg); }
+        public static void Error(string msg) { if (Veil != null) msg = Veil(msg); Write("ERR ", msg); UnityEngine.Debug.LogError(msg); }
 
         static void Write(string level, string msg)
         {

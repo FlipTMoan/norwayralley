@@ -213,6 +213,7 @@ namespace Rally.Gameplay
                 logWindow = Hud.GetComponent<Rally.UI.LogWindow>();
                 WireTimeMenu();   // GameController.Time.cs
                 WireQuickSky();   // GameController.QuickSky.cs: the HUD's TIME and WEATHER buttons
+                WireGps();        // GameController.Gps.cs: FOLLOW MY GPS
                 WireTeam();       // GameController.Team.cs: the TEAM popup, its key and the overlay while driving
                 EnsureDebugStatics();
                 Hud.SetBuildStamp("build " + debugBuild);   // the start screen's last line (index.html's window.rallyBuild)
@@ -1696,6 +1697,12 @@ namespace Rally.Gameplay
         /// <summary>UI / Enter: start the engine on the intro screen (also the first user gesture that unlocks web audio).</summary>
         public void StartEngine()
         {
+            if (gpsOn && gpsLoading || gpsOn && world == null) return;   // on its way to where the device is (GameController.Gps.cs)
+            if (gpsAsked && !gpsOn)   // &track=gps, once: refused (a friends' room) START loads as usual
+            {
+                gpsAsked = false;
+                if (FollowGps()) return;
+            }
             if (pendingQuery != null) { LoadChosenStart(); return; }   // nothing loaded yet: START loads the choice (GameController.StartChoice.cs)
             if (audio != null) audio.Started = true;
             if (flow.Phase == Phase.Loading && !flow.StartWanted) RallyLog.Info("start: START ENGINE while loading, the countdown starts once this stage is ready (no reload)");
@@ -1859,6 +1866,7 @@ namespace Rally.Gameplay
             UpdateRoomSky();         // GameController.RoomSky.cs: one time and weather for everyone in a room
             UpdateWinter();          // GameController.Settings.cs: the winter road at the car for the scene's date
             UpdateSettingsMenu();
+            UpdateGps();             // GameController.Gps.cs: FOLLOW MY GPS, the device's positions
             UpdateTilt();            // GameController.Tilt.cs: STEERING: TILT, the phone's roll into the car's steer
             UpdateWheelForce();      // GameController.WheelForce.cs: the steering wheel's force feedback and recentring
             UpdateAddress();         // GameController.Share.cs: the address bar to the stage and settings, once a second
@@ -1931,12 +1939,12 @@ namespace Rally.Gameplay
             UpdateRepair(ref s, dt);
             if (!s.OnRoad && !(capOn && governor.RoadAhead <= 0f)) flow.AddOffroad(s.Speed * dt);   // rolling over road not drawn yet is not off the road   // penalty seconds per km off the road (GameFlow)
 
-            UpdateFreeWildlife(s.Pos, s.Yaw);   // GameController.FreeDrive.cs: the road sectors around a free-driving car
+            if (!gpsOn) UpdateFreeWildlife(s.Pos, s.Yaw);   // GameController.FreeDrive.cs: the road sectors around a free-driving car (none while it follows the GPS: it stops for no animal)
             LimitAnimals();      // GameController.Wildlife.cs: by the device and QUALITY
             actors.Update(dt, carS, s.Pos.xz, s.Speed, CarSim.CarRadius, s.Vel, CarSim.Forward(s.Yaw));
             UpdateAnimalNames();   // GameController.AnimalNames.cs: a click on an animal shows its name
             UpdatePeople(dt);      // GameController.People.cs: the odd cyclist and pedestrian along the smaller roads
-            CheckRedLights(s.Pos.xz, s.Speed);
+            if (!gpsOn) CheckRedLights(s.Pos.xz, s.Speed);
             CheckEntries(s.Pos);   // GameController.Wildlife.cs: the place's, district's and protected area's name on entry
             if (s.WaterDepth > 0.05f && s.Speed > 2f) world.Wake?.Add(s.Pos.xz, 0.3f);
             if (car.Wrecked) flow.Retire();
@@ -1944,7 +1952,7 @@ namespace Rally.Gameplay
             if (stage != null && walk == null && flow.Phase == Phase.Racing && carS >= stage.Length - FinishBefore) { flow.Finish(); ContinueFree(); }
             if (walk != null && race != null && stage != null && flow.Phase == Phase.Racing && playerS >= race.FinishAt) { flow.Finish(); ContinueFree(); }   // a race on the endless stage: its length (GameController.Opponents.cs)
             if (walk != null && stage != null) Endless(carS);   // stage null: free drive on after a race's finish
-            if (session != null && !session.Closed) session.SendState(Packet(ref s, carS));
+            if (session != null && !session.Closed && !gpsOn) session.SendState(Packet(ref s, carS));
             UpdateFinishStop(dt);   // GameController.FinishCard.cs: the smooth stop and the time card
             UpdateOpponents(dt);   // GameController.Opponents.cs: the RACE field on the stage (MODE, &opp=N)
             UpdateOutsideSound(dt);   // GameController.OutsideSound.cs: what passes is heard with the engine off
@@ -1970,7 +1978,7 @@ namespace Rally.Gameplay
             if (arrow == null) arrow = new RoadArrow { Round = RoundWorks };   // round a closed lane (GameController.Roadworks.cs)
             // behind a tall car the chase camera sees the road only further out
             float seen = Rig != null && Rig.CurrentMode == CameraRig.Mode.Chase ? RoadArrow.SeenOver(CarHeight(), Rig.ChaseBack, Rig.ChaseUp) : 0f;
-            if (flow.Phase == Phase.Countdown || flow.Phase == Phase.Racing) arrow.Update(route, world, s.Pos, s.Yaw, s.Speed, carS, end, dt, seen);
+            if (!gpsOn && (flow.Phase == Phase.Countdown || flow.Phase == Phase.Racing)) arrow.Update(route, world, s.Pos, s.Yaw, s.Speed, carS, end, dt, seen);
             else arrow.Hide();
             long tGate = FrameProbe.Start();
             gateTimer -= dt;
@@ -2093,7 +2101,7 @@ namespace Rally.Gameplay
                     + (!s.OnRoad && charged ? FormattableString.Invariant($" +{GameFlow.OffroadSecondsPerKm:0} s/km") : "");
                 // Why the car is held back (rough ground, engine damage, overheating, gravel, water, the road ahead still loading): on the HUD, and
                 // a log line whenever the kind of limit changes ("sometimes the car goes very slowly", 2026-12-02).
-                string why = GovernorReason() ?? CarSim.SlowReason(s, car.Spec);   // the road ahead loading: a passing fault (GameController.Streaming.cs)
+                string why = gpsOn ? "" : GovernorReason() ?? CarSim.SlowReason(s, car.Spec);   // the road ahead loading: a passing fault (GameController.Streaming.cs)
                 hud.SlowReason = why;
                 hud.Road = RoadHint();
                 TrackBraking(s, car.LastInput);
@@ -2142,6 +2150,7 @@ namespace Rally.Gameplay
         /// <summary>The status line: phase first, a transient message next, else empty.</summary>
         string StatusLine()
         {
+            if (Time.time >= transientUntil && GpsLine() is string gpsSays) return gpsSays;   // GameController.Gps.cs
             switch (flow.Phase)
             {
                 case Phase.Loading: return flow.StartWanted ? (status.Length > 0 ? "ENGINE STARTS WHEN READY · " + status : "ENGINE STARTS WHEN READY") : status;   // the tile numbers are on the LOG bar
@@ -2748,6 +2757,7 @@ namespace Rally.Gameplay
         /// <summary>main.js scoutNewStage: a fresh endless stage from where the car is, with a new seed.</summary>
         void ScoutNewStage()
         {
+            if (gpsOn) { Say("STOP FOLLOWING YOUR GPS FIRST", 4f); return; }   // its link would hold where the player is
             var here = Proj.ToLatLon(FloatingOrigin.ToUtm(car.State.Pos));
             ulong seed = (ulong)DateTime.UtcNow.Ticks * 0x9E3779B97F4A7C15UL;
             Say("SCOUTING A NEW STAGE…", 3f);
@@ -2950,6 +2960,7 @@ namespace Rally.Gameplay
         /// <summary>Friends panel: open a room; the code is shown in the status line.</summary>
         public async void HostRoom()
         {
+            if (RoomRefusedByGps()) return;
             Session s = null;
             try
             {
@@ -2965,6 +2976,7 @@ namespace Rally.Gameplay
         /// <summary>Friends panel: join a room by its code; the grid slot moves the car back on the start line.</summary>
         public async void JoinRoom(string code)
         {
+            if (RoomRefusedByGps()) return;
             Session s = null;
             try
             {
@@ -2990,6 +3002,7 @@ namespace Rally.Gameplay
 
         void NewSession(bool host)
         {
+            StopGps("IN A ROOM: STOPPED FOLLOWING YOUR GPS");   // an invite answered late or a way back into a room: HOST and JOIN refuse before this (GameController.Gps.cs)
             LeaveRoomSky();   // GameController.RoomSky.cs
             session?.Close();
             mySlot = -1;
@@ -3094,6 +3107,7 @@ namespace Rally.Gameplay
             RallyLog.Info($"stage: loading {named}");
             loadStarted = Time.realtimeSinceStartup;
             int gen = ++loadGeneration;
+            if (!here) StopGps(null);              // another stage was picked (GameController.Gps.cs)
             pendingQuery = null;
             flow.Reload();
             finishedStage = null;

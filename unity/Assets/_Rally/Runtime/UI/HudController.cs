@@ -32,6 +32,9 @@ namespace Rally.UI
         public event System.Action ShareClicked;
         /// <summary>LEARNER on the start screen (GameController.Learner.cs toggles it).</summary>
         public event System.Action LearnerClicked;
+        /// <summary>FOLLOW MY GPS / STOP FOLLOWING on the start screen, and STOP FOLLOWING while driving (GameController.Gps.cs).</summary>
+        public event System.Action GpsClicked;
+        bool gps;
         /// <summary>The HUD's MENU button (Esc on a keyboard): back to the start screen.</summary>
         public event System.Action MenuClicked;
         /// <summary>The HUD's RECOVER button (R): repaired and back at the start. TO ROAD (Backspace / gamepad View; shown while stuck): back onto the road here. HELP's WELCOME button: the welcome card again.</summary>
@@ -114,6 +117,8 @@ namespace Rally.UI
                 }, TrickleDown.TrickleDown);
                 f?.RegisterCallback<FocusOutEvent>(_ => SubmitTime(f));
             }
+            root.Q<Button>("gpsBtn")?.RegisterCallback<ClickEvent>(_ => GpsClicked?.Invoke());
+            root.Q<Button>("gpsStop")?.RegisterCallback<ClickEvent>(_ => GpsClicked?.Invoke());
             root.Q<Button>("mapBtn")?.RegisterCallback<ClickEvent>(_ => MapClicked?.Invoke());
             root.Q<Button>("mapButton")?.RegisterCallback<ClickEvent>(_ => MapClicked?.Invoke());
             root.Q<Button>("menuButton")?.RegisterCallback<ClickEvent>(_ => MenuClicked?.Invoke());
@@ -268,8 +273,8 @@ namespace Rally.UI
             // Touch controls (BRAKE / GAS / DRIFT, steering circles) only on touch screens, never on desktops (owner 2026-12-10;
             // a narrow desktop window keeps its keyboard); the help line is for keyboards.
             bool touch = Rally.Geo.BrowserDom.TouchUi();
-            if (touchControls != null) touchControls.style.display = touch && racingHud ? DisplayStyle.Flex : DisplayStyle.None;
-            if (helpLine != null) helpLine.style.display = touch || menu ? DisplayStyle.None : DisplayStyle.Flex;
+            if (touchControls != null) touchControls.style.display = touch && racingHud && !gps ? DisplayStyle.Flex : DisplayStyle.None;
+            if (helpLine != null) helpLine.style.display = touch || menu || gps ? DisplayStyle.None : DisplayStyle.Flex;
             // Phones in portrait (the panel scales with the screen, see RallyPanel): buttons under the clock, a smaller car panel.
             if (hud != null && !float.IsNaN(root.layout.width)) hud.EnableInClassList("narrow", root.layout.width < 900f);
             hud?.EnableInClassList("touch", touch);   // the dial moves between the thumb clusters (Hud.uss, .dialMode.touch)
@@ -294,6 +299,16 @@ namespace Rally.UI
 
         /// <summary>A short red flash over the screen (a red light run).</summary>
         public void FlashRed() => flashUntil = Time.unscaledTime + FlashSeconds;
+
+        /// <summary>The car follows the device's position: no pedals, RECOVER or car health, STOP FOLLOWING among the buttons (Hud.uss .gps).</summary>
+        public void SetGps(bool on)
+        {
+            gps = on;
+            if (on) Rally.Core.TouchInput.Release();
+            hud?.EnableInClassList("gps", on);
+            var b = root?.Q<Button>("gpsBtn");
+            if (b != null) b.text = on ? "STOP FOLLOWING" : "FOLLOW MY GPS";
+        }
 
         /// <summary>The named route being driven, upper left beside the L plate; null or empty hides it.</summary>
         public void SetRouteName(string name)

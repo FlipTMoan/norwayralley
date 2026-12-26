@@ -183,6 +183,7 @@ namespace Rally.Gameplay
         /// </summary>
         float UpdateGovernor(ref CarState s, float dt)
         {
+            if (gpsOn) { EndCap(); s.Governor = 0f; return 1f; }   // the real car waits for no loading
             float top = TopSpeed();
             float cap = flow.Phase == Phase.Racing ? math.min(governor.Cap, earlyCap) : float.PositiveInfinity;
             s.Governor = cap < top ? math.max(cap, 0.01f) : 0f;

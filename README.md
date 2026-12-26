@@ -16,6 +16,7 @@ the roads there are packed snow or ice by date and place, and the tyres you pick
 Its start screen shows the car you drive (chosen in SETTINGS, like the tyres and the time) above CHOOSE ROUTE and
 START ENGINE, with SETTINGS, SHARE and HELP under them ([details](unity/README.md#cars)), over a view from your last drive
 (kept in the browser; a generated fjord picture before the first drive).
+**FOLLOW MY GPS** on the start screen is for a passenger in a real car: the game's car goes where the phone or tablet goes ([details](unity/README.md#follow-my-gps-2026-12-26)).
 The JS version keeps its fixed afternoon light.
 
 ## Data sources
