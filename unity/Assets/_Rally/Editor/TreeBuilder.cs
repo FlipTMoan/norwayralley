@@ -445,7 +445,7 @@ namespace Rally.Editor
                     var s = Axis(y);
                     mb.Tube(new List<Vector3> { s, s + (Horizontal(az) + Vector3.down * 0.2f).normalized * R(r, 0.3f, 0.7f) }, new List<float> { 0.03f, 0.01f }, 3, _ => 0.3f, _ => 0.4f, _ => 0f);
                 }
-            int branches = lod == 0 ? 11 : lod == 1 ? 8 : 5;
+            int branches = lod == 0 ? 11 : lod == 1 ? 10 : 8;   // (8 and 5 until 2026-12-26: a few tufts with sky between from 60 m on)
             float az0 = R(r, 0, 6.28f);
             for (int b = 0; b < branches; b++)
             {
@@ -466,7 +466,7 @@ namespace Rally.Editor
                 float bk = lod == 0 ? 1f : 0.6f;   // thinner branches far away: bark must not outweigh the needles in a few pixels
                 mb.Tube(path, new List<float> { (0.07f + 0.02f * L) * bk, 0.045f * bk, 0.02f * bk }, lod == 0 ? 5 : lod == 1 ? 4 : 3, _ => 0.5f, _ => 0.55f, _ => 0.4f);
                 var tips = new List<(Vector3 at, Vector3 dir)>();
-                int clumps = lod == 0 ? 7 : lod == 1 ? 4 : 2;
+                int clumps = lod == 0 ? 7 : lod == 1 ? 5 : 2;
                 for (int c = 0; c < clumps; c++)
                 {
                     float u = Mathf.Lerp(sparse ? 0.8f : 0.45f, 1f, c / (float)Mathf.Max(1, clumps - 1));

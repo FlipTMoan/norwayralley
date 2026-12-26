@@ -275,7 +275,7 @@ namespace Rally.Editor
                     mb.Card(at - dir * size * 0.2f, dir, Turn(spin + q * 180f / cards, dir) * Perp(dir), size, size, 0, 0, new Rect((cell & 1) * 0.5f, (cell >> 1) * 0.5f, 0.5f, 0.5f), nrm, ao, 0.7f);
                 }
             }
-            int boughs = lod == 0 ? 12 : lod == 1 ? 8 : 5;
+            int boughs = lod == 0 ? 12 : lod == 1 ? 10 : 8;
             for (int b = 0; b < boughs; b++)
             {
                 float t = (b + 0.4f) / boughs, y = Mathf.Lerp(H * 0.34f, H * 0.88f, t);
@@ -287,7 +287,7 @@ namespace Rally.Editor
                 int n = lod == 0 ? 4 : 2;
                 for (int k = 1; k <= n; k++) { d = (d + RandomDir(r) * 0.5f + Vector3.up * 0.12f).normalized; path.Add(path[k - 1] + d * L / n); pr.Add(Mathf.Lerp(0.055f, 0.012f, k / (float)n)); }
                 mb.Tube(path, pr, lod == 0 ? 5 : 3, _ => 0.45f, _ => 0.6f, _ => 0.35f);
-                int clumps = lod == 0 ? 6 : lod == 1 ? 3 : 1;
+                int clumps = lod == 0 ? 6 : lod == 1 ? 4 : 2;
                 for (int k = 0; k < clumps; k++)
                 {
                     float u = clumps == 1 ? 1f : Mathf.Lerp(0.4f, 1f, k / (float)(clumps - 1));

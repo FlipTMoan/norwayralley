@@ -434,7 +434,8 @@ Shader "Rally/Tree"
         {
             // The crown's inside in its own shade (vertex AO; the impostors have it baked in), and light through the leaves apart from the light on
             // them: yellow-green, on the side away from the sun and strongest towards it; needles let little through.
-            ao = _Billboard > 0.5 ? ao : lerp(0.42, 1.04, smoothstep(0.35, 1, ao));
+            // A stem stands in the open under its crown: only half its baked shade (a birch's was grey-violet). The impostor's bake is a little lighter than the crowns before it.
+            ao = _Billboard > 0.5 ? 0.82 * ao : leaf > 0.5 ? lerp(0.42, 1.04, smoothstep(0.35, 1, ao)) : 0.5 + 0.5 * ao;
             back = leaf * (0.75 * pow(saturate(dot(V, -light.direction)), 3) + 0.2 * saturate(-ndl)) * (0.4 + 0.6 * ao) * (_Deciduous > 0.5 ? 1.5 : 0.5);
             through = tex.rgb * lerp(float3(1.45, 1.25, 0.35), 1, season) * (1 - bare);
         }

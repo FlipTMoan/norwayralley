@@ -24,6 +24,7 @@ namespace Rally.Editor
             {
                 var kv = one.Split('=');
                 PoseOptions(rig, kv[0], "t=" + kv[1] + ",fov=30");
+                shots.Enqueue(("24_warmup_" + kv[0], () => Studio(0, new[] { 0, 0 })));   // the first picture after a new time may be black
                 for (int s = 0; s < materials.Length / VegetationSetSO.Lods; s++)
                 {
                     int species = s; string name = kv[0] + "_" + s.ToString("00") + "_" + set.Prototypes[s].Name.Replace(' ', '_');

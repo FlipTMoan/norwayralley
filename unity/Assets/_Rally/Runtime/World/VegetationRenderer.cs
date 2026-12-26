@@ -129,8 +129,8 @@ namespace Rally.World
         /// </summary>
         static readonly (Color colour, float early)[] KindAutumn =
         {
-            (new Color(0.88f, 0.72f, 0.14f), 0f), (new Color(0.92f, 0.68f, 0.08f), 0.05f), (new Color(0.80f, 0.30f, 0.10f), 0.3f), (new Color(0.66f, 0.62f, 0.22f), -0.15f),
-            (new Color(0.36f, 0.42f, 0.16f), -0.1f), (new Color(0.62f, 0.42f, 0.18f), -0.6f), (new Color(0.66f, 0.66f, 0.24f), 0.2f), (new Color(0.94f, 0.58f, 0.10f), 0.05f),
+            (new Color(0.88f, 0.72f, 0.14f), 0f), (new Color(0.92f, 0.68f, 0.08f), 0.05f), (new Color(1.00f, 0.48f, 0.13f), 0.3f), (new Color(0.72f, 0.68f, 0.20f), -0.05f),
+            (new Color(0.36f, 0.42f, 0.16f), -0.1f), (new Color(0.62f, 0.42f, 0.18f), -0.6f), (new Color(0.82f, 0.78f, 0.24f), 0.2f), (new Color(0.94f, 0.58f, 0.10f), 0.05f),
         };
 
         /// <param name="phoneBudget">DETAIL RANGE NEAR at the start: the phone's tree budget and store.</param>

@@ -41,11 +41,11 @@ namespace Rally.Editor
         {
             var brown = new Color(0.22f, 0.16f, 0.14f); var grey = new Color(0.33f, 0.31f, 0.26f);
             Hanging(c, 0, new Look { Dark = 0.069f, Light = 0.156f, Red = 0.80f, Blue = 0.28f, Size = 11f, Twig = brown });
-            Cloud(c, 1, new Look { Dark = 0.075f, Light = 0.169f, Red = 0.80f, Blue = 0.36f, Size = 15f, Dense = 0.020f, Puff = 38f, Spread = 25f, Stems = 4, Depth = 2, Twig = grey },
+            Cloud(c, 1, new Look { Dark = 0.075f, Light = 0.169f, Red = 0.75f, Blue = 0.30f, Size = 15f, Dense = 0.020f, Puff = 38f, Spread = 25f, Stems = 4, Depth = 2, Twig = grey },
                 (cv, r, at, d, col, h) => cv.Leaf(at, d, 15f, 15.5f * R(r, 0.9f, 1.05f), col, h));
             Cloud(c, 2, new Look { Dark = 0.068f, Light = 0.142f, Red = 0.72f, Blue = 0.30f, Size = 46f, Dense = 0.0042f, Puff = 46f, Spread = 25f, Stems = 4, Depth = 1, Twig = brown },
                 (cv, r, at, d, col, h) => Feather(cv, r, at, d, 46f, 7, 13.5f, 0.36f, col, h), berries: true);
-            Cloud(c, 3, new Look { Dark = 0.075f, Light = 0.163f, Red = 0.86f, Blue = 0.42f, Size = 18f, Dense = 0.017f, Puff = 38f, Spread = 23f, Stems = 5, Depth = 2, Twig = grey },
+            Cloud(c, 3, new Look { Dark = 0.075f, Light = 0.163f, Red = 0.82f, Blue = 0.36f, Size = 18f, Dense = 0.017f, Puff = 38f, Spread = 23f, Stems = 5, Depth = 2, Twig = grey },
                 (cv, r, at, d, col, h) => cv.Leaf(at, d, 19f, 9.5f, r.NextDouble() < 0.2 ? Color.Lerp(col, new Color(0.62f, 0.66f, 0.56f), 0.5f) : col, h));   // some show their pale felt side
             Cloud(c, 4, new Look { Dark = 0.056f, Light = 0.119f, Red = 0.74f, Blue = 0.28f, Size = 17f, Dense = 0.021f, Puff = 42f, Spread = 26f, Stems = 4, Depth = 2, Twig = brown },
                 (cv, r, at, d, col, h) => cv.Leaf(at, d, 18f, 14.5f, col, h));
