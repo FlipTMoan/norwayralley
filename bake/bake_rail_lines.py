@@ -22,8 +22,9 @@ Format (u = LEB128 varint, z = zigzag of it): "GRLN" 1 |
  patterns, in the timetable's order: u stops kept (0: none in the country), u first stop kept, u tail before (links); then the way: u place * 2 + direction at the first stop and per
    next stop: u place * 2 + direction it arrives in, u 1 when the train turns round before it leaves (the last stop's: 0), and at every link with more than one way on the choice (u).
    A last or first stop abroad: place = number of the station's places, u metres past the end of the track instead.
+ per trip of the patterns that run in the country: z half minutes it is moved, so that no two trains are in one place (dispatch)
 """
-import argparse, collections, json, math, os, sys, zlib
+import argparse, bisect, collections, json, math, os, sys, zlib
 import numpy as np
 import shapely
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -38,6 +39,68 @@ def uv(n, o):
     while n > 127: o.append(n & 127 | 128); n >>= 7
     o.append(n)
 def sv(n, o): n = int(n); uv(n * 2 if n >= 0 else -n * 2 - 1, o)
+
+
+ACCEL, FAST, NEAR, DWELL = 0.9, 58.0, 45.0, 0.42     # m/s2, m/s, m/s between stations under 9 km apart, minutes: World/Trains/TrainTable.cs has the same
+HEADWAY, MOST = 1.4, 8              # minutes between two trains one after the other; half minutes a train may be moved to keep it
+
+
+def course(run, dwell, D):
+    """Minutes of arriving and leaving at every stop, as the game has them (TrainTable.Times)."""
+    r = [(0.0, 0.0)]; t = 0
+    for k in range(1, len(run)):
+        t += run[k]; a = t; t += dwell[k]; last = k == len(run) - 1; v = NEAR if D[k - 1] < 9000 else FAST
+        can = r[-1][1] + (D[k - 1] / v + v / ACCEL if D[k - 1] >= v * v / ACCEL else 2 * math.sqrt(D[k - 1] / ACCEL)) / 60
+        a = max(a if last else min(a, t - DWELL), can); r.append((a, a if last else max(t, a + DWELL)))
+    return r
+
+
+def when(D, T, x):
+    """Minutes into a run of D metres in T minutes at which x metres are done (TrainTable.Run the other way round)."""
+    T *= 60; q = (ACCEL * T) ** 2 - 4 * ACCEL * D
+    if q < 0: return x / D * T / 60
+    v = (ACCEL * T - math.sqrt(q)) / 2; up = v / ACCEL; d = v * up / 2
+    return (math.sqrt(2 * x / ACCEL) if x < d else T - math.sqrt(max(0, 2 * (D - x) / ACCEL)) if x > D - d else x / v + up / 2) / 60
+
+
+def dispatch(trips, ways):
+    """
+    trips [(pattern, start, days)], ways {pattern: [(link, direction, in, out)] in minutes from the start} -> half minutes each trip is moved. The timetable's whole minutes put trains
+    inside each other on busy lines; each is moved as little as clears it: HEADWAY behind another one, not on one track with one that comes the other way.
+    """
+    occ = collections.defaultdict(list); shift = [0] * len(trips)
+    def put(i, on):
+        p, t, m = trips[i]; t += shift[i] / 2
+        for l, f, a, b in ways[p]:
+            e = (t + a, t + b, f, m, i)
+            if on: bisect.insort(occ[l], e)
+            else: occ[l].remove(e)
+    def clashes(i, d, enough):
+        p, t, m = trips[i]; t += d / 2; n = 0
+        for l, f, a, b in ways[p]:
+            a += t; b += t; o = occ[l]; k = bisect.bisect_left(o, (a - 45,))
+            while k < len(o) and o[k][0] < b + HEADWAY:
+                c, e, g, q, _ = o[k]; k += 1
+                if not q & m or e < a - HEADWAY: continue
+                if g != f: n += c < b + 0.25 and e > a - 0.25
+                elif not (c >= a + HEADWAY and e >= b + HEADWAY or a >= c + HEADWAY and b >= e + HEADWAY): n += 1
+            if n > enough: return n
+        return n
+    order = sorted(range(len(trips)), key=lambda i: trips[i][1]); left = 0
+    for i in order: put(i, True)
+    for turn in range(4):
+        moved = left = 0
+        for i in order:
+            put(i, False); best = (clashes(i, shift[i], 999), shift[i])
+            if best[0]:
+                for d in sorted(range(-MOST, MOST + 1), key=abs):
+                    n = clashes(i, d, best[0])
+                    if n < best[0]: best = (n, d)
+                    if not best[0]: break
+            moved += best[1] != shift[i]; shift[i] = best[1]; left += best[0] > 0; put(i, True)
+        print(f"dispatch {turn}: {moved} trips moved, {left} still meet another")
+        if not moved: break
+    return shift
 
 
 def timetable(b):
@@ -120,10 +183,10 @@ def main():
         k = (sa, i, f, sb)
         if k not in ways:
             d = math.dist((E[sa], N[sa]), (E[sb], N[sb]))
-            ways[k] = G.reach(L, nx, i, s, f, [(l, q, j) for j, (l, q) in enumerate(cand[sb])], d * 2.2 + 8000)
+            ways[k] = G.reach(L, nx, i, s, f, [(l, q, j) for j, (l, q) in enumerate(cand[sb])], d * 2.2 + 90000)
         return ways[k]
 
-    occ = collections.defaultdict(list)   # (link) -> [(day mask, from, to, metres)]
+    occ = {}
     def conflict(i, s, a, b, T, most=9):
         n = 0
         for m, t0, t1, q in occ[i]:
@@ -134,34 +197,45 @@ def main():
         return n
 
     # ---- the tracks of every pattern: long-distance trains choose first, then the lines with most trains
-    order = sorted(range(len(P)), key=lambda i: (ln[P[i][0]][0][0] != "F", -sum(x[1] for x in P[i][1]), i)); plan = {}; bad = []
-    for pi in order:
-        l, s, T = P[pi]; keep = [i for i, x in enumerate(s) if not abroad[x[0]]]
-        if len(keep) < 2 or keep != list(range(keep[0], keep[-1] + 1)): plan[pi] = None; bad.append((ln[l][0], st[s[0][0]][0], st[s[-1][0]][0])); continue
-        x0 = keep[0]; s = s[keep[0]:keep[-1] + 1]; t = [(0, 0)]
-        for x in s[1:]: t.append((t[-1][1] + x[1], t[-1][1] + x[1] + x[2]))
-        def here(si, k):
-            i, q = cand[s[si][0]][k]; u, v = t[si]
-            return 900 * conflict(i, q, u - (10 if si == 0 else 1), v + (5 if si == len(s) - 1 else 1), T) + (150 if L[i].cls else 0)
-        V = {(k, f): (here(0, k), None) for k in range(len(cand[s[0][0]])) for f in (0, 1)}; hist = [V]
-        for si in range(1, len(s)):
-            A0, B0 = s[si - 1][0], s[si][0]; W = {}; cs = [here(si, k) for k in range(len(cand[B0]))]
-            for (k, f), (c, _) in V.items():
-                for f2 in ((f, 1 - f) if si > 1 else (f,)):
-                    for (q, f3), o in hop(A0, *cand[A0][k], f2, B0).items():
-                        v = c + o[0] + (4000 if f2 != f else 0) + cs[q]
-                        if (q, f3) not in W or v < W[(q, f3)][0]: W[(q, f3)] = (v, (k, f, f2))
-            assert W, ("no way", ln[l], st[A0], st[B0])
-            V = W; hist.append(V)
-        kf = min(V, key=lambda x: V[x][0]); ks = [kf]; fs = []
-        for si in range(len(s) - 1, 0, -1):
-            k, f, f2 = hist[si][ks[-1]][1]; fs.append((f2, ks[-1][1])); ks.append((k, f))
-        ks = [k for k, f in ks[::-1]]; fs = fs[::-1]
-        H = [hop(s[i][0], *cand[s[i][0]][ks[i]], fs[i][0], s[i + 1][0])[(ks[i + 1], fs[i][1])] for i in range(len(s) - 1)]
-        plan[pi] = [x0, s, ks, fs, [h[2] for h in H], [h[1] for h in H]]
-        for si, k in enumerate(ks):
-            i, q = cand[s[si][0]][k]; u, v = t[si]
-            for tt, m in T: occ[i].append((m, tt + u - (10 if si == 0 else 1), tt + v + (5 if si == len(s) - 1 else 1), q))
+    order = sorted(range(len(P)), key=lambda i: (ln[P[i][0]][0][0] != "F", -sum(x[1] for x in P[i][1]), i))
+    # Twice: on a line of several tracks each then belongs to the direction most trains gave it the first time.
+    for turn in (0, 1):
+        occ = collections.defaultdict(list); plan = {}; bad = []; ways.clear()   # occ: link -> [(day mask, from, to, metres)]
+        for pi in order:
+            l, s, T = P[pi]; keep = [i for i, x in enumerate(s) if not abroad[x[0]]]
+            if len(keep) < 2 or keep != list(range(keep[0], keep[-1] + 1)): plan[pi] = None; bad.append((ln[l][0], st[s[0][0]][0], st[s[-1][0]][0])); continue
+            x0 = keep[0]; s = s[keep[0]:keep[-1] + 1]; t = [(0, 0)]
+            for x in s[1:]: t.append((t[-1][1] + x[1], t[-1][1] + x[1] + x[2]))
+            def here(si, k):
+                i, q = cand[s[si][0]][k]; u, v = t[si]
+                return 900 * conflict(i, q, u - (10 if si == 0 else 1), v + (5 if si == len(s) - 1 else 1), T) + (150 if L[i].cls else 0)
+            V = {(k, f): (here(0, k), None) for k in range(len(cand[s[0][0]])) for f in (0, 1)}; hist = [V]
+            for si in range(1, len(s)):
+                A0, B0 = s[si - 1][0], s[si][0]; W = {}; cs = [here(si, k) for k in range(len(cand[B0]))]
+                for (k, f), (c, _) in V.items():
+                    for f2 in ((f, 1 - f) if si > 1 else (f,)):
+                        for (q, f3), o in hop(A0, *cand[A0][k], f2, B0).items():
+                            v = c + o[0] + (4000 if f2 != f else 0) + cs[q]
+                            if (q, f3) not in W or v < W[(q, f3)][0]: W[(q, f3)] = (v, (k, f, f2))
+                assert W, ("no way", ln[l], st[A0], st[B0])
+                V = W; hist.append(V)
+            kf = min(V, key=lambda x: V[x][0]); ks = [kf]; fs = []
+            for si in range(len(s) - 1, 0, -1):
+                k, f, f2 = hist[si][ks[-1]][1]; fs.append((f2, ks[-1][1])); ks.append((k, f))
+            ks = [k for k, f in ks[::-1]]; fs = fs[::-1]
+            H = [hop(s[i][0], *cand[s[i][0]][ks[i]], fs[i][0], s[i + 1][0])[(ks[i + 1], fs[i][1])] for i in range(len(s) - 1)]
+            plan[pi] = [x0, s, ks, fs, [h[2] for h in H], [h[1] for h in H]]
+            for si, k in enumerate(ks):
+                i, q = cand[s[si][0]][k]; u, v = t[si]
+                for tt, m in T: occ[i].append((m, tt + u - (10 if si == 0 else 1), tt + v + (5 if si == len(s) - 1 else 1), q))
+        use = collections.Counter()
+        for pi, r in plan.items():
+            if r:
+                for h in r[4]:
+                    for k, f in set(h): use[(k, f)] += len(P[pi][2])
+        both = sum(min(use[(l.i, 0)], use[(l.i, 1)]) * l.len for l in L if max(l.left, l.right) > 0.3); print(f"turn {turn}: {both / 1000:.0f} train km against the other trains on lines of several tracks")
+        for l in L:
+            if max(l.left, l.right) > 0.3 and (use[(l.i, 0)] or use[(l.i, 1)]): l.way = 1 if use[(l.i, 1)] >= use[(l.i, 0)] else -1
 
     # ---- track past the ends: to the border for a train to or from Sweden, else room for the train
     def onward(i, s, f, most):
@@ -299,7 +373,23 @@ def main():
             if turn:
                 for t in turnroom[(pi, i + 1)]: uv(len(t) - 1, o); walk(t, o)
         walk(T1[0], o); full += sum(D)
-    size["patterns"] = len(o); open(a.out, "wb").write(o); off = np.array(off)
+    size["patterns"] = len(o)
+    ways_ = {}; trips = []
+    for pi, r in plan.items():
+        if not r: continue
+        x0, s, ks, fs, H, D, T0, T1 = r; raw = P[pi][1]; c = course([0] + [x[1] for x in s[1:]], [0] + [x[2] for x in s[1:]], D); at0 = sum(x[1] + x[2] for x in raw[1:x0 + 1]); w = []
+        for i, h in enumerate(H):
+            q0, q1 = cand[s[i][0]][ks[i]][1], cand[s[i + 1][0]][ks[i + 1]][1]; x = 0; t0, T = c[i][1], c[i + 1][0] - c[i][1]
+            for j, (k, f) in enumerate(h):
+                a_ = (q0 if f else L[k].len - q0) if j == 0 else 0; b_ = (q1 if f else L[k].len - q1) if j == len(h) - 1 else L[k].len
+                u = t0 + when(D[i], T, min(x, D[i])); x += b_ - a_; v = t0 + when(D[i], T, min(x, D[i]))
+                if w and w[-1][0] == k and w[-1][1] == f: w[-1][3] = v
+                else: w.append([k, f, u, v])
+        ways_[pi] = [(k, f, at0 + u, at0 + v) for k, f, u, v in w]; trips += [(pi, t, m) for t, m in P[pi][2]]
+    trips.sort(key=lambda t: t[0]); shift = dispatch(trips, ways_)
+    if a.report: import pickle; pickle.dump((trips, ways_, shift, {k: (L[k].p, L[k].cls, L[k].left, L[k].right, L[k].spans, L[k].len) for w in ways_.values() for k, _, _, _ in w}, [ln[p[0]][0] + ' ' + st[p[1][0][0]][0] + '-' + st[p[1][-1][0]][0] for p in P]), open(a.report + '.pkl', 'wb'))
+    for d in shift: sv(d, o)
+    size["moved"] = len(o); print("half minutes moved:", sorted(collections.Counter(abs(d) for d in shift).items())); open(a.out, "wb").write(o); off = np.array(off)
     print(f"{len(ids)} links, {sum(length.values()) / 1000:.0f} km of track, {pts} points, {nk} heights, {len(sites)} level crossings {sorted(collections.Counter(kind(n) for c, n in sites).items())}, kinds {collections.Counter(L[k].cls for k in ids)}")
     print(f"{len(o)} bytes, deflated {len(zlib.compress(bytes(o), 9))}; {size}; metres off OSM: 99 % {np.percentile(off, 99):.2f}, most {off.max():.2f}; not in the country: {bad}")
     abroad_ = [(ln[P[pi][0]][0], st[P[pi][1][0][0]][0], st[P[pi][1][-1][0]][0], round(t[2]), round(t[1])) for pi, r in plan.items() if r for t in (r[6], r[7]) if t[2] is not None]; print("over the border:", abroad_)

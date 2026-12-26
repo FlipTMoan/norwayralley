@@ -16,7 +16,7 @@ python3 -I bake/bake_trains.py --raw ~/rally-bake/raw/entur-rail-20261226 --out 
 """
 import argparse, collections, glob, os, re, statistics, xml.etree.ElementTree as ET, zipfile
 NS = "{http://www.netex.org.uk/netex}"; GML = "{http://www.opengis.net/gml/3.2}"
-APART = 4
+APART = 1
 WEEK = [f"2027-01-{d:02d}" for d in range(11, 18)]
 
 

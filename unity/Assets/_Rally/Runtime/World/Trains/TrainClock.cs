@@ -8,7 +8,7 @@ namespace Rally.World
     /// <summary>One train of the day.</summary>
     public sealed class TrainRun
     {
-        public TrainPattern Pattern; public int Start; public TrainConsist Consist;
+        public TrainPattern Pattern; public float Start; public TrainConsist Consist;
         /// <summary>Minutes it stands at its first station before it leaves and at its last after it came in (a train that goes back stays until then).</summary>
         public float Before = Lone, After = Left;
         internal const float Lone = 10f, Left = 5f;
@@ -16,7 +16,7 @@ namespace Rally.World
     }
 
     /// <summary>A train near the player now.</summary>
-    public struct TrainNow { public TrainRun Run; public float T; public TrainPose Pose; public double2 At; public float Distance; }
+    public struct TrainNow { public TrainRun Run; public double T; public TrainPose Pose; public double2 At; public float Distance; }
 
     /// <summary>The trains of a day and where they are at a moment: from the clock and the tables alone. Pure.</summary>
     public sealed class TrainClock
@@ -40,11 +40,11 @@ namespace Rally.World
                 {
                     if ((p.Days[i] & bit) == 0) continue;
                     // (a night train: on its way at three in the morning, four hours or more)
-                    float end = p.Start[i] + p.Arrive[n - 1]; bool night = p.Arrive[n - 1] > 240 && (p.Start[i] < 180 && end > 180 || p.Start[i] < 1620 && end > 1620);
+                    float start = p.Start[i] + p.Moved[i], end = start + p.Arrive[n - 1]; bool night = p.Arrive[n - 1] > 240 && (p.Start[i] < 180 && end > 180 || p.Start[i] < 1620 && end > 1620);
                     kinds.Add(TrainSets.For(line.Operator, line.Code, night, far));
-                    l.Add(new TrainRun { Pattern = p, Start = p.Start[i] });
+                    l.Add(new TrainRun { Pattern = p, Start = start });
                     void Stand(long place, float a, float b) { if (!stands.TryGetValue(place, out var s)) stands[place] = s = new List<(float, float, int)>(); s.Add((a, b, l.Count - 1)); }
-                    if (!p.FromAbroad) Stand(p.FirstPlace, p.Start[i] + p.Leave[0], -1f);
+                    if (!p.FromAbroad) Stand(p.FirstPlace, start + p.Leave[0], -1f);
                     if (!p.ToAbroad) Stand(p.LastPlace, end, -2f);
                 }
             }
@@ -66,7 +66,7 @@ namespace Rally.World
             for (int i = 0; i < l.Count; i++)
             {
                 if (known.Contains(l[i])) continue;
-                uint h = (uint)(l[i].Pattern.Index * 7919 + l[i].Start * 31) * 2654435761u; var consist = TrainSets.All[kinds[i][(h >> 16) % (uint)kinds[i].Length]];
+                uint h = (uint)(l[i].Pattern.Index * 7919 + (int)(l[i].Start * 2) * 31) * 2654435761u; var consist = TrainSets.All[kinds[i][(h >> 16) % (uint)kinds[i].Length]];
                 for (var r = l[i]; r != null; r = r.Next) r.Consist = consist;
             }
             l.Sort((a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start) : a.Pattern.Index.CompareTo(b.Pattern.Index));
@@ -74,7 +74,7 @@ namespace Rally.World
         }
 
         /// <summary>Minutes since a train's start, where it stands at a station included; false: it does not run now.</summary>
-        static bool On(TrainRun r, float minute, out float t)
+        static bool On(TrainRun r, double minute, out double t)
         {
             var p = r.Pattern; t = minute - r.Start;
             return t >= p.Leave[0] - r.Before && t < p.Arrive[p.Arrive.Length - 1] + r.After;
@@ -86,10 +86,10 @@ namespace Rally.World
             into.Clear();
             for (int back = 0; back < 2; back++)
             {
-                var date = local.Date.AddDays(-back); float minute = (float)((local - date).TotalMinutes);
+                var date = local.Date.AddDays(-back); double minute = (local - date).TotalMinutes;
                 foreach (var r in Day(TrainTable.DayBit(date)))
                 {
-                    if (!On(r, minute, out float t)) continue;
+                    if (!On(r, minute, out double t)) continue;
                     var pose = TrainTable.Pose(r.Pattern, t, r.Consist.Length * 0.5f);
                     var leg = r.Pattern.Legs[pose.Leg];
                     if (pose.S < -r.Consist.Length || pose.S > leg.Length + r.Consist.Length) continue;
@@ -101,20 +101,58 @@ namespace Rally.World
         }
 
         /// <summary>A place on a leg: the point, its link and metres along it, the way the train faces (unit). Straight on past the leg's ends.</summary>
-        public double2 At(TrainLeg leg, float s, out int link, out float along, out double2 facing)
+        public double2 At(TrainLeg leg, double s, out int link, out float along, out double2 facing)
         {
             int lo = 0, hi = leg.State.Length;
             while (hi - lo > 1) { int m = (lo + hi) >> 1; if (leg.At[m] <= s) lo = m; else hi = m; }
             int state = leg.State[lo]; link = state >> 1; bool with = (state & 1) != 0;
-            along = with ? s - leg.At[lo] : leg.At[lo + 1] - s;
+            along = (float)(with ? s - leg.At[lo] : leg.At[lo + 1] - s);
             var p = Rail.At(link, along, out var d); facing = with ? d : -d; return p;
+        }
+
+        /// <summary>When the next train passes the timetable's track nearest to a place (within <paramref name="reach"/> m): the test link.</summary>
+        public bool NextPast(double2 place, double reach, DateTime now, out DateTime when, out string what)
+        {
+            when = DateTime.MaxValue; what = null;
+            if (!Rail.Nearest(place, default, reach, out int link, out float along, out _)) return false;
+            for (int day = -1; day <= 1; day++)
+            {
+                var date = now.Date.AddDays(day);
+                foreach (var r in Day(TrainTable.DayBit(date)))
+                    foreach (var leg in r.Pattern.Legs)
+                        for (int i = 0; i < leg.State.Length; i++)
+                        {
+                            if (leg.State[i] >> 1 != link) continue;
+                            double s = (leg.State[i] & 1) != 0 ? leg.At[i] + along : leg.At[i + 1] - along; int l = Array.IndexOf(r.Pattern.Legs, leg), n = leg.First + leg.StopS.Length - 1;
+                            if (s <= leg.StopS[0] || s >= leg.StopS[leg.StopS.Length - 1]) continue;
+                            double a = r.Pattern.Leave[leg.First], b = r.Pattern.Arrive[n]; float half = r.Consist.Length * 0.5f;
+                            for (int k = 0; k < 24; k++) { double m = (a + b) * 0.5; var q = TrainTable.Pose(r.Pattern, m, half); if (q.Leg > l || q.Leg == l && q.S >= s) b = m; else a = m; }
+                            var t = date.AddMinutes(r.Start + b); if (t <= now.AddSeconds(20) || t >= when) continue;
+                            when = t; what = Table.Lines[r.Pattern.Line].Code + " " + Name(r.Pattern.Station[0]) + " - " + Name(r.Pattern.Station[r.Pattern.Station.Length - 1]) + " (" + r.Consist.Name + ")";
+                        }
+            }
+            return what != null;
+        }
+
+        readonly Dictionary<TrainLeg, (float s, int site)[]> crossed = new Dictionary<TrainLeg, (float, int)[]>();
+        /// <summary>The level crossings on a leg: metres along it and the place (<see cref="RailLines.SiteAt"/>), in order.</summary>
+        public (float s, int site)[] Crossings(TrainLeg leg)
+        {
+            if (crossed.TryGetValue(leg, out var c)) return c;
+            var l = new List<(float s, int site)>();
+            for (int i = 0; i < leg.State.Length; i++)
+            {
+                ref var k = ref Rail.Links[leg.State[i] >> 1];
+                for (int j = k.Cross0; j < k.Cross0 + k.Crosses; j++) l.Add(((leg.State[i] & 1) != 0 ? leg.At[i] + Rail.Crossings[j].S : leg.At[i + 1] - Rail.Crossings[j].S, Rail.Crossings[j].Site));
+            }
+            l.Sort((a, b) => a.s.CompareTo(b.s)); return crossed[leg] = l.ToArray();
         }
 
         /// <summary>The seconds until the train's front reaches a place on its leg, at most <paramref name="most"/> (later: more than that); negative: it is past, since when its end is.</summary>
         public static float SecondsTo(TrainNow n, float place, float most)
         {
             float half = n.Run.Consist.Length * 0.5f; var p = n.Run.Pattern;
-            float Front(float sec) { var q = TrainTable.Pose(p, n.T + sec / 60f, half); return q.Leg > n.Pose.Leg ? 1e9f : q.Leg < n.Pose.Leg ? -1e9f : q.S; }
+            double Front(float sec) { var q = TrainTable.Pose(p, n.T + sec / 60.0, half); return q.Leg > n.Pose.Leg ? 1e9 : q.Leg < n.Pose.Leg ? -1e9 : q.S; }
             if (n.Pose.S - half > place)
             {
                 if (Front(-most) - half > place) return -most - 1f;

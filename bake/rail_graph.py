@@ -18,8 +18,9 @@ def wkb(g): return g[8 + [0, 32, 48, 48, 64][(g[3] >> 1) & 7]:]
 
 
 class Link:
-    __slots__ = ("i", "a", "b", "p", "s", "len", "cls", "pref", "right", "left", "spans", "ways", "electric", "crossings", "kmh")
+    __slots__ = ("i", "a", "b", "p", "s", "len", "cls", "pref", "right", "left", "spans", "ways", "electric", "crossings", "way", "kmh")
     # a, b end nodes; p points; s metres along; cls 0 main 1 siding 2 crossover 3 spur, yard; pref +1 / -1 / 0; right/left: share with a main track on that side
+    # way: +1 / -1 the direction most trains use on a line of several tracks (bake_rail_lines.py), 0 any
     # spans [(kind 1 bridge 2 tunnel, from, to)]; crossings [(s, node)]
 
     def at(self, s):
@@ -64,7 +65,7 @@ def load(lines, points):
     for wid, ns, cls, pref, kind, el, ms in W:
         i = 0
         for j in range(1, len(ns)):
-            if j == len(ns) - 1 or ns[j] in stop: pieces.append([ns[i:j + 1], cls, pref, kind, wid, el]); i = j
+            if j == len(ns) - 1 or ns[j] in stop: pieces.append([ns[i:j + 1], cls, pref, kind, wid, el, ms]); i = j
     for k, p in enumerate(pieces): ends[p[0][0]].append((k, 0)); ends[p[0][-1]].append((k, 1))
     used = [False] * len(pieces); links = []
     def grow(k, end):
@@ -78,14 +79,14 @@ def load(lines, points):
     for k0 in range(len(pieces)):
         if used[k0]: continue
         back = grow(k0, 0); chain = [(k, 1 - e) for k, e in reversed(back[1:])] + grow(k0, 1)
-        l = Link(); ns = []; l.spans = []; l.ways = []; pr = 0; el = 0
+        l = Link(); ns = []; l.spans = []; l.ways = []; pr = 0; el = 0; kmh = 0
         for k, e in chain:
             used[k] = True; q = pieces[k][0] if e else pieces[k][0][::-1]
             f = len(ns) - 1 if ns else 0; ns += q if not ns else q[1:]
             if pieces[k][3]: l.spans.append((pieces[k][3], f, len(ns) - 1))
-            pr += pieces[k][2] * (1 if e else -1); l.ways.append(pieces[k][4]); el += pieces[k][5] not in (None, "no")
-        l.i = len(links); l.a, l.b = ns[0], ns[-1]; l.p = xy[ns]; l.cls = pieces[k0][1]; l.pref = (pr > 0) - (pr < 0); l.electric = el * 2 >= len(chain)
-        l.s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l.p, axis=0).T))]); l.len = float(l.s[-1]); l.right = l.left = 0
+            pr += pieces[k][2] * (1 if e else -1); m = pieces[k][3 + 3]; kmh += (float(m) if m and m.isdigit() else 80) * (len(q) - 1); l.ways.append(pieces[k][4]); el += pieces[k][5] not in (None, "no")
+        l.i = len(links); l.a, l.b = ns[0], ns[-1]; l.p = xy[ns]; l.cls = pieces[k0][1]; l.pref = (pr > 0) - (pr < 0); l.electric = el * 2 >= len(chain); l.kmh = kmh / max(1, len(ns) - 1)
+        l.s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l.p, axis=0).T))]); l.len = float(l.s[-1]); l.right = l.left = l.way = 0
         sp = []
         for kind, i, j in l.spans:
             a, b = float(l.s[i]), float(l.s[j])
@@ -157,9 +158,11 @@ def turns(links):
 def cost(l, f):
     c = l.len * (1, 1.25, 1.1, 6)[l.cls] + (0, 40, 60, 300)[l.cls]
     if l.cls == 0:
+        c *= min(1.15, max(0.65, 110 / max(l.kmh, 40))) ** 0.5   # the new fast line rather than the old one beside it, for a train that does not call there
         side = l.right if f else l.left      # another main track on the train's right: it is on the wrong one
         if l.pref: side = 1 if (l.pref > 0) != bool(f) else 0
         c += l.len * 0.6 * side
+    if l.way and (l.way > 0) != bool(f): c += 1500 + l.len * 8   # against everybody else's direction
     return c
 
 
@@ -185,7 +188,7 @@ def reach(links, nx, l0, s0, f0, targets, most):
         c, m, st = heapq.heappop(h)
         if st in done: continue
         done.add(st)
-        if c > most or (len(out) and c > min(v[0] for v in out.values()) + 1500): break
+        if c > most or (len(out) and c > min(v[0] for v in out.values()) + 5000): break
         l, f = st; L = links[l]
         if l in by:
             path = [st]; q = par[st]

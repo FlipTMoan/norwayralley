@@ -24,6 +24,8 @@ namespace Rally.World
         public bool FromAbroad, ToAbroad;
         /// <summary>Start minutes after the local midnight and the days (1 weekdays, 2 Saturday, 4 Sunday).</summary>
         public int[] Start; public byte[] Days;
+        /// <summary>Minutes each start is moved so that no two trains are in one place.</summary>
+        public float[] Moved;
         /// <summary>None when the train never enters the country.</summary>
         public TrainLeg[] Legs = Array.Empty<TrainLeg>();
         /// <summary>As the timetable has it: all stations, minutes from the one before, minutes standing.</summary>
@@ -32,7 +34,7 @@ namespace Rally.World
     }
 
     /// <summary>Where a train is: on which leg, how far its middle is along it, how fast (m/s), and the stop it stands at or runs to.</summary>
-    public struct TrainPose { public int Leg; public float S, V; public bool Stands; public int Stop; }
+    public struct TrainPose { public int Leg; public double S; public float V; public bool Stands; public int Stop; }
 
     /// <summary>
     /// The passenger trains of an ordinary week (bake/bake_trains.py: Entur, NLOD): 342 stations, 33 lines, 321 patterns, about 1,460 trains on a weekday. A train starts and
@@ -63,7 +65,7 @@ namespace Rally.World
                 var p = new TrainPattern { Index = i, Line = r.U() }; int n = r.U();
                 p.RawStation = new int[n]; p.Run = new int[n]; p.Dwell = new int[n]; p.RawStation[0] = r.U();
                 for (int k = 1; k < n; k++) { p.RawStation[k] = r.U(); p.Run[k] = r.U(); p.Dwell[k] = r.U(); }
-                p.Start = new int[r.U()]; p.Days = new byte[p.Start.Length]; int t = 0;
+                p.Start = new int[r.U()]; p.Days = new byte[p.Start.Length]; p.Moved = new float[p.Start.Length]; int t = 0;
                 for (int k = 0; k < p.Start.Length; k++) { t += r.U(); p.Start[k] = t; p.Days[k] = (byte)r.U(); }
                 Patterns[i] = p;
             }
@@ -126,6 +128,8 @@ namespace Rally.World
                 p.Legs = legs.ToArray();
                 Times(p, s0);
             }
+            // the timetable's whole minutes put trains inside each other on a busy line: moved apart, up to four minutes (bake_rail_lines.dispatch)
+            foreach (var p in Patterns) if (p.Legs.Length > 0) for (int k = 0; k < p.Moved.Length; k++) p.Moved[k] = r.Z() * 0.5f;
         }
 
         static long Place(RailLines rail, int station, int k, out int link, out float s) { (link, s) = rail.Places[station][k]; return station * 64L + k; }
@@ -155,7 +159,7 @@ namespace Rally.World
         static int LegOf(TrainPattern p, int k) { int l = 0; while (l + 1 < p.Legs.Length && k > p.Legs[l + 1].First) l++; return l; }
 
         /// <summary>Where the middle of a train <paramref name="half"/> m long to each end is, <paramref name="t"/> minutes after its start (before: at its first station, after: at its last).</summary>
-        public static TrainPose Pose(TrainPattern p, float t, float half)
+        public static TrainPose Pose(TrainPattern p, double t, float half)
         {
             int n = p.Station.Length, k = 1;
             if (t <= p.Leave[0]) return Standing(p, 0, 0, half);
@@ -165,9 +169,9 @@ namespace Rally.World
             int l = LegOf(p, k);
             if (t >= p.Arrive[k]) return Standing(p, k, t > (p.Arrive[k] + p.Leave[k]) * 0.5f ? LegOf(p, math.min(n - 1, k + 1)) : l, half);
             var leg = p.Legs[l];
-            float a = Fit(p, leg, k - 1, half), b = Fit(p, leg, k, half), D = b - a, T = (p.Arrive[k] - p.Leave[k - 1]) * 60f, x = (t - p.Leave[k - 1]) * 60f;
+            float a = Fit(p, leg, k - 1, half), b = Fit(p, leg, k, half), D = b - a, T = (p.Arrive[k] - p.Leave[k - 1]) * 60f, x = (float)((t - p.Leave[k - 1]) * 60);
             Run(D, T, x, out float s, out float v);
-            return new TrainPose { Leg = l, S = a + s, V = v, Stop = k };
+            return new TrainPose { Leg = l, S = (double)a + s, V = v, Stop = k };
         }
 
         static TrainPose Standing(TrainPattern p, int k, int leg, float half) => new TrainPose { Leg = leg, S = Fit(p, p.Legs[leg], k, half), Stands = true, Stop = k };
