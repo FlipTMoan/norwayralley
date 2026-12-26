@@ -18,7 +18,7 @@ float RallyHeathAutumn(float h) { return 0.75 * _LeafSeason.z * RallyLeafColour(
 float RallyLateSummer(float h) { float s = RallyLeafS(h); return _LeafSeason.w * _LeafSeason.z * smoothstep(-2.6, -1.4, s) * (1 - 0.6 * smoothstep(-0.8, 0.2, s)); }
 // Fresh summer grass: greener while it grows (June and July), most on the coast and in the north (_GrassFresh, VergeLayer: 0 dry inland … 1 oceanic).
 float _GrassFresh;
-float3 RallyFreshGrass(float h) { return lerp(float3(1, 1, 1), float3(0.83, 1.02, 0.93), (0.35 + 0.65 * _GrassFresh) * (1 - RallyLateSummer(h))); }
+float3 RallyFreshGrass(float h) { return lerp(float3(1, 1, 1), float3(0.86, 1.01, 1.0), (0.35 + 0.65 * _GrassFresh) * (1 - RallyLateSummer(h))); }
 // A sward is not a flat matt surface: it is blades standing in the light. The sun reaches round them (a wrapped cosine, the verge plants' own), and seen along the
 // ground, as from a car, one sees their lit sides and not the soil and shade between them that a satellite looks down on. up: the view direction's y (1 from above).
 float RallySwardSun(float ndl) { return saturate(ndl * 0.6 + 0.4); }

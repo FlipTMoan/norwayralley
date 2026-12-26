@@ -153,9 +153,15 @@ Shader "Rally/Verge"
         }
         else
         {
-            // Every blade starts at its own height (up to a sixth of the card): no straight cut where a card meets the ground.
-            float foot = _NatureLess < 1.5 ? 0.16 * Hash21(float2(floor(i.uv.x * 384), 5.7)) : 0;
-            clip(i.uv.z < foot ? -1 : alpha - _Cutoff);
+            // Every blade starts at its own height (up to a fifth of the card): no straight cut where a card meets the ground.
+            // The grasses' own cards (the first half of the atlas's top row) also lose blades towards their ends, each clump other ones: a tuft, not a cut-out
+            // strip, where the grass stands thin on gravel.
+            if (_NatureLess < 1.5)
+            {
+                float blade = floor(i.uv.x * 384), end = i.uv.x < 0.5 && i.uv.y > 0.875 ? smoothstep(0.15, 0.5, abs(cp.x)) : 0;
+                if (i.uv.z < 0.2 * Hash21(float2(blade, 5.7)) || Hash21(float2(blade, i.color.g * 91.7)) < 0.85 * end) alpha = 0;
+            }
+            clip(alpha - _Cutoff);
         }
         return twig;
     }
