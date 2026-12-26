@@ -99,6 +99,8 @@ namespace Rally.Roads
         }
         /// <summary>Ramp length per metre of headroom lift (<see cref="KeepHeadroom"/>).</summary>
         public const double HeadroomRun = 40;
+        /// <summary>A road that crosses at so flat an angle that it runs under the deck for longer than this (m) lifts it along its own slope, not level: Fetsund bru, 595 m, stood level 11 m over its east end for a road at its west one.</summary>
+        public const double LevelReach = 25;
 
         /// <summary>True when OSM tags make a way a bridge (<c>bridge=yes|viaduct|…</c>, not <c>no</c> / <c>culvert</c>, not a tunnel).</summary>
         public static bool IsBridgeTag(Dictionary<string, string> tags)
@@ -364,7 +366,7 @@ namespace Rally.Roads
                 {
                     double off = math.abs(s[i] - sc) - reach;
                     double wgt = off <= 0 ? 1 : off < ramp ? Smoothstep(1 - off / ramp) : 0;
-                    top[i] = math.max(top[i], at + need * wgt);
+                    top[i] = math.max(top[i], (reach > LevelReach ? h[i] : at) + need * wgt);
                 }
             }
             for (int i = 0; i < n; i++) h[i] = math.max(h[i], top[i]);
