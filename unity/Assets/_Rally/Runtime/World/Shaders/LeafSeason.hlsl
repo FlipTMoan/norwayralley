@@ -11,10 +11,11 @@ float4 _LeafSeason;
 float RallyLeafS(float h) { return _LeafSeason.x + _LeafSeason.y * max(h, 0); }
 float RallyLeafColour(float h, float shift) { return _LeafSeason.w * smoothstep(0, 1, RallyLeafS(h) + shift + 0.5 + (1 - _LeafSeason.z) * (25.0 / 30)); }
 float RallyLeafBare(float h, float shift) { return _LeafSeason.w * smoothstep(0, 1, RallyLeafS(h) + shift + 0.5 - _LeafSeason.z * (20.0 / 30)); }
-// The mountain heath and the bogs turn rust and straw two to three weeks before the birches (2026-12-26; photos: Trollstigen, 850 m, 31 August: brown),
+// The mountain heath and the bogs are grey-green all July, turn from about mid August and are rust by the end of it (at 900 m in the south; 2026-12-26; photos: Rv7
+// on 31 July, Trollstigen, 850 m, on 31 August),
 // and the grass is drier and yellower from late July on (0 at midsummer, 1 in August, half when the birches turn: the autumn rain greens it again). Both 0 without a season.
 #define RALLY_HEATH_AUTUMN float3(1.52, 0.93, 0.50)
-float RallyHeathAutumn(float h) { return 0.75 * _LeafSeason.z * RallyLeafColour(h, 0.7); }
+float RallyHeathAutumn(float h) { return 0.75 * _LeafSeason.w * _LeafSeason.z * smoothstep(-0.65, 0, RallyLeafS(h)); }
 float RallyLateSummer(float h) { float s = RallyLeafS(h); return _LeafSeason.w * _LeafSeason.z * smoothstep(-2.6, -1.4, s) * (1 - 0.6 * smoothstep(-0.8, 0.2, s)); }
 // Fresh summer grass: greener while it grows (June and July), most on the coast and in the north (_GrassFresh, VergeLayer: 0 dry inland … 1 oceanic).
 float _GrassFresh;
