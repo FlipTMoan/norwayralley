@@ -50,7 +50,7 @@ namespace Rally.Gameplay
                 if (limitRule.Shown != before) RallyLog.Info(limitRule.Shown > 0 ? $"speed sign: {limitRule.Shown} km/h" : "speed sign: hidden");
             }
             Hud.SetSpeedLimit(flow.Phase == Phase.Countdown || racing || flow.Phase == Phase.Finished ? limitRule.Shown : 0, SpeedLimitRule.Over(math.abs(s.SpeedKmh), limitRule.Shown));
-            bool stuck = recoverHint.Update(dt, racing, s.OnRoad, s.WaterDepth, s.Speed);
+            bool stuck = recoverHint.Update(dt, racing && !gpsOn, s.OnRoad, s.WaterDepth, s.Speed);
             Hud.ToRoadSuggested = stuck;
             if (stuck && !hintSaid) Say($"STUCK? BACK TO THE ROAD ({WelcomeCard.RecoverKey(CurrentInput())})", 5f);
             hintSaid = stuck;
@@ -81,7 +81,7 @@ namespace Rally.Gameplay
         }
 
         /// <summary>RECOVER and R (owner 2026-12-25): the car repaired and back at the start, the clock at zero.</summary>
-        void Recover() { Restart(); Say("REPAIRED - BACK AT THE START", 2f); }
+        void Recover() { if (gpsOn) return; Restart(); Say("REPAIRED - BACK AT THE START", 2f); }
 
         /// <summary>
         /// TO ROAD (Backspace, gamepad View, the HUD button while stuck): the car onto the nearest road's right-hand lane, facing along it, standing
@@ -91,7 +91,7 @@ namespace Rally.Gameplay
         /// </summary>
         void TryRecover()
         {
-            if (car == null) return;
+            if (car == null || gpsOn) return;
             string no = Recovery.Refusal(flow.Phase, flow.Repair.Holding, false, Time.time - lastRecoverAt);
             if (no != null) { if (no.Length > 0) Say(no, 1.5f); return; }
             ref var s = ref car.State;
@@ -150,7 +150,7 @@ namespace Rally.Gameplay
             if (car != null) car.Engine.Reset();   // a new start, the start screen: the engine runs
             if (p == Phase.Countdown) { bestStageS = 0f; limitRule.Reset(); recoverHint.Clear(); }
             if (p == Phase.Intro || p == Phase.Loading) Hud?.SetSpeedLimit(0, false);
-            if (Hud != null && !bench && WelcomeCard.ShouldShow(BrowserDom.LocalGet(WelcomeCard.StorageKey), p)) ShowWelcome(false);
+            if (Hud != null && !bench && !gpsOn && WelcomeCard.ShouldShow(BrowserDom.LocalGet(WelcomeCard.StorageKey), p)) ShowWelcome(false);
         }
 
         /// <summary>The welcome card for the player's input (<paramref name="fromHelp"/>: HELP's WELCOME button).</summary>

@@ -123,6 +123,7 @@ namespace Rally.Gameplay
         /// <summary>SHARE: the full link with where the car stands to the clipboard, confirmed on the status line.</summary>
         void Share()
         {
+            if (gpsOn) { Say("STOP FOLLOWING FIRST: NOT SHARED", 4f); return; }   // GameController.Gps.cs
             // A located start (GameController.StartHere.cs): the stage is free drive where the car stands, never the browser's fix.
             if (hereFix && car == null) { Say("WAIT FOR THE START TO LOAD, THEN SHARE", 2.5f); return; }
             if (world == null) { Say("NOTHING TO SHARE YET: START ENGINE LOADS THE DRIVE", 2.5f); return; }   // GameController.StartChoice.cs
