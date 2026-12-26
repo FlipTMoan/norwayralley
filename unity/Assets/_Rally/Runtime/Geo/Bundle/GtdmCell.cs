@@ -22,15 +22,21 @@ namespace Rally.Geo
         public readonly float Spacing;
         /// <summary>The file's GTDM version (1 or 2); 0 for <see cref="Sea"/>.</summary>
         public readonly int Version;
-        /// <summary>Metres, row-major from the south-west sample; null for <see cref="Sea"/>.</summary>
-        public readonly float[] Heights;
+        /// <summary>Metres, row-major from the south-west sample; null for <see cref="Sea"/>. Decoded when first asked for (the web's worker decodes its own, <see cref="Unpacker"/>).</summary>
+        public float[] Heights { get { if (heights == null && Packed != null) Decode(); return heights; } }
+        float[] heights;
+        readonly float quantum;
+        /// <summary>The file's bytes; null for <see cref="Sea"/>.</summary>
+        internal readonly byte[] Packed;
+        /// <summary>The cell's number in the worker, 0 when it is not there (<see cref="Unpacker"/>).</summary>
+        internal int WorkerId;
 
         /// <summary>A covered cell without a file: open sea, 0 everywhere.</summary>
         public static readonly GtdmCell Sea = new GtdmCell();
 
         GtdmCell() { N = 401; Spacing = 20.48f; }
 
-        /// <summary>The file's bytes; throws <see cref="InvalidDataException"/> on a wrong magic, version or length.</summary>
+        /// <summary>The file's bytes; throws <see cref="InvalidDataException"/> on a wrong magic or version (a wrong length or damaged heights: <see cref="Decode"/>).</summary>
         public GtdmCell(byte[] bytes)
         {
             if (bytes == null || bytes.Length < HeaderBytes || bytes[0] != 'G' || bytes[1] != 'T' || bytes[2] != 'D' || bytes[3] != 'M') throw new InvalidDataException("not a GTDM cell");
@@ -38,11 +44,20 @@ namespace Rally.Geo
             if (Version != 1 && Version != 2) throw new InvalidDataException($"GTDM version {Version}, expected 1 or 2");
             N = bytes[6] | bytes[7] << 8;
             Spacing = BitConverter.ToSingle(bytes, 8);
-            float quantum = BitConverter.ToSingle(bytes, 12);
+            quantum = BitConverter.ToSingle(bytes, 12);
             if (N < 2) throw new InvalidDataException($"GTDM n {N}");
-            var v = Version == 1 ? DecodeV1(bytes, N) : DecodeV2(bytes, N);
-            Heights = new float[N * N];
-            for (int i = 0; i < v.Length; i++) Heights[i] = v[i] * quantum;
+            Packed = bytes;
+        }
+
+        /// <summary>Unpacks the heights (once); throws <see cref="InvalidDataException"/> on damaged data.</summary>
+        public GtdmCell Decode()
+        {
+            if (heights != null || Packed == null) return this;
+            var v = Version == 1 ? DecodeV1(Packed, N) : DecodeV2(Packed, N);
+            var h = new float[N * N];
+            for (int i = 0; i < v.Length; i++) h[i] = v[i] * quantum;
+            heights = h;
+            return this;
         }
 
         /// <summary>The deflate-raw block from <paramref name="offset"/> on; <paramref name="length"/> bytes of the result are data.</summary>
@@ -141,6 +156,7 @@ namespace Rally.Geo
         /// <summary>The height at fractional sample (x east, y north), bilinear, clamped to the cell; 0 for <see cref="Sea"/>.</summary>
         public float Bilinear(double x, double y)
         {
+            var Heights = this.Heights;
             if (Heights == null) return 0f;
             int m = N - 1;
             x = x < 0 ? 0 : x > m ? m : x;

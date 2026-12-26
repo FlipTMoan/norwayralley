@@ -82,11 +82,32 @@ namespace Rally.Geo
                     if (patch.Cells[(j - oj0) * w + (i - oi0)] == null) return await inner.Fetch(bounds, cellM, ct, progress);   // abroad, or a cell failed
             ct.ThrowIfCancellationRequested();
 
+            var grid = new HeightGrid(n, cellM, bounds.Min);
+            if (Unpacker.On)
+            {
+                bool done;
+                try { done = await Unpacker.Coarse(grid, n, cellM, e0, n0, m, oi0, oj0, w, h, ci0, ci1, cj0, cj1, patch.Cells); ct.ThrowIfCancellationRequested(); }
+                catch { grid.Dispose(); throw; }
+                if (done)
+                {
+                    grid.Version++;
+                    RallyLog.Info($"tile: DEM {n}×{n} from the bundle's terrain ({w * h} cells) in {watch.ElapsedMilliseconds} ms (worker)");
+                    return grid;
+                }
+            }
+            try { foreach (var c in patch.Cells) if (c != null) { c.Decode(); await WorkBudget.Slice(); } }
+            catch (System.IO.InvalidDataException e)
+            {
+                grid.Dispose();
+                RallyLog.Info($"tile: damaged terrain cell ({e.Message}); asking Kartverket");
+                return await inner.Fetch(bounds, cellM, ct, progress);
+            }
+            catch { grid.Dispose(); throw; }
+
             // The 20.48 m surface on the grid plus the slope margin, then the grid with its detail, in row bands within the frame's
             // streaming budget (WorkBudget; the web build runs this on the main thread).
             int ne = n + 2 * m;
             var ext = new float[ne * ne];
-            var grid = new HeightGrid(n, cellM, bounds.Min);
             try
             {
                 for (int r0 = 0; r0 < ne; r0 += BandRows)
@@ -138,6 +159,20 @@ namespace Rally.Geo
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var (block, col, row) = await bundle.FineTile(bounds);
             if (block == null) return null;
+            if (Unpacker.On)
+            {
+                var made = new HeightGrid(2 * FineBlock.TileSamples - 1, cellM, bounds.Min);
+                bool done;
+                try { done = await Unpacker.Fine(made, block, col, row); ct.ThrowIfCancellationRequested(); }
+                catch { made.Dispose(); throw; }
+                if (done)
+                {
+                    made.Version++;
+                    RallyLog.Info($"tile: DEM {made.N}×{made.N} from the bundle's fine ground in {watch.ElapsedMilliseconds} ms (worker)");
+                    return made;
+                }
+                made.Dispose();
+            }
             await WorkBudget.Slice();
             ct.ThrowIfCancellationRequested();
             long t0 = FrameProbe.Start();
