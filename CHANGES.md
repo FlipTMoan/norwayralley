@@ -20,7 +20,7 @@ Not published yet.
 - Owner: "Make sure trains ... make sound when engine is off". With the engine off you hear a train come, pass and go, and a crossing's bell close by; beside a running engine only faintly.
 - A click on a train shows its line, where it runs and the next stop.
 - Known: on a weekday 79 pairs of trains still meet inside each other somewhere in the country (of 1,453 trains, 29 of the pairs at a platform). Opponents in a RACE drive through closed crossings. No overhead line, platforms
-  or opening doors. Memory: about 5 MB on a country road. At Lillestrøm station no difference to be seen at phone size (six pairs), on a PC about 70 MB more, not explained yet. Frame time not measured.
+  or opening doors. Memory: about 5 MB on a country road. At Lillestrøm station no difference to be seen at phone size (six pairs), on a PC about 70 MB more, garbage not collected yet and not data the trains hold. Frame time not measured.
 - `&trains=0` leaves them out; `&trains=30` moves the timetable so that the next train on the nearest track passes in 30 seconds.
 
 ## 2026-12-26 — Unity: no trees through bridges

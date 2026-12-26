@@ -2870,7 +2870,8 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
   trains are drawn: a car 3–25 KB far and up to 84 KB near, a train 130–440 KB, at most 24 unused ones kept (all types together would be 5 MB); 30 s after the last train they and the track's heights are freed.
   Measured in the web build, wasm heap in use, against `&trains=0` (which still reads the tables, about 2 MB: the tracks need them). Hjerkinn and 11.5 km of rv29: 2 to 3 MB more on a PC, -3 to +8 at 393x852.
   Lillestrøm station at 393x852, six pairs: 557 MB with, 554 without, the most 585 and 627; one pair differs from the next by up to 95 MB either way, so a difference under some 50 MB cannot be seen there. On a PC, four pairs:
-  1,307 MB with, 1,236 without, more every time (23 to 133); meshes and textures are equal, the difference is in the managed heap and not explained.
+  1,307 MB with, 1,236 without, more every time (23 to 133); meshes and textures are equal, and what the game holds is too (`&memlog=census`: roads 180 and
+  180 MB, no store of the trains reaches the 8 MB it lists), so it is garbage not collected yet; why there is more of it with trains is not known.
   Sound: 0.9 MB of loops (`TrainNoise`) while one listens near a train with the engine off, freed with `OutsideChoir`'s.
 - **Not done**: freight trains, catenary, doors that open, platforms; 79 pairs of trains on a weekday and 34 on a Sunday still stand in each other somewhere (a survey of every 10 s of daylight).
 - Links: `&trains=0`, `&trains=<seconds>` (the next train here passes then). Tests: `TrainTests`, `TrainPassTests`.
