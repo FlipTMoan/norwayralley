@@ -270,13 +270,6 @@ namespace Rally.Tests.Edit
             var near = new List<TrainNow>(); Clock.Near(when, at, 1500, near); Assert.Greater(near.Count, 0); Assert.Less(near[0].Distance, 60);
         }
 
-        [Test]
-        public void ANearTrainIsLoudAFarOneIsNot()
-        {
-            Assert.Greater(TrainSound.Level(8, 35), 0.6f); Assert.Less(TrainSound.Level(400, 35), 0.03f); Assert.AreEqual(0, TrainSound.Level(8, 0)); Assert.Greater(TrainSound.Level(30, 40), TrainSound.Level(30, 10));
-            foreach (var x in new[] { TrainSound.RollSamples(), TrainSound.BeatSamples(), TrainSound.DieselSamples(), TrainSound.BellSamples() }) { float m = 0; foreach (var v in x) { Assert.IsFalse(float.IsNaN(v)); m = math.max(m, math.abs(v)); } Assert.That(m, Is.InRange(0.5f, 1f)); }
-        }
-
         // ---- the drawn track (needs Unity: meshes) --------------------------------------------------------------------------------------
 
         /// <summary>On bumpy ground the bed of a train's track lies at the table's even height, its rails on it; over a bridge it has a deck with rails at that height.</summary>

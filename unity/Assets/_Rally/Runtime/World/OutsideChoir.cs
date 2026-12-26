@@ -10,14 +10,15 @@ namespace Rally.World
     public sealed class OutsideChoir : IDisposable
     {
         const float Master = 0.9f;
+        const int Kinds = (int)OutsideKind.Bell + 1;
         const int Rate = 44100;   // see BirdChoir.ClipRate: the web plays a directional source at the clip's rate / 44100
 
         sealed class Voice { public AudioSource Near, Far; public OutsideKind Kind; public ulong Id; public bool Live; public float Level; }
 
         readonly GameObject root = new GameObject("outside-sound");
         readonly List<Voice> voices = new List<Voice>();
-        readonly AudioClip[] near = new AudioClip[3], far = new AudioClip[3];
-        readonly bool[] told = new bool[3];
+        readonly AudioClip[] near = new AudioClip[Kinds], far = new AudioClip[Kinds];
+        readonly bool[] told = new bool[Kinds];
         /// <summary>Things heard at once (fewer on a phone).</summary>
         public int Voices = 4;
         /// <summary>How many are heard now.</summary>

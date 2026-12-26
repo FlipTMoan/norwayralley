@@ -21,9 +21,9 @@ namespace Rally.Gameplay
     /// </summary>
     public sealed partial class GameController
     {
-        TrainView trains; LevelCrossings crossings; TrainSound trainSound;
+        TrainView trains; LevelCrossings crossings;
         bool trainsRead, trainsOn; float trainsAsked = float.NaN; TimeSpan trainsShift;
-        int trainsLogged = -1, trainTouched = -1; float trainTouchedAt = -9f, trainNearWas = float.NaN;
+        int trainsLogged = -1, trainTouched = -1; float trainTouchedAt = -9f;
         /// <summary>A train weighs so much against a car that only the car moves (kg).</summary>
         const float TrainMass = 200_000f;
 
@@ -68,11 +68,11 @@ namespace Rally.Gameplay
             clock.Day(TrainTable.DayBit(today)); clock.Day(TrainTable.DayBit(today.AddDays(-1)));   // worked out here, not in the first frame
             trains = new TrainView(clock, world.Root) { Roads = roads, RailsAt = p => overlays.TryGetValue(TileKey.At(TileKind.Coarse, new Utm33(p.x, p.y)), out var d) ? d.Roads?.Rails : null };
             crossings = new LevelCrossings(clock, world.Root, TunnelMaterial(), PropHeight);
-            trainSound = new TrainSound();
+            MoreOutside += HearTrains;   // GameController.OutsideSound.cs: heard with the engine off, always when there are trains
             FrameProbe.Stop(".trains.load", t0);
         }
 
-        void DisposeTrains() { trains?.Dispose(); trains = null; crossings?.Dispose(); crossings = null; trainSound?.Dispose(); trainSound = null; }
+        void DisposeTrains() { trains?.Dispose(); trains = null; crossings?.Dispose(); crossings = null; MoreOutside -= HearTrains; }
 
         /// <summary>The trains drawn now and the crossings (surveys, pictures).</summary>
         public TrainView Trains => trains;
@@ -94,7 +94,6 @@ namespace Rally.Gameplay
             int first = trains.Now.Count == 0 ? 0 : trains.Now[0].Run.GetHashCode() ^ trains.Now.Count << 24;
             if (first != trainsLogged) { trainsLogged = first; RallyLog.Info(TrainsDebug().TrimEnd()); }   // once per change: which trains are near
             crossings.Update(trains.Around, cameraPos, near ? 250f : 600f);
-            HearTrains(cameraPos, dt);
             FrameProbe.Stop(".trains", t0);
         }
 
@@ -108,21 +107,7 @@ namespace Rally.Gameplay
             RallyLog.Info(FormattableString.Invariant($"trains: {what} at {when:HH:mm:ss} passes here in {soon:0} s: the timetable is moved by {trainsShift.TotalMinutes:0.0} min (&trains=)"));
         }
 
-        void HearTrains(float3 ear, float dt)
-        {
-            float best = 0, distance = 1e9f, speed = 0, side = 0; bool diesel = false; float3 right = MainCamera != null ? (float3)MainCamera.transform.right : new float3(1, 0, 0);
-            foreach (var b in trains.Boxes)
-            {
-                float3 d = b.Middle - ear; float along = math.clamp(-math.dot(d.xz, b.Forward), -b.HalfLength, b.HalfLength); d.xz += b.Forward * along; float m = math.length(d), l = TrainSound.Level(m, b.Speed) + 1f / (50f + m);
-                if (l <= best) continue;
-                best = l; distance = m; speed = b.Speed; side = math.dot(d / math.max(1f, m), right); diesel = !trains.Now[b.Train].Run.Consist.Electric;
-            }
-            float bell = float.PositiveInfinity;
-            foreach (var c in crossings.All) if (c.Flash && c.Closed < 0.999f) bell = math.min(bell, math.distance(FloatingOrigin.ToWorldXZ(new Utm33(c.At.x, c.At.y)), ear.xz));
-            float closing = float.IsNaN(trainNearWas) || dt <= 0f || math.abs(trainNearWas - distance) > 90f * dt + 1f ? 0f : (trainNearWas - distance) / dt; trainNearWas = distance;
-            bool inTube = car != null && tunnelShade != null && world.TunnelAt(car.State.Pos.xz, out _);
-            trainSound.Update(distance, speed, closing, side, diesel, bell, PassingSound.Ear(car == null || car.EngineOff, inTube), dt);
-        }
+        void HearTrains(float3 ear, List<OutsideVoice> into) { if (trains != null) TrainPass.Gather(trains, crossings, ear, car != null ? car.State.Vel : default, into); }
 
         /// <summary>After the car moved: a train is solid. It takes no notice; the car gets its speed, once per contact, and is pushed out of the way.</summary>
         void UpdateTrainContact()
