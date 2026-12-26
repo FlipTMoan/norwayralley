@@ -357,8 +357,8 @@ Shader "Rally/TerrainClipmap"
                         float2 uv = wxz / tiling;
                         col[L] = L == 4 && slope > 0.25 ? TriplanarRock(i.positionWS, n, tiling, dpx, dpy) : AntiTiled(L, uv, dpx.xz / tiling, dpy.xz / tiling, far, nTile);
                         // Heath (2026-12-10): the texture's purple-brown heather read as burnt moorland from the car; Norwegian
-                        // mountain heath in summer is olive and straw with pale lichen. Two thirds of the way to an olive of the same brightness.
-                        if (L == 5) col[L].rgb = lerp(col[L].rgb, dot(col[L].rgb, float3(0.3, 0.59, 0.11)) * float3(1.02, 1.10, 0.66), 0.65);
+                        // mountain heath in summer is olive and straw with pale lichen. Most of the way to an olive of the same brightness.
+                        if (L == 5) col[L].rgb = lerp(col[L].rgb, dot(col[L].rgb, float3(0.3, 0.59, 0.11)) * float3(1.02, 1.10, 0.66), 0.85);
                         b[L] = w[L] * (0.35 + col[L].a);
                         bMax = max(bMax, b[L]);
                     }
@@ -391,7 +391,7 @@ Shader "Rally/TerrainClipmap"
                 albedo = lerp(albedo, dot(albedo, float3(0.3, 0.59, 0.11)) * float3(1.32, 1.04, 0.55), dormant * saturate(w[0] + w[3] + w[5]) * (0.55 + 0.35 * snowWet));   // season: dead straw / olive-brown grass (2026-12-12: was × 1.08 / 0.92 / 0.66, still green), most beside the melting snow
                 // Late summer: grass drier and yellower; autumn: heath and bog rust and straw (LeafSeason.hlsl).
                 float late = RallyLateSummer(i.positionWS.y) * (1 - dormant);
-                albedo = lerp(albedo, dot(albedo, float3(0.3, 0.59, 0.11)) * float3(1.08, 1.02, 0.60), alpine * (1 - dormant));
+                albedo = lerp(albedo, dot(albedo, float3(0.3, 0.59, 0.11)) * float3(0.98, 1.06, 0.66), alpine * (1 - dormant));
                 albedo *= lerp(1, lerp(float3(1, 1, 1), float3(1.08, 1.0, 0.92), late) * RallyFreshGrass(i.positionWS.y), saturate(w[0] - alpine + w[3]) * (1 - dormant));
                 albedo = lerp(albedo, dot(albedo, float3(0.3, 0.59, 0.11)) * RALLY_HEATH_AUTUMN, RallyHeathAutumn(i.positionWS.y) * (1 - dormant) * saturate(alpine + w[5] + w[6]));
                 // Thaw (2026-12-12): ground beside the melting snow is wet and dark; on flat grass and fields small meltwater
@@ -487,7 +487,7 @@ Shader "Rally/TerrainClipmap"
                     float moist = 0.6 * VergeNoise(sq + 31.3, 64) + 0.4 * VergeNoise(sq + 7.9, 32);
                     float wetP = smoothstep(0.54, 0.7, moist), dryP = smoothstep(0.44, 0.28, moist), sedge = saturate(w[6] * 2.5);
                     float3 tone = lerp(float3(1, 1, 1), float3(0.86, 0.98, 0.86) * 0.84, wetP);
-                    tone = lerp(tone, float3(1.18, 1.06, 0.84), dryP * (1 - dormant) * (0.6 + 0.4 * late));
+                    tone = lerp(tone, float3(1.18, 1.06, 0.84), dryP * (1 - dormant) * (0.6 + 0.4 * late) * (1 - saturate(alpine * 1.2)));
                     tone = lerp(tone, float3(1.08, 0.93, 0.76), sedge * 0.7);
                     float near = 1 - smoothstep(60, 140, dist);
                     float stonePatch = smoothstep(0.74, 0.82, VergeNoise(sq + 211.7, 16)) * (1 - wetP);

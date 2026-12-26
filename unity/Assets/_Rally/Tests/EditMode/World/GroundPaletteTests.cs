@@ -53,7 +53,7 @@ namespace Rally.Tests.World
         }
 
         [TestCase("Runtime/World/Resources/Far/TerrainFar.shader", "float3 conifer = float3(0.034, 0.044, 0.019), birch = float3(0.060, 0.077, 0.026);")]
-        [TestCase("Runtime/World/Resources/Far/TerrainFar.shader", "float3 heath = lerp(float3(0.100, 0.094, 0.051), float3(0.144, 0.138, 0.093), n2)")]
+        [TestCase("Runtime/World/Resources/Far/TerrainFar.shader", "float3 heath = lerp(float3(0.090, 0.098, 0.056), float3(0.132, 0.138, 0.099), n2)")]
         [TestCase("Runtime/World/Resources/Far/TerrainFar.shader", "float3 rock = float3(0.134, 0.130, 0.109)")]
         [TestCase("Runtime/World/Shaders/TerrainClipmap.shader", "float3 birch = lerp(float3(0.060, 0.077, 0.026),")]
         [TestCase("Runtime/World/Shaders/TerrainClipmap.shader", "float3 canopy = lerp(birch, float3(0.034, 0.044, 0.019), conifer)")]

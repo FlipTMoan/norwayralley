@@ -19,7 +19,7 @@ FAR = {   # TerrainFar.shader, Sentinel-2 calibrated 2026-12-14 (report §4); be
           # 0.085,0.115,0.045, heath mid 0.185,0.185,0.1275, rock 0.19,0.19,0.18
     "far_conifer": (0.034, 0.044, 0.019),   # hue 2026-12-26: the bands converted to sRGB (tasks/report_20261226_natural_colours.md)
     "far_birch": (0.060, 0.077, 0.026),
-    "far_heath": (0.122, 0.116, 0.072),   # mid of lerp((0.100,0.094,0.051),(0.144,0.138,0.093), n2)
+    "far_heath": (0.111, 0.118, 0.0775),   # mid of lerp((0.090,0.098,0.056),(0.132,0.138,0.099), n2)
     "far_rock": (0.134, 0.130, 0.109),
     "far_ice": (0.72, 0.80, 0.87),
     "far_snow": (0.80, 0.82, 0.86),
@@ -44,7 +44,7 @@ def near_layers(png=PNG):
         lin = srgb_decode(f).reshape(3, -1).mean(1)
         if name == "heath":   # TerrainClipmap.shader L==5 olive shift (applied per texel in sRGB-decoded space; mean is close)
             luma = lin @ np.array([0.3, 0.59, 0.11])
-            lin = lin + (luma * np.array([1.02, 1.10, 0.66]) - lin) * 0.65
+            lin = lin + (luma * np.array([1.02, 1.10, 0.66]) - lin) * 0.85
         out[name] = tuple(round(float(v), 4) for v in lin)
     return out
 

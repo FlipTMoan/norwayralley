@@ -126,7 +126,7 @@ Shader "Rally/TerrainFar"
                 float belt = smoothstep(tree - 300, tree - 30, y + (n1 - 0.5) * 160);
                 float3 forest = lerp(conifer, birch, belt) * (0.8 + 0.4 * n2);
                 float open = smoothstep(tree - 40, tree + 80, y + (n1 - 0.5) * 180);
-                float3 heath = lerp(float3(0.100, 0.094, 0.051), float3(0.144, 0.138, 0.093), n2) * (0.9 + 0.2 * n3);
+                float3 heath = lerp(float3(0.090, 0.098, 0.056), float3(0.132, 0.138, 0.099), n2) * (0.9 + 0.2 * n3);
                 heath = lerp(heath, dot(heath, float3(0.3, 0.59, 0.11)) * RALLY_HEATH_AUTUMN, RallyHeathAutumn(y));
                 float3 rock = float3(0.134, 0.130, 0.109) * (0.8 + 0.4 * n1);   // heath and rock: Sentinel-2 calibrated 2026-12-14 (were 0.15..0.22 / 0.19)
                 float3 albedo = lerp(forest, heath, open);

@@ -24,7 +24,7 @@ float3 RallyGroundTone(float2 wxz, float height)
     float alpine = grass * RallyAlpine(height, _FarLines.x, RallyPeriodicNoise(q + 57.1, 64)) * (1 - mask);
     s1.r += alpine; grass -= alpine;
     float3 c = float3(0.0717, 0.0864, 0.0259) * grass + float3(0.0708, 0.0746, 0.0224) * s0.r + float3(0.0800, 0.0930, 0.0270) * s0.g
-             + float3(0.0843, 0.1139, 0.0330) * s0.b + float3(0.0870, 0.0843, 0.0463) * s1.r + float3(0.0886, 0.0757, 0.0417) * s1.g;
+             + float3(0.0843, 0.1139, 0.0330) * s0.b + float3(0.0846, 0.0871, 0.0504) * s1.r + float3(0.0886, 0.0757, 0.0417) * s1.g;
     float plants = grass + s0.r + s0.g + s0.b + s1.r + s1.g;
     c /= plants;
     float open = saturate((grass + s0.b) / plants), sedge = saturate(s1.g * 2.5), late = RallyLateSummer(height);
