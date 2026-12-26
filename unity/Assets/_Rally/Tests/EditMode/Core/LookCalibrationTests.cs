@@ -50,6 +50,21 @@ namespace Rally.Tests.Edit.Core
         }
 
         [Test]
+        public void ThePlantsLightScalesWithTheDevice()
+        {
+            bool off = NatureLook.Off, phone = NatureLook.Phone;
+            try
+            {
+                NatureLook.Off = NatureLook.Phone = false;
+                Assert.AreEqual(0, NatureLook.Less(0), "a PC, all on");
+                Assert.AreEqual(1, NatureLook.Less((int)QualityFeature.SnowDetail + 1), "QUALITY's snow-detail step");
+                NatureLook.Phone = true; Assert.AreEqual(1, NatureLook.Less(0), "phones");
+                NatureLook.Off = true; Assert.AreEqual(2, NatureLook.Less(0), "&naturelook=0");
+            }
+            finally { NatureLook.Off = off; NatureLook.Phone = phone; }
+        }
+
+        [Test]
         public void TheNightKeepsItsOwnRule()
         {
             foreach (var w in new[] { WeatherMode.Clear, WeatherMode.Overcast })

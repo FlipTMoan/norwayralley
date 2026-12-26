@@ -79,5 +79,14 @@ namespace Rally.Tests.World
             }
             finally { Object.DestroyImmediate(tex); }
         }
+
+        /// <summary>Rally/Verge takes a plant's hue from these means (GroundTone.hlsl): the same as the textures'.</summary>
+        [Test]
+        public void TheVergesGroundToneIsTheGroundLayersMean()
+        {
+            string src = File.ReadAllText(Dir + "Runtime/World/Shaders/GroundTone.hlsl");
+            foreach (var (layer, name, t) in Near)
+                if (name != "rock") StringAssert.Contains(System.FormattableString.Invariant($"float3({t.x:F4}, {t.y:F4}, {t.z:F4})"), src, name);
+        }
     }
 }

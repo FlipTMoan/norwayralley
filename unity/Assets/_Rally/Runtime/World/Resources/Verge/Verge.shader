@@ -27,9 +27,11 @@ Shader "Rally/Verge"
     #include "../../Shaders/AdditionalLights.hlsl"
     #include "../../Shaders/Foliage.hlsl"
     #include "../../Shaders/LeafSeason.hlsl"
+    #include "../../Shaders/GroundTone.hlsl"
 
     TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
     float _VergeSnowLine;
+    float _NatureLess;   // Core/NatureLook: 0 all, 1 without the ground's hue and slope, 2 the light before 2026-12-26
     CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST, _Fade, _SnowColor, _BaseMap_TexelSize;
     float _Cutoff, _Wind, _WindSpeed, _Translucency;
@@ -50,6 +52,8 @@ Shader "Rally/Verge"
         float3 normalWS : TEXCOORD1;
         float4 uv : TEXCOORD2;      // atlas uv, height fraction, 1 herb / 0 bush
         float4 color : TEXCOORD3;   // tint, snow
+        float4 ground : TEXCOORD4;  // the ground's colour at the root, how far the plant takes it (0: not at all)
+        float3 groundN : TEXCOORD5; // the ground's slope at the root
     };
 
     float Hash21(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
@@ -98,6 +102,11 @@ Shader "Rally/Verge"
         off.xz += away * push * (0.25 + off.y) * 0.9 * v.uv.z;
         off.y *= 1 - 0.65 * push * v.uv.z;
         positionWS = float3(rootWS.x, ground, rootWS.z) + off * keep;
+        UNITY_BRANCH if (_NatureLess < 0.5 && herb && dist < 60)   // both ends of a card on the ground, not one in the air and one in the bank
+        {
+            float f3, at = GroundHeight(rootWS.xz + (v.positionOS.xz - v.root) * keep, f3);
+            positionWS.y += clamp(at - ground, -0.4, 0.4) * f3 * saturate((60 - dist) / 15);
+        }
         normalWS = TransformObjectToWorldNormal(v.normalOS);
     }
 
@@ -142,7 +151,12 @@ Shader "Rally/Verge"
                 clip(twig - 0.5);
             }
         }
-        else clip(alpha - _Cutoff);
+        else
+        {
+            // Every blade starts at its own height (up to a sixth of the card): no straight cut where a card meets the ground.
+            float foot = _NatureLess < 1.5 ? 0.16 * Hash21(float2(floor(i.uv.x * 384), 5.7)) : 0;
+            clip(i.uv.z < foot ? -1 : alpha - _Cutoff);
+        }
         return twig;
     }
 
@@ -153,6 +167,14 @@ Shader "Rally/Verge"
         o.positionCS = TransformWorldToHClip(o.positionWS);
         o.uv = float4(v.uv.xyz, v.color.a);
         o.color = float4(v.color.rgb, saturate((o.positionWS.y - _VergeSnowLine + 150) / 150));
+        o.ground = 0; o.groundN = float3(0, 1, 0);
+        UNITY_BRANCH if (_NatureLess < 0.5 && v.color.a > 0.75)
+        {
+            float2 at = TransformObjectToWorld(float3(v.root.x, 0, v.root.y)).xz;
+            float f, h = GroundHeight(at, f);
+            o.groundN = normalize(float3(h - GroundHeight(at + float2(2, 0), f), 2, h - GroundHeight(at + float2(0, 2), f)));
+            o.ground = float4(RallyGroundTone(at, h) * RallySwardGraze(normalize(_WorldSpaceCameraPos - o.positionWS).y), lerp(0.45, 0.85, smoothstep(4, 80, distance(at, _WorldSpaceCameraPos.xz))));
+        }
         return o;
     }
 
@@ -165,6 +187,12 @@ Shader "Rally/Verge"
         float twig = VergeCut(i, RallyMipAlpha(tex.a, dx, dy, _BaseMap_TexelSize.zw), cp, cfp);
         float3 n = normalize(i.normalWS);
         float3 albedo = tex.rgb * i.color.rgb;
+        // Leaves and blades (not petals) take the hue of the ground they stand on and keep their own light and dark (0.105: the atlas blades' mean).
+        float top = max(tex.r, max(tex.g, tex.b));
+        float petal = saturate(max((top - 0.36) * 8, max(tex.b - tex.g, tex.r - 1.5 * tex.g) * 20));
+        // Seed heads and straw are green too until late July, then dry one after the other.
+        float straw = saturate((tex.r / max(tex.g, 0.01) - 0.92) * 8) * (1 - RallyLateSummer(i.positionWS.y));
+        albedo = lerp(albedo, i.ground.rgb * i.color.rgb * dot(tex.rgb, float3(0.2126, 0.7152, 0.0722)) / 0.105, max(i.ground.a, 0.85 * straw * step(0.01, i.ground.a)) * (1 - petal));
         // Bushes turn with the birches' leaf season: autumn yellow-orange, a few days apart per bush (LeafSeason.hlsl).
         float turn = (i.uv.w < 0.25 ? 1 : 0) * _LeafSeason.z * RallyLeafColour(i.positionWS.y, (Hash21(floor(i.positionWS.xz / 3.2)) - 0.5) * 0.3);
         albedo = lerp(albedo, float3(0.55, 0.34, 0.05) * saturate(dot(albedo, float3(0.3, 0.55, 0.15)) * 7), turn * 0.85);
@@ -176,11 +204,23 @@ Shader "Rally/Verge"
         Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
         float3 V = normalize(_WorldSpaceCameraPos - i.positionWS);
         float diffuse = saturate(dot(n, light.direction) * 0.6 + 0.4);
+        float3 glow = float3(0.9, 1.0, 0.6);
+        float gain = 1;
+        UNITY_BRANCH if (_NatureLess < 1.5)
+        {
+            // Darker roots (less so far away, where a clump is a pixel or two); far plants lit like the slope they stand on, so the
+            // sward ends without an edge; with the sun behind them blades and leaves glow yellow-green, more than they reflect.
+            float herb = i.uv.w > 0.75 ? 1 : 0;
+            ao = lerp(ao, lerp(0.32, 1.06, smoothstep(0, 0.8, i.uv.z)), herb * (1 - i.ground.a * 0.5));
+            diffuse = lerp(diffuse, RallySwardSun(dot(normalize(i.groundN), light.direction)), i.ground.a * 0.8);
+            glow = lerp(float3(1.45, 1.25, 0.35), 0.8, petal);
+            gain = 1.6;
+        }
         float back = pow(saturate(dot(V, -light.direction)), 3) * _Translucency * i.uv.z;
-        float shadow = lerp(0.35, 1, light.shadowAttenuation);
+        float shadow = lerp(_NatureLess < 1.5 ? 0.2 : 0.35, 1, light.shadowAttenuation);
         float3 ambient = SampleSH(float3(0, 1, 0));
         float3 color = albedo * (light.color * diffuse * shadow * ao + ambient * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao)
-                     + albedo * light.color * back * float3(0.9, 1.0, 0.6) * light.shadowAttenuation * (1 - snow) * (1 - twig);
+                     + albedo * light.color * back * gain * glow * light.shadowAttenuation * (1 - snow) * (1 - twig);
         color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
         color = RallyHeightFog(color, i.positionWS);
         return half4(color, 1);
@@ -192,7 +232,7 @@ Shader "Rally/Verge"
         Varyings o;
         VergeToWorld(v, o.positionWS, o.normalWS, 0);   // herbs: collapsed, no shadow
         o.positionCS = TransformWorldToHClip(ApplyShadowBias(o.positionWS, o.normalWS, _LightDirection));
-        o.uv = float4(v.uv.xyz, v.color.a); o.color = 0;
+        o.uv = float4(v.uv.xyz, v.color.a); o.color = 0; o.ground = 0; o.groundN = float3(0, 1, 0);
         return o;
     }
     half4 ClipFrag(Varyings i) : SV_Target
