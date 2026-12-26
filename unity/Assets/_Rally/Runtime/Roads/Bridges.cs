@@ -101,6 +101,8 @@ namespace Rally.Roads
         public const double ArchGrade = 0.04;
         /// <summary>Ramp length per metre of headroom lift (<see cref="KeepHeadroom"/>).</summary>
         public const double HeadroomRun = 40;
+        /// <summary>A lifted deck stays level to an end at most this much (m) lower; from twice as much on it falls (<see cref="KeepHeadroom"/>).</summary>
+        public const double LevelDrop = 2;
         /// <summary>A/B switch for previews: true holds a falling deck level from a road under it to its lower end, as before 2026-12-26 (<see cref="KeepHeadroom"/>).</summary>
         public static bool LevelToTheEnd;
 
@@ -372,7 +374,9 @@ namespace Rally.Roads
                     double off = math.abs(s[i] - sc) - reach;
                     double wgt = off <= 0 ? 1 : off < ramp ? Smoothstep(1 - off / ramp) : 0;
                     // Beyond the ramp the level it came down to falls away faster than the deck does: held, a deck that falls stood level from there to its lower end (Fetsund bru, 11 m too high).
-                    top[i] = math.max(top[i], at + need * wgt - (LevelToTheEnd ? 0 : fall * math.max(0, off - ramp)));
+                    // A lower end less than LevelDrop under it is held level all the same: the road up to it takes that, and the deck does not dip.
+                    double drop = at - h[s[i] < sc ? 0 : n - 1];
+                    top[i] = math.max(top[i], at + need * wgt - (LevelToTheEnd ? 0 : fall * math.saturate(drop / LevelDrop - 1) * math.max(0, off - ramp)));
                 }
             }
             for (int i = 0; i < n; i++) h[i] = math.max(h[i], top[i]);
@@ -395,7 +399,8 @@ namespace Rally.Roads
                     double way = math.abs(sc - at) - reach, rise = g + RoadConstants.OverpassClearance + RoadConstants.DeckThickness - y; if (rise <= 0) continue;
                     if (way < 5) close = true; else grade = math.max(grade, rise / way);
                 }
-                if (!close) for (int i = 0; i < n; i++) h[i] = math.min(h[i], math.max(graded[i], y + grade * math.abs(s[i] - at)));
+                if (close) grade = 0.1;   // no height can be won between it and the end: a deck cars can drive before the headroom
+                for (int i = 0; i < n; i++) h[i] = math.min(h[i], math.max(graded[i], y + grade * math.abs(s[i] - at)));
             }
         }
     }

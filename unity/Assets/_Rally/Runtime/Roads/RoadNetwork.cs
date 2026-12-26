@@ -676,7 +676,7 @@ namespace Rally.Roads
                         foreach (var o in kv.Value) { double e = OwnEnd(o, kv.Key); if (!double.IsNaN(e) && (double.IsNaN(y) || e > y)) y = e; }
                         if (!double.IsNaN(y)) own[kv.Key] = y;
                     }
-                    foreach (var kv in SplitHeights(own, deckEnds, nodeCount)) splitY[kv.Key] = kv.Value;
+                    foreach (var kv in SplitHeights(own, deckEnds, nodeCount, e => { double y = double.NaN; foreach (var o in deckEnds[e]) { double own1 = OwnEnd(o, e); if (!double.IsNaN(own1) && !(own1 <= y)) y = own1; } return y; })) splitY[kv.Key] = kv.Value;
                 }
                 return splitY.TryGetValue(k, out var sy) ? sy : double.NaN;
             }
@@ -1392,13 +1392,17 @@ namespace Rally.Roads
 
         /// <summary>Steepest a deck between two splits on the bridge may run (<see cref="SplitHeights"/>).</summary>
         internal const double SplitGrade = 0.05;
+        /// <summary>A deck shorter than this (m) from a split to the bank climbs at most <see cref="LandGrade"/>: the split is raised.</summary>
+        internal const double ShortDeck = 60, LandGrade = 0.07;
 
         /// <summary>
         /// The heights of the splits on the bridge (<see cref="DeckSplit"/>) from each split's own height <paramref name="own"/> (the highest
         /// deck end there): along every deck chain (<see cref="DeckChain"/>) from one split to another, the lower is raised to the higher
         /// minus <see cref="SplitGrade"/> × the chain's length, until nothing changes (heights only rise: it ends, in any order).
         /// </summary>
-        internal static Dictionary<long, double> SplitHeights(Dictionary<long, double> own, Dictionary<long, List<RoadWay>> deckEnds, Dictionary<long, int> nodeCount)
+        /// <param name="landEnd">the height of a deck's end that is no split: a split less than <see cref="ShortDeck"/> before it is raised towards it too (Breivikskiftet bru:
+        /// 24 m from the split up to the bank, 13 %); null: only splits count.</param>
+        internal static Dictionary<long, double> SplitHeights(Dictionary<long, double> own, Dictionary<long, List<RoadWay>> deckEnds, Dictionary<long, int> nodeCount, Func<long, double> landEnd = null)
         {
             var y = new Dictionary<long, double>(own, LongKeys.Comparer);
             var edges = new List<(long a, long b, double len)>();
@@ -1417,6 +1421,11 @@ namespace Rally.Roads
                     var (f, fr) = chain[0]; var (l, lr) = chain[chain.Count - 1];
                     long a = RoadGraph.NodeKey(fr ? f.Nodes[f.Nodes.Count - 1] : f.Nodes[0]), b = RoadGraph.NodeKey(lr ? l.Nodes[0] : l.Nodes[l.Nodes.Count - 1]);
                     if (a != b && y.ContainsKey(a) && y.ContainsKey(b)) edges.Add((a, b, len));
+                    else if (landEnd != null && len < ShortDeck && y.ContainsKey(a) != y.ContainsKey(b))
+                    {
+                        long split = y.ContainsKey(a) ? a : b; double land = landEnd(split == a ? b : a);
+                        if (!double.IsNaN(land)) y[split] = math.max(y[split], land - LandGrade * len);
+                    }
                 }
             for (bool changed = edges.Count > 0; changed;)
             {
