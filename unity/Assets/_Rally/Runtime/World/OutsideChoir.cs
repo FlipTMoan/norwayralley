@@ -10,14 +10,16 @@ namespace Rally.World
     public sealed class OutsideChoir : IDisposable
     {
         const float Master = 0.9f;
-        const int Rate = 44100;   // see BirdChoir.ClipRate: the web plays a directional source at the clip's rate / 44100
+        const int Rate = 44100;   // see BirdChoir.ClipRate: the web plays a directional source at the clip's rate / 44100; so every clip says 44100 and its own rate goes into the pitch
+        const float LetGo = 20f;   // s of silence after which the sounds leave the memory
+        float silent;
 
         sealed class Voice { public AudioSource Near, Far; public OutsideKind Kind; public ulong Id; public bool Live; public float Level; }
 
         readonly GameObject root = new GameObject("outside-sound");
         readonly List<Voice> voices = new List<Voice>();
-        readonly AudioClip[] near = new AudioClip[3], far = new AudioClip[3];
-        readonly bool[] told = new bool[3];
+        readonly AudioClip[] near = new AudioClip[Enum.GetValues(typeof(OutsideKind)).Length], far = new AudioClip[Enum.GetValues(typeof(OutsideKind)).Length];
+        readonly bool[] told = new bool[Enum.GetValues(typeof(OutsideKind)).Length];
         /// <summary>Things heard at once (fewer on a phone).</summary>
         public int Voices = 4;
         /// <summary>How many are heard now.</summary>
@@ -27,7 +29,7 @@ namespace Rally.World
         {
             var set = distant ? far : near;
             if (set[(int)kind] != null) return set[(int)kind];
-            var x = OutsideSound.Noise(kind, Rate, OutsideSound.Seconds(kind, distant), distant, distant ? 12u : 11u);
+            var x = OutsideSound.Loop(kind, distant);
             var c = AudioClip.Create(kind + (distant ? "-far" : "-near"), x.Length, 1, Rate, false); c.SetData(x, 0);
             return set[(int)kind] = c;
         }
@@ -36,6 +38,8 @@ namespace Rally.World
         public void Update(List<OutsideVoice> things, float ear, float3 at, quaternion turn, float dt)
         {
             if (ear <= 0.001f) things.Clear();
+            silent = ear <= 0.001f ? silent + dt : 0f;
+            if (silent > LetGo) { if (voices.Count > 0) Free(); return; }
             for (int i = things.Count - 1; i >= 0; i--) if (things[i].Level < 0.003f) things.RemoveAt(i);
             things.Sort((a, b) => b.Level.CompareTo(a.Level));
             int most = math.min(Voices, things.Count);
@@ -55,7 +59,7 @@ namespace Rally.World
                 }
                 v.Level = math.lerp(v.Level, h.Level * ear, follow);
                 var where = at + math.mul(turn, BirdChoir.Heard(math.mul(math.conjugate(turn), h.At - at)));
-                Set(v.Near, v.Level * math.sqrt(math.saturate(h.Bright)), h.Pitch, where); Set(v.Far, v.Level * math.sqrt(1f - math.saturate(h.Bright)), h.Pitch, where);
+                Set(v.Near, v.Level * math.sqrt(math.saturate(h.Bright)), h.Pitch * OutsideSound.Rate(h.Kind, false) / Rate, where); Set(v.Far, v.Level * math.sqrt(1f - math.saturate(h.Bright)), h.Pitch * OutsideSound.Rate(h.Kind, true) / Rate, where);
                 Playing++;
             }
             foreach (var v in voices)
@@ -82,11 +86,18 @@ namespace Rally.World
             return s;
         }
 
+        /// <summary>Driving again for a while: the voices and their loops leave the memory; the next stop makes them anew.</summary>
+        void Free()
+        {
+            foreach (var v in voices) { UnityEngine.Object.Destroy(v.Near.gameObject); UnityEngine.Object.Destroy(v.Far.gameObject); }
+            voices.Clear(); Playing = 0;
+            for (int k = 0; k < near.Length; k++) { if (near[k] != null) UnityEngine.Object.Destroy(near[k]); if (far[k] != null) UnityEngine.Object.Destroy(far[k]); near[k] = far[k] = null; }
+        }
+
         public void Dispose()
         {
+            Free();
             if (root != null) UnityEngine.Object.Destroy(root);
-            foreach (var c in near) if (c != null) UnityEngine.Object.Destroy(c);
-            foreach (var c in far) if (c != null) UnityEngine.Object.Destroy(c);
         }
     }
 }
