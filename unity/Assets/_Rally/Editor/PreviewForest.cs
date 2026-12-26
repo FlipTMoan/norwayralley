@@ -50,7 +50,7 @@ namespace Rally.Editor
             {
                 var p = set.Prototypes[s];
                 for (int l = 0; l < p.Lods.Length; l++) sb.AppendLine(FormattableString.Invariant($"proto {p.Name} lod {l}: {CrownFromAbove(p.Lods[l], out float width):0.0} m² from above, {width:0.0} m wide, {p.Lods[l].bounds.max.y:0.0} m tall, {p.Lods[l].GetIndexCount(0) / 3} triangles"));
-                sb.AppendLine(FormattableString.Invariant($"proto {p.Name} impostor: {p.Billboard.bounds.size.x:0.0} m wide, {p.Billboard.bounds.max.y:0.0} m tall, {p.Billboard.GetIndexCount(0) / 3} triangles"));
+                sb.AppendLine(FormattableString.Invariant($"proto {p.Name} far picture: {p.Far.x:0.0} × {p.Far.y:0.0} m"));
             }
             var car = UnityEngine.Object.FindAnyObjectByType<Rally.Vehicle.CarController>();
             var focus = FloatingOrigin.ToUtm(car != null ? (float3)car.transform.position : float3.zero);

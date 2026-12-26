@@ -25,7 +25,7 @@
 #define NEAR_FLAG 8         // LandcoverSplat.NearFlag: the road corridor of the shrub belt, in the class channel
 #define MAX_SLOPE 0.62       // ScatterJob.MaxSlope / MaxForestSlope
 #define MAX_FOREST_SLOPE 1.1
-#define FIRST_BUCKETS 24    // the first six species x 4 LODs (VegetationSetSO.FirstKinds): _MaxVisible places each, the later kinds _KindVisible
+#define FIRST_BUCKETS 18    // the first six species x 3 meshes (TreeBuckets): _MaxVisible places each; then the kinds x 2 meshes, _KindVisible each; the last bucket: every far tree
 #define SPECIES 16          // VegetationSetSO.SpeciesCount
 // The prototypes' heights at scale 1 (Editor/TreeBuilder Spec.Height): spruce, pine, birch, mountain birch, shrub, broadleaf.
 static const float PROTO_HEIGHT[SPECIES] = { 22.0, 19.0, 15.0, 6.0, 1.4, 12.0, 18.0, 17.0, 9.0, 7.0, 12.0, 16.0, 20.0, 17.0, 14.0, 6.0 };   // ScatterJob.ProtoHeight
@@ -76,11 +76,12 @@ RWStructuredBuffer<uint> _Args;                // per bucket x 5 (IndirectDrawIn
 float4 _FrustumPlanes[6];
 float3 _CameraPos;
 float4 _ProtoLod[SPECIES];         // per prototype: x,y,z LOD switch distances, w draw distance (VegetationSetSO.LodFor)
-int _KindVisible, _Buckets;   // room of a later kind's bucket; buckets drawn (species x LODs)
+int _KindVisible, _FarVisible, _Buckets;   // room of a later kind's bucket and of the far trees'; buckets (TreeBuckets)
 StructuredBuffer<float> _Kinds;                // TreeKinds.Table: the tile's shares of the kinds, then each kind's prototype and greatest height
-uint Room(uint b) { return b < FIRST_BUCKETS ? (uint)_MaxVisible : (uint)_KindVisible; }
-uint Base(uint b) { return b < FIRST_BUCKETS ? b * (uint)_MaxVisible : FIRST_BUCKETS * (uint)_MaxVisible + (b - FIRST_BUCKETS) * (uint)_KindVisible; }
 int _Slot, _Slice, _Capacity, _Slots, _MaxVisible, _Res, _N;   // _Slot: the tile's place in the tree store, _Slice: in the atlas
+uint BucketOf(uint s, uint lod) { return lod >= (s < 6 ? 3u : 2u) ? (uint)_Buckets - 1 : (s < 6 ? s * 3 : FIRST_BUCKETS + (s - 6) * 2) + lod; }   // TreeBuckets.Of
+uint Room(uint b) { return b == (uint)_Buckets - 1 ? (uint)_FarVisible : b < FIRST_BUCKETS ? (uint)_MaxVisible : (uint)_KindVisible; }
+uint Base(uint b) { return b < FIRST_BUCKETS ? b * (uint)_MaxVisible : FIRST_BUCKETS * (uint)_MaxVisible + (b - FIRST_BUCKETS) * (uint)_KindVisible; }
 float _CellM, _CoverCell, _Density, _TreeLine, _SnowLine, _Scale;
 float _Belt;   // ShrubBelt.Share of the VEGETATION level x the tile's belt scale (0 = none)
 uint _Seed;
@@ -315,7 +316,7 @@ void Cull(uint3 id : SV_DispatchThreadID)
     [unroll] for (int p = 0; p < 6; p++)
         if (dot(_FrustumPlanes[p].xyz, world + float3(0, 12 * t.scale, 0)) + _FrustumPlanes[p].w < -radius) return;
     uint lod = d < ld.x ? 0 : d < ld.y ? 1 : d < ld.z ? 2 : 3;
-    uint bucket = t.species * 4 + lod;
+    uint bucket = BucketOf(t.species, lod);
     t.pos = world;
     uint idx;
     InterlockedAdd(_DrawCounts[bucket], 1, idx);
@@ -324,8 +325,9 @@ void Cull(uint3 id : SV_DispatchThreadID)
     float edge = lod == 0 ? ld.x : lod == 1 ? ld.y : ld.z;
     if (lod < 3 && d >= edge - max(8.0, 0.1 * edge))
     {
-        InterlockedAdd(_DrawCounts[bucket + 1], 1, idx);
-        if (idx < Room(bucket + 1)) _Visible[Base(bucket + 1) + idx] = t;
+        bucket = BucketOf(t.species, lod + 1);
+        InterlockedAdd(_DrawCounts[bucket], 1, idx);
+        if (idx < Room(bucket)) _Visible[Base(bucket) + idx] = t;
     }
 }
 

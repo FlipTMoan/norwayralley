@@ -57,6 +57,20 @@ namespace Rally.World
     }
 
     /// <summary>
+    /// The draws the trees are sorted into: three meshes for each of the first six species, two for each kind after them (they go to the far picture where the others take
+    /// their third mesh), and ONE for the far pictures of all species (2026-12-26: one draw a species and level was 64 for 16 species, on the processor whether or not a
+    /// tree was in it). Scatter.compute BucketOf, Room, Base are the twins.
+    /// </summary>
+    public static class TreeBuckets
+    {
+        const int FirstMeshes = 3, KindMeshes = 2, First = VegetationSetSO.FirstKinds;
+        public static int Meshes(int species) => species < First ? FirstMeshes : KindMeshes;
+        /// <summary>The first bucket of a species; of the number of species drawn: the far bucket.</summary>
+        public static int Of(int species) => species < First ? species * FirstMeshes : First * FirstMeshes + (species - First) * KindMeshes;
+        public static int Of(int species, int lod, int far) => lod < Meshes(species) ? Of(species) + lod : far;
+    }
+
+    /// <summary>
     /// CPU twin of Scatter.compute's Cull kernel for the WebGL 2 path: for every tree of the visible tiles, range +
     /// LOD by distance, a frustum test of its box, and the instance matrix written into its (species, LOD) bucket (and
     /// the next LOD's too in the cross-fade band, <see cref="TreeLod"/>).
@@ -66,12 +80,9 @@ namespace Rally.World
     [BurstCompile]
     public struct TreeCullJob : IJob
     {
-        public int Capacity, MaxVisible, Lods, TileCount;
-        /// <summary>Room of the buckets of the kinds after the first six (VegetationSetSO.FirstKinds), which are each a smaller share of a wood; 0 = as the others.</summary>
-        public int KindVisible;
-        int First => VegetationSetSO.FirstKinds * Lods;
-        int Room(int b) => KindVisible > 0 && b >= First ? KindVisible : MaxVisible;
-        int Base(int b) => KindVisible > 0 && b >= First ? First * MaxVisible + (b - First) * KindVisible : b * MaxVisible;
+        public int Capacity, MaxVisible, TileCount;
+        /// <summary>Room of the buckets of the kinds after the first six (each a smaller share of a wood) and of the far bucket; 0 = as the others.</summary>
+        public int KindVisible, FarVisible;
         public float3 CamPos;
         [ReadOnly] public NativeArray<TreeInstance> Instances;   // slots × Capacity
         [ReadOnly] public NativeArray<TreeBlock> Blocks;         // slots × TreeBlock.PerTile
@@ -80,12 +91,13 @@ namespace Rally.World
         [ReadOnly] public NativeArray<float4> Planes;            // 6 frustum planes, xyz normal (inward), w distance
         [ReadOnly] public NativeArray<float4> ProtoLod;          // per species: LOD 0/1/2 ends, draw distance
         public NativeArray<int> BucketCounts;
-        public NativeArray<Matrix4x4> Matrices;                  // buckets × MaxVisible
+        public NativeArray<Matrix4x4> Matrices;                  // the buckets one after the other
 
         public void Execute()
         {
             for (int b = 0; b < BucketCounts.Length; b++) BucketCounts[b] = 0;
             float reach = 0;
+            int far = BucketCounts.Length - 1;
             for (int p = 0; p < ProtoLod.Length; p++) reach = math.max(reach, ProtoLod[p].w);
             for (int ti = 0; ti < TileCount; ti++)
             {
@@ -107,17 +119,31 @@ namespace Rally.World
                     if (d2 > ld.w * ld.w || d2 > 14400f && TreeLod.Draw(t.Yaw) >= TreeLod.Keep(math.sqrt(d2))) continue;
                     float d = TreeLod.LodDistance(math.sqrt(d2), t.Scale);
                     int lod = TreeLod.Lod(d, ld);
-                    int b = (int)t.Species * Lods + lod;
-                    bool fade = TreeLod.InFadeBand(d, ld, lod);   // also drawn by the next LOD, dithered (Tree.shader _LodFade)
-                    int room = Room(b), at = Base(b);   // (b and b + 1 are the same kind)
-                    if (BucketCounts[b] >= room && (!fade || BucketCounts[b + 1] >= room)) continue;
+                    int species = (int)t.Species, b = TreeBuckets.Of(species, lod, far);
+                    int next = TreeLod.InFadeBand(d, ld, lod) ? TreeBuckets.Of(species, lod + 1, far) : -1;   // also drawn by the next LOD, dithered (Tree.shader _LodFade)
+                    if (BucketCounts[b] >= Room(b, far) && (next < 0 || BucketCounts[next] >= Room(next, far))) continue;
                     if (!InFrustum(world + new float3(0, 13 * t.Scale, 0), new float3(13, 15, 13) * t.Scale)) continue;   // up to 28 m × scale: the tallest shapes, the widest far crowns (TreeVariety)
                     var m = float4x4.TRS(world, quaternion.RotateY(t.Yaw), new float3(t.Scale));
-                    if (BucketCounts[b] < room) Matrices[at + BucketCounts[b]++] = m;
-                    if (fade && BucketCounts[b + 1] < room) Matrices[at + room + BucketCounts[b + 1]++] = m;
+                    Put(b, far, m, species);
+                    if (next >= 0) Put(next, far, m, species);
                 }
                 }
             }
+        }
+
+        int Room(int b, int far) => b == far ? (FarVisible > 0 ? FarVisible : MaxVisible) : KindVisible > 0 && b >= TreeBuckets.Of(VegetationSetSO.FirstKinds) ? KindVisible : MaxVisible;
+        int Base(int b)
+        {
+            int first = TreeBuckets.Of(VegetationSetSO.FirstKinds);
+            return KindVisible > 0 && b >= first ? first * MaxVisible + (b - first) * KindVisible : b * MaxVisible;
+        }
+
+        /// <summary>A far tree takes its species along in the matrix (m10, which a tree turned about its own stem leaves at 0): the pictures of all species are one draw (Tree.shader TreeToWorld).</summary>
+        void Put(int b, int far, float4x4 m, int species)
+        {
+            if (BucketCounts[b] >= Room(b, far)) return;
+            if (b == far) m.c0.y = species;
+            Matrices[Base(b) + BucketCounts[b]++] = m;
         }
 
         /// <summary>Box (centre, half extents) against the six planes: outside when fully behind any one.</summary>

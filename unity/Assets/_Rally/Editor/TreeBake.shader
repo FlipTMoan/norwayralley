@@ -31,11 +31,10 @@ Shader "Hidden/Rally/TreeBake"
         return float4(c, 1);
     }
     float4 FragAlbedo(V i) : SV_Target { float4 t = Albedo(i); clip(t.a - _Cutoff); return float4(LinearToGammaSpace(t.rgb * (0.45 + 0.55 * i.color.r)), 1); }
-    float4 FragNormal(V i, float face : VFACE) : SV_Target
+    float4 FragNormal(V i) : SV_Target
     {
         float4 t = Albedo(i); clip(t.a - _Cutoff);
         float3 n = normalize(i.normal);
-        if (i.color.b < 0.5 && face < 0) n = -n;
         float3 f = float3(dot(n, _BakeRight), n.y, dot(n, _BakeDir));
         return float4(f * 0.5 + 0.5, 1);
     }

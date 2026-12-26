@@ -12,7 +12,9 @@ Not published yet. Frame time, web build and phones not measured yet. Group 1 of
 - **Each where it grows** (`tasks/report_20261226_tree_habitats.md`, from Store norske leksikon and NIBIO): the forest map still says spruce, pine or broadleaf; climate zone, latitude, height under the
   tree line, slope, rivers and lakes, bogs and gardens say which kind. Oaks on the Skagerrak coast, alder along rivers, aspen on sunny slopes, no silver birch on the west coast.
 - **Each in its own time**: rowan and ash turn first, oak late and brown, grey alder drops its leaves green, aspen gold.
-- **The lowland spruce and the pine** keep their crowns at every distance; from 60 m on the spruce was a stack of discs and the pine a few tufts. Stems are lighter.
+- **The lowland spruce and the pine** keep their crowns at every distance; from 60 m on the spruce was a stack of discs and the pine a few tufts.
+- **Stems have their colours**: orange pines, white birches, grey ash and maple. The side in the sun was black on every tree.
+- Far trees of all kinds are one draw: 30 draws for the trees of a lowland wood (24 before with six kinds; 52 with one a kind and level). What it does to the frame time is not measured.
 - Phones draw the six trees they had, at the same places.
 
 ## 2026-12-26 — Unity: natural colours: grass, fields, flowers, trees and heath as in photos

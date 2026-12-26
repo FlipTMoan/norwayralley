@@ -20,21 +20,9 @@ namespace Rally.Editor
             return new Quaternion(axis.x, axis.y, axis.z, Mathf.Cos(a));
         }
 
-        /// <summary>
-        /// Only the kinds after the first six (meshes, materials, impostors, their leaf atlas and bark) into the vegetation set:
-        /// <c>-executeMethod Rally.Editor.TreeBuilder.RebuildKinds</c> with a display (the impostor bake needs a graphics device).
-        /// </summary>
-        [UnityEditor.MenuItem("Rally/Rebuild Tree Kinds Only")]
-        public static void RebuildKinds()
-        {
-            var set = UnityEditor.AssetDatabase.LoadAssetAtPath<Rally.World.VegetationSetSO>("Assets/_Rally/Settings/VegetationSet.asset");
-            Kinds(set, "Assets/_Rally/Settings/Trees");
-            UnityEditor.AssetDatabase.SaveAssets();
-        }
-
+        /// <summary>The kinds after the first six: meshes and materials, their leaf atlas and bark.</summary>
         static void Kinds(Rally.World.VegetationSetSO set, string dir)
         {
-            if (set.Prototypes.Length != Rally.World.VegetationSetSO.SpeciesCount) Array.Resize(ref set.Prototypes, Rally.World.VegetationSetSO.SpeciesCount);
             var leaf = new Canvas(KindLeaves.Size, KindLeaves.Size);
             KindLeaves.Paint(leaf);
             var leafN = ProcTex.NormalsFromHeight(leaf.Height, leaf.W, leaf.H, 3f, wrap: false);
@@ -52,15 +40,14 @@ namespace Rally.Editor
                 var b = i == 0 ? (birch.Item3, birch.Item4) : i < 5 ? (broad.Item3, broad.Item4) : old;
                 MakePrototype(set, Rally.World.VegetationSetSO.FirstKinds + i, new Spec
                 {
-                    Name = f.Name, File = "kind_" + f.Name.Replace(' ', '_'), Height = f.H, TrunkRadius = f.Foot, Lods = f.H > 10f ? new Vector4(60, 150, 320, 900) : new Vector4(45, 110, 240, 700),
-                    Bark = tint[i], Translucency = new Color(0.55f, 0.7f, 0.2f), Build = l => Leafy(f, l), Detail = 2,
+                    Name = f.Name, File = "kind_" + f.Name.Replace(' ', '_'), Height = f.H, TrunkRadius = f.Foot, Lods = f.H > 10f ? new Vector4(60, 150, 150, 900) : new Vector4(45, 110, 110, 700),
+                    Bark = tint[i], Translucency = new Color(0.55f, 0.7f, 0.2f), Build = l => Leafy(f, l),
                 }, (leaves, leavesN, b.Item1, b.Item2), dir);
             }
-            MakePrototype(set, Rally.World.VegetationSetSO.SpireSpruce, new Spec { Name = "mountain spruce", File = "kind_mountain_spruce", Height = 14f, TrunkRadius = 0.17f, Lods = new Vector4(60, 150, 320, 1000),
-                Translucency = new Color(0.35f, 0.45f, 0.15f), Build = SpireSpruce, Detail = 2 }, spruce, dir);
-            MakePrototype(set, Rally.World.VegetationSetSO.GnarledPine, new Spec { Name = "twisted pine", File = "kind_twisted_pine", Height = 6f, TrunkRadius = 0.17f, Lods = new Vector4(45, 110, 240, 700),
-                Translucency = new Color(0.45f, 0.55f, 0.2f), Build = GnarledPine, Detail = 2 }, pine, dir);
-            UnityEditor.EditorUtility.SetDirty(set);
+            MakePrototype(set, Rally.World.VegetationSetSO.SpireSpruce, new Spec { Name = "mountain spruce", File = "kind_mountain_spruce", Height = 14f, TrunkRadius = 0.17f, Lods = new Vector4(60, 150, 150, 1000),
+                Translucency = new Color(0.35f, 0.45f, 0.15f), Build = SpireSpruce }, spruce, dir);
+            MakePrototype(set, Rally.World.VegetationSetSO.GnarledPine, new Spec { Name = "twisted pine", File = "kind_twisted_pine", Height = 6f, TrunkRadius = 0.17f, Lods = new Vector4(45, 110, 110, 700),
+                Translucency = new Color(0.45f, 0.55f, 0.2f), Build = GnarledPine }, pine, dir);
         }
 
         /// <summary>A broadleaf tree's build, in metres at scale 1.</summary>
@@ -125,14 +112,14 @@ namespace Rally.Editor
                 Vector3 P(float y) => Horizontal(az) * (tilt * y + (f.Stems > 1 ? 0.12f : 0f)) + (Horizontal(ph) * Mathf.Sin(y * 5f / f.H + ph) + Horizontal(ph + 1.7f) * Mathf.Sin(y * 8f / f.H)) * w * (y / f.H) + Vector3.up * y;
                 if (s == 0) first = P;
                 var pts = new List<Vector3>(); var rad = new List<float>();
-                int segs = lod == 0 ? 12 : lod == 1 ? 6 : 3;
+                int segs = lod == 0 ? 12 : 6;
                 float foot = f.Foot * (s == 0 ? 1f : 0.8f);
                 for (int i = 0; i <= segs; i++)
                 {
                     float y = h * 0.95f * i / segs;
                     pts.Add(P(y)); rad.Add(foot * Mathf.Pow(1f - y / h, 0.85f) + 0.012f + foot * 0.45f * Mathf.Exp(-y / (foot * 2.2f)));
                 }
-                mb.Tube(pts, rad, lod == 0 ? (f.Foot > 0.25f ? 10 : 7) : lod == 1 ? 6 : 4, y => f.BarkTo <= 0 ? 0f : f.BarkTo < 0.2f ? 1f : Smooth(f.BarkTo * 0.25f, f.BarkTo, y), y => 0.5f + 0.5f * Smooth(0, f.H * 0.4f, y), y => 0.12f * y / f.H);
+                mb.Tube(pts, rad, lod == 0 ? (f.Foot > 0.25f ? 10 : 7) : 6, y => f.BarkTo <= 0 ? 0f : f.BarkTo < 0.2f ? 1f : Smooth(f.BarkTo * 0.25f, f.BarkTo, y), y => 0.5f + 0.5f * Smooth(0, f.H * 0.4f, y), y => 0.12f * y / f.H);
                 float a0 = R(r, 0, 6.28f);
                 for (int b = 0; b < f.Limbs; b++)
                 {
@@ -154,9 +141,9 @@ namespace Rally.Editor
                         d = (d + RandomDir(r) * f.Crook * 0.55f + Vector3.up * 0.08f).normalized;
                         path.Add(path[k - 1] + d * reach / n); pr.Add(Mathf.Lerp(r0, 0.012f, k / (float)n));
                     }
-                    if (lod < 2 || b % 2 == 0) mb.Tube(path, pr, lod == 0 ? (r0 > 0.06f ? 6 : 4) : 3, _ => f.BarkTo <= 0 ? 0f : 1f, _ => 0.6f, _ => 0.4f);
+                    mb.Tube(path, pr, lod == 0 ? (r0 > 0.06f ? 6 : 4) : 3, _ => f.BarkTo <= 0 ? 0f : 1f, _ => 0.6f, _ => 0.4f);
                     ends.Add(path[n]); ends.Add(Vector3.Lerp(path[n - 1], path[n], 0.35f));
-                    int forks = lod == 0 ? 2 : lod == 1 ? 1 : 0;
+                    int forks = lod == 0 ? 2 : 1;
                     for (int k = 0; k < forks; k++)
                     {
                         var fa = Vector3.Lerp(path[Mathf.Max(0, n - 2)], path[n - 1], R(r, 0.4f, 1f));
@@ -171,10 +158,10 @@ namespace Rally.Editor
             Vector3 Mid(float t) => f.Stems > 1 ? new Vector3(0, y0 + top * t, 0) : first(Mathf.Min(y0 + top * t, f.H * 0.93f)) + Vector3.up * Mathf.Max(0f, y0 + top * t - f.H * 0.93f);
             var mid = Mid(f.Widest);
             Func<Vector3, Vector3> nrm = p => { var q = p - mid; q.y *= f.Radius / (top * 0.5f); return (q.normalized + Vector3.up * 0.3f).normalized; };
-            int count = lod == 0 ? f.Sprays : lod == 1 ? f.Sprays * 2 / 5 : f.Sprays / 6;
-            float size = lod == 0 ? 1f : lod == 1 ? 1.5f : 2.5f;
+            int count = lod == 0 ? f.Sprays : f.Sprays * 2 / 5;
+            float size = lod == 0 ? 1f : 1.5f;
             var cell = KindCell(f.Cell);
-            int tips = lod < 2 ? Mathf.Min(ends.Count, count / 2) : 0;   // every bough ends in leaves, none in a bare spike; the rest fill the crown
+            int tips = Mathf.Min(ends.Count, count / 2);   // every bough ends in leaves, none in a bare spike; the rest fill the crown
             for (int k = 0; k < count; k++)
             {
                 bool tip = k < tips;
@@ -198,7 +185,7 @@ namespace Rally.Editor
                 float len = f.Length * size * R(r, 0.8f, 1.2f), wid = f.Width * size * R(r, 0.8f, 1.15f), ao = 0.68f + 0.32f * t;
                 var from = at - d * len * 0.45f;
                 mb.Card(from, d, side, len, wid, lod == 0 ? 1 : 0, hangs ? 0.1f : -0.12f, cell, nrm, ao, 1f);
-                if (lod < 2 || (k & 1) == 0) mb.Card(from, d, (Turn(R(r, 65, 105), d) * side).normalized, len * 0.92f, wid * 0.9f, 0, 0, cell, nrm, ao * 0.95f, 1f);
+                mb.Card(from, d, (Turn(R(r, 65, 105), d) * side).normalized, len * 0.92f, wid * 0.9f, 0, 0, cell, nrm, ao * 0.95f, 1f);
             }
             return mb;
         }
@@ -212,34 +199,21 @@ namespace Rally.Editor
             var mb = new MeshBuilder();
             const float H = 14f;
             var trunk = new List<Vector3>(); var radii = new List<float>();
-            int segs = lod == 0 ? 12 : lod == 1 ? 5 : 2;
+            int segs = lod == 0 ? 12 : 5;
             Vector3 Axis(float y) => new Vector3(Mathf.Sin(y * 0.4f) * 0.06f, y, Mathf.Cos(y * 0.33f) * 0.06f);
             for (int i = 0; i <= segs; i++) { float y = H * i / segs; trunk.Add(Axis(y)); radii.Add(0.17f * Mathf.Pow(1 - y / H, 0.9f) + 0.012f + 0.05f * Mathf.Exp(-y / 0.3f)); }
             mb.Tube(trunk, radii, lod == 0 ? 7 : 4, y => Smooth(H * 0.45f, H * 0.75f, y), y => 0.4f + 0.6f * Smooth(0, H * 0.6f, y), y => 0.12f * y / H);
-            if (lod == 2)
-            {
-                // Skirts of hanging cards, one over the other: the spire's outline.
-                for (float y = 0.9f; y < H - 0.8f; y += 1.05f)
-                    for (int k = 0; k < 4; k++)
-                    {
-                        var h = Horizontal(k * 1.5708f + y * 1.9f);
-                        float L = 0.75f + 1.3f * Mathf.Pow(1 - y / H, 0.75f);
-                        mb.Card(Axis(y + 0.45f), (h * 0.8f + Vector3.down).normalized, Vector3.Cross(Vector3.up, h).normalized, L * 1.3f, 1.0f + L * 0.7f, 0, 0, CellSpruce(k & 1), p => SpruceNormal(p, H), 0.6f + 0.4f * y / H, 0.5f);
-                    }
-                foreach (var sd in new[] { Vector3.right, Vector3.forward }) mb.Card(Axis(H - 1.5f), Vector3.up, sd, 1.6f, 0.7f, 0, 0, CellSpruce(0), p => SpruceNormal(p, H), 1f, 0.5f);
-                return mb;
-            }
             float az0 = 0, spacing = lod == 0 ? 0.4f : 0.8f;
-            for (float y = 0.5f; y < H - 0.7f; y += spacing * R(r, 0.85f, 1.15f))
+            for (float y = 0.5f; y < H - 0.7f; y += spacing * R(r, 0.85f, 1.15f) * (y > 0.6f * H ? R(r, 0.8f, 1.7f) : 1f))   // the top is ragged: whorls apart, uneven, some gone
             {
                 float t = y / H;
                 int n = lod == 0 ? 5 : 4;
                 az0 += Golden;
                 for (int k = 0; k < n; k++)
                 {
-                    if (r.NextDouble() < 0.12) continue;
+                    if (r.NextDouble() < 0.12 + 0.3 * Smooth(0.55f, 0.95f, t)) continue;
                     var h = Horizontal(az0 + k * 6.2832f / n + R(r, -0.3f, 0.3f));
-                    float L = (0.36f + 1.25f * Mathf.Pow(1 - t, 0.75f)) * R(r, 0.75f, 1.3f);
+                    float L = (0.36f + 1.25f * Mathf.Pow(1 - t, 0.75f)) * R(r, 0.75f - 0.25f * t, 1.3f + 0.6f * t);
                     float elev = Mathf.Lerp(-34f, 14f, t * t) + R(r, -8, 8);
                     var dir = (h * Mathf.Cos(elev * Mathf.Deg2Rad) + Vector3.up * Mathf.Sin(elev * Mathf.Deg2Rad)).normalized;
                     var side = Vector3.Cross(Vector3.up, h).normalized;
@@ -260,14 +234,14 @@ namespace Rally.Editor
             const float H = 6f;
             Vector3 Axis(float y) => new Vector3(0.55f * Mathf.Sin(y * 0.75f) + 0.05f * y * y, y, 0.4f * Mathf.Sin(y * 1.05f + 0.8f) - 0.28f);
             var trunk = new List<Vector3>(); var radii = new List<float>();
-            int segs = lod == 0 ? 12 : lod == 1 ? 6 : 3;
+            int segs = lod == 0 ? 12 : 6;
             for (int i = 0; i <= segs; i++) { float y = H * 0.9f * i / segs; trunk.Add(Axis(y)); radii.Add(0.17f * Mathf.Pow(1 - y / H, 0.7f) + 0.02f + 0.08f * Mathf.Exp(-y / 0.3f)); }
-            mb.Tube(trunk, radii, lod == 0 ? 8 : lod == 1 ? 6 : 4, y => 0.6f * Smooth(H * 0.45f, H * 0.8f, y), y => 0.45f + 0.55f * Smooth(0, H * 0.4f, y), y => 0.1f * y / H);
+            mb.Tube(trunk, radii, lod == 0 ? 8 : 6, y => 0.6f * Smooth(H * 0.45f, H * 0.8f, y), y => 0.45f + 0.55f * Smooth(0, H * 0.4f, y), y => 0.1f * y / H);
             var c = Axis(H * 0.72f);
             Func<Vector3, Vector3> nrm = p => { var d = p - c; d.y *= 1.6f; return (d.normalized + Vector3.up * 0.6f).normalized; };
             void Clump(Vector3 at, Vector3 dir, float ao)
             {
-                float size = (lod == 0 ? 1.05f : lod == 1 ? 1.45f : 2.4f) * R(r, 0.8f, 1.25f), spin = R(r, 0, 180);
+                float size = (lod == 0 ? 1.05f : 1.45f) * R(r, 0.8f, 1.25f), spin = R(r, 0, 180);
                 int cards = lod == 0 ? 3 : 2;
                 for (int q = 0; q < cards; q++)
                 {
@@ -275,7 +249,7 @@ namespace Rally.Editor
                     mb.Card(at - dir * size * 0.2f, dir, Turn(spin + q * 180f / cards, dir) * Perp(dir), size, size, 0, 0, new Rect((cell & 1) * 0.5f, (cell >> 1) * 0.5f, 0.5f, 0.5f), nrm, ao, 0.7f);
                 }
             }
-            int boughs = lod == 0 ? 12 : lod == 1 ? 10 : 8;
+            int boughs = lod == 0 ? 12 : 10;
             for (int b = 0; b < boughs; b++)
             {
                 float t = (b + 0.4f) / boughs, y = Mathf.Lerp(H * 0.34f, H * 0.88f, t);
@@ -287,7 +261,7 @@ namespace Rally.Editor
                 int n = lod == 0 ? 4 : 2;
                 for (int k = 1; k <= n; k++) { d = (d + RandomDir(r) * 0.5f + Vector3.up * 0.12f).normalized; path.Add(path[k - 1] + d * L / n); pr.Add(Mathf.Lerp(0.055f, 0.012f, k / (float)n)); }
                 mb.Tube(path, pr, lod == 0 ? 5 : 3, _ => 0.45f, _ => 0.6f, _ => 0.35f);
-                int clumps = lod == 0 ? 6 : lod == 1 ? 4 : 2;
+                int clumps = lod == 0 ? 6 : 4;
                 for (int k = 0; k < clumps; k++)
                 {
                     float u = clumps == 1 ? 1f : Mathf.Lerp(0.4f, 1f, k / (float)(clumps - 1));
@@ -295,7 +269,7 @@ namespace Rally.Editor
                     Clump(at, (d * 0.5f + Vector3.up * 0.8f + RandomDir(r) * 0.4f).normalized, 0.6f + 0.4f * t);
                 }
             }
-            for (int k = 0; k < (lod == 2 ? 1 : 3); k++) Clump(Axis(H * 0.88f) + RandomDir(r) * 0.15f, (Vector3.up + RandomDir(r) * 0.5f).normalized, 1f);
+            for (int k = 0; k < 3; k++) Clump(Axis(H * 0.88f) + RandomDir(r) * 0.15f, (Vector3.up + RandomDir(r) * 0.5f).normalized, 1f);
             return mb;
         }
     }

@@ -1616,10 +1616,14 @@ which reads per-instance SH arrays under instancing.
   (`VegetationRenderer.SixTrees`) get the nearest of the first six in the same table, so every device has the same trees at the same places. Moist ground: the cover's class byte + 4
   (`LandcoverSplat.MoistFlag`: open water or a river line within 32 m, a bog's edge; + 8 is the road corridor). `ForestCover.PerCell` divides by the row's mean crown (`TreeKinds.MeanCrown`), so an oak wood has fewer trees
   under the same cover. Autumn per kind: colour and months earlier or later (`VegetationRenderer.KindAutumn`, `_Early`); rowan berries red from August (`_Berries`).
-  Meshes `Editor/TreeKindBuilder.cs` (a `Form` per kind), leaves and old bark `Editor/TreeKindTextures.cs` (one atlas of 2 × 4 cells for all, `_LeafCells`), impostors at half size; the later kinds have
-  2048 places per bucket instead of 8192 (matrices 12.6 → 17.8 MB). `-executeMethod Rally.Editor.TreeBuilder.RebuildKinds` bakes only them (needs a display);
-  `-previewTreeSheet "summer=TIME;autumn=TIME"` shoots every tree for review.
-- **Lowland spruce** (2026-12-26): whorls closer together towards the top at LOD 0 and 1, and LOD 2 is overlapping steep skirts (148 triangles); before, both were discs with sky between.
+  Meshes `Editor/TreeKindBuilder.cs` (a `Form` per kind), leaves and old bark `Editor/TreeKindTextures.cs` (one atlas of 2 × 4 cells for all, `_LeafCells`).
+- **Draws** (2026-12-26, `World/TreeBuckets`): three meshes for each of the first six species (8192 places each), two for each kind (2048), and ONE draw for the far pictures of all species (32 768), 39
+  in all; a species no loaded tile has is not drawn (`VegetationRenderer.present`), so a lowland wood has 30 (36 where mountain birch, shrub and all the lowland's kinds would meet). One a species and level would be 64. A kind goes from its second mesh straight to the picture (at
+  150 m, small ones 110 m). The pictures: `far_trees.png` (1024 × 2048: 4 × 4 species of 4 × 4 views of 64 × 128, baked at twice the size and averaged) on one quad of 1 × 1 m; what differs by species
+  (size, shape, colours, season, switch distances) stands in arrays (`RallyFarKinds`, `VegetationRenderer.SetFarKinds`). On the CPU path a far tree carries its species in its matrix (m10).
+  `-executeMethod Rally.Editor.TreeBuilder.RebuildTrees` bakes all trees (needs a display); `-previewTreeSheet "summer=TIME;autumn=TIME"` shoots every tree for review.
+- **Stems** (2026-12-26): the bark tubes are wound inwards, and the shader's flip for back faces lit every stem from behind: black in the sun. No flip now (Rally/Tree, Hidden/Rally/TreeBake).
+- **Lowland spruce** (2026-12-26): whorls closer together towards the top at LOD 0 and 1, and LOD 2 is overlapping steep skirts (148 triangles); before, both were discs with sky between. **Pine**: more branches at LOD 1 and 2.
 - **Birch leaf masses** (2026-12-23, `FoliageAtlas.Birch`): each card is a few forking twigs ending in puffs of small leaves (it was one long twig with leaves on both
   sides: a fern at 40 m); bare cards have side twigs every 20 texels and 15 % mean cover far away (30 and 8 % before), the bare impostor 32 % (20 %).
 - **Birches airy and in groups**: in the scatter a birch is drawn 70 % of the way toward a clump centre in its 16 m cell

@@ -84,11 +84,14 @@ namespace Rally.Editor
                         float ang = R(r, 0, 360), d = radius * Mathf.Pow((float)r.NextDouble(), 0.6f) * (layer == 0 ? 0.85f : 1.1f);
                         var p = at + Rot(Vector2.right, ang) * d; var ld = Rot(Vector2.right, ang * 0.5f + R(r, -110, 110));
                         if (!Inside(p, 4) || !Inside(p + ld * k.Size, k.Size * 0.35f)) continue;
+                        // An oval with a ragged edge: a cell filled to its corners is a plank on the far trees' large cards.
+                        float along = p.x / 250f - 1f, across = p.y / 122f;
+                        if (Mathf.Abs(along * along * along) + Mathf.Abs(across * across * across) > R(r, 0.45f, 0.95f)) continue;
                         float light = Mathf.Clamp01(0.4f + 0.45f * (p.y - at.y) / radius + R(r, -0.3f, 0.35f)) * (layer == 0 ? 0.35f : 1f);
                         leaf(c, r, o + p, ld, G(Mathf.Lerp(k.Dark, k.Light, light), k.Red + R(r, -0.05f, 0.08f), k.Blue), layer == 0 ? 0.6f : 1f);
                     }
                 }
-            if (berries) for (int q = 1; q < puffs.Count; q += 4) if (Inside(puffs[q].at, 22)) Berries(c, r, o + puffs[q].at + new Vector2(6, -6));
+            if (berries) for (int q = 1; q < puffs.Count; q += 4) if (Inside(puffs[q].at, 34)) Berries(c, r, o + puffs[q].at + new Vector2(R(r, -10, 14), R(r, -14, 4)));
         }
 
         static bool Inside(Vector2 p, float pad) => p.x > 3 + pad && p.x < CellW - 4 - pad && p.y > -CellH / 2 + 3 + pad && p.y < CellH / 2 - 3 - pad;
@@ -145,13 +148,13 @@ namespace Rally.Editor
             for (int q = -2; q <= 2; q++) c.Leaf(foot, Rot(d, q * 43f), length * (q == 0 ? 0.85f : Mathf.Abs(q) == 1 ? 0.72f : 0.45f), length * 0.42f, ProcTex.Mul(col, R(r, 0.95f, 1.04f)), h);
         }
 
-        /// <summary>Rowan berries: a flat orange-red bunch at a twig's end (Rally/Tree shows them green until August, _Berries).</summary>
+        /// <summary>Rowan berries: flat red bunches some 12 cm wide at the twigs' ends (Rally/Tree shows them green until August, _Berries).</summary>
         static void Berries(Canvas c, Random r, Vector2 at)
         {
-            for (int q = 0; q < 24; q++)
+            for (int q = 0; q < 62; q++)
             {
-                var p = at + new Vector2(R(r, -17, 17), R(r, -9, 9));
-                c.Leaf(p - new Vector2(3f, 0), Vector2.right, 6.5f, 7.5f, Color.Lerp(new Color(0.72f, 0.17f, 0.05f), new Color(0.86f, 0.34f, 0.09f), (float)r.NextDouble()), 1f);
+                var p = at + Rot(Vector2.right, R(r, 0, 360)) * Mathf.Sqrt((float)r.NextDouble()) * new Vector2(29, 17);
+                c.Leaf(p - new Vector2(3f, 0), Vector2.right, 6.5f, 7.5f, Color.Lerp(new Color(0.66f, 0.10f, 0.04f), new Color(0.88f, 0.24f, 0.07f), (float)r.NextDouble()), 1f);
             }
         }
 

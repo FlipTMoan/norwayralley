@@ -32,7 +32,7 @@ namespace Rally.Tests.World
             for (int p = 1; p < 6; p++) planes[p] = new float4(0, 1, 0, 1e5f);
             var job = new TreeCullJob
             {
-                Capacity = cap, MaxVisible = maxVisible, Lods = lods, TileCount = 1, CamPos = float3.zero,
+                Capacity = cap, MaxVisible = maxVisible, TileCount = 1, CamPos = float3.zero,
                 Instances = inst, Blocks = blocks, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod,
                 BucketCounts = bucketCounts, Matrices = matrices,
             };
@@ -65,7 +65,7 @@ namespace Rally.Tests.World
             var bucketCounts = new NativeArray<int>(4, Allocator.TempJob); var matrices = new NativeArray<Matrix4x4>(16, Allocator.TempJob);
             planes[0] = new float4(0, 0, 1, 0);
             for (int p = 1; p < 6; p++) planes[p] = new float4(0, 1, 0, 1e5f);
-            new TreeCullJob { Capacity = 1, MaxVisible = 4, Lods = 4, TileCount = 1, Instances = inst, Blocks = blocks, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod, BucketCounts = bucketCounts, Matrices = matrices }.Run();
+            new TreeCullJob { Capacity = 1, MaxVisible = 4, TileCount = 1, Instances = inst, Blocks = blocks, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod, BucketCounts = bucketCounts, Matrices = matrices }.Run();
             int n = 0; foreach (int c in bucketCounts) n += c;
             inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose();
             return n;
@@ -90,7 +90,7 @@ namespace Rally.Tests.World
             for (int p = 1; p < 6; p++) planes[p] = new float4(0, 1, 0, 1e5f);
             new TreeCullJob
             {
-                Capacity = z.Length, MaxVisible = maxVisible, Lods = lods, TileCount = 1, CamPos = float3.zero,
+                Capacity = z.Length, MaxVisible = maxVisible, TileCount = 1, CamPos = float3.zero,
                 Instances = inst, Blocks = blocks, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod,
                 BucketCounts = bucketCounts, Matrices = matrices,
             }.Run();

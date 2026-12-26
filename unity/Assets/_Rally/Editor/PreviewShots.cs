@@ -1115,6 +1115,9 @@ namespace Rally.Editor
             lineup.Clear();
         }
 
+        /// <summary>A far tree's picture outside the forest's draw: which species.</summary>
+        static void FarKind(MeshRenderer r, int species) { var p = new MaterialPropertyBlock(); p.SetFloat("_FarKind", species); p.SetVector("_LodFade", new Vector4(-1, 1e6f, 0, 0)); r.SetPropertyBlock(p); }
+
         /// <summary>Species side by side on a grass plane 3 km below the world, so nothing else is in the frame.</summary>
         static void Lineup(VegetationSetSO set, int lod)
         {
@@ -1130,14 +1133,15 @@ namespace Rally.Editor
             for (int s = 0; s < set.Prototypes.Length; s++)
             {
                 var p = set.Prototypes[s];
-                var mesh = lod < 3 ? (p.Lods != null && p.Lods.Length > 0 ? p.Lods[math.min(lod, p.Lods.Length - 1)] : null) : p.Billboard;
-                var mat = lod < 3 ? p.Material : p.BillboardMaterial;
+                var mesh = lod < 3 ? (p.Lods != null && p.Lods.Length > 0 ? p.Lods[math.min(lod, p.Lods.Length - 1)] : null) : set.FarQuad;
+                var mat = lod < 3 ? p.Material : set.FarMaterial;
                 var go = new GameObject("lineup " + p.Name);
                 go.transform.position = origin + new Vector3(x, 0, 0);
                 go.transform.rotation = Quaternion.Euler(0, 30 * s, 0);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = mat;
+                if (lod == 3) FarKind(mr, s);
                 lineup.Add(go);
                 x += gap[math.min(s, gap.Length - 1)] + (s + 1 < gap.Length ? gap[s + 1] : 0) * 0.5f;   // (more species than gaps: the last gap again)
             }
@@ -1184,8 +1188,9 @@ namespace Rally.Editor
                 int lod = dist < lods.x ? 0 : dist < lods.y ? 1 : dist < lods.z ? 2 : 3;
                 var go = new GameObject("studio " + p.Name);
                 go.transform.position = origin + new Vector3(s == 2 ? -spread : spread, 0, 0);
-                go.AddComponent<MeshFilter>().sharedMesh = lod < 3 ? p.Lods[lod] : p.Billboard;
-                go.AddComponent<MeshRenderer>().sharedMaterial = lod < 3 ? p.Material : p.BillboardMaterial;
+                go.AddComponent<MeshFilter>().sharedMesh = lod < 3 ? p.Lods[lod] : set.FarQuad;
+                var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = lod < 3 ? p.Material : set.FarMaterial;
+                if (lod == 3) FarKind(mr, s);
                 lineup.Add(go);
             }
             cam.transform.position = origin + new Vector3(0, 1.7f, -dist);

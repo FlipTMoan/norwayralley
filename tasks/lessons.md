@@ -2617,3 +2617,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   functions) before using them as a colour, and hold every calibrated colour against ground photos too.
 - A float named `line` (a reserved word in HLSL) stopped the terrain, verge and tree shaders: no ground at all in the pictures, while the C# compile and all 2249 tests were green. Rule: after every change to a
   shader or an include, one picture and `grep "Shader error"` in its log before the commit.
+
+## 2026-12-26 — tree kinds: shader code nobody had compiled
+- `Scatter.compute` used `_MaxVisible` above the line that declares it: C# compiled, the tests were green and every picture looked right, because pictures and tests use the processor's path (WebGL 2).
+  Rule: a changed `.compute` or `.shader` is compiled on every path before it is committed. Without Unity: `libdxcompiler.so` in the editor's `Data/Tools` compiles kernels and URP passes from a script.
+- Black tree stems had been taken for a colour or shadow matter for weeks: the mesh was wound inwards and `SV_IsFrontFace` flipped the normal. Rule: a surface dark on its sunny side: check winding and
+  normals (cross product against the vertex normal) before touching colours.

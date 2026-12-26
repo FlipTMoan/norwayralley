@@ -71,5 +71,40 @@ namespace Rally.Tests.World
                 Assert.AreEqual(cls, LandcoverSplat.Decode(c).cls); Assert.AreEqual((flag & LandcoverSplat.MoistFlag) != 0, LandcoverSplat.Moist(c)); Assert.AreEqual(flag >= LandcoverSplat.NearFlag, LandcoverSplat.Near(c));
             }
         }
+
+        [Test]
+        public void EveryLevelOfEveryTreeHasItsDraw_AndTheFarOnesShareOne()
+        {
+            int far = TreeBuckets.Of(VegetationSetSO.SpeciesCount); var used = new System.Collections.Generic.HashSet<int>();
+            for (int s = 0; s < VegetationSetSO.SpeciesCount; s++) for (int lod = 0; lod < VegetationSetSO.Lods; lod++)
+            {
+                int b = TreeBuckets.Of(s, lod, far);
+                Assert.That(b, Is.InRange(0, far));
+                if (lod >= TreeBuckets.Meshes(s)) Assert.AreEqual(far, b); else Assert.IsTrue(used.Add(b), $"{s} {lod}: a draw of its own");
+            }
+            Assert.AreEqual(far, used.Count, "no draw nobody uses");
+            // Where the trees of a place are at most all but the mountain's two and the cemeteries' one: 32 draws at most.
+            int lowland = 1; for (int s = 0; s < VegetationSetSO.SpeciesCount; s++) if (s != VegetationSetSO.MountainBirch && s != VegetationSetSO.Shrub && s != VegetationSetSO.Broadleaf) lowland += TreeBuckets.Meshes(s);
+            Assert.LessOrEqual(lowland, 32);
+        }
+
+        /// <summary>Scatter.compute (WebGPU, desktop) has its own copy of the numbers: the same ones.</summary>
+        [Test]
+        public void TheComputeTwinHasTheSameNumbers()
+        {
+            string text = System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Here()), "../../../Runtime/World/Scatter.compute"));
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            int Define(string name) => int.Parse(System.Text.RegularExpressions.Regex.Match(text, "#define " + name + @"\s+(\d+)").Groups[1].Value, inv);
+            Assert.AreEqual(TreeKinds.Kinds, Define("KINDS")); Assert.AreEqual(TreeKinds.Shares, Define("KIND_SHARES")); Assert.AreEqual(LandcoverSplat.NearFlag, Define("NEAR_FLAG"));
+            Assert.AreEqual(VegetationSetSO.SpeciesCount, Define("SPECIES")); Assert.AreEqual(TreeBuckets.Of(VegetationSetSO.FirstKinds), Define("FIRST_BUCKETS"));
+            var heights = System.Text.RegularExpressions.Regex.Match(text, @"PROTO_HEIGHT\[SPECIES\] = \{([^}]*)\}").Groups[1].Value.Split(',');
+            Assert.AreEqual(ScatterJob.ProtoHeight.Length, heights.Length);
+            for (int k = 0; k < heights.Length; k++) Assert.AreEqual(ScatterJob.ProtoHeight[k], float.Parse(heights[k], inv), 1e-4f, $"prototype {k}");
+            // Which kinds stand in groups, by the line that names them.
+            var line = System.Text.RegularExpressions.Regex.Match(text, @"groups = (kind == \d+(?: \|\| kind == \d+)*);").Groups[1].Value;
+            for (int k = 0; k < TreeKinds.Kinds; k++) Assert.AreEqual(TreeKinds.Groups(k), System.Text.RegularExpressions.Regex.IsMatch(line, $@"== {k}\b"), $"kind {k}");
+        }
+
+        static string Here([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
     }
 }

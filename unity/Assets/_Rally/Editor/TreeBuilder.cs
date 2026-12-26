@@ -35,7 +35,6 @@ namespace Rally.Editor
             public Vector4 Lods;                 // LOD0 → 1, 1 → 2, 2 → impostor, max distance
             public Color Foliage = Color.white, Bark = Color.white, Translucency;
             public Func<int, MeshBuilder> Build;
-            public int Detail = 1;               // the impostor's frames divided by this (the kinds': half size)
             public string Textures;              // whose textures (mountain birch reuses birch; the shrub has its own leaves on birch bark)
         }
 
@@ -78,20 +77,20 @@ namespace Rally.Editor
             if (set.Prototypes == null || set.Prototypes.Length != VegetationSetSO.SpeciesCount) Array.Resize(ref set.Prototypes, VegetationSetSO.SpeciesCount);
             for (int i = 0; i < specs.Length; i++) MakePrototype(set, i, specs[i], textures[specs[i].Textures], dir);
             Kinds(set, dir);
+            SaveFar(set, dir);
             EditorUtility.SetDirty(set);
         }
 
         /// <summary>One species into the set: its meshes, materials and impostor.</summary>
         static void MakePrototype(VegetationSetSO set, int i, Spec sp, (Texture2D leaf, Texture2D leafN, Texture2D bark, Texture2D barkN) tx, string dir)
         {
-            bool canBake = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && Shader.Find("Hidden/Rally/TreeBake") != null;
             var p = set.Prototypes[i] ?? (set.Prototypes[i] = new VegetationSetSO.Prototype());
             p.Name = sp.Name; p.Height = sp.Height; p.TrunkRadius = sp.TrunkRadius; p.LodDistances = sp.Lods;
-            p.Material = TreeMaterial($"{dir}/{sp.File}.mat", sp, tx, false, null, null);
-            p.Lods = new Mesh[3];
+            p.Material = TreeMaterial($"{dir}/{sp.File}.mat", sp, tx);
+            p.Lods = new Mesh[TreeBuckets.Meshes(i)];
             var info = new List<string>();
             Mesh bakeMesh = null;
-            for (int l = 0; l < 3; l++)
+            for (int l = 0; l < p.Lods.Length; l++)
             {
                 var mb = sp.Build(l);
                 mb.CrownAo(0.4f);
@@ -100,26 +99,14 @@ namespace Rally.Editor
                 p.Lods[l] = SaveMesh($"{dir}/{sp.File}_lod{l}.asset", mb.ToMesh(sp.File + "_lod" + l));
                 info.Add($"LOD{l} {mb.Triangles} tris");
             }
-            if (canBake)
-            {
-                var (alb, nrm, w) = BakeImpostor(bakeMesh, p.Material, sp, dir);
-                p.Billboard = SaveMesh($"{dir}/{sp.File}_impostor.asset", Quad(w, w * FrameH / FrameW, sp.File + "_impostor", bakeMesh.bounds.max.y * 1.04f));
-                p.BillboardMaterial = TreeMaterial($"{dir}/{sp.File}_billboard.mat", sp, tx, true, alb, nrm);
-                info.Add("impostor baked");
-            }
-            else
-            {
-                p.Billboard = SaveMesh($"{dir}/{sp.File}_impostor.asset", CrossedQuads(sp).ToMesh(sp.File + "_impostor"));
-                p.BillboardMaterial = p.Material;
-                info.Add("impostor: crossed quads (no graphics device to bake)");
-            }
+            if (CanBake) { p.Far = BakeFar(bakeMesh, p.Material, i); info.Add("far picture baked"); }
             UnityEngine.Object.DestroyImmediate(bakeMesh);
             Debug.Log($"TreeBuilder: {sp.Name}: {string.Join(", ", info)}");
         }
 
         // ---- materials and assets ---------------------------------------------------------------------------------
 
-        static Material TreeMaterial(string path, Spec sp, (Texture2D leaf, Texture2D leafN, Texture2D bark, Texture2D barkN) tx, bool billboard, Texture2D imp, Texture2D impN)
+        static Material TreeMaterial(string path, Spec sp, (Texture2D leaf, Texture2D leafN, Texture2D bark, Texture2D barkN) tx)
         {
             var shader = Shader.Find("Rally/Tree");
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -133,13 +120,6 @@ namespace Rally.Editor
             m.SetFloat("_Wind", sp.Height > 10 ? 0.35f : 0.12f);
             m.SetFloat("_Flutter", sp.Name.Contains("birch") ? 0.09f : 0.04f);
             m.SetFloat("_Cutoff", 0.4f);
-            m.SetFloat("_Billboard", billboard ? 1 : 0);
-            if (billboard)
-            {
-                m.SetTexture("_ImpostorMap", imp); m.SetTexture("_ImpostorNormal", impN);
-                m.SetVector("_ImpostorFrames", new Vector4(FrameCols, FrameRows, Frames, 0));
-                m.SetColor("_Color", Color.white);
-            }
             m.enableInstancing = true;
             EditorUtility.SetDirty(m);
             return m;
@@ -174,16 +154,15 @@ namespace Rally.Editor
         /// <summary>The impostor quad: x −w/2..w/2, y 0..h in <see cref="QuadRows"/> rows, uv 0..1 (the shader picks the atlas frame), cut off at
         /// <paramref name="top"/>: a frame is twice as tall as wide, a mountain birch fills the lower 43 % of it, and thousands of far quads
         /// shaded the empty rest (2026-12-23).</summary>
-        static Mesh Quad(float w, float h, string name, float top = float.MaxValue)
+        static Mesh Quad(string name)
         {
-            float share = Mathf.Min(1f, top / h);
             var mesh = new Mesh { name = name };
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var nrm = new List<Vector3>(); var tg = new List<Vector4>(); var col = new List<Color>();
             var tri = new List<int>();
             for (int row = 0; row <= QuadRows; row++)
             {
-                float t = share * row / QuadRows;
-                v.Add(new Vector3(-w / 2, h * t, 0)); v.Add(new Vector3(w / 2, h * t, 0));
+                float t = row / (float)QuadRows;
+                v.Add(new Vector3(-0.5f, t, 0)); v.Add(new Vector3(0.5f, t, 0));
                 uv.Add(new Vector2(0, t)); uv.Add(new Vector2(1, t));
                 for (int k = 0; k < 2; k++) { nrm.Add(Vector3.forward); tg.Add(new Vector4(1, 0, 0, 1)); col.Add(Color.white); }
                 if (row < QuadRows) { int a = row * 2; tri.AddRange(new[] { a, a + 3, a + 1, a, a + 2, a + 3 }); }
@@ -194,22 +173,37 @@ namespace Rally.Editor
             return mesh;
         }
 
-        /// <summary>Fallback impostor: two crossed vertical foliage cards the size of the crown.</summary>
-        static MeshBuilder CrossedQuads(Spec sp)
-        {
-            var mb = new MeshBuilder();
-            float w = sp.Height * 0.4f;
-            var c = new Vector3(0, sp.Height * 0.55f, 0);
-            foreach (var d in new[] { Vector3.right, Vector3.forward })
-                mb.Card(new Vector3(0, 0.1f * sp.Height, 0) - d * 0, Vector3.up, Vector3.Cross(Vector3.up, d), sp.Height * 0.9f, w * 2, 0, 1, new Rect(0, 0, 1, 0.5f), p => (p - c).normalized, 1f, 0.2f);
-            return mb;
-        }
-
         // ---- impostor bake ----------------------------------------------------------------------------------------
 
-        static (Texture2D albedo, Texture2D normals, float width) BakeImpostor(Mesh mesh, Material treeMat, Spec sp, string dir)
+        /// <summary>The far trees' atlas: 4 × 4 species in the order of the set, each 4 × 4 views of <see cref="FarW"/> × <see cref="FarH"/> (a 20 m tree is under 128 pixels high from 150 m on a 1080 screen).</summary>
+        const int FarW = FrameW / 2, FarH = FrameH / 2, FarSpecies = 4, AtlasW = FarW * FrameCols * FarSpecies, AtlasH = FarH * FrameRows * FarSpecies;
+        static readonly Color[] farAlbedo = new Color[AtlasW * AtlasH], farNormals = new Color[AtlasW * AtlasH];
+        static bool CanBake => SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && Shader.Find("Hidden/Rally/TreeBake") != null;
+
+        /// <summary>Writes the atlas, its material and the quad all far trees share (without a graphics device: the ones there stay).</summary>
+        static void SaveFar(VegetationSetSO set, string dir)
         {
-            int FrameW = TreeBuilder.FrameW / sp.Detail, FrameH = TreeBuilder.FrameH / sp.Detail;
+            set.FarQuad = SaveMesh($"{dir}/far_quad.asset", Quad("far_quad"));
+            if (!CanBake) { Debug.LogWarning("TreeBuilder: no graphics device: the far trees' pictures were not baked"); return; }
+            for (int i = 0; i < farNormals.Length; i++) farNormals[i].a = farAlbedo[i].a;
+            ProcTex.Dilate(farAlbedo, AtlasW, AtlasH, 4);
+            ProcTex.Dilate(farNormals, AtlasW, AtlasH, 4);
+            for (int i = 0; i < farNormals.Length; i++) farNormals[i].a = 1;
+            var alb = ProcTex.SavePng($"{dir}/far_trees.png", farAlbedo, AtlasW, AtlasH, imp => ProcTex.Colour(imp, AtlasH, cutout: true, clamp: true));
+            // Frame-space normals are data, not a tangent-space normal map: linear, uncompressed-ish, no NormalMap packing.
+            var nrm = ProcTex.SavePng($"{dir}/far_trees_n.png", farNormals, AtlasW, AtlasH, imp => { ProcTex.Colour(imp, AtlasH, clamp: true); imp.sRGBTexture = false; });
+            var path = $"{dir}/far_trees.mat"; var shader = Shader.Find("Rally/Tree");
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(shader); AssetDatabase.CreateAsset(m, path); }
+            m.shader = shader; m.SetFloat("_Billboard", 1); m.SetTexture("_ImpostorMap", alb); m.SetTexture("_ImpostorNormal", nrm);
+            m.SetVector("_ImpostorFrames", new Vector4(FrameCols, FrameRows, Frames, 0)); m.enableInstancing = true;
+            EditorUtility.SetDirty(m);
+            set.FarMaterial = m;
+        }
+
+        /// <summary>One species' views into the atlas, drawn at twice the size and averaged: a far crown keeps the share of sky it has. Returns the picture's width and height in metres.</summary>
+        static Vector2 BakeFar(Mesh mesh, Material treeMat, int species)
+        {
             var b = mesh.bounds;
             float radius = Mathf.Max(Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x)), Mathf.Max(Mathf.Abs(b.min.z), Mathf.Abs(b.max.z)));
             float height = b.max.y;
@@ -220,9 +214,6 @@ namespace Rally.Editor
             bake.SetTexture("_BarkMap", treeMat.GetTexture("_BarkMap"));
             bake.SetColor("_Color", treeMat.GetColor("_Color"));
             bake.SetColor("_BarkColor", treeMat.GetColor("_BarkColor"));
-            int W = FrameW * FrameCols, H = FrameH * FrameRows;
-            var albedo = new Color[W * H];
-            var normals = new Color[W * H];
             var rt = new RenderTexture(FrameW, FrameH, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
             var read = new Texture2D(FrameW, FrameH, TextureFormat.RGBA32, false, true);
             var cmd = new CommandBuffer { name = "TreeBake" };
@@ -253,26 +244,26 @@ namespace Rally.Editor
                     read.Apply(false);
                     RenderTexture.active = prev;
                     var px = read.GetPixels();
-                    int x0 = (k % FrameCols) * FrameW, y0 = (FrameRows - 1 - k / FrameCols) * FrameH;   // frame 0 top-left
-                    var target = pass == 0 ? albedo : normals;
-                    for (int y = 0; y < FrameH; y++)
-                        for (int x = 0; x < FrameW; x++)
-                            target[(y0 + y) * W + x0 + x] = px[y * FrameW + (FrameW - 1 - x)];   // camera right = −billboard right
+                    int x0 = (species % FarSpecies * FrameCols + k % FrameCols) * FarW, y0 = ((FarSpecies - 1 - species / FarSpecies) * FrameRows + FrameRows - 1 - k / FrameCols) * FarH;   // frame 0 top left
+                    var target = pass == 0 ? farAlbedo : farNormals;
+                    for (int y = 0; y < FarH; y++)
+                        for (int x = 0; x < FarW; x++)
+                        {
+                            Vector4 sum = Vector4.zero;
+                            for (int q = 0; q < 4; q++)
+                            {
+                                var c = px[(2 * y + (q >> 1)) * FrameW + (FrameW - 1 - 2 * x - (q & 1))];   // camera right = −billboard right
+                                sum += new Vector4(c.r * c.a, c.g * c.a, c.b * c.a, c.a);
+                            }
+                            target[(y0 + y) * AtlasW + x0 + x] = sum.w > 0 ? new Color(sum.x / sum.w, sum.y / sum.w, sum.z / sum.w, sum.w / 4) : Color.clear;
+                        }
                 }
             }
             cmd.Release();
             UnityEngine.Object.DestroyImmediate(camGo);
             rt.Release();
             UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(read); UnityEngine.Object.DestroyImmediate(bake);
-            for (int i = 0; i < normals.Length; i++) normals[i].a = albedo[i].a;
-            ProcTex.Dilate(albedo, W, H, 6);
-            ProcTex.Dilate(normals, W, H, 6);
-            for (int i = 0; i < normals.Length; i++) normals[i].a = 1;
-            int size = Mathf.Max(W, H);   // 512 × 1024 for 4 × 4 frames: the importer must not halve it
-            var alb = ProcTex.SavePng($"{dir}/{sp.File}_impostor.png", albedo, W, H, imp => ProcTex.Colour(imp, size, cutout: true, clamp: true));
-            // Frame-space normals are data, not a tangent-space normal map: linear, uncompressed-ish, no NormalMap packing.
-            var nrm = ProcTex.SavePng($"{dir}/{sp.File}_impostor_n.png", normals, W, H, imp => { ProcTex.Colour(imp, size, clamp: true); imp.sRGBTexture = false; });
-            return (alb, nrm, halfW * 2);
+            return new Vector2(halfW * 2, Mathf.Min(halfH * 2, height * 1.04f));
         }
 
         // ---- textures ---------------------------------------------------------------------------------------------

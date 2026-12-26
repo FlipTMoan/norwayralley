@@ -19,10 +19,9 @@ namespace Rally.World
         public sealed class Prototype
         {
             public string Name = "spruce";
-            [Tooltip("LOD 0 (near), 1, 2 meshes")] public Mesh[] Lods = new Mesh[3];
+            [Tooltip("LOD 0 (near), 1, 2 meshes; the kinds after the first six have 0 and 1 only")] public Mesh[] Lods = new Mesh[3];
             public Material Material;
-            [Tooltip("Camera-facing quad for the far LOD")] public Mesh Billboard;
-            public Material BillboardMaterial;
+            [Tooltip("Width and height in metres at scale 1 of its picture in the far trees' atlas")] public Vector2 Far;
             [Tooltip("Trunk collision radius in metres at scale 1")] public float TrunkRadius = 0.25f;
             [Tooltip("Height in metres at scale 1")] public float Height = 14f;
             [Tooltip("Random scale range (stream.js treeGeometries scale)")] public Vector2 ScaleRange = new Vector2(0.8f, 1.3f);
@@ -33,10 +32,12 @@ namespace Rally.World
         public const int SpeciesCount = 16, FirstKinds = 6;
         public const int Spruce = 0, Pine = 1, Birch = 2, MountainBirch = 3, Shrub = 4, Broadleaf = 5;
         public const int SilverBirch = 6, Aspen = 7, Rowan = 8, GoatWillow = 9, GreyAlder = 10, Oak = 11, Ash = 12, Maple = 13, SpireSpruce = 14, GnarledPine = 15;
-        public const int Lods = 4;   // 3 meshes + billboard
+        public const int Lods = 4;   // 3 meshes + the far picture
 
         public Prototype[] Prototypes = new Prototype[SpeciesCount];
-        [Tooltip("LOD switch distances in metres: LOD0 below x, LOD1 below y, LOD2 below z, billboard beyond up to the draw distance")]
+        [Tooltip("Far trees of every species in one draw: the atlas of 4 × 4 species (Editor/TreeBuilder) on a camera-facing quad of 1 × 1 m")] public Material FarMaterial;
+        public Mesh FarQuad;
+        [Tooltip("LOD switch distances in metres: LOD0 below x, LOD1 below y, LOD2 below z, the far picture beyond up to the draw distance")]
         public Vector3 LodDistances = new Vector3(60, 180, 450);
         [Tooltip("Shadows only from LOD 0 and 1 (near trees)")] public bool FarShadows = false;
 
