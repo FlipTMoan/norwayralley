@@ -1390,7 +1390,19 @@ namespace Rally.Gameplay
                 case ShareLinks.Kind.Demo:
                 {
                     status = "ROUTING";
-                    var line = await StageLine();
+                    List<LatLon> line;
+                    try { line = await StageLine(); }
+                    catch (RouteException e) when (e.NoWay)
+                    {
+                        // No way between the points (both on roads the route service does not know: private and forest roads), and trying again gives the same: the player stood
+                        // before START ENGINE for good (owner's phone, 26 Dec 2026, Fjerdingby). The game's own roads are there: free drive from the start.
+                        if (gen != loadGeneration) return;
+                        RallyLog.Info($"route: {e.Message} Free drive from the start instead");
+                        Say("NO ROUTE BETWEEN THESE POINTS — FREE DRIVE FROM THE START", 8f);
+                        link = ShareLinks.Parse(ShareLinks.Drive(link.A)).Value;
+                        goto default;
+                    }
+                    if (gen != loadGeneration) return;
                     stagePoints.Clear();
                     foreach (var c in line) stagePoints.Add(Proj.ToUtm(c));
                     BuildStage(link.Kind == ShareLinks.Kind.Osrm ? "OSRM stage" : "Demo stage", "osrm");

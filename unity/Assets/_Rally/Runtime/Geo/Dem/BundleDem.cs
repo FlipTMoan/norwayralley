@@ -91,7 +91,7 @@ namespace Rally.Geo
                 if (done)
                 {
                     grid.Version++;
-                    RallyLog.Info($"tile: DEM {n}×{n} from the bundle's terrain ({w * h} cells) in {watch.ElapsedMilliseconds} ms (worker)");
+                    RallyLog.Info($"tile: DEM {n}×{n} from the bundle's terrain ({w * h} cells) in {watch.ElapsedMilliseconds} ms (worker){Sum(grid, e0, n0)}");
                     return grid;
                 }
             }
@@ -145,8 +145,17 @@ namespace Rally.Geo
             }
             catch { grid.Dispose(); throw; }
             grid.Version++;
-            RallyLog.Info($"tile: DEM {n}×{n} from the bundle's terrain ({w * h} cells) in {watch.ElapsedMilliseconds} ms");
+            RallyLog.Info($"tile: DEM {n}×{n} from the bundle's terrain ({w * h} cells) in {watch.ElapsedMilliseconds} ms{Sum(grid, e0, n0)}");
             return grid;
+        }
+
+        /// <summary>With <c>&amp;probe</c>: the tile and a checksum of its heights' bits, so a drive with the worker and one without (<c>&amp;worker=0</c>) can be held against each other in the browser.</summary>
+        static string Sum(HeightGrid g, double e, double n)
+        {
+            if (!FrameProbe.Enabled) return "";
+            uint h = 2166136261u;
+            for (int k = 0; k < g.Heights.Length; k++) h = unchecked((h ^ (uint)BitConverter.SingleToInt32Bits(g.Heights[k])) * 16777619u);
+            return FormattableString.Invariant($" · sum {e:0}_{n:0} {h:x8}");
         }
 
         /// <summary>Can the bundle answer this 1 m tile without Kartverket (an outage there does not matter then)?</summary>
@@ -168,7 +177,7 @@ namespace Rally.Geo
                 if (done)
                 {
                     made.Version++;
-                    RallyLog.Info($"tile: DEM {made.N}×{made.N} from the bundle's fine ground in {watch.ElapsedMilliseconds} ms (worker)");
+                    RallyLog.Info($"tile: DEM {made.N}×{made.N} from the bundle's fine ground in {watch.ElapsedMilliseconds} ms (worker){Sum(made, bounds.MinE, bounds.MinN)}");
                     return made;
                 }
                 made.Dispose();
@@ -181,7 +190,7 @@ namespace Rally.Geo
             var grid = new HeightGrid(2 * FineBlock.TileSamples - 1, cellM, bounds.Min);
             try { await FineBlock.Fill(mm, grid, ct); }
             catch { grid.Dispose(); throw; }
-            RallyLog.Info($"tile: DEM {grid.N}×{grid.N} from the bundle's fine ground in {watch.ElapsedMilliseconds} ms");
+            RallyLog.Info($"tile: DEM {grid.N}×{grid.N} from the bundle's fine ground in {watch.ElapsedMilliseconds} ms{Sum(grid, bounds.MinE, bounds.MinN)}");
             return grid;
         }
 

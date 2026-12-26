@@ -28,7 +28,7 @@ namespace Rally.World
         public static void AddDecks(List<CarveSegment> segments, List<Line> into)
         {
             foreach (var s in segments)
-                if ((s.Flags & CarveSegment.DeckOnly) != 0) into.Add(new Line { Points = new List<float2> { s.A, s.B }, Width = 2f * (s.HalfWidth + BesideDeck - Beside) });
+                if ((s.Flags & CarveSegment.DeckOnly) != 0) into.Add(new Line { Points = new List<float2> { s.A, s.B }, Width = 2f * (s.HalfWidth + BesideDeck + 0.71f * Cell - Beside) });   // half a cell's diagonal: a tree anywhere in a cell counts by the cell's centre
         }
 
         public static void Fill(NativeArray<uint> bits, List<Line> lines)

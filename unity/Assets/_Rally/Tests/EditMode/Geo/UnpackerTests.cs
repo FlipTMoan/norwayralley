@@ -86,11 +86,12 @@ namespace Rally.Tests.Geo
             using (var g = new BundleDem(BundleSource.InDirectory(data), inner).Fetch(b, cellM, CancellationToken.None).Sync()) { service = inner.Calls; return g.Heights.ToArray(); }
         }
 
-        static void Same(float[] game, float[] worker, string what)
+        /// <summary><paramref name="exact"/>: to the last bit. Not for the coarse tiles in the editor: Mono works out float expressions in double, the web build and the worker in float (TheDetailIsTheSameToTheBit runs in .NET; in the browser &amp;probe logs checksums).</summary>
+        static void Same(float[] game, float[] worker, string what, bool exact = true)
         {
             Assert.AreEqual(game.Length, worker.Length, what);
             for (int i = 0; i < game.Length; i++)
-                if (BitConverter.SingleToInt32Bits(game[i]) != BitConverter.SingleToInt32Bits(worker[i])) Assert.Fail($"{what}: height {i}: the game {game[i]:R}, the worker {worker[i]:R}");
+                if (exact ? BitConverter.SingleToInt32Bits(game[i]) != BitConverter.SingleToInt32Bits(worker[i]) : Math.Abs(game[i] - worker[i]) > 0.001f) Assert.Fail($"{what}: height {i}: the game {game[i]:R}, the worker {worker[i]:R}");
         }
 
         static Node Started()
@@ -141,7 +142,7 @@ namespace Rally.Tests.Geo
                 {
                     var h = Fetch(asks[k].data, asks[k].b, asks[k].cell, out int s);
                     Assert.AreEqual(game[k].service, s, "Kartverket asked as before");
-                    Same(game[k].h, h, $"tile {asks[k].b.MinE:0} {asks[k].b.MinN:0} ({asks[k].cell} m)");
+                    Same(game[k].h, h, $"tile {asks[k].b.MinE:0} {asks[k].b.MinN:0} ({asks[k].cell} m)", asks[k].cell < 4f);
                 }
                 Assert.Greater(node.Jobs["fine"], 0); if (!string.IsNullOrEmpty(real)) Assert.Greater(node.Jobs["coarse"], 20);
                 Assert.AreEqual(0, Unpacker.Counts.failed);
