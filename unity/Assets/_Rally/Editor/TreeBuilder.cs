@@ -22,7 +22,7 @@ namespace Rally.Editor
     /// normals); without a graphics device (batch mode with -nographics) it falls back to two crossed quads of LOD 2's
     /// foliage, which the renderer draws like any mesh LOD.
     /// </summary>
-    public static class TreeBuilder
+    public static partial class TreeBuilder
     {
         /// <summary>Impostor frames: 16 azimuths in a 4 × 4 atlas (was 8 in 4 × 2), the shader blends the two nearest (dithered).</summary>
         public const int Frames = 16, FrameCols = 4, FrameRows = 4, FrameW = 128, FrameH = 256, Tex = 512;
@@ -392,9 +392,9 @@ namespace Rally.Editor
                     float sizeK = lod == 0 ? 1f : 1.3f;
                     float ao = 0.5f + 0.5f * t;
                     // Flat frond (seen from above and from the side as a dark layer) and the hanging curtain under it.
-                    var flatSide = Quaternion.AngleAxis(R(r, -15, 15), dir) * side;
+                    var flatSide = Turn(R(r, -15, 15), dir) * side;
                     mb.Card(start, dir, flatSide, L * 1.05f, (0.45f * L + 0.35f) * sizeK, lod == 0 ? 2 : 1, bend, CellSpruce(r.Next(2)), p => SpruceNormal(p, H), ao, 0.85f);
-                    var hang = (Quaternion.AngleAxis(65f + R(r, -10, 10), dir) * side).normalized;
+                    var hang = (Turn(65f + R(r, -10, 10), dir) * side).normalized;
                     mb.Card(start + Vector3.down * 0.05f, dir, hang, L, (0.38f * L + 0.35f) * sizeK * (lod == 0 ? 1f : 1.25f), lod == 0 ? 2 : 1, bend * 1.2f, CellSpruce(r.Next(2)), p => SpruceNormal(p, H), ao * 0.9f, 0.85f);
                 }
             }
@@ -469,7 +469,7 @@ namespace Rally.Editor
                     for (int sb = 0; sb < 3; sb++)   // side branches, each with its own tufts
                     {
                         var at = Vector3.Lerp(s, p1, R(r, 0.5f, 1f));
-                        var sd = (Quaternion.AngleAxis(R(r, -70, 70), Vector3.up) * h + Vector3.up * R(r, 0.2f, 0.6f)).normalized;
+                        var sd = (Turn(R(r, -70, 70), Vector3.up) * h + Vector3.up * R(r, 0.2f, 0.6f)).normalized;
                         float sl = L * R(r, 0.35f, 0.55f);
                         var end = at + sd * sl;
                         mb.Tube(new List<Vector3> { at, end }, new List<float> { 0.03f, 0.012f }, 3, _ => 0.5f, _ => 0.6f, _ => 0.6f);
@@ -490,7 +490,7 @@ namespace Rally.Editor
             float spin = R(r, 0, 180);
             for (int c = 0; c < cards; c++)
             {
-                var side = Quaternion.AngleAxis(spin + c * 180f / cards, dir) * Perp(dir);
+                var side = Turn(spin + c * 180f / cards, dir) * Perp(dir);
                 int cell = r.Next(4);
                 mb.Card(at - dir * size * 0.15f, dir, side, size, size * 0.95f, 0, 0, new Rect((cell & 1) * 0.5f, (cell >> 1) * 0.5f, 0.5f, 0.5f), nrm, ao, 0.9f);
             }
@@ -536,7 +536,7 @@ namespace Rally.Editor
                 float len = (pendula ? R(r, 1.5f, 2.4f) : R(r, 1.05f, 1.6f)) * size * k, wid = (pendula ? R(r, 0.65f, 0.9f) : R(r, 0.8f, 1.05f)) * size * k;
                 int cell = r.Next(2);
                 mb.Card(at, hangDir, side, len, wid, lod == 2 ? 0 : 1, 0.15f, CellBirch(cell), nrm, 0.7f + 0.3f * t, 1f);
-                mb.Card(at, hangDir, (Quaternion.AngleAxis(R(r, 70, 100), hangDir) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, 0.15f, CellBirch(1 - cell), nrm, 0.65f + 0.3f * t, 1f);
+                mb.Card(at, hangDir, (Turn(R(r, 70, 100), hangDir) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, 0.15f, CellBirch(1 - cell), nrm, 0.65f + 0.3f * t, 1f);
             }
             for (int b = 0; b < branches; b++)
             {
@@ -563,7 +563,7 @@ namespace Rally.Editor
                 for (int k = 0; k < sides; k++)
                 {
                     var at = On(R(r, 0.35f, 0.75f));
-                    var sh = Quaternion.AngleAxis((k == 0 ? 1 : -1) * R(r, 30, 60), Vector3.up) * h;
+                    var sh = Turn((k == 0 ? 1 : -1) * R(r, 30, 60), Vector3.up) * h;
                     float sl = L * R(r, 0.35f, 0.5f);
                     var end = at + (sh + Vector3.down * (pendula ? R(r, 0.1f, 0.4f) : R(r, -0.3f, 0.05f))).normalized * sl;   // downy: side shoots rise
                     if (lod == 0) mb.Tube(new List<Vector3> { at, end }, new List<float> { 0.018f, 0.007f }, 3, _ => 1f, _ => 0.65f, _ => 0.6f);
@@ -611,7 +611,7 @@ namespace Rally.Editor
                 float len = R(r, 1.1f, 1.6f) * size * k, wid = R(r, 0.75f, 1.05f) * size * k;
                 int cell = r.Next(2);
                 mb.Card(at, d, side, len, wid, lod == 2 ? 0 : 1, 0.1f, CellBirch(cell), nrm, 0.6f + 0.4f * y / h, 1f);
-                if (second) mb.Card(at, d, (Quaternion.AngleAxis(R(r, 70, 100), d) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, 0.1f, CellBirch(1 - cell), nrm, 0.55f + 0.4f * y / h, 1f);
+                if (second) mb.Card(at, d, (Turn(R(r, 70, 100), d) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, 0.1f, CellBirch(1 - cell), nrm, 0.55f + 0.4f * y / h, 1f);
             }
             for (int s = 0; s < stems; s++)
             {
@@ -697,11 +697,11 @@ namespace Rally.Editor
             {
                 var d = ((at - crownC).normalized * 0.7f + o * 0.5f + RandomDir(r) * 0.3f).normalized;   // outward over the dome
                 var side = Vector3.Cross(d, Vector3.up).sqrMagnitude > 0.01f ? Vector3.Cross(d, Vector3.up).normalized : Perp(d);
-                side = (Quaternion.AngleAxis(R(r, -40, 40), d) * side).normalized;
+                side = (Turn(R(r, -40, 40), d) * side).normalized;
                 float len = R(r, 1.0f, 1.5f) * size * k, wid = R(r, 0.85f, 1.1f) * size * k;
                 int cell = r.NextDouble() < 0.7 ? 0 : 1;   // round leaves mostly, some rowan
                 mb.Card(at, d, side, len, wid, lod == 2 ? 0 : 1, -0.08f, CellBirch(cell), nrm, 0.7f + 0.3f * t, 1f);
-                mb.Card(at, d, (Quaternion.AngleAxis(R(r, 70, 100), d) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, -0.08f, CellBirch(cell), nrm, 0.65f + 0.3f * t, 1f);
+                mb.Card(at, d, (Turn(R(r, 70, 100), d) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, -0.08f, CellBirch(cell), nrm, 0.65f + 0.3f * t, 1f);
             }
             int limbs = lod == 0 ? 8 : lod == 1 ? 6 : 5;
             int twigs = lod == 0 ? 11 : lod == 1 ? 7 : 4;
@@ -725,7 +725,7 @@ namespace Rally.Editor
                 if (lod < 2)
                 {
                     var at = On(R(r, 0.35f, 0.55f));
-                    var fh = Quaternion.AngleAxis((b % 2 == 0 ? 1 : -1) * R(r, 35, 60), Vector3.up) * h;
+                    var fh = Turn((b % 2 == 0 ? 1 : -1) * R(r, 35, 60), Vector3.up) * h;
                     var end = at + (fh + Vector3.up * R(r, 0.3f, 0.8f)).normalized * L * R(r, 0.5f, 0.7f);
                     if (lod == 0) mb.Tube(new List<Vector3> { at, end }, new List<float> { 0.035f, 0.012f }, 3, _ => 1f, _ => 0.6f, _ => 0.5f);
                     int n = lod == 0 ? 5 : 2;
@@ -833,7 +833,7 @@ namespace Rally.Editor
                     {
                         p += d * seg;
                         var axis = Vector3.Cross(d, Vector3.up);
-                        if (axis.sqrMagnitude > 1e-4f) d = Quaternion.AngleAxis(bend * Mathf.Rad2Deg, axis.normalized) * d;   // Unity: +angle about d × up lifts d
+                        if (axis.sqrMagnitude > 1e-4f) d = Turn(bend * Mathf.Rad2Deg, axis.normalized) * d;   // Unity: +angle about d × up lifts d
                     }
                 }
                 for (int i = 0; i < pieces; i++)
