@@ -1629,7 +1629,7 @@ which reads per-instance SH arrays under instancing.
   `bake/bake_surfaces.py` over the whole country at once (so the answer never depends on what is loaded, nor on a cell's edge). Order per 5 m sample: NVDB's registered surface, the `surface` tag, the mark, else asphalt (a track:
   gravel). Everything that asks the surface follows: style bits (no kerb, no lines, winter class DkD), links, grip, dust. Pieces under `MinSurfaceRun` at the end of a longer way keep the way's asphalt. `DeadEnds.Apron`: the asphalt runs on
   10 m into the mouth, without kerb and lines. Live Overpass answers and older bundles have no mark.
-- How it is decided (the bake script's head has the order and the features): a gradient-boosted estimate learnt from tagged and registered roads, one answer per road. Checked with whole 40 km squares hidden: country roads 88 % right by km
+- How it is decided (the bake script's head has the order and the features): a gradient-boosted estimate learnt from tagged and registered roads, one answer per road. Checked with whole 40 km squares hidden: country roads 87 % right by km
   (21 % when all were asphalt), built-up 89 %. By NVDB's category the tagged country roads are gravel to 49 % (municipal), 83 % (private), 98 % (forest).
 - **Ends closed** (`RibbonMesh.Ends`): a blind end (`MarkBlindEnds`: the way's own end on the ground, no other run ends there, not in a car park or square) gets the ribbon's cross section turned about the end point,
   the surface `TileWorld.HeightAt` and the carve have there (they go by the distance to the end point), at most `EndReach` 2.5 m out plus the shoulder; 28 vertices. Any other place where a run's quads begin or stop (a tile's border, a cut without a junction

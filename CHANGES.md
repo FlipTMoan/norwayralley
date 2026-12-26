@@ -4,13 +4,13 @@ _Updated 2026-12-26 (Unity: small country roads are gravel, road ends closed; sa
 
 ## 2026-12-26 — Unity: small country roads are gravel; nothing to see under a road's end
 
-Not published yet. The first part needs new map data (`bake/bake_surfaces.py`, about 1 MB more); with the old data it changes nothing.
+Not published yet. The first part needs new map data (`bake/bake_surfaces.py`, 0.5 MB more); with the old data it changes nothing.
 
 - Owner: "Dead en short roads(less than 500m) should be gravel" and "Yes in cities and such asphalt is fine, but it seems to me that on the country side too many small roads are asphalt". Every small road
   without a known surface was drawn as asphalt, in the country wrongly for four kilometres out of five. Now the best source decides: the map's surface tag, NVDB's registered surface, outside towns a dead end
   under 500 m is gravel, then what is known of the rest of the road, then an estimate from 26 things (NVDB's road category: private, forest or municipal; class, length, houses, gates, speed limit, tagged roads
   near it ...), learnt from 147,000 roads whose surface is known. One road has one surface, and the asphalt runs on 10 m into its mouth.
-- Tried on tagged country roads with their tag hidden: right for 88 % of the kilometres (21 % before). Asphalt on small country roads: 131,300 km before, 19,400 now, mostly drives and forest roads.
+- Tried on tagged country roads with their tag hidden: right for 87 % of the kilometres (21 % before). Asphalt on small country roads: 131,300 km before, 19,400 now, mostly drives and forest roads.
 - In built-up areas streets stay asphalt; only a house garden's drive is gravel (80 % of the tagged ones are). Tertiary roads and larger, tunnels and bridges are as before.
 - Owner: "Also at en of road make sure we dont see underneath rendered planes." Every end of a drawn road now goes down into the ground: a blind end is rounded off, with shoulder and skirt all the way round,
   exactly where the car's ground has been all the time (no step); every other end has a face straight down. Kerb stones are closed at their ends too. Tests: `DeadEndTests`; survey: `PreviewShots -previewEnds`.
