@@ -2463,6 +2463,7 @@ namespace Rally.Gameplay
             int.TryParse(BrowserDom.LocalGet("rally.sliding") ?? "0", out sliding);
             sliding = math.clamp(sliding, 0, GripMode.SlideLevels.Length - 1);
             muted = BrowserDom.LocalGet("rally.muted") == "1";
+            birding = BrowserDom.LocalGet("rally.birding") != "0";   // SETTINGS > BIRDWATCHING: on by default
             jumpOn = BrowserDom.LocalGet("rally.jump") == "1";   // SETTINGS > JUMP: off by default
             tyres = WinterRoads.ParseTyres(BrowserDom.LocalGet("rally.tyres")) ?? Tyres.Summer;
             LoadWeatherSetting();

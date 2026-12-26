@@ -1828,6 +1828,8 @@ Tourist Route; ⇄ the other way is another route) keeps the ten best drivers on
 
 ## MY BIRDS: the birds clicked (2026-12-25)
 
+**SETTINGS > BIRDWATCHING** (`birding`, localStorage `rally.birding`, owner 2026-12-26) turns the songs, the names on a click and this list off; the birds are drawn all the same.
+
 Owner: "Add a checklist of birds seen and clicked which is stored locally. List should be editable, contain places where species was seen etc."
 
 - **A click or tap on a bird** that shows its name (`GameController.AnimalNames.cs`) records a sighting (`GameController.BirdBook.cs`, `BirdBook.See`): the species (a female, a white

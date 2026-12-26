@@ -1123,6 +1123,9 @@ namespace Rally.UI
             if (note != null && root.Q<Label>(name + "Note") is Label l) l.text = note;
         }
 
+        /// <summary>A named row of the settings shown or not.</summary>
+        public void ShowSettingRow(string name, bool on) { if (root?.Q(name) is VisualElement row) row.style.display = on ? DisplayStyle.Flex : DisplayStyle.None; }
+
         /// <summary>Start screen: the winter tyre notice (null hides it; a click opens SETTINGS on TYRES), amber while the tyres are summer tyres.</summary>
         public void SetTyrePrompt(string text, bool warn)
         {

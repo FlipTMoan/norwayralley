@@ -122,6 +122,15 @@ namespace Rally.Tests.World
             foreach (var o in OwlSong.Kinds) { Assert.AreEqual(0f, OwlSong.Hours(o, 5f), $"{o} by day"); }
         }
 
+        /// <summary>Owner 2026-12-26: "Birdsong should be much less common in cities or where houses are dense".</summary>
+        [Test]
+        public void FewBirdsSingAmongManyHouses()
+        {
+            Assert.AreEqual(1f, BirdSong.Among(0, 0f)); Assert.Greater(BirdSong.Among(12, 0.02f), 0.95f, "a farm road with some houses");
+            Assert.Less(BirdSong.Among(40, 0.08f), 0.5f, "a housing area"); Assert.AreEqual(BirdSong.CityShare, BirdSong.Among(100, 0.1f), 1e-4f); Assert.AreEqual(BirdSong.CityShare, BirdSong.Among(14, 0.3f), 1e-4f, "few but large: a street of blocks");
+            for (int n = 0; n < 120; n++) Assert.LessOrEqual(BirdSong.Among(n + 1, 0f), BirdSong.Among(n, 0f));
+        }
+
         /// <summary>Owner 2026-12-26: "Dawn and evening coruss should be quite intense in April may". The thrushes begin before the sun is up, at a clock hour when small birds are not seen; the finches at sunrise.</summary>
         [Test]
         public void TheChorusOfAprilAndMay()

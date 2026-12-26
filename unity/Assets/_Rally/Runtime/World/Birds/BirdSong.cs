@@ -141,6 +141,13 @@ namespace Rally.World
             float d = t.Local.DayOfYear, season = math.smoothstep(75f, 100f, d) * (1f - math.smoothstep(156f, 190f, d)), first = math.smoothstep(-6f, -3f, t.SunDeg);
             return season * first * (t.Local.Hour < 12 ? 1f - math.smoothstep(8f, 20f, t.SunDeg) : 0.8f * (1f - math.smoothstep(6f, 14f, t.SunDeg)));
         }
+        /// <summary>
+        /// The share of the singers that is left among houses (1..<see cref="CityShare"/>; owner 2026-12-26: "Birdsong should be much less common in cities or where houses are dense"): a few farms and cabins change nothing,
+        /// a housing area takes most of them, streets with blocks leave one in ten. Houses and built share of the 384 m square round the bird.
+        /// </summary>
+        public static float Among(int houses, float builtShare) => math.lerp(1f, CityShare, math.max(math.smoothstep(10f, 60f, houses), math.smoothstep(0.05f, 0.2f, builtShare)));
+        public const float CityShare = 0.1f;
+
         /// <summary>In the full chorus a bird sings this much more often, and this many more sing from the leaves (BirdLayer.Song).</summary>
         public const float ChorusRate = 1.7f, ChorusMore = 6f;
 

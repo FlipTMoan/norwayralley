@@ -13,6 +13,13 @@ Not published yet. Not tried in a real car yet.
 - The position stays on the device: not in links, the log or a friends' room (both refuse while it follows). The browser asks you first. The screen stays awake.
 - Tried with made-up drives (right road 92-100 % of the time with positions 5-15 m off, slip roads worst; table in unity/README.md), and in Chrome with set positions: through Trondheim and through a 3.3 km tunnel in Lofoten.
 
+## 2026-12-26 — Unity: birdwatching is a setting
+
+Not published yet.
+
+- Owner: "In settings add a toggle to turn on and off birding features(show birds, but no sounds, listing and names on clicking)". SETTINGS > BIRDWATCHING, ON until you change it, kept on the device. OFF: birds are still seen, but
+  do not sing, have no names on a click and no MY BIRDS. The list you have is kept.
+
 ## 2026-12-26 — Unity: corncrake, crakes, nightingale and nightjar in the summer night
 
 Not published yet.
@@ -40,6 +47,7 @@ Not published yet.
   down only owls, snipe and the small birds that do sing at night are heard (the woodcock a little into the dusk): April to June the robin and the bluethroat, now and then blackbird, redwing, song thrush, redstart and
   cuckoo ("Some small birds do sing at night"). Blackbird, song thrush, robin and their like begin at the first light, finches, tits and the others at sunrise. Until now small birds were
   silent from 23 to 4, when the May chorus begins, and some sang on in the dark.
+- **Among houses** few birds sing ("Birdsong should be much less common in cities or where houses are dense"): a farm or a few cabins change nothing, a housing area takes more than half of them, streets with blocks nine of ten.
 - **The chorus**: from the first light until a few hours after sunrise, and somewhat less round sunset, six times as many birds sing from the leaves, all the kinds that live there, each more often, up to 12 at once (6 on phones). Full from
   10 April to early June, fading out by early July.
 
