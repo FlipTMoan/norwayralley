@@ -35,7 +35,7 @@ Shader "Hidden/Rally/Atmosphere"
             float4 _CloudShadowParams2;  // x cloud base (m above sea level), yz noise offset (m: UTM of the origin minus the wind's drift, mod period)
             float4 _MistParams;          // x amount, y band middle (m above sea level), z half thickness (m), w density per m at full mist
             float4 _AtmoFog;             // rgb the scene's fog colour (linear), a the URP exp² density
-            float4 _AtmoLook;            // x greying of the in-scatter (cloud), y night (1 − SkyDay), z aerial perspective on (0/1)
+            float4 _AtmoLook;            // x greying of the in-scatter (cloud), y night (1 − SkyDay), z aerial perspective on (0/1), w the haze's share of the day lift (as the sky: SceneLook.SkyHeld)
             float3 _SunDir, _SunColor;   // SkyAndTime
             float4x4 _AtmoInvVP;         // the camera's inverse GPU view-projection (AtmospherePass)
             float3 _AtmoCamera;          // the camera's position
@@ -113,7 +113,7 @@ Shader "Hidden/Rally/Atmosphere"
                     {
                         float4 ap = AtmoAerial(dir, dist * 0.001);
                         float T = saturate(ap.a);
-                        float3 L = max(ap.rgb, 0) * _AtmoParams.z;
+                        float3 L = max(ap.rgb, 0) * _AtmoParams.z * _AtmoLook.w;
                         L = lerp(L, _AtmoFog.rgb * (1 - T), saturate(max(_AtmoLook.x, _AtmoLook.y)));
                         float fd = _AtmoFog.a * dist;
                         float clearShare = exp2(-fd * fd * 1.442695);   // what the weather's exp² fog leaves in front: e^-(ρd)², as URP

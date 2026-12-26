@@ -52,6 +52,8 @@ namespace Rally.Presentation
         [Tooltip("Link &mist=0..1: forces the slope mist (null: the weather decides)")] public float? MistForced;
         [Tooltip("The camera is in a tunnel (GameController): no cloud shadows, no mist")] public bool Sheltered;
         [Tooltip("The style's bloom intensity (GameController sets it from the world style); 0 leaves the bloom alone")] public float BloomIntensity;
+        /// <summary>The season's snow cover at the car, 0..1 (GameController.Snow): the day's exposure lift is for bare land.</summary>
+        [System.NonSerialized] public float SnowOnGround;
         [Tooltip("The ground fog lying now, 0..1 (GameController.GroundFog): the low haze of the height fog keeps at least this share")] public float GroundFogNow;
         /// <summary>Debug link <c>&amp;precip=rain|sleet|snow[,mm/h]</c> (GameController): this falls whatever the weather (renders, tests).</summary>
         public (PrecipKind kind, float mmH)? PrecipForced;
@@ -75,7 +77,7 @@ namespace Rally.Presentation
         DateTime baseUtc = DateTime.UtcNow;
         double baseAt;
         Volume volume;
-        VolumeProfile profile;
+        VolumeProfile profile; float skyHold;
         ColorAdjustments exposure;
         SplitToning split;
         Bloom bloom;
@@ -202,7 +204,10 @@ namespace Rally.Presentation
                 RenderSettings.ambientGroundColor = s.AmbientGround;
                 RenderSettings.reflectionIntensity = s.Reflection;
             }
-            RenderSettings.fogColor = s.FogColor;
+            // The day lift is the land's; over snow a camera takes most of it back. The sky and the air before the hills (fog, haze) are held.
+            float land = 1f - 0.67f * SnowOnGround;
+            skyHold = s.SkyHold * land;
+            RenderSettings.fogColor = (s.FogColor.linear * Mathf.Pow(2f, -skyHold)).gamma;
             // The style's low haze over fjords and valley floors follows the water in the air (Core/AirLook.HeightFogThin): thin on a
             // clear dry day, full in humid, misty or foggy weather (before 2026-12-14 it was the same in every weather).
             Shader.SetGlobalFloat(HeightFogThinId, AirOff ? 0f : AirLook.HeightFogThin(Weather, GroundFogNow));
@@ -225,11 +230,11 @@ namespace Rally.Presentation
             // Its own clock: slow folds at quiet times, about three times faster in a burst (a clock, so a change of speed never jumps).
             auroraClock = Mathf.Repeat(auroraClock + (Application.isPlaying ? Time.deltaTime : 0f) * (0.5f + 1.5f * s.Aurora * s.Aurora), 3600f);
             Shader.SetGlobalVector(Aurora2Id, new Vector4(auroraClock, 0f, 0f, 0f));
-            Shader.SetGlobalFloat(SkyDimId, s.SkyDim);
+            Shader.SetGlobalFloat(SkyDimId, s.SkyDim + skyHold);
             Shader.SetGlobalFloat(SceneDarkId, 1f - s.Reflection);   // Rally/Water, Rally/Sign: their built-in day light fades
             Shader.SetGlobalFloat(WindowLightsId, Rally.Core.WindowLights.Share(OsloTime.ToLocal(utc), s.ExposureEv));   // lit windows after dark
             Shader.SetGlobalVector(XmasId, new Vector4(Rally.Core.ChristmasSeason.Amount(OsloTime.ToLocal(utc)), Rally.Core.WindowLights.Darkness(s.ExposureEv), 0f, 0f));   // Christmas lights after dark
-            if (exposure != null) exposure.postExposure.value = s.PostExposure;
+            if (exposure != null) exposure.postExposure.value = s.PostExposure + s.DayLift * land;
             if (split != null)
             {
                 var g = AirLook.Grade((float)s.Sun.Apparent, s.Clouds.Blocking, BloomIntensity);
@@ -284,7 +289,7 @@ namespace Rally.Presentation
             Shader.SetGlobalVector(MistId, new Vector4(Sheltered ? 0f : mist.Amount, mist.BaseM, mist.HalfThicknessM, MistDensity));
             var fog = RenderSettings.fogColor.linear;
             Shader.SetGlobalVector(AtmoFogId, new Vector4(fog.r, fog.g, fog.b, RenderSettings.fog ? RenderSettings.fogDensity : 0f));
-            Shader.SetGlobalVector(AtmoLookId, new Vector4(0.85f * c.Blocking, 1f - s.SkyDay, 1f, 0f));
+            Shader.SetGlobalVector(AtmoLookId, new Vector4(0.85f * c.Blocking, 1f - s.SkyDay, 1f, Mathf.Pow(2f, -skyHold)));
             AtmosphereRender.Active = luts.Ready;
             return luts.Ready;
         }

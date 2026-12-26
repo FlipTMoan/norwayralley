@@ -36,6 +36,19 @@ namespace Rally.Tests.Edit.Core
             Assert.Less(over.ExposureEv, clear.ExposureEv, "the exposure value (headlights, lamps, windows) still says it is duller");
         }
 
+        /// <summary>2026-12-26 (tasks/report_20261226_natural_colours.md): the land is lifted by day as a camera exposes it, the sky mostly held; nothing at night.</summary>
+        [Test]
+        public void TheLandIsLiftedByDayAndTheSkyHeld()
+        {
+            foreach (var w in new[] { WeatherMode.Clear, WeatherMode.Overcast })
+            {
+                var noon = Look(40, w); var night = Look(-12, w);
+                Assert.AreEqual(SceneLook.DayLift, noon.DayLift, 1e-5f);
+                Assert.That(noon.SkyHold, Is.InRange(0.5f * noon.DayLift, noon.DayLift), "the sky is not blown out");
+                Assert.AreEqual(0f, night.DayLift, 1e-6f); Assert.AreEqual(0f, night.SkyHold, 1e-6f);
+            }
+        }
+
         [Test]
         public void TheNightKeepsItsOwnRule()
         {
