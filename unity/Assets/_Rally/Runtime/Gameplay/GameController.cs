@@ -368,6 +368,7 @@ namespace Rally.Gameplay
             FrameProbe.Stop(".cw.tileworld", tc); tc = FrameProbe.Start();
             roads = new RoadGraph { Shown = k => roadsShown.Contains(k) };
             world.Roads = roads;
+            world.PathsOf = PathLinesOf;
             if (Style != null)
             {
                 if (Style.TerrainMaterial != null) world.Clipmap = new Clipmap(Style.TerrainMaterial, Style.ClipmapLevels);
@@ -1084,6 +1085,20 @@ namespace Rally.Gameplay
             if (go != null && go.activeSelf != show) go.SetActive(show);
         }
 
+        /// <summary>A tile's paths and railway beds as they are drawn (<see cref="BuildRibbon"/>), for the trees to keep clear of.</summary>
+        List<PathMask.Line> PathLinesOf(TileKey key)
+        {
+            if (noPaths || !overlays.TryGetValue(key, out var od) || od.Roads == null) return null;
+            var list = new List<PathMask.Line>();
+            foreach (var l in RibbonMesh.LineAreasOf(od.Roads))
+            {
+                var pts = new List<float2>(l.Points.Count);
+                foreach (var p in l.Points) pts.Add((float2)(p - new double2(key.Origin.E, key.Origin.N)));
+                list.Add(new PathMask.Line { Points = pts, Width = l.Width });
+            }
+            return list;
+        }
+
         /// <summary>The road surface of a tile: RibbonMesh over the carved ground, materials tarmac / gravel (its bridges: <see cref="BuildBridges"/>).</summary>
         /// <summary>In two steps (<see cref="RibbonMesh.BuildSteps"/>): the old ribbon stays until the new one is made.</summary>
         System.Collections.IEnumerator BuildRibbon(TileKey key, List<RoadPolyline> lines)
@@ -1126,6 +1141,7 @@ namespace Rally.Gameplay
             long tp = FrameProbe.Start();
             // Its junction polygons are the car's ground and are carved (their kerbs): again now if the tile's carve is out already.
             roads.SetJunctionSurfaces(key, RibbonMesh.LastJunctionSurfaces);
+            if (lineAreas != null && lineAreas.Count > 0 || areas != null && areas.Count > 0) verges?.Invalidate(key.Bounds);   // no plants on a cycle path or a car park
             if (RibbonMesh.LastJunctionSurfaces.Count > 0 && roadsShown.Contains(key))
             {
                 var kb = key.Bounds;

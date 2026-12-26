@@ -90,6 +90,8 @@ namespace Rally.Core
         const float PastSpeed = 3f;
         /// <summary>Slower than this (m/s) the tyres hold the car against a push aside: it is eased past a corner sideways, at this speed (m/s).</summary>
         const float SlowSpeed = 6f, AsideSpeed = 2f;
+        /// <summary>From this speed (m/s) a notch in the edge up to so deep (m) is passed, the car eased aside at up to this speed (m/s): a wheel may cross its corner.</summary>
+        const float NotchSpeed = 12f, NotchDeep = 1.4f, PastNotch = 5f;
         /// <summary>Curvatures are kept to this (1/m): a 2.5 m radius, tighter than any car's lock.</summary>
         const float MaxCurvature = 0.4f;
 
@@ -226,7 +228,7 @@ namespace Rally.Core
                 if ((onMask & (1 << i)) == 0) continue;
                 // The first blocked spot on the way there, not only its end: a notch or a narrower stretch between was met at full speed.
                 // The wheels that lead are followed closely, the others by the end of their way (they come where the first have been).
-                int steps = i < 2 == leads ? math.clamp((int)math.ceil(math.length(c.Vel) * CushionSeconds / EdgeStep), 1, 14) : 1, at = 1;
+                int steps = i < 2 == leads ? math.clamp((int)math.ceil(math.length(c.Vel) * CushionSeconds / EdgeStep), 1, 34) : 1, at = 1;
                 while (at <= steps && ground(math.lerp(w, ahead, at / (float)steps)) != LearnerGround.Blocked) at++;
                 if (at > steps) continue;
                 float lo = (at - 1f) / steps, hi = at / (float)steps;
@@ -263,7 +265,13 @@ namespace Rally.Core
             // Where the road goes on, the way of the car is turned to it and the speed kept (the far corner of a side road's mouth faces the
             // car: taking the speed toward it stopped the car there); only where nothing is free ahead is the speed taken.
             // An edge that runs along with the car (a straight road) only takes the little speed across it, as before: no weaving.
-            if (-math.dot(c.Vel, bestN) > FacingShare * math.length(c.Vel) && FreeWay(c, ground, onMask, bestN, out float way))
+            bool faces = -math.dot(c.Vel, bestN) > FacingShare * math.length(c.Vel);
+            if (faces && !FreeWay(c, ground, onMask, bestN, out _) && Beside(c, ground, onMask, bestN, out var beside))
+            {
+                best = beside * math.min(1f / math.max(bestLeft, dt), PastNotch / math.max(math.length(beside), 1e-3f));   // aside by the time it is there, the speed kept
+                return Limit(best, TurnAccel * dt);
+            }
+            if (faces && FreeWay(c, ground, onMask, bestN, out float way))
             {
                 float speed = math.length(c.Vel);
                 float step = way * math.min(1f, dt / math.max(bestLeft, dt));
@@ -307,7 +315,7 @@ namespace Rally.Core
             if (speed < 0.2f || mask == 0) return false;
             var v = c.Vel / speed;
             float reach = math.clamp(1.5f * speed * CushionSeconds, 1.5f, 18f);
-            int parts = math.clamp((int)math.ceil(reach / EdgeStep), 3, 24);
+            int parts = math.clamp((int)math.ceil(reach / EdgeStep), 3, 30);
             float first = v.y * n.x - v.x * n.y >= 0f ? 1f : -1f;   // + : the inside lies to the right of the car's way
             float widest = math.lerp(80f, 35f, math.saturate((speed - 3f) / 11f));   // at speed only a bend; what needs more is the end of the road, and the speed is taken
             for (int a = 3; a <= widest; a += a < 24 ? 3 : 8)
@@ -321,6 +329,30 @@ namespace Rally.Core
                 }
             return false;
         }
+
+        /// <summary>
+        /// At speed: the least step aside (m, up to <see cref="NotchDeep"/>, away from the edge) from which the way the car goes is free for the next stretch. The edge
+        /// of a real road has notches and steps; no bend clears one a few metres ahead at 170 km/h, and the car stood still at it (26 Dec 2026).
+        /// </summary>
+        static bool Beside(in LearnerCar c, Func<float2, LearnerGround> ground, int mask, float2 n, out float2 aside)
+        {
+            aside = 0f;
+            float speed = math.length(c.Vel);
+            if (speed < NotchSpeed) return false;
+            var v = c.Vel / speed;
+            var side = new float2(v.y, -v.x); if (math.dot(side, n) < 0f) side = -side;
+            float reach = speed * CushionSeconds;
+            int parts = (int)math.ceil(reach / EdgeStep);
+            for (float a = 0.2f; a <= NotchDeep + 0.01f; a += 0.2f)
+            {
+                bool free = true;
+                for (int k = 0; k <= parts && free; k++) free = OnAt(c, c.Pos + side * a + v * (reach * k / parts), c.Yaw, mask, ground);
+                if (free) { aside = side * a; return true; }
+            }
+            return false;
+        }
+
+        static float2 Limit(float2 d, float most) { float l = math.length(d); return l > most ? d * (most / l) : d; }
 
         /// <summary>The inward direction of the edge at a point just past it: the mean of the directions to the probes around it that are
         /// not blocked; <paramref name="fallback"/> when none is (zero when that is zero too).</summary>
@@ -382,6 +414,7 @@ namespace Rally.Core
                 if (ground(Wheel(after, after.Pos, after.Yaw, i)) == LearnerGround.Blocked) off |= 1 << i;
             }
             if (off == 0) return false;
+            var to = after;
 
             // The step is cut back where the wheel reaches the edge: the position alone when the new heading is fine at the old position
             // (a car turning away from the edge keeps turning), else position and heading together.
@@ -460,7 +493,15 @@ namespace Rally.Core
                     // A corner that faces the car: past it on the side that is free, never a stop there.
                     var held = before; held.Pos = pos; held.Yaw = yaw; held.Vel = before.Vel;
                     if (math.lengthsq(held.Vel) < 0.04f) held.Vel = new float2(math.sin(yaw), math.cos(yaw)) * had;
-                    if (FreeWay(held, ground, was, n, out float way))
+                    if (!FreeWay(held, ground, was, n, out float way))
+                    {
+                        // A notch or a step in the edge met at speed, and the road goes on beside it: past it, the car eased aside, not stopped.
+                        if (Beside(held, ground, was, n, out var beside))
+                        {
+                            after.Pos = to.Pos + Limit(beside, PastNotch * dt); after.Yaw = to.Yaw; after.YawRate = to.YawRate; after.Vel = to.Vel;
+                        }
+                    }
+                    else
                     {
                         float go = math.min(had, math.length(held.Vel)) * math.max(0.4f, math.cos(way));
                         after.Vel = Rotate(math.normalize(held.Vel), way) * math.max(go, math.min(had, PastSpeed));

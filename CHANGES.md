@@ -15,6 +15,25 @@ Not published yet. Frame time not measured yet. Seen in the editor's pictures on
 - **Trees**: darker inside the crown, light through the leaves, no leaf cards seen as lines from the side.
 - Phones and slow PCs leave out the costly part by themselves. `&naturelook=0` in the address draws the old light on plants, to compare.
 
+## 2026-12-26 — Unity: the snow melts earlier in the hills
+
+- On Toten (450 m) snow lay on 6 May and nobody ploughed; at Fokstumyra (950 m) it lay on 10 June. The melt came 7 days later every 100 m up. Now 4.5 days: about 25 April and 20 May.
+  A rule of thumb for an ordinary year, not measured snow. The lowland, the autumn and the snow line in the high mountains are as before. Leaves come out earlier in the hills too, and spring work follows the melt.
+
+## 2026-12-26 — Unity: no trees or grass on cycle paths
+
+- Owner, 24 Dec: "There are still trees in the middle of the road". Perhaps this: cycle paths, footpaths and railway beds are drawn as asphalt or gravel strips 2 to 4 m wide, and nothing kept the trees off
+  them (the roads' own clearing is measured on an 8 m grid, which misses so narrow a strip). The verge's grass and flowers grew through them too.
+- Trees now keep 1.5 m clear of every such strip (`PathMask`, a bit per 2 m cell, read by both ways of planting), and verge plants stay off paths, car parks and squares.
+
+## 2026-12-26 — Unity: LEARNER no longer brakes at small notches in the road's edge; grey dust
+
+- Found while driving by Digernestunnelen: in a gentle bend at 174 km/h without steering the car lost 127 km/h in a third of a second, with nothing in its way.
+- The edge of a road drawn from the map has small notches and steps. LEARNER looked for them only every 1.2 m at that speed, so it stepped over the short ones and met them at full speed.
+  It now looks every half metre, and where no bend clears a notch the car is eased past it (up to 1.4 m to the side, a wheel may cross the corner) instead of stopped.
+- **Dust** from the road's edge was orange. It is grey-beige now, as crushed rock.
+- `&learnerlog` also writes a small map of the road's edge where a frame takes a quarter of the car's speed.
+
 ## 2026-12-26 — Unity: jumping is a setting, off by default
 
 Not published yet.

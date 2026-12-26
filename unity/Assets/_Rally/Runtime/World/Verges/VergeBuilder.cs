@@ -23,6 +23,8 @@ namespace Rally.World
         void Obstacles(Bounds25833 bounds, List<double3> output);
         /// <summary>House outline boxes in <paramref name="bounds"/>.</summary>
         void Houses(Bounds25833 bounds, List<FootprintBox> output);
+        /// <summary>A drawn surface lies there that is no road: a footpath or cycle path beside the road, a car park, a square.</summary>
+        bool Paved(Utm33 p) => false;
     }
 
     /// <summary>
@@ -182,7 +184,7 @@ namespace Rally.World
                         : !shrubs ? VergeRules.Herb(site, g, q, out kind, out scale, out tint)
                         : site.Edge <= VergeRules.ShrubTo ? VergeRules.Shrub(site, g, q, out kind, out scale, out tint)
                         : VergeRules.Floor(site, g, q, floorReach, out kind, out scale, out tint);
-                if (!ok || Obstructed(s, e, nn, clear)) continue;
+                if (!ok || Obstructed(s, e, nn, clear) || w.Paved(u)) continue;
                 output.Add(new VergePlant { Pos = p, Kind = kind, Scale = scale, Yaw = VergeRules.Rand(g, fill ? 43u : 3u) * 6.2831853f,
                                             Rank = fill ? VergeRules.FillRank(g) : VergeRules.Rand(g, 4), Tint = tint,
                                             Stretch = VergeRules.HeightJitter(kind, g),

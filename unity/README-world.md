@@ -1411,7 +1411,7 @@ where the bundle has no cell.
 **Mapping** (`LandcoverSplat`, landcover.js `applySr16` / `fillForestDefaults` / `tintByCover`): SR16 `SRRTRESLAG` gives the
 species (spruce → spruce, pine → pine, deciduous → birch) and `SRRKRONEDEK` the crown cover (how many trees that makes: "As dense as the map" below), wherever OSM says open,
 forest or scrub; OSM `forest`/`wood` fills SR16 gaps (species from `leaf_type` or a 64 m stand hash 60/20/20, crown 0.55).
-No trees on fields, meadows, water, bare rock/scree, roads (carve mask); residential and built-up land get garden trees ("Trees outside the mapped forest"), bogs a few stunted pines, heath shrubs; toward the tree line conifers and birch become mountain birch, above
+No trees on fields, meadows, water, bare rock/scree, roads (carve mask), drawn paths and railway beds (`PathMask`, 1.5 m clear); residential and built-up land get garden trees ("Trees outside the mapped forest"), bogs a few stunted pines, heath shrubs; toward the tree line conifers and birch become mountain birch, above
 it only shrubs for 150 m. The tree line is a rule by latitude; where the map has a wood with a stand height it wins: small mountain birches grow there too.
 One log line per tile: `overlay: <tile> N trees placed (spruce n, pine n, birch n, mountain birch n, shrub n)`.
 
@@ -2570,7 +2570,7 @@ Log lines: `free drive: N road sectors planned ahead (… km, … animals)`, the
 - **Winter roads** (2026-12-09): the scene date also decides, with the car's latitude, height and bioclimatic section,
   whether the road is BARE, PACKED SNOW or ICE (`Core/WinterRoads.cs`); for now that changes only the grip with the
   player's tyres (`Vehicle/TyreGrip.cs`, see README.md "Settings, winter roads and tyres").
-- **Winter look** (2026-12-10, `Core/SnowCover.cs`): the same window (ground cap 145 days) as the shader global
+- **Winter look** (2026-12-10, `Core/SnowCover.cs`): the same window (ground cap 145 days; a metre up lengthens it by `WinterRoads.HeightDays`, less in spring since 2026-12-26) as the shader global
   `_SnowSeason` (`World/Shaders/SnowSeason.hlsl`, set and eased by `Gameplay/GameController.Snow.cs`; t = min(x + y·h, z),
   cover = smoothstep(t), leafless = smoothstep(t + w)). TerrainClipmap puts season snow into the snow layer and scales the
   others by (1 − snow), patchy by UTM-anchored noise, none on slopes past ~45°, and darkens forest land past the trees' 900 m

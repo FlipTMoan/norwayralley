@@ -38,11 +38,17 @@ namespace Rally.Core
         /// </summary>
         public static float SpringDays(double lat) => math.max(0f, 14f - 1.5f * (float)(lat - 59.0));
 
+        /// <summary>
+        /// The window's half-length grows so much a metre up (days, before <see cref="RoadShare"/>): 9 days a hundred metres in autumn, 5.6 in spring (26 Dec 2026). With the autumn's
+        /// number the melt came 7 days later every 100 m: 7 May at 450 m on Toten and 10 June at Fokstumyra (950 m), two to three weeks after the real one, and nobody ploughed in April.
+        /// </summary>
+        public static float HeightDays(bool spring) => spring ? 0.056f : 0.09f;
+
         /// <summary>Snow cover of the road 0..1 at a date (Norwegian calendar day), latitude (°), height (m above sea level) and coast flag.</summary>
         public static float SnowCover(DateTime date, double lat, float height, bool coastal)
         {
             int d = DaysFromCentre(date);
-            float half = 70f + 3.2f * (float)(lat - 59.0) + 0.09f * math.max(0f, height) - (coastal ? 35f : 0f);
+            float half = 70f + 3.2f * (float)(lat - 59.0) + HeightDays(d > 0) * math.max(0f, height) - (coastal ? 35f : 0f);
             half = math.min(half, MaxHalfDays) * RoadShare - (d > 0 ? SpringDays(lat) : 0f);
             return 1f - math.smoothstep(half - EdgeDays, half + EdgeDays, math.abs(d));
         }

@@ -83,7 +83,8 @@ namespace Rally.World
         NativeArray<float4> originsCpu;
         NativeArray<uint> zero;
         // Placed trees appended after a tile's scatter (cemetery avenues): grown on demand, GPU buffer or CPU copy.
-        GraphicsBuffer extraBuffer, tileCopy;
+        GraphicsBuffer extraBuffer, tileCopy, pathBuffer;
+        NativeArray<uint> pathBits;   // PathMask of the tile being planted
         NativeArray<float4> extraCpu;
         // CPU path
         NativeArray<TreeInstance> cpuInstances;
@@ -190,7 +191,7 @@ namespace Rally.World
         /// (tile-local x, z, scale, prototype; may be null): trees placed by a rule rather than the land cover, the cemetery avenues
         /// (Cemeteries), on the ground and off the mask like the rest.
         /// </summary>
-        public void ScatterTile(TerrainTile tile, List<float4> extra = null)
+        public void ScatterTile(TerrainTile tile, List<float4> extra = null, List<PathMask.Line> paths = null)
         {
             if (tile.Key.Kind != TileKind.Coarse || !tile.HasHeights) return;
             int slot = SlotOf(tile);
@@ -200,8 +201,14 @@ namespace Rally.World
             bySlot[slot] = tile; plantedAt[slot] = Time.realtimeSinceStartup;
             uint seed = ScatterJob.Hash3(new uint3((uint)tile.Key.I, (uint)tile.Key.J, 7u));
             int res = atlas.SplatRes;
+            bool masked = paths != null && paths.Count > 0;
+            if (!pathBits.IsCreated) pathBits = new NativeArray<uint>(PathMask.Words, Allocator.Persistent);
+            if (masked) PathMask.Fill(pathBits, paths);
             if (gpu)
             {
+                pathBuffer ??= new GraphicsBuffer(GraphicsBuffer.Target.Structured, PathMask.Words, 4);
+                if (masked) pathBuffer.SetData(pathBits);
+                cs.SetBuffer(kScatter, "_Paths", pathBuffer); cs.SetInt("_PathsN", masked ? PathMask.N : 0);
                 counts.SetData(zero, 0, slot, 1);
                 cs.SetTexture(kScatter, "_CoverAtlas", atlas.Cover);
                 cs.SetTexture(kScatter, "_HeightsCoarse", atlas.Heights);
@@ -257,7 +264,7 @@ namespace Rally.World
                     Broadleaf = tile.Broadleaf, Belt = ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale,
                     Cover = tile.Cover, Heights = tile.Grid.Heights, Mask = tile.Mask,
                     Out = cpuInstances.GetSubArray(slot * Capacity, Capacity), Count = jobCount,
-                    Extra = extraCpu, ExtraCount = extraCount, Blocks = cpuBlocks.GetSubArray(slot * TreeBlock.PerTile, TreeBlock.PerTile),
+                    Paths = masked ? pathBits : default, Extra = extraCpu, ExtraCount = extraCount, Blocks = cpuBlocks.GetSubArray(slot * TreeBlock.PerTile, TreeBlock.PerTile),
                 };
                 job.Run();
                 cpuCounts[slot] = jobCount[0];
@@ -432,7 +439,7 @@ namespace Rally.World
 
         public void Dispose()
         {
-            originsCpu.Dispose(); zero.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); tileCopy?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose();
+            originsCpu.Dispose(); zero.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); tileCopy?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose(); pathBuffer?.Dispose(); if (pathBits.IsCreated) pathBits.Dispose();
             instances?.Dispose(); counts?.Dispose(); visible?.Dispose(); drawCounts?.Dispose(); args?.Dispose();
             if (cpuInstances.IsCreated) cpuInstances.Dispose();
             if (cpuCounts.IsCreated) { cpuBlocks.Dispose(); cpuCounts.Dispose(); jobCount.Dispose(); matrices.Dispose(); bucketCounts.Dispose(); cullTiles.Dispose(); cullPlanes.Dispose(); cullLod.Dispose(); }
