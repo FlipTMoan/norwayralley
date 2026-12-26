@@ -93,8 +93,8 @@ namespace Rally.Tests.World
         [Test]
         public void MostSongAtDawnInSpring()
         {
-            var v = BirdSong.Voice(BirdSpecies.Chaffinch);
-            float dawn = BirdSong.Share(v, At(5, 5, 5f)), noon = BirdSong.Share(v, At(5, 13, 45f)), evening = BirdSong.Share(v, At(5, 20, 5f)), october = BirdSong.Share(v, At(10, 13, 20f));
+            var v = BirdSong.Voice(BirdSpecies.Chaffinch); const BirdSpecies c = BirdSpecies.Chaffinch;
+            float dawn = BirdSong.Share(c, At(5, 5, 5f)), noon = BirdSong.Share(c, At(5, 13, 45f)), evening = BirdSong.Share(c, At(5, 20, 5f)), october = BirdSong.Share(c, At(10, 13, 20f));
             Assert.Greater(dawn, evening); Assert.Greater(evening, noon); Assert.Greater(noon, october); Assert.Greater(october, 0f);
             Assert.IsFalse(v.Sings(10)); Assert.IsTrue(v.Sings(5));
         }
@@ -111,13 +111,14 @@ namespace Rally.Tests.World
                         foreach (int hour in new[] { 0, 3, 5, 22 })
                         {
                             var g = new BirdGroup { Species = s, Count = 2, Wake = 0.01f, Seed = 5 }; var t = At(month, hour, sun);
-                            bool heard = BirdSong.Awake(v.Hours, g, t) && BirdSong.Share(v, t) > 0f;
-                            if (heard) Assert.IsTrue(s == BirdSpecies.Snipe || (s == BirdSpecies.Woodcock && sun > -9f), $"{s} in the dark (sun {sun}, month {month}, {hour} h)");
+                            bool heard = BirdSong.Awake(v.Hours, g, t) && BirdSong.Share(s, t) > 0f;
+                            if (heard) Assert.IsTrue(s == BirdSpecies.Snipe || BirdSong.AtNight(s, month) > 0f || (s == BirdSpecies.Woodcock && sun > -9f), $"{s} in the dark (sun {sun}, month {month}, {hour} h)");
                         }
-                float noon = BirdSong.Share(v, At(5, 12, 40f));
+                float noon = BirdSong.Share(s, At(5, 12, 40f));
                 if (s == BirdSpecies.Snipe || s == BirdSpecies.Woodcock) Assert.IsFalse(BirdSong.Awake(v.Hours, new BirdGroup { Species = s, Count = 1, Wake = 0.01f }, At(5, 12, 40f)) && noon > 0f, $"{s} at noon");
                 else Assert.Greater(noon, 0f, $"{s} by day");
             }
+            Assert.Greater(BirdSong.Share(BirdSpecies.Robin, At(5, 1, -9f)), BirdSong.Share(BirdSpecies.Blackbird, At(5, 1, -9f))); Assert.Greater(BirdSong.Share(BirdSpecies.Blackbird, At(5, 1, -9f)), 0f); Assert.AreEqual(0f, BirdSong.Share(BirdSpecies.Robin, At(10, 1, -30f)));
             foreach (var o in OwlSong.Kinds) { Assert.AreEqual(0f, OwlSong.Hours(o, 5f), $"{o} by day"); }
         }
 
@@ -128,10 +129,9 @@ namespace Rally.Tests.World
             float dawn = BirdSong.Chorus(At(5, 4, 1f)), evening = BirdSong.Chorus(At(5, 21, 1f)), noon = BirdSong.Chorus(At(5, 13, 45f));
             Assert.Greater(dawn, 0.95f); Assert.Greater(evening, 0.7f); Assert.Less(evening, dawn); Assert.AreEqual(0f, noon); Assert.AreEqual(0f, BirdSong.Chorus(At(5, 1, -10f)), "dark");
             Assert.Greater(BirdSong.Chorus(new BirdTime(new DateTime(2026, 4, 20, 5, 30, 0), 1f)), 0.95f); Assert.AreEqual(0f, BirdSong.Chorus(At(8, 5, 1f))); Assert.AreEqual(0f, BirdSong.Chorus(At(1, 9, 1f)));
-            var blackbird = BirdSong.Voice(BirdSpecies.Blackbird); var chaffinch = BirdSong.Voice(BirdSpecies.Chaffinch);
-            bool On(BirdSpecies s, float sun, int hour) { var g = new BirdGroup { Species = s, Count = 1, Wake = 0.9f }; var v = BirdSong.Voice(s); return BirdSong.Awake(v.Hours, g, At(5, hour, sun)) && BirdSong.Share(v, At(5, hour, sun)) > 0f; }
+            bool On(BirdSpecies s, float sun, int hour) { var g = new BirdGroup { Species = s, Count = 1, Wake = 0.9f }; var v = BirdSong.Voice(s); return BirdSong.Awake(v.Hours, g, At(5, hour, sun)) && BirdSong.Share(s, At(5, hour, sun)) > 0f; }
             Assert.IsTrue(On(BirdSpecies.Blackbird, -4f, 3)); Assert.IsFalse(On(BirdSpecies.Chaffinch, -4f, 3), "the finches wait for the sun"); Assert.IsTrue(On(BirdSpecies.Chaffinch, 1.5f, 4));
-            Assert.AreEqual(1f, BirdSong.Share(blackbird, At(5, 4, 1f)), 0.05f); Assert.Greater(BirdSong.Share(chaffinch, At(5, 5, 3f)), 0.9f);
+            Assert.AreEqual(1f, BirdSong.Share(BirdSpecies.Blackbird, At(5, 4, 1f)), 0.05f); Assert.Greater(BirdSong.Share(BirdSpecies.Chaffinch, At(5, 5, 3f)), 0.9f);
         }
 
         // --- owls (owner 2026-12-25: "early spring owl hooting based on realistic locations on clear quiet nights") ----------------

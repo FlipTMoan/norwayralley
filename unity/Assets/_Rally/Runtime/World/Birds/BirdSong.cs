@@ -109,7 +109,7 @@ namespace Rally.World
 
         /// <summary>
         /// How awake the voices of these hours are at this height of the sun (0..1). Owner 2026-12-26: "Make sure only nocturnal birds are heard when dark, and daytime birds at daytime": in the dark (the sun more than 6 degrees
-        /// down) only the owls and the snipe; the thrushes, the robin and their like from the first light, the finches, tits and the rest from sunrise.
+        /// down) only the owls, the snipe and the small birds that do sing at night (<see cref="AtNight"/>); the thrushes, the robin and their like from the first light, the finches, tits and the rest from sunrise.
         /// </summary>
         public static float Light(BirdHours hours, float sunDeg) => hours switch
         {
@@ -117,6 +117,19 @@ namespace Rally.World
             BirdHours.Night => 1f - math.smoothstep(0f, 4f, sunDeg),
             BirdHours.Early => math.smoothstep(-6f, -4f, sunDeg),
             _ => math.smoothstep(-1f, 1.5f, sunDeg),
+        };
+
+        /// <summary>
+        /// The small birds that sing in the dark too (owner 2026-12-26: "Some small birds do sing at night like Robin, blackbird, grasshopper warbler etc"): the share of their phrases (0..1) in the nights of their song months.
+        /// The robin most, by street lamps too; the bluethroat; the thrushes and the cuckoo now and then; the redstart begins long before the light.
+        /// </summary>
+        public static float AtNight(BirdSpecies s, int month) => month < 4 || month > 6 ? 0f : s switch
+        {
+            BirdSpecies.Robin => 0.4f,
+            BirdSpecies.Bluethroat => 0.4f,
+            BirdSpecies.Blackbird or BirdSpecies.Redwing or BirdSpecies.Cuckoo or BirdSpecies.Redstart => 0.15f,
+            BirdSpecies.SongThrush => 0.1f,
+            _ => 0f,
         };
 
         /// <summary>
@@ -134,7 +147,7 @@ namespace Rally.World
         /// <summary>
         /// Whether a planned group may be heard now. By the sun, not the clock: small birds are not seen from 23 to 4 (BirdRules.Activity), but that is when the thrushes begin in May. The woodcock has hours of its own.
         /// </summary>
-        public static bool Awake(BirdHours hours, in BirdGroup g, in BirdTime t) => hours switch
+        public static bool Awake(BirdHours hours, in BirdGroup g, in BirdTime t) => (t.SunDeg < 0f && AtNight(g.Species, t.Local.Month) > 0f) || hours switch
         {
             BirdHours.Dusk => Light(hours, t.SunDeg) > 0f,
             BirdHours.Night => t.SunDeg < 4f,
@@ -143,7 +156,8 @@ namespace Rally.World
         };
 
         /// <summary>The share of its phrases a bird sings or calls (0..1): full song at dawn, less in the evening, least by day; outside the song's months it calls now and then.</summary>
-        public static float Share(in BirdVoice v, in BirdTime t)
+        public static float Share(BirdSpecies s, in BirdTime t) { var v = Voice(s); return math.max(Share(v, t), t.SunDeg < 0f && v.Sings(t.Local.Month) ? AtNight(s, t.Local.Month) : 0f); }
+        static float Share(in BirdVoice v, in BirdTime t)
         {
             if (v.Hours == BirdHours.Dusk) return v.Sings(t.Local.Month) ? 0.8f : 0f;   // the woodcock's round
             float light = Light(v.Hours, t.SunDeg);

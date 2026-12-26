@@ -7,7 +7,8 @@ _Updated 2026-12-26 (Unity: LEARNER lets you off the road at walking pace; Unity
 Not published yet.
 
 - Owner: "Make sure only nocturnal birds are heard when dark, and daytime birds at daytime. Also Dawn and evening coruss should be quite intense in April may". The sun decides now, not the clock: with it more than 6 degrees
-  down only owls and snipe are heard (the woodcock a little into the dusk). Blackbird, song thrush, robin and their like begin at the first light, finches, tits and the others at sunrise. Until now small birds were
+  down only owls, snipe and the small birds that do sing at night are heard (the woodcock a little into the dusk): April to June the robin and the bluethroat, now and then blackbird, redwing, song thrush, redstart and
+  cuckoo ("Some small birds do sing at night"). Blackbird, song thrush, robin and their like begin at the first light, finches, tits and the others at sunrise. Until now small birds were
   silent from 23 to 4, when the May chorus begins, and some sang on in the dark.
 - **The chorus**: from the first light until a few hours after sunrise, and somewhat less round sunset, two and a half times as many birds sing from the leaves, each more often, up to 12 at once (6 on phones). Full from
   10 April to early June, fading out by early July.

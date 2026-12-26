@@ -105,7 +105,7 @@ namespace Rally.World
                 if (Sounding >= Most) return;
                 var v = BirdSong.Voice(s.Species);
                 float every = v.Every / (math.sqrt(math.min(s.Count, 4)) * math.lerp(1f, BirdSong.ChorusRate, v.From > 0 ? chorus : 0f));   // a flock is heard more often, all in the chorus
-                if (!BirdSong.Begins(s.Seed, every, BirdSong.Share(v, time), from, to) || Calling(s.Seed)) continue;
+                if (!BirdSong.Begins(s.Seed, every, BirdSong.Share(s.Species, time), from, to) || Calling(s.Seed)) continue;
                 bool song = v.From > 0 && v.Sings(time.Local.Month);
                 var kind = BirdSong.SoundOf(s.Species);
                 var clip = Take(kind + (song ? "_song" : "_call")) ?? Take(kind + (song ? "_call" : "_song"));
