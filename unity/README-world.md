@@ -1513,7 +1513,7 @@ pair from 12 / 30 / 100 / 350 m at the LOD the renderer would pick). `TreeCrownT
   `VegetationRenderer.LeafGain` (`_LeafGain` in `Rally/Tree`) the leaves and needles of near trees and impostors alike; the far canopies in `TerrainClipmap` and `TerrainFar` follow.
   `Rally → Rebuild Ground Textures` makes only the ground layers again (runs without graphics).
 - **Season and height** (`LeafSeason.hlsl`): grass drier in August, green again in September (`RallyLateSummer`); heath and bog turn rust two to three weeks before the birches (`RallyHeathAutumn`);
-  open grass from 450 m under the tree line and up shows as heath, not lawn (`RallyAlpine`).
+  open grass towards the tree line (from about half its height; 250 m lower on the coast) and above shows as heath, not lawn (`RallyAlpine`).
 - **Daylight exposure** (`SceneLook.DayLift`, 0.6 stop): the land is lifted as a camera exposes it, sky, fog and haze held back by three quarters of it (`SkyHeld`), a third of it over snow, none after dusk.
 - **Verge plants take the ground's hue** (`GroundTone.hlsl`: the layers' mean colours by the land cover at the root, with the terrain's own large-scale tones): 45 % close by, 85 % from 80 m, petals and
   straw heads keep theirs; far plants are lit by the ground's slope, roots are dark, and blades glow yellow-green with the sun behind them. Flowers: about 8 % of the tall band (it was half), in patches.

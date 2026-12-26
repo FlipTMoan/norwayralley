@@ -337,7 +337,7 @@ namespace Rally.World
         {
             float patch = VNoise(q + 17.3f, 8f), r = Rand(lattice, 18);
             // Channels at most 1 (the tint is stored as Color32): the hue moves by taking from the other channels.
-            var c = Color.Lerp(new Color(1.0f, 0.94f, 0.68f), new Color(0.74f, 0.94f, 0.84f), math.smoothstep(0.25f, 0.75f, patch));
+            var c = Color.Lerp(new Color(1.0f, 0.94f, 0.68f), new Color(0.79f, 0.95f, 0.78f), math.smoothstep(0.25f, 0.75f, patch));
             c *= 0.85f + 0.15f * Rand(lattice, 19);
             float straw = day > 0 && day < 195 ? 0.04f : 0.14f;   // few before mid-July
             return r < straw ? new Color(1.0f, 0.86f, 0.60f) : r < straw + 0.08f ? new Color(0.72f, 0.84f, 0.62f) : c;   // straw stems, a darker green

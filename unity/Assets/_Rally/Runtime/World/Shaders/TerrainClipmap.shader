@@ -339,7 +339,6 @@ Shader "Rally/TerrainClipmap"
                 float others = w[1] + w[2] + w[3] + w[4] + w[5] + w[6] + w[7] + w[8];
                 w[0] = saturate(1 - others);
                 float alpine = w[0] * RallyAlpine(i.positionWS.y, _FarLines.x, VergeNoise(sq + 57.1, 64)) * (1 - mask);
-                w[5] += alpine; w[0] -= alpine;
 
                 // Height blend: each layer's albedo alpha is its height (stones stand out of the moss, grass out of the
                 // soil), so transitions follow the texture instead of a soft cross-fade.
@@ -392,8 +391,9 @@ Shader "Rally/TerrainClipmap"
                 albedo = lerp(albedo, dot(albedo, float3(0.3, 0.59, 0.11)) * float3(1.32, 1.04, 0.55), dormant * saturate(w[0] + w[3] + w[5]) * (0.55 + 0.35 * snowWet));   // season: dead straw / olive-brown grass (2026-12-12: was × 1.08 / 0.92 / 0.66, still green), most beside the melting snow
                 // Late summer: grass drier and yellower; autumn: heath and bog rust and straw (LeafSeason.hlsl).
                 float late = RallyLateSummer(i.positionWS.y) * (1 - dormant);
-                albedo *= lerp(1, lerp(float3(1, 1, 1), float3(1.08, 1.0, 0.92), late) * RallyFreshGrass(i.positionWS.y), saturate(w[0] + w[3]) * (1 - dormant));
-                albedo = lerp(albedo, dot(albedo, float3(0.3, 0.59, 0.11)) * RALLY_HEATH_AUTUMN, RallyHeathAutumn(i.positionWS.y) * (1 - dormant) * saturate(w[5] + w[6]));
+                albedo = lerp(albedo, dot(albedo, float3(0.3, 0.59, 0.11)) * float3(1.08, 1.02, 0.60), alpine * (1 - dormant));
+                albedo *= lerp(1, lerp(float3(1, 1, 1), float3(1.08, 1.0, 0.92), late) * RallyFreshGrass(i.positionWS.y), saturate(w[0] - alpine + w[3]) * (1 - dormant));
+                albedo = lerp(albedo, dot(albedo, float3(0.3, 0.59, 0.11)) * RALLY_HEATH_AUTUMN, RallyHeathAutumn(i.positionWS.y) * (1 - dormant) * saturate(alpine + w[5] + w[6]));
                 // Thaw (2026-12-12): ground beside the melting snow is wet and dark; on flat grass and fields small meltwater
                 // puddles (2.7 m / 0.9 m noise, close range) that mirror the sky (in the lighting below).
                 float thaw = snowWet * (1 - seasonSnow);
