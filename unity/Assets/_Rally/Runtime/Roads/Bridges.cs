@@ -377,6 +377,27 @@ namespace Rally.Roads
             }
             for (int i = 0; i < n; i++) h[i] = math.max(h[i], top[i]);
         }
+
+        /// <summary>
+        /// A deck lifted for headroom whose end is fixed (a split on the bridge, a tunnel's mouth; NaN: free) comes down to that end over the way from the nearest road under it, at
+        /// 5 % or as steep as the headroom there asks for. Lifted to the end it fell to the fixed height in the last few metres (Breivikskiftet bru 0.8 m in 3 m, Vesterveien 2.9 m in 5 m).
+        /// <paramref name="graded"/>: the deck before the lift.
+        /// </summary>
+        public static void EaseToPins(double[] s, double[] h, double[] graded, List<(double s, double ground, double reach)> under, double y0, double y1)
+        {
+            int n = s.Length;
+            for (int e = 0; e < 2; e++)
+            {
+                double y = e == 0 ? y0 : y1, at = e == 0 ? s[0] : s[n - 1], grade = 0.05; if (double.IsNaN(y)) continue;
+                bool close = false;
+                foreach (var (sc, g, reach) in under)
+                {
+                    double way = math.abs(sc - at) - reach, rise = g + RoadConstants.OverpassClearance + RoadConstants.DeckThickness - y; if (rise <= 0) continue;
+                    if (way < 5) close = true; else grade = math.max(grade, rise / way);
+                }
+                if (!close) for (int i = 0; i < n; i++) h[i] = math.min(h[i], math.max(graded[i], y + grade * math.abs(s[i] - at)));
+            }
+        }
     }
 
     /// <summary>

@@ -1717,7 +1717,9 @@ namespace Rally.Roads
             }
             Bridges.ApplyProfile(pts, st, h, spans, wetAt, Under);
             BridgeTable.Crown(pts, st, h, !double.IsNaN(y0), !double.IsNaN(y1));   // a large bridge: the road's surveyed vertical curve (2026-12-24)
+            double[] graded = under != null && under.Count > 0 && !(double.IsNaN(y0) && double.IsNaN(y1)) ? (double[])h.Clone() : null;
             Bridges.KeepHeadroom(st, h, under);   // over the roads passing under it (2026-12-09)
+            if (graded != null) Bridges.EaseToPins(st, h, graded, under, y0, y1);
             if (Bridges.Impossible(st, h, out double off))   // never drawn or driven, only logged: the road along the ground instead
             {
                 RallyLog.Info(FormattableString.Invariant($"roads: a deck of {st[n - 1]:0} m at {pts[0].x:0}, {pts[0].y:0} would stand {off:0} m off the line between its ends: laid along the ground"));

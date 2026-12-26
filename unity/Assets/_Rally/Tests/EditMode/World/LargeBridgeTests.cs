@@ -132,6 +132,15 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void ADeckLiftedForHeadroom_ComesDownToAFixedEnd_NotInItsLastMetres()
+        {
+            int n = 17; var s = new double[n]; var h = new double[n]; for (int i = 0; i < n; i++) { s[i] = i * 5; h[i] = 52.6 - 3.1 * i / (n - 1); }
+            var graded = (double[])h.Clone(); var under = new List<(double, double, double)> { (43, 51.2 - RoadConstants.OverpassClearance - RoadConstants.DeckThickness, 8) };
+            Bridges.KeepHeadroom(s, h, under); Bridges.EaseToPins(s, h, graded, under, double.NaN, 49.5);
+            Assert.AreEqual(49.5, h[n - 1], 1e-9); for (int i = 1; i < n; i++) Assert.Less(math.abs(h[i] - h[i - 1]) / 5, 0.07, $"at {s[i]}"); Assert.GreaterOrEqual(h[8], 51.2 - 0.02, "its headroom");
+        }
+
+        [Test]
         public void OrdinaryBridge_IsLeftAlone()
         {
             var b = Named("Tromsøbrua"); b.At(b.Length / 2, out var d); var mid = b.Origin + (double2)b.At(b.Length / 2, out _);
