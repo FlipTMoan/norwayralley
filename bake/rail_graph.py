@@ -162,7 +162,7 @@ def cost(l, f):
         side = l.right if f else l.left      # another main track on the train's right: it is on the wrong one
         if l.pref: side = 1 if (l.pref > 0) != bool(f) else 0
         c += l.len * 0.6 * side
-    if l.way and (l.way > 0) != bool(f): c += 1500 + l.len * 8   # against everybody else's direction
+    if l.way and (l.way > 0) != bool(f): c += 1500 + min(l.len, 2000) * 8   # against everybody else's direction
     return c
 
 
@@ -188,7 +188,7 @@ def reach(links, nx, l0, s0, f0, targets, most):
         c, m, st = heapq.heappop(h)
         if st in done: continue
         done.add(st)
-        if c > most or (len(out) and c > min(v[0] for v in out.values()) + 5000): break
+        if c > most or (len(out) and c > min(v[0] for v in out.values()) + 25000): break
         l, f = st; L = links[l]
         if l in by:
             path = [st]; q = par[st]

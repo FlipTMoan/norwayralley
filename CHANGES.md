@@ -7,11 +7,12 @@ _Updated 2026-12-26 (Unity: passenger trains by the timetable, level crossings; 
 Not published yet.
 
 - Owner: "add trains based on time tables (make sure trains have right colors)". About 1,460 passenger trains run on a weekday, 990 on a Saturday, 910 on a Sunday or holiday, where Entur's timetable of an
-  ordinary week (11–17 January 2027) has them at the game's clock: 33 lines, 342 stations. It is approximate: whole minutes, one timetable for trains within 4 minutes of each other, works left out.
+  ordinary week (11–17 January 2027) has them at the game's clock: 33 lines, 342 stations. It is approximate: whole minutes, that week's works left out, and trains moved up to 4 minutes, or held at a
+  station before a single track, so that no two are in one place (398 pairs a weekday still are, mostly on single track between stations).
 - **Trains**: 23 sets of 14 types built in code, with their real number of cars and length: Vy's type 74 and 75 in green, a few in the older red and silver, type 69, 70 and 72, Bergensbanen, Flåmsbana's green
   coaches, Flytoget's silver and dark grey sets, SJ's blue type 76, 73 and 93, the night trains, the red diesel engines of Nordlandsbanen, Sørtoget's blue. Colours are read from dated photos;
   the uncertain ones are marked in `TrainSets.cs`. Lit windows in the dark, white lamps in front and red behind. No logos. No freight trains.
-- **Tracks**: the railways the trains use lie at an even height (fitted to Kartverket's 10 m model) instead of following every bump; their bridges have a deck and piers, their tunnels a mouth; they are drawn in city
+- **Tracks**: the railways the trains use lie at an even height (fitted to Kartverket's 10 m model) instead of following every bump; their bridges have a deck and piers (lifted up to 2 m where a road runs under them), their tunnels a mouth; they are drawn in city
   centres and at platforms too. Trains keep to the right on a double line.
 - **Level crossings**: lamps flash 38 s before a train, the barriers are down 23 s before it and go up behind it. The traffic stops, and LEARNER brakes. What stands there is OpenStreetMap's; where it does not say, public
   roads get half barriers. A train is solid.

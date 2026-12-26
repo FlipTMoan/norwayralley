@@ -64,7 +64,8 @@ namespace Rally.Gameplay
             if (lines == null) { trainsOn = false; RallyLog.Warn("trains: the tables are missing (Resources/Trains)"); return; }
             RallyLog.Info(FormattableString.Invariant($"trains: {lines.Table.Patterns.Length} patterns, {lines.Links.Length} links, {lines.SiteAt.Length} level crossings{(trainsOn ? "" : "; off")}"));
             if (!trainsOn) return;
-            var clock = new TrainClock(lines);
+            var clock = new TrainClock(lines); var today = OsloTime.ToLocal(Sky != null ? Sky.Utc : DateTime.UtcNow);
+            clock.Day(TrainTable.DayBit(today)); clock.Day(TrainTable.DayBit(today.AddDays(-1)));   // worked out here, not in the first frame
             trains = new TrainView(clock, world.Root) { Roads = roads, RailsAt = p => overlays.TryGetValue(TileKey.At(TileKind.Coarse, new Utm33(p.x, p.y)), out var d) ? d.Roads?.Rails : null };
             crossings = new LevelCrossings(clock, world.Root, TunnelMaterial(), PropHeight);
             trainSound = new TrainSound();

@@ -28,8 +28,36 @@ def ground(vrt, xy):
     return out
 
 
-def fit(links, vrt, rounds=12):
-    """links: [(p at s, metres, spans, node a, node b)] -> per link (metres, heights, what the ground says)"""
+def roads_under(gpkg, lines, vrt):
+    """The roads under the tracks' bridges: [(line index, metres along, the road's height there)]. lines: [(shapely line, spans)]. The height is the road's 20 and 30 m to each side: the
+    10 m model knows no underpass, and the game's roads are graded over the same ground."""
+    import sqlite3, struct, shapely, shapely.ops
+    from pyproj import Transformer
+    inv = Transformer.from_crs(25833, 4326, always_xy=True); fwd = Transformer.from_crs(4326, 25833, always_xy=True); br = []; cells = set()
+    for k, (l, sp) in enumerate(lines):
+        for kind, a, b in sp:
+            if kind != 1 or b - a < 0.5: continue
+            g = shapely.ops.substring(l, a, b); br.append((k, a, g))
+            for s in np.arange(0, g.length + 1, 100):
+                q = g.interpolate(s); lo, la = inv.transform(q.x, q.y); cells |= {(int(lo * 200) + x, int(la * 400) + y) for x in (-1, 0, 1) for y in (-1, 0, 1)}
+    tree = shapely.STRtree([g for _, _, g in br]); found = []; pts = []
+    for bridge, blob in sqlite3.connect(f"file:{gpkg}?mode=ro", uri=True).execute("select bridge, geom from lines where highway in ('motorway','trunk','primary','secondary','tertiary',"
+            "'unclassified','residential','living_street','service','motorway_link','trunk_link','primary_link','secondary_link','tertiary_link')"):
+        if bridge and bridge != "no" or (blob[3] >> 1) & 7 != 1: continue
+        x0, x1, y0, y1 = struct.unpack("<4d", blob[8:40])
+        if not any((x, y) in cells for x in range(int(x0 * 200), int(x1 * 200) + 1) for y in range(int(y0 * 400), int(y1 * 400) + 1)): continue
+        l = shapely.transform(shapely.from_wkb(blob[40:]), lambda a: np.column_stack(fwd.transform(a[:, 0], a[:, 1])))
+        for j in tree.query(l, "intersects"):
+            x = l.intersection(br[j][2]).centroid; at = l.project(x); found.append((br[j][0], br[j][1] + br[j][2].project(x)))
+            for d in (-30, -20, 20, 30): q = l.interpolate(min(l.length, max(0, at + d))); pts.append((q.x, q.y))
+    h = np.median(ground(vrt, np.array(pts)).reshape(-1, 4), axis=1); return [(k, s, float(z)) for (k, s), z in zip(found, h)]
+
+
+CLEARANCE, LIFT = 5.0, 2.2   # m from a road to the track over it; a track is lifted at most this for it
+
+
+def fit(links, vrt, rounds=12, roads=()):
+    """links: [(p at s, metres, spans, node a, node b)] -> per link (metres, heights, what the ground says). roads: roads_under."""
     nid = {}; idx = []; S = []; P = []; free = []; n = 0
     for at, L, spans, a, b in links:
         m = max(2, int(round(L / STEP)) + 1); s = np.linspace(0, L, m); ids = np.empty(m, int)
@@ -59,6 +87,14 @@ def fit(links, vrt, rounds=12):
     for k in range(rounds):
         z = sla.spsolve((AtA + I.T @ sp.diags(w) @ I).tocsc(), I.T @ (w * g)); r = g - z[ii]
         c = max(1.5, 8 * 0.6 ** k); w = w0 / 0.8 ** 2 / (1 + (r / c) ** 2) ** 2
+    if roads:   # room for a car under the bridges: the track is lifted a little where the ground model leaves none
+        r, c, d, want = [], [], [], []
+        for k, s, road in roads:
+            j = min(len(S[k]) - 2, max(0, int(np.searchsorted(S[k], s)) - 1)); f = min(1, max(0, (s - S[k][j]) / (S[k][j + 1] - S[k][j]))); now = z[idx[k][j]] * (1 - f) + z[idx[k][j + 1]] * f
+            if now < road + CLEARANCE: r += [len(want)] * 2; c += [idx[k][j], idx[k][j + 1]]; d += [1 - f, f]; want.append(min(road + CLEARANCE, now + LIFT) + 0.15)
+        E = sp.csr_matrix((d, (r, c)), shape=(len(want), n)); lift = len(want)
+        z = sla.spsolve((AtA + I.T @ sp.diags(w) @ I + E.T @ E * 60).tocsc(), I.T @ (w * g) + E.T @ np.array(want) * 60); left = np.array(want) - E @ z
+        print(f"{len(roads)} roads under the bridges, the track lifted over {lift} (wanted height missed by more than 0.5 m at {(left > 0.5).sum()})")
     out = []; at = 0
     for ids, s in zip(idx, S): out.append((s, z[ids], g[at:at + len(s)], w0[at:at + len(s)] > 0)); at += len(s)
     return out

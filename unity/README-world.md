@@ -2801,16 +2801,16 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
 
 ### Trains by the timetable (2026-12-26, `World/Trains/`, `tasks/plan_20261226_trains.md`)
 
-- **Tables** (`Resources/Trains`, bake/README.md): `Timetable.bytes` (`TrainTable`) and `Lines.bytes` (`RailLines`: 4,143 km of track in 1,905 links with heights, 1,037 level crossings). A **state** is link * 2 + direction;
+- **Tables** (`Resources/Trains`, bake/README.md): `Timetable.bytes` (`TrainTable`) and `Lines.bytes` (`RailLines`: 4,176 km of track in 2,030 links with heights, 1,036 level crossings). A **state** is link * 2 + direction;
   a pattern's way is a `TrainLeg` per run without turning (Sørtoget turns at Kristiansand).
 - **Time**: `OsloTime.ToLocal(Sky.Utc)`; Sundays and public holidays run the Sunday timetable. A train at its last station goes on as the next one out from the same track if its kind of train fits (`TrainClock.Day`), else it
-  stands 5 minutes; one that starts stands there 10 minutes before.
+  stands 5 minutes; one that starts stands there 10 minutes before (less when another train needs the track).
 - **Types** (`TrainSets`): `For(operator, line, night, far)` says which trains share a line's work; the seeded choice is the same for everybody. `TrainMesh` builds a car from rows along the body, a front lofted from stations
   (`FrontOf`) and flat pieces for windows, doors and stripes; the paint is in the vertices as sRGB. A new paint is a `TrainPaint`, a line in `LookOf` and, if it has stripes, a case in `Stripes`.
 - **Tracks** (`Roads/RailTracks`): a way of OSM that `RailLines.Carries` gets the table's height for its bed (`RibbonMesh.AreaSurfaceY`, still pulled to a road it crosses), a deck with piers over its bridges (no pier on a road)
   and a mouth at its tunnels; sidings, crossovers and dense tiles are drawn when trains use them. Other railways are as before.
 - **Level crossings** (`Roads/LevelCrossings`): put among the tile's signal plants by `PlaceSignals`; the plant is dark until a train comes. A crossing NVDB has registered keeps its own lamps.
-- **Not done**: freight trains, catenary, doors that open, platforms; two trains that meet on a single line between stations run through each other (the timetable's approximation; the baker's survey counts them).
+- **Not done**: freight trains, catenary, doors that open, platforms; about 400 pairs of trains a weekday meet on a single line between stations and run through each other (the timetable has no passing loops; `dispatch` in the baker moves or holds trains where that helps).
 - Links: `&trains=0`, `&trains=<seconds>` (the next train here passes then). Tests: `TrainTests`.
 
 ### Trout (2026-12-23, `tasks/plan_20261223_wind_and_trout.md`)

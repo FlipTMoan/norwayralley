@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using Rally.Core;
+using Rally.Geo;
 using Rally.Gameplay;
 using Rally.Roads;
 using Rally.World;
 using Unity.Mathematics;
+using UnityEngine;
 
 namespace Rally.Tests.Edit
 {
@@ -101,6 +103,17 @@ namespace Rally.Tests.Edit
                 TrainTable.Run(D, T, 0, out float a, out float va); TrainTable.Run(D, T, T, out float b, out float vb); TrainTable.Run(D, T, T * 0.5f, out float c, out float vc);
                 Assert.AreEqual(0, a, 1e-2f); Assert.AreEqual(D, b, D * 1e-3f); Assert.AreEqual(D * 0.5f, c, D * 1e-3f); Assert.AreEqual(0, va, 1e-2f); Assert.AreEqual(0, vb, 1e-2f); Assert.Greater(vc, 0);
             }
+        }
+
+        /// <summary>On a single line one waits at a station until the other one is by: it stands there that much longer and is that much later afterwards.</summary>
+        [Test]
+        public void AWaitHoldsTheTrainAtItsStation()
+        {
+            var p = Find("R45", "Flåm", "Myrdal", 540); var on = new TrainRun { Pattern = p, Start = 540, Consist = TrainSets.All[TrainSets.VyFlam] }; var held = new TrainRun { Pattern = p, Start = 540, Consist = on.Consist, Waits = new[] { (3, 2f) } };
+            double leave = p.Leave[3]; Assert.AreEqual(on.Pose(leave - 1).S, held.Pose(leave - 1).S, 0.01); Assert.IsTrue(held.Pose(leave + 1.9).Stands); Assert.AreEqual(3, held.Pose(leave + 1.9).Stop);
+            Assert.AreEqual(on.Pose(leave + 3).S, held.Pose(leave + 5).S, 0.01); Assert.AreEqual(on.End + 2, held.End, 1e-4);
+            int waits = 0; float most = 0; foreach (var q in Table.Patterns) foreach (var w in q.Waits) if (w != null) { waits++; float all = 0; foreach (var (_, m) in w) all += m; most = math.max(most, all); }
+            Assert.Greater(waits, 50); Assert.LessOrEqual(most, 8f);
         }
 
         [Test]
@@ -206,9 +219,9 @@ namespace Rally.Tests.Edit
                     for (int i = 0; i < list.Length; i += 5)
                     {
                         if (list[i].s < leg.StopS[0] + 2500 || list[i].s > leg.StopS[leg.StopS.Length - 1] - 500) continue;
-                        double a = r.Pattern.Leave[leg.First], b = r.Pattern.Arrive[leg.First + leg.StopS.Length - 1];
-                        for (int k = 0; k < 24; k++) { double m = (a + b) * 0.5; var q = TrainTable.Pose(r.Pattern, m, half); if (q.Leg > l || q.Leg == l && q.S + half >= list[i].s) b = m; else a = m; }
-                        TrainNow At(double t) => new TrainNow { Run = r, T = t, Pose = TrainTable.Pose(r.Pattern, t, half) };
+                        double a = r.Pattern.Leave[leg.First], b = r.End;
+                        for (int k = 0; k < 24; k++) { double m = (a + b) * 0.5; var q = r.Pose(m); if (q.Leg > l || q.Leg == l && q.S + half >= list[i].s) b = m; else a = m; }
+                        TrainNow At(double t) => new TrainNow { Run = r, T = t, Pose = r.Pose(t) };
                         float before = TrainClock.SecondsTo(At(b - 20.0 / 60), list[i].s, LevelCrossings.Warn);
                         Assert.AreEqual(20f, before, 0.5f); Assert.AreEqual(1f, LevelCrossings.At(before).closed);
                         Assert.IsFalse(LevelCrossings.At(TrainClock.SecondsTo(At(b - 50.0 / 60), list[i].s, LevelCrossings.Warn)).flash); n++;
@@ -241,6 +254,52 @@ namespace Rally.Tests.Edit
         {
             Assert.Greater(TrainSound.Level(8, 35), 0.6f); Assert.Less(TrainSound.Level(400, 35), 0.03f); Assert.AreEqual(0, TrainSound.Level(8, 0)); Assert.Greater(TrainSound.Level(30, 40), TrainSound.Level(30, 10));
             foreach (var x in new[] { TrainSound.RollSamples(), TrainSound.BeatSamples(), TrainSound.DieselSamples(), TrainSound.BellSamples() }) { float m = 0; foreach (var v in x) { Assert.IsFalse(float.IsNaN(v)); m = math.max(m, math.abs(v)); } Assert.That(m, Is.InRange(0.5f, 1f)); }
+        }
+
+        // ---- the drawn track (needs Unity: meshes) --------------------------------------------------------------------------------------
+
+        /// <summary>On bumpy ground the bed of a train's track lies at the table's even height, its rails on it; over a bridge it has a deck with rails at that height.</summary>
+        [Test]
+        public void TheDrawnTrackLiesAtTheTablesHeight()
+        {
+            var rail = Clock.Rail; int link = -1; RailLines.Span bridge = default;
+            for (int i = 0; i < rail.Links.Length && link < 0; i++)
+                for (int k = rail.Links[i].Span0; k < rail.Links[i].Span0 + rail.Links[i].Spans; k++) { var sp = rail.Spans[k]; if (sp.Kind == RailLines.Bridge && sp.To - sp.From > 60 && sp.From > 250 && rail.Links[i].Length - sp.To > 250 && rail.KindAt(i, sp.From - 200) == RailLines.Ground) { link = i; bridge = sp; } }
+            Assert.GreaterOrEqual(link, 0);
+            RoadWay Way(long id, float a, float b, bool on) { var w = new RoadWay { Id = id }; w.Tags["railway"] = "rail"; if (on) w.Tags["bridge"] = "yes"; for (float s = a; s < b + 5; s += 10) { var p = rail.At(link, math.min(s, b), out _); w.Nodes.Add(new Utm33(p.x, p.y)); } return w; }
+            var d = new RoadGraphData(); d.Rails.Add(Way(1, bridge.From - 240, bridge.From, false)); d.Rails.Add(Way(2, bridge.From, bridge.To, true)); d.Rails.Add(Way(3, bridge.To, bridge.To + 240, false));
+            float even = rail.Height(link, bridge.From); float Ground(Utm33 p) => even + 1.5f * math.sin((float)(p.E * 0.11 + p.N * 0.07));
+            var key = TileKey.At(TileKind.Coarse, new Utm33(rail.At(link, bridge.From - 100, out _).x, rail.At(link, bridge.From - 100, out _).y)); Mesh mesh = null, tracks = null; var was = RailTracks.Lines;
+            try
+            {
+                RailTracks.Lines = rail; foreach (var w in d.Rails) Assert.IsTrue(RailTracks.Carries(w));
+                var roads = new RoadGraph(); var lines = roads.SetTile(key, d, Ground);
+                mesh = RibbonMesh.Build(lines, key.Origin, key.Bounds, null, d.Areas, Ground, RibbonMesh.LineAreasOf(d)); roads.SetJunctionSurfaces(key, RibbonMesh.LastJunctionSurfaces);
+                int n = 0; for (float s = bridge.From - 230; s < bridge.From - 10; s += 7)
+                {
+                    var p = rail.At(link, s, out _); if (!RibbonMesh.Owns(key.Bounds, p)) continue;
+                    Assert.AreEqual(rail.Height(link, s) + RailTracks.Top, RailMesh.SurfaceY(roads, p), 0.12f, "bed at " + s); n++;
+                }
+                Assert.Greater(n, 5);
+                tracks = RailMesh.Build(d.Rails, key.Origin, key.Bounds, (double2 p, out bool st) => RailMesh.SurfaceY(roads, p, out st), out float metres, p => even - 9f, null); Assert.IsNotNull(tracks);
+                float top = float.MinValue, foot = float.MaxValue; var mid = rail.At(link, (bridge.From + bridge.To) * 0.5f, out _); if (!RibbonMesh.Owns(key.Bounds, mid)) return;
+                foreach (var v in tracks.vertices) if (math.distance(new double2(v.x + key.Origin.E, v.z + key.Origin.N), mid) < 14) { top = math.max(top, v.y); foot = math.min(foot, v.y); }
+                Assert.That(top - rail.Height(link, (bridge.From + bridge.To) * 0.5f), Is.InRange(0.3f, 1.2f), "the deck's edge over the track bed"); Assert.Less(foot, even - 0.5f, "the deck's underside, its piers");
+            }
+            finally { RailTracks.Lines = was; if (mesh != null) UnityEngine.Object.DestroyImmediate(mesh); if (tracks != null) UnityEngine.Object.DestroyImmediate(tracks); }
+        }
+
+        /// <summary>Every car is built at both levels, its triangles inside its length and a train's width.</summary>
+        [Test]
+        public void EveryCarIsBuilt()
+        {
+            foreach (var c in TrainSets.All)
+                foreach (var car in c.Cars)
+                    for (int level = 0; level < 2; level++)
+                    {
+                        var (p, _, _, _, t) = TrainMesh.Raw(car, level); Assert.That(t.Count / 3, level == 0 ? Is.InRange(250, 1300) : Is.InRange(60, 420), c.Name);
+                        foreach (var v in p) { Assert.LessOrEqual(math.abs(v.z), car.Length * 0.5f + 1.9f, c.Name + " (a shared bogie reaches under the next car)"); Assert.LessOrEqual(math.abs(v.x), 1.6f, c.Name); Assert.That(v.y, Is.InRange(-0.02f, 5.6f), c.Name); }
+                    }
         }
     }
 }

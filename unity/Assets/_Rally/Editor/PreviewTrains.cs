@@ -35,7 +35,7 @@ namespace Rally.Editor
                     var near = new List<TrainNow>(); clock.Near(when, new double2(u.E, u.N), 900, near); if (near.Count == 0) continue;
                     TrainNow n = default; foreach (var x in near) if (n.Run == null || what.StartsWith(clock.Table.Lines[x.Run.Pattern.Line].Code + " ") && (n.Distance > x.Distance || !what.StartsWith(clock.Table.Lines[n.Run.Pattern.Line].Code + " "))) n = x;
                     double at = n.Pose.S, want = at + front - n.Run.Consist.Length * 0.5, lo = -30, hi = 30; var leg = n.Run.Pattern.Legs[n.Pose.Leg];
-                    for (int k = 0; k < 40; k++) { double m = (lo + hi) * 0.5; var q = TrainTable.Pose(n.Run.Pattern, n.T + m, n.Run.Consist.Length * 0.5f); if (q.Leg > n.Pose.Leg || q.Leg == n.Pose.Leg && q.S > want) hi = m; else lo = m; }
+                    for (int k = 0; k < 40; k++) { double m = (lo + hi) * 0.5; var q = n.Run.Pose(n.T + m); if (q.Leg > n.Pose.Leg || q.Leg == n.Pose.Leg && q.S > want) hi = m; else lo = m; }
                     var held = when.AddMinutes(lo); string name = "30_" + f[0]; Debug.Log(FormattableString.Invariant($"PreviewShots: trains: {f[0]}: {what}, held at {held:ddd HH:mm:ss}"));
                     void Pose()
                     {

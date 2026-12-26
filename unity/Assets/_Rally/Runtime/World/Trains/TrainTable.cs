@@ -26,11 +26,14 @@ namespace Rally.World
         public int[] Start; public byte[] Days;
         /// <summary>Minutes each start is moved so that no two trains are in one place.</summary>
         public float[] Moved;
+        /// <summary>Per start the stations (index into <see cref="Station"/>) where it waits longer, and how many minutes, until a train that comes the other way is by; null: none.</summary>
+        public (int stop, float minutes)[][] Waits;
         /// <summary>None when the train never enters the country.</summary>
         public TrainLeg[] Legs = Array.Empty<TrainLeg>();
         /// <summary>As the timetable has it: all stations, minutes from the one before, minutes standing.</summary>
         public int[] RawStation, Run, Dwell;
-        internal long FirstPlace, LastPlace;
+        /// <summary>Per station of <see cref="Station"/> the platform track (station * 64 + its number there); 0 abroad.</summary>
+        public long[] Place = Array.Empty<long>();
     }
 
     /// <summary>Where a train is: on which leg, how far its middle is along it, how fast (m/s), and the stop it stands at or runs to.</summary>
@@ -65,7 +68,7 @@ namespace Rally.World
                 var p = new TrainPattern { Index = i, Line = r.U() }; int n = r.U();
                 p.RawStation = new int[n]; p.Run = new int[n]; p.Dwell = new int[n]; p.RawStation[0] = r.U();
                 for (int k = 1; k < n; k++) { p.RawStation[k] = r.U(); p.Run[k] = r.U(); p.Dwell[k] = r.U(); }
-                p.Start = new int[r.U()]; p.Days = new byte[p.Start.Length]; p.Moved = new float[p.Start.Length]; int t = 0;
+                p.Start = new int[r.U()]; p.Days = new byte[p.Start.Length]; p.Moved = new float[p.Start.Length]; p.Waits = new (int, float)[p.Start.Length][]; int t = 0;
                 for (int k = 0; k < p.Start.Length; k++) { t += r.U(); p.Start[k] = t; p.Days[k] = (byte)r.U(); }
                 Patterns[i] = p;
             }
@@ -91,7 +94,7 @@ namespace Rally.World
                 legs.Clear(); w.Clear(); stopS.Clear();
                 // the first tail runs outwards from the first stop: turned round it is the way in
                 int here = p.RawStation[x0], at = r.U();
-                p.FirstPlace = Place(rail, here, at >> 1, out int link, out float pm);
+                p.Place = new long[stops]; int nth = out0 > 0 ? 1 : 0; p.Place[nth] = Place(rail, here, at >> 1, out int link, out float pm);
                 back.Clear(); back.Add(link * 2 + (1 - (at & 1))); Walk(tail0, back);
                 for (int k = back.Count - 1; k >= 0; k--) w.Add(back[k] ^ 1);
                 float before = 0; for (int k = 0; k + 1 < w.Count; k++) before += Len(w[k]);   // where the link of the stop begins
@@ -110,7 +113,7 @@ namespace Rally.World
                     here = p.RawStation[x0 + k]; at = r.U(); int turn = r.U(), links = r.U(), from = w.Count;
                     Walk(links, w);
                     for (int j = from; j < w.Count; j++) before += Len(w[j - 1]);
-                    p.LastPlace = Place(rail, here, at >> 1, out link, out pm);
+                    p.Place[nth + k] = Place(rail, here, at >> 1, out link, out pm);
                     if (link != w[w.Count - 1] >> 1 || (at & 1) != (w[w.Count - 1] & 1)) throw new FormatException("train way " + p.Index);
                     stop = before + ((at & 1) != 0 ? pm : Len(w[w.Count - 1]) - pm);
                     stopS.Add(stop);
@@ -128,8 +131,12 @@ namespace Rally.World
                 p.Legs = legs.ToArray();
                 Times(p, s0);
             }
-            // the timetable's whole minutes put trains inside each other on a busy line: moved apart, up to four minutes (bake_rail_lines.dispatch)
-            foreach (var p in Patterns) if (p.Legs.Length > 0) for (int k = 0; k < p.Moved.Length; k++) p.Moved[k] = r.Z() * 0.5f;
+            // the timetable's whole minutes put trains inside each other on a busy line: moved apart, or held at a station before a single track (bake_rail_lines.dispatch)
+            foreach (var p in Patterns) if (p.Legs.Length > 0) for (int k = 0; k < p.Moved.Length; k++)
+                    {
+                        p.Moved[k] = r.Z() * 0.5f; int m = r.U(); if (m == 0) continue;
+                        p.Waits[k] = new (int, float)[m]; for (int j = 0; j < m; j++) p.Waits[k][j] = (r.U() + (p.FromAbroad ? 1 : 0), r.U() * 0.5f);
+                    }
         }
 
         static long Place(RailLines rail, int station, int k, out int link, out float s) { (link, s) = rail.Places[station][k]; return station * 64L + k; }
