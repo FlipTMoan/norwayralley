@@ -132,7 +132,7 @@ namespace Rally.Editor
             float D(float s) { deck(s, out _, out _, out float t, out _); return t - RoadConstants.DeckTop(b.RoadY(s)); }
             float steep = 0, real = 0;
             for (float s = 0; s + 5 <= b.Length; s += 5) { deck(s, out _, out _, out float t0, out _); deck(s + 5, out _, out _, out float t1, out _); steep = math.max(steep, math.abs(t1 - t0) / 5); real = math.max(real, math.abs(b.RoadY(s + 5) - b.RoadY(s)) / 5); }
-            if (steep > 0.1f)   // where: the deck every 5 m round its steepest place
+            if (steep > 0.1f || steep > real + 0.03f)   // where: the deck every 5 m round its steepest place
                 for (float s = 0; s + 5 <= b.Length; s += 5)
                 {
                     deck(s, out _, out _, out float ta, out _); deck(s + 5, out _, out _, out float tb, out _); if (math.abs(tb - ta) / 5 < steep - 1e-4f) continue;
