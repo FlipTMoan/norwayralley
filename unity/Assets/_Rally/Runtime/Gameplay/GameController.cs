@@ -1279,12 +1279,19 @@ namespace Rally.Gameplay
             ribbons.Remove(key);
         }
 
+        /// <summary>The ground a bridge's pier reaches: the natural one, by a train's track down to its bed (the cutting for it is deeper than the coarse ground knows).</summary>
+        float PierGround(Utm33 p)
+        {
+            float g = world.BaseHeightAt(p), bed = RailTracks.BedTop(new double2(p.E, p.N), 14, out byte kind);
+            return !float.IsNaN(bed) && kind == RailLines.Ground ? math.min(g, bed - 1f) : g;
+        }
+
         /// <summary>Deck, rails and piers of the tile's bridge spans: house material (vertex colours, shadows), rails and piers solid on layer Buildings.</summary>
         void BuildBridges(TileKey key, List<RoadPolyline> lines)
         {
             DropBridge(key);
             bridgeShapes?.SetDeck(key, lines);   // GameController.BridgeShapes.cs: the large bridges' structures stand on these decks
-            var draw = BridgeMesh.Build(lines, key.Origin, p => world.BaseHeightAt(p), out var solid, key.Bounds);
+            var draw = BridgeMesh.Build(lines, key.Origin, PierGround, out var solid, key.Bounds);
             if (draw == null) return;
             if (!Application.isEditor) draw.UploadMeshData(true);   // only drawn (the solids are their own mesh): no copy kept in the heap
             var go = new GameObject("Bridges " + key) { layer = RallyLayers.Buildings, isStatic = true };

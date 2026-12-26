@@ -220,7 +220,7 @@ namespace Rally.World
             if (!near) return;
             if (!f.Upright) b.Box(new float3(-0.2f, ty - 0.2f, math.min(tz, tz - dir * 0.5f)), new float3(0.2f, ty + 0.13f, math.max(tz, tz - dir * 0.5f)), look.Nose.Equals(look.Roof) ? look.Roof : look.Nose);
             if (car.Loco || f.Upright) for (int s = -1; s <= 1; s += 2) b.Box(new float3(s * 0.88f - 0.2f, 0.85f, dir > 0 ? zt : zt - 0.45f), new float3(s * 0.88f + 0.2f, 1.15f, dir > 0 ? zt + 0.45f : zt), Under);   // buffers
-            else b.Box(new float3(-0.28f, 0.62f, dir > 0 ? zt - 0.1f : zt - 0.3f), new float3(0.28f, 1.0f, dir > 0 ? zt + 0.3f : zt + 0.1f), Under);   // the coupler
+            else if (tip.y >= 0.6f) b.Box(new float3(-0.28f, 0.62f, dir > 0 ? zt - 0.1f : zt - 0.3f), new float3(0.28f, 1.0f, dir > 0 ? zt + 0.3f : zt + 0.1f), Under);   // the coupler (behind a hatch in a pointed front)
             // cab side windows
             float cz = z + dir * f.Length * 0.02f;
             if (f.Upright || car.Loco) SideQuads(b, cz - dir * 1.35f, cz - dir * 0.45f, 2.15f, 2.95f, 0.012f, Glass, TrainChannel.Glass);
