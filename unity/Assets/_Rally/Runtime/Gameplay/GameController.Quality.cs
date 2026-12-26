@@ -55,6 +55,7 @@ namespace Rally.Gameplay
         void ApplyQuality(int step)
         {
             QualityLadder.Current = step;
+            Rally.World.Clipmap.Rings = Rally.World.Clipmap.RingsFor(nearDetail, QualityLadder.Current);
             var veg = QualityLadder.IsOn(QualityFeature.Vegetation) ? VegetationLevel.High : VegetationLevel.Low;
             bool vegChanged = veg != VegetationQuality.Current;
             VegetationQuality.Current = veg;
@@ -97,6 +98,7 @@ namespace Rally.Gameplay
         {
             if (QualityLadder.Current == 0) return;
             QualityLadder.Current = 0;
+            Rally.World.Clipmap.Rings = Rally.World.Clipmap.RingsFor(nearDetail, QualityLadder.Current);
             VegetationQuality.Current = VegetationLevel.High;
             Style?.ApplyQuality(MainCamera);
         }
