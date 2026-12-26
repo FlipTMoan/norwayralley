@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using Rally.Core;
+using Rally.Gameplay;
+using Rally.Roads;
 using Rally.World;
 using Unity.Mathematics;
 
@@ -34,7 +36,7 @@ namespace Rally.Tests.Edit
         [Test]
         public void TheTimetableReadsAsTheBakerWroteIt()
         {
-            Assert.AreEqual(342, Table.Stations.Length); Assert.AreEqual(33, Table.Lines.Length); Assert.AreEqual(321, Table.Patterns.Length);
+            Assert.AreEqual(342, Table.Stations.Length); Assert.AreEqual(33, Table.Lines.Length); Assert.AreEqual(463, Table.Patterns.Length);
             foreach (var (line, from, to, stops, minutes, start, days) in new[] {
                 ("F4", "Bergen", "Oslo S", 21, 438, 11 * 60 + 49, 7), ("F5", "Oslo S", "Stavanger", 29, 538, 22 * 60 + 23, 5), ("R45", "Flåm", "Myrdal", 9, 44, 540, 7),
                 ("FLY1", "Oslo Lufthavn", "Drammen", 9, 69, 340, 7), ("L1", "Lillestrøm", "Spikkestad", 31, 83, 310, 1), ("F7", "Trondheim S", "Bodø", 28, 592, 7 * 60 + 49, 7), ("R75", "Bodø", "Rognan", 7, 64, 24 * 60 + 54, 2) })
@@ -111,7 +113,7 @@ namespace Rally.Tests.Edit
         static TrainConsist On(string line, string from, string to, int start)
         {
             var p = Find(line, from, to, start);
-            foreach (var r in Clock.Day(1)) if (r.Pattern == p && r.Start == start) return r.Consist;
+            foreach (var r in Clock.Day(1)) if (r.Pattern == p && math.abs(r.Start - start) <= 4) return r.Consist;
             return null;
         }
 
@@ -161,9 +163,84 @@ namespace Rally.Tests.Edit
         {
             var p = Find("R45", "Flåm", "Myrdal", 540); var run = new TrainRun { Pattern = p, Start = 540, Consist = TrainSets.All[TrainSets.VyFlam] };
             float t = 5f; var pose = TrainTable.Pose(p, t, run.Consist.Length * 0.5f); var n = new TrainNow { Run = run, T = t, Pose = pose };
-            float later = TrainTable.Pose(p, t + 0.5f, run.Consist.Length * 0.5f).S + run.Consist.Length * 0.5f;
+            float later = (float)TrainTable.Pose(p, t + 0.5f, run.Consist.Length * 0.5f).S + run.Consist.Length * 0.5f;
             if (TrainTable.Pose(p, t + 0.5f, 60f).Leg == pose.Leg) Assert.AreEqual(30f, TrainClock.SecondsTo(n, later, 60f), 1f);
-            Assert.AreEqual(0f, TrainClock.SecondsTo(n, pose.S, 60f)); Assert.Greater(TrainClock.SecondsTo(n, later + 9000f, 60f), 60f); Assert.Less(TrainClock.SecondsTo(n, pose.S - 140f, 60f), 0f);
+            Assert.AreEqual(0f, TrainClock.SecondsTo(n, (float)pose.S, 60f)); Assert.Greater(TrainClock.SecondsTo(n, later + 9000f, 60f), 60f); Assert.Less(TrainClock.SecondsTo(n, (float)pose.S - 140f, 60f), 0f);
+        }
+
+        // ---- level crossings ----------------------------------------------------------------------------------------------------------
+
+        [Test]
+        public void BarriersAreDownInGoodTimeAndUpAgain()
+        {
+            Assert.AreEqual((0f, false), LevelCrossings.At(60f)); Assert.AreEqual((0f, true), LevelCrossings.At(35f)); Assert.AreEqual((1f, true), LevelCrossings.At(20f)); Assert.AreEqual((1f, true), LevelCrossings.At(0f));
+            Assert.AreEqual((1f, true), LevelCrossings.At(-1f)); Assert.AreEqual((0f, false), LevelCrossings.At(-8f)); Assert.That(LevelCrossings.At(27f).closed, Is.InRange(0.3f, 0.7f)); Assert.That(LevelCrossings.At(-4f).closed, Is.InRange(0.2f, 0.8f));
+        }
+
+        [Test]
+        public void ACrossingStopsBothWaysBeforeTheTracks()
+        {
+            // two tracks along the N axis 4.5 m apart, the road along E, 6 m wide
+            var nodes = new List<double2> { new double2(0, 0), new double2(4.5, 0) };
+            var c = LevelCrossings.Plan(7, 3, nodes, new double2(0, 1), new double2(2.25, 0), new double2(1, 0), 3f);
+            Assert.AreEqual(2, c.Plant.Lines.Count); Assert.AreEqual(PlantKind.Dark, c.Plant.Kind);
+            var east = c.Plant.Lines[0]; var west = c.Plant.Lines[1]; Assert.Less(east.Point.x, -4); Assert.Greater(west.Point.x, 8.5); Assert.Greater(east.Dir.x, 0.9); Assert.Less(west.Dir.x, -0.9);
+            Assert.Less(c.Post[0].y, -3.5, "right of the traffic going east"); Assert.Greater(c.Post[1].y, 3.5); Assert.That(c.Post[0].x, Is.InRange(-6, -3)); Assert.That(c.Post[1].x, Is.InRange(7.5, 10.5));
+            Assert.AreEqual(3.35f, c.Arm, 0.01f); Assert.IsNull(LevelCrossings.Plan(7, 1, nodes, new double2(0, 1), nodes[0], new double2(1, 0), 3f)); Assert.IsNull(LevelCrossings.Plan(7, 3, nodes, new double2(1, 0), nodes[0], new double2(1, 0), 3f));
+            Assert.AreEqual(3, LevelCrossings.KindOn(0, "residential")); Assert.AreEqual(1, LevelCrossings.KindOn(0, "track")); Assert.AreEqual(4, LevelCrossings.KindOn(4, "track"));
+            // red for everybody while a train comes
+            Assert.IsFalse(SignalCycle.MustStop(c.Plant, 0, 0)); c.Plant.Flashing = true; Assert.IsTrue(SignalCycle.MustStop(c.Plant, 0, 0));
+        }
+
+        /// <summary>Every train that passes a crossing closes it in good time and not long before, over a weekday for some patterns.</summary>
+        [Test]
+        public void EveryTrainClosesItsCrossings()
+        {
+            int n = 0;
+            foreach (var r in Clock.Day(1))
+            {
+                if (r.Pattern.Index % 13 != 0) continue;
+                for (int l = 0; l < r.Pattern.Legs.Length; l++)
+                {
+                    var leg = r.Pattern.Legs[l]; var list = Clock.Crossings(leg); float half = r.Consist.Length * 0.5f;
+                    for (int i = 0; i < list.Length; i += 5)
+                    {
+                        if (list[i].s < leg.StopS[0] + 2500 || list[i].s > leg.StopS[leg.StopS.Length - 1] - 500) continue;
+                        double a = r.Pattern.Leave[leg.First], b = r.Pattern.Arrive[leg.First + leg.StopS.Length - 1];
+                        for (int k = 0; k < 24; k++) { double m = (a + b) * 0.5; var q = TrainTable.Pose(r.Pattern, m, half); if (q.Leg > l || q.Leg == l && q.S + half >= list[i].s) b = m; else a = m; }
+                        TrainNow At(double t) => new TrainNow { Run = r, T = t, Pose = TrainTable.Pose(r.Pattern, t, half) };
+                        float before = TrainClock.SecondsTo(At(b - 20.0 / 60), list[i].s, LevelCrossings.Warn);
+                        Assert.AreEqual(20f, before, 0.5f); Assert.AreEqual(1f, LevelCrossings.At(before).closed);
+                        Assert.IsFalse(LevelCrossings.At(TrainClock.SecondsTo(At(b - 50.0 / 60), list[i].s, LevelCrossings.Warn)).flash); n++;
+                    }
+                }
+            }
+            Assert.Greater(n, 200);
+        }
+
+        // ---- the device, the link ------------------------------------------------------------------------------------------------------
+
+        [Test]
+        public void ScalesWithTheDeviceAndReadsItsLink()
+        {
+            var pc = GameController.TrainLimits(false, 0); var low = GameController.TrainLimits(false, QualityLadder.Steps); var phone = GameController.TrainLimits(true, 0);
+            Assert.Greater(pc.most, low.most); Assert.Greater(pc.draw, low.draw); Assert.Greater(low.most, 0); Assert.LessOrEqual(phone.most, 2); Assert.Less(phone.full, pc.full); Assert.LessOrEqual(phone.draw, 1000f);
+            Assert.IsNull(GameController.TrainsFromQuery("?drive=59,10")); Assert.IsFalse(GameController.TrainsFromQuery("?drive=1&trains=0").Value.on); Assert.AreEqual(30f, GameController.TrainsFromQuery("trains=30&x=1").Value.soon); Assert.IsTrue(GameController.TrainsFromQuery("trains=on").Value.on);
+        }
+
+        [Test]
+        public void TheNextTrainPastAPlaceIsFound()
+        {
+            int fin = Array.FindIndex(Table.Stations, s => s.Name == "Finse"); var (link, s0) = Clock.Rail.Places[fin][0]; var at = Clock.Rail.At(link, Clock.Rail.Links[link].Length * 0.5f, out _); var now = new DateTime(2027, 1, 13, 10, 0, 0);
+            Assert.IsTrue(Clock.NextPast(at, 300, now, out var when, out var what)); StringAssert.StartsWith("F4", what); Assert.That((when - now).TotalHours, Is.InRange(0, 6));
+            var near = new List<TrainNow>(); Clock.Near(when, at, 1500, near); Assert.Greater(near.Count, 0); Assert.Less(near[0].Distance, 60);
+        }
+
+        [Test]
+        public void ANearTrainIsLoudAFarOneIsNot()
+        {
+            Assert.Greater(TrainSound.Level(8, 35), 0.6f); Assert.Less(TrainSound.Level(400, 35), 0.03f); Assert.AreEqual(0, TrainSound.Level(8, 0)); Assert.Greater(TrainSound.Level(30, 40), TrainSound.Level(30, 10));
+            foreach (var x in new[] { TrainSound.RollSamples(), TrainSound.BeatSamples(), TrainSound.DieselSamples(), TrainSound.BellSamples() }) { float m = 0; foreach (var v in x) { Assert.IsFalse(float.IsNaN(v)); m = math.max(m, math.abs(v)); } Assert.That(m, Is.InRange(0.5f, 1f)); }
         }
     }
 }

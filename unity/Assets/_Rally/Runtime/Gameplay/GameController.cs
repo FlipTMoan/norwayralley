@@ -369,6 +369,7 @@ namespace Rally.Gameplay
             roads = new RoadGraph { Shown = k => roadsShown.Contains(k) };
             world.Roads = roads;
             world.PathsOf = PathLinesOf;
+            CreateTrains();   // GameController.Trains.cs: before any tile's roads are drawn
             if (Style != null)
             {
                 if (Style.TerrainMaterial != null) world.Clipmap = new Clipmap(Style.TerrainMaterial, Style.ClipmapLevels);
@@ -382,6 +383,7 @@ namespace Rally.Gameplay
             signs = new SignLayer(world.Root, world.PropColliders, (p, level) => world.HeightAtLevel(FloatingOrigin.ToWorldXZ(p), level));   // the ground the car drives on, at the post's road's level
             world.GroundChanged += signs.GroundChanged;   // the posts are checked where the ground changed
             world.GroundChanged += WorksGroundChanged;    // and what stands at roadworks
+            world.GroundChanged += b => crossings?.GroundChanged(b);   // and the barriers of level crossings
             world.GroundChanged += b => sights?.GroundChanged(b);   // where a waterfall begins and ends
             lights = new LightLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
             world.Lights = lights;
@@ -923,6 +925,7 @@ namespace Rally.Gameplay
         void PlaceSignals(TileKey key, SignalSet set)
         {
             var plants = SignalPlacement.Place(set, roads, key.Bounds, PropInTunnel, out var st);
+            crossings?.SetTile(key, roads, plants);   // GameController.Trains.cs: the level crossings' lamps
             trafficSignals.SetTile(key, plants);
             if (overlays.TryGetValue(key, out var od)) od.SignalsDone = true;
             WorksTileReady(key);   // GameController.Roadworks.cs
@@ -1124,7 +1127,7 @@ namespace Rally.Gameplay
             }, out int areasDropped);
             var lineAreas = od?.Roads != null && !noPaths ? RibbonMesh.LineAreasOf(od.Roads) : null;   // paths and railway beds, each tile its own part
             double lineMetres = lineAreas != null ? RibbonMesh.LineMetresIn(lineAreas, key.Bounds) : 0;
-            if (lineMetres > RibbonMesh.MaxLineMetresPerTile) lineAreas = null;   // a city centre: left out (RibbonMesh.MaxLineMetresPerTile)
+            if (lineMetres > RibbonMesh.MaxLineMetresPerTile) { lineAreas.RemoveAll(l => !l.Trains); if (lineAreas.Count == 0) lineAreas = null; }   // a city centre: left out (RibbonMesh.MaxLineMetresPerTile), but for the tracks of the trains
             var steps = RibbonMesh.BuildSteps(lines, key.Origin, key.Bounds, limits != null ? p => SignPlacement.KmhAt(limits, new Utm33(p.x, p.y)) : (Func<double2, int>)null, m => mesh = m,
                 areas, roadGround != null ? (Func<Utm33, float>)roadGround.HeightOrNaN : null, lineAreas);
             // Stop and give-way lines from NVDB's signs where they are in already (204 Stopp, 202 Vikeplikt up a side road).
@@ -1185,13 +1188,15 @@ namespace Rally.Gameplay
             SetRoadside(key, go, lines, limits != null ? p => SignPlacement.KmhAt(limits, new Utm33(p.x, p.y)) : (Func<double2, int>)null);   // GameController.RoadsideWinter.cs: snow poles and banks
             FrameProbe.Stop(".rb.roadside", tp);
             go.SetActive(roadsCarved.Contains(key));   // a regraded tile stays shown; a new one waits for ShowRoads
+            trains?.Changed();   // GameController.Trains.cs: the tracks' heights again
         }
 
         /// <summary>The tile's tracks (RailMesh: rails in the streets, on their beds, across level crossings); null without any.</summary>
         Mesh RailsOf(TileKey key, List<RoadWay> rails)
         {
             if (rails == null || rails.Count == 0 || roads == null) return null;
-            var mesh = RailMesh.Build(rails, key.Origin, key.Bounds, (double2 p, out bool street) => RailMesh.SurfaceY(roads, p, out street), out float metres);
+            var mesh = RailMesh.Build(rails, key.Origin, key.Bounds, (double2 p, out bool street) => RailMesh.SurfaceY(roads, p, out street), out float metres,
+                p => world.BaseHeightAt(new Utm33(p.x, p.y)), p => !roads.Nearest(new Utm33(p.x, p.y), 16, RoadLayer.Ground, out var q) || q.Distance > q.Half + 2.5);
             RallyLog.Info(FormattableString.Invariant($"overlay: {key} tracks: {metres:0} m ({rails.Count} track ways)"));
             return mesh;
         }
@@ -1367,6 +1372,7 @@ namespace Rally.Gameplay
             {
                 roads.RemoveTile(tile.Key); signs?.RemoveTile(tile.Key); lights?.RemoveTile(tile.Key); trafficSignals?.RemoveTile(tile.Key); overlays.Remove(tile.Key);
                 WorksTileGone(tile.Key);   // GameController.Roadworks.cs
+                crossings?.RemoveTile(tile.Key);   // GameController.Trains.cs
                 roadsShown.Remove(tile.Key); roadsInSince.Remove(tile.Key); roadsCarved.Remove(tile.Key);
                 ShowRoads();   // a tile that waited for this tile's roads need not any more
             }
@@ -1884,6 +1890,7 @@ namespace Rally.Gameplay
             FrameProbe.Stop("world.update", tWorld);
             if (car != null) tunnelShade?.Update(world, carPos);
             UpdateRoadworks(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Roadworks.cs
+            UpdateTrains(MainCamera != null ? (float3)MainCamera.transform.position : carPos, carPos, dt);   // GameController.Trains.cs: before the signals, which show the crossings' lamps
             long tSigns = FrameProbe.Start();
             signs?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             long tLights = FrameProbe.Start();
@@ -1937,6 +1944,7 @@ namespace Rally.Gameplay
             UpdateOpponents(dt);   // GameController.Opponents.cs: the RACE field on the stage (MODE, &opp=N)
             UpdateTraffic(dt);   // GameController.Traffic.cs: road traffic round the player (&traffic=low|normal; off by default for now)
             UpdateCarContact();   // GameController.CarContact.cs: friends' cars are solid, contacts push and damage
+            UpdateTrainContact();   // GameController.Trains.cs
             if (Rig != null) Rig.Shake = CameraShake(s.Grounded, s.OnRoad, s.SurfaceKind, s.Speed);
             ShowHud(q);
             UpdateAssist(ref s, q, dt);   // GameController.Assist.cs: speed sign, stuck hint
@@ -3220,6 +3228,7 @@ namespace Rally.Gameplay
             signs?.Dispose(); signs = null;
             lights?.Dispose(); lights = null;
             DisposeSpeedCameras();   // GameController.SpeedCameras.cs
+            DisposeTrains();   // GameController.Trains.cs
             trafficSignals?.Dispose(); trafficSignals = null;
             verges?.Dispose(); verges = null;
             DisposeScenery();

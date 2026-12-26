@@ -17,7 +17,7 @@ namespace Rally.Gameplay
     /// </summary>
     public sealed partial class GameController
     {
-        public const float NameSeconds = 4f, NameFade = 0.5f;
+        public const float NameSeconds = 4f, TrainNameSeconds = 12f, NameFade = 0.5f;
         readonly ClickTap clicks = new ClickTap();
         readonly double[] endedTouch = new double[10], begunTouch = new double[10];
         AnimalFound named;
@@ -31,6 +31,7 @@ namespace Rally.Gameplay
             if (seaMammals != null) yield return seaMammals;
             if (livestock != null) yield return livestock;
             if (farms != null) yield return farms;
+            if (trains != null) yield return new TrainNames(trains);   // GameController.Trains.cs
             yield return new AnimalNames(actorViews.Values);
         }
 
@@ -44,7 +45,7 @@ namespace Rally.Gameplay
             var p = left > 0f && driving && MainCamera != null ? named.Now() : null;
             if (p == null) { HideName(); return; }
             var v = MainCamera.WorldToViewportPoint((Vector3)p.Value);
-            Hud?.ShowAnimal(v.z > 0f ? namedText : null, new Vector2(v.x, v.y), math.saturate(left / NameFade), named.Bird >= 0);
+            Hud?.ShowAnimal(v.z > 0f ? namedText : null, new Vector2(v.x, v.y), math.saturate(left / NameFade), named.Bird >= 0, named.Train);
         }
 
         void HideName() { namedText = null; Hud?.ShowAnimal(null, default, 0f); }
@@ -58,7 +59,7 @@ namespace Rally.Gameplay
             named = found;
             namedText = AnimalPick.Label(found.Norwegian, found.English);
             if (found.Bird >= 0) namedText += SeeBird(found);   // GameController.BirdBook.cs
-            namedUntil = Time.unscaledTime + NameSeconds;
+            namedUntil = Time.unscaledTime + (found.Train ? TrainNameSeconds : NameSeconds);
             RallyLog.Info(System.FormattableString.Invariant($"animal: {AnimalPick.Label(found.Norwegian, found.English)}, {math.distance(pick.Eye, found.At):0} m away"));
             return true;
         }
