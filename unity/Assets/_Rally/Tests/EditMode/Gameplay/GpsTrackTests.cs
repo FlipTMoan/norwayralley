@@ -386,6 +386,36 @@ namespace Rally.Tests.Gameplay
             Assert.IsTrue(ShareLinks.StartsHere("?track=gps"), "no stage: it starts where the player is");
         }
 
+        /// <summary>The real car is suddenly 700 m further on: one leap, to where it is, not to somewhere between and after it at twice the speed.</summary>
+        [Test]
+        public void ALeapGoesToWhereTheRealCarIs()
+        {
+            var f = new GpsFollower(Graph(Way(1, "secondary", "width=7", 1000, 1000, 3000, 1000)));
+            int leaps = 0; GpsPose p = default; int next = 0;
+            double Real(double t) => 1100 + 14 * t + (t >= 20 ? 700 : 0);
+            for (double now = 0; now < 30; now += 1 / 30.0)
+            {
+                if (now >= next + 0.2) { f.Take(new GpsFix { Time = next, P = new double2(Real(next), 998), Accuracy = 6, Speed = 14, Course = new double2(1, 0) }); next++; }
+                p = f.Update(now, 1 / 30.0);
+                if (p.Jump) leaps++;
+                if (now > 26) Assert.Less(p.Speed, 17f);
+            }
+            Assert.AreEqual(2, leaps, "the first position, and the leap"); Assert.AreEqual(Real(30 - GpsFollower.Lag), p.P.x, 8);
+        }
+
+        /// <summary>A minute without a signal on a car park, and it is back on a road 400 m away: the road at once, not after the old guesses have faded.</summary>
+        [Test]
+        public void AfterAGapOffTheRoadsItStartsAfresh()
+        {
+            var f = new GpsFollower(Graph(Way(1, "secondary", "width=7", 1000, 1000, 2000, 1000))) { Heading = 1 };
+            GpsFix At(double t, double x, double y, double v) => new GpsFix { Time = t, P = new double2(x, y), Accuracy = 6, Speed = v, Course = new double2(v > 0 ? 1 : 0, 0) };
+            f.Take(At(1, 1200, 1300, 0));
+            var p = f.Update(1.5, 0.03);
+            Assert.IsFalse(p.OnRoad); Assert.AreEqual(1f, p.Yaw, 1e-3f, "it faces as told until it moves");
+            f.Take(At(61, 1600, 998, 15)); f.Take(At(62, 1615, 998, 15));
+            Assert.IsTrue(f.Update(62.5, 0.03).OnRoad);
+        }
+
         [Test]
         public void StrayAndRepeatedPositionsAreDropped()
         {

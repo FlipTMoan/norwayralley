@@ -89,6 +89,7 @@
 /* GPS tracking mode (GameController.Gps.cs, 2026-12-26): the start screen's choice under START ENGINE; while following no pedals, RECOVER or car health. */
 .gpsButton { font-size: 13px; padding: 7px 18px; margin: 10px 0 0 0; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 6px; -unity-font-style: bold; }
 .gpsButton:hover { background-color: rgba(60, 45, 10, 0.85); }
+.touch .gpsButton { font-size: 16px; padding: 13px 24px; }
 .gpsStop { display: none; }
 .gps .gpsStop { display: flex; }
 .gps #recoverButton, .gps .roadButton.on, .gps .health, .gps .learnerBadge, .gps .top { display: none; }

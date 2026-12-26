@@ -93,7 +93,10 @@ namespace Rally.Gameplay
         async Task LoadAtGps(int turn)
         {
             gpsLoading = true;
-            try { await LoadHere(Proj.ToLatLon(new Utm33(gpsLast.P.x, gpsLast.P.y)), ShareLinks.Compose(link, ShareState(false), false)); }
+            // Nothing loaded yet: the link's own settings (its time and weather too), without the stage it may have; else those of the drive.
+            string rest = pendingQuery ?? ShareLinks.Compose(link, ShareState(false), false);
+            foreach (var key in new[] { "route", "seed", "drive", "at" }) rest = ShareLinks.Without(rest, key);
+            try { await LoadHere(Proj.ToLatLon(new Utm33(gpsLast.P.x, gpsLast.P.y)), rest); }
             catch (OperationCanceledException) { }
             catch (Exception e) { RallyLog.Error("gps: the place did not load: " + e.Message); if (turn == gpsTurn) StopGps(null); }
             finally { if (turn == gpsTurn) gpsLoading = false; }
@@ -120,7 +123,7 @@ namespace Rally.Gameplay
             ResetFreeWildlife();
             Hud?.SetGps(false);
             if (world == null && pendingQuery != null && !loading) status = StartChoice.Prompt(StartChoice.Of(pendingQuery));
-            if (say != null) Say(say, 5f);
+            if (say != null) Say(say, 7f);
             RallyLog.Info("gps: off" + (say != null ? " (" + say.ToLowerInvariant() + ")" : ""));
             RallyLog.Veil = null;
         }
@@ -133,15 +136,8 @@ namespace Rally.Gameplay
             if (state != gpsState)
             {
                 gpsState = state;
-                if (state == 3) { StopGps("NO PERMISSION FOR YOUR POSITION"); return; }
+                if (state == 3) { StopGps("NO PERMISSION: ALLOW YOUR POSITION IN THE BROWSER"); return; }
                 if (state == 4) { StopGps("NO GPS IN THIS BROWSER"); return; }
-                if (state == 5) RallyLog.Info("gps: the device has no position now");
-            }
-            if (roads != null && gpsRoads != roads)
-            {
-                gpsRoads = roads;
-                gps = new GpsFollower(roads);
-                if (gpsHas) gps.Take(gpsLast);
             }
             while (BrowserDom.GpsNext())
             {
@@ -151,6 +147,13 @@ namespace Rally.Gameplay
                 gpsLast = new GpsFix { Time = BrowserDom.GpsValue(0), P = new double2(u.E, u.N), Accuracy = BrowserDom.GpsValue(3), Speed = v >= 0 ? v : double.NaN, Course = Way(at, BrowserDom.GpsValue(5)), Facing = Way(at, BrowserDom.GpsValue(6)) };
                 gpsHas = true; gpsCame++;
                 if (gps != null && !gps.Take(gpsLast)) gpsDropped++;
+            }
+            if (car != null && gpsRoads != roads)
+            {
+                // Only now, with the start's roads in: asked while they loaded, a standing car had none near and stood in the wood beside its road until it moved (26 Dec 2026).
+                gpsRoads = roads;
+                gps = new GpsFollower(roads) { Heading = math.lengthsq(gpsLast.Facing) > 0 ? math.atan2(gpsLast.Facing.x, gpsLast.Facing.y) : car.State.Yaw };
+                if (gpsHas) gps.Take(gpsLast);
             }
             LogGps();
             if (car == null) return;
@@ -253,6 +256,7 @@ namespace Rally.Gameplay
             if (gpsPose.Tunnel && silent > 4) return "TUNNEL: GOING ON WITHOUT GPS";
             if (gpsLast.Accuracy > GpsFilter.WorstAccuracy) return FormattableString.Invariant($"WEAK GPS SIGNAL: {math.min(gpsLast.Accuracy, 9999):0} M");
             if (gpsLast.Stands) return null;   // a phone that lies still in a standing car may say nothing new
+            if (flow.Phase == Phase.Intro) return "YOUR GPS MOVES THE CAR ON · START ENGINE GOES BACK TO IT";
             return silent > 20 ? "NO GPS SIGNAL" : silent > 5 || gpsLast.Accuracy > 50 ? "WEAK GPS SIGNAL" : null;
         }
     }

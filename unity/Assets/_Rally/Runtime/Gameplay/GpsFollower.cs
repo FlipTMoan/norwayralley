@@ -55,6 +55,9 @@ namespace Rally.Gameplay
 
         public GpsFollower(RoadGraph roads) { Matcher = new GpsMatcher(roads); }
 
+        /// <summary>The yaw of a car that stands off the roads and has not moved yet.</summary>
+        public double Heading;
+
         /// <summary>Seconds since the last fix that could be used (infinite before the first).</summary>
         public double Silent(double now) => Filter.Has ? now - Filter.Last.Time : double.PositiveInfinity;
 
@@ -65,13 +68,14 @@ namespace Rally.Gameplay
             double before = Filter.Last.Time;
             if (!Filter.Take(ref f)) return false;
             double dt = had ? f.Time - before : 0;
-            if (road && dt > Gap && placed)
+            if (Filter.Leapt) { Matcher.Reset(); dt = 0; }   // no road was driven to there
+            else if (road && dt > Gap && placed)
             {
                 int i = At(d);
                 Matcher.GoOnFrom(new GpsStep { L = path[i] }, d - start[i], beyondV, 10 + 0.15 * beyondV * dt);
                 dt = math.clamp(f.Time - beyondT, 0, Lag + 1);   // the drawn car stands for a moment that long ago
             }
-            else if (dt > Gap) dt = 0;
+            else if (dt > Gap) { Matcher.Reset(); dt = 0; }   // nothing drawn on a road to go on from
             Matcher.Take(f, dt);
             triedTunnel = false;
             Follow(f.Time);
@@ -244,8 +248,12 @@ namespace Rally.Gameplay
             pose.Jump = !placed || math.distance(pose.P, last.P) > JumpM + 60 * dt;
             if (!pose.Jump && math.distance(Goal, pose.P) > JumpM)
             {
-                // Too far behind or ahead to catch up with.
+                // Too far behind or ahead to catch up with. To where the last fix has it: what lies between the last two is no way driven.
                 pose.Jump = true;
+                var z = knots[knots.Count - 1];
+                knots.Clear();
+                knots.Add(new Knot(z.T - 2, z.D - 2 * z.V, z.V, z.P - 2 * z.Way, z.Way)); knots.Add(z);
+                Target(t, 0);
                 if (road) { d = goalD; v = goalV; offFor = 0; var y = OnRoad(t, 0); pose.P = y.P; pose.Yaw = y.Yaw; pose.Speed = y.Speed; pose.RoadY = y.RoadY; pose.Link = y.Link; pose.Tunnel = y.Tunnel; }
                 else { freeP = Goal; pose.P = Goal; }
             }
@@ -313,7 +321,7 @@ namespace Rally.Gameplay
             v += math.clamp(math.length(vel) - v, -8 * dt, 8 * dt);
             freeP += vel * dt;
             // Round to the way it goes no sharper than a car turns.
-            double y = placed ? yaw : math.lengthsq(vel) > 0.25 ? math.atan2(vel.x, vel.y) : 0;
+            double y = placed ? yaw : math.lengthsq(vel) > 0.25 ? math.atan2(vel.x, vel.y) : Heading;
             if (math.lengthsq(vel) > 1) y = Wrap(y + math.clamp(Wrap(math.atan2(vel.x, vel.y) - y) * math.min(1, 3 * dt), -v / 5 * dt, v / 5 * dt));
             return new GpsPose { P = freeP, Yaw = (float)y, Speed = (float)math.length(vel), RoadY = float.NaN };
         }

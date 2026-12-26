@@ -387,7 +387,7 @@ Owner: "Add a tracking mode where game uses GPS to place car at the right spot i
 - **Without a signal** it goes on at the last speed: all the way through a tunnel, elsewhere for 8 s and then slower until it stands after 18 s. Back in reach it catches
   up smoothly. More than 300 m off (the first position, a ferry's far quay) the picture goes dark, the place loads, and it lights up again; more than 5 km off the place loads as a new start.
 - **No road near** (a car park, a ferry): the plain, smoothed position; over water the car stands level on the water.
-- **The status line**: `WAITING FOR GPS`, `WEAK GPS SIGNAL`, `TUNNEL: GOING ON WITHOUT GPS`, `NO GPS SIGNAL`, `LOADING THE ROAD`; it stops with `NO PERMISSION FOR YOUR POSITION`, `NO GPS IN THIS BROWSER`
+- **The status line**: `WAITING FOR GPS`, `WEAK GPS SIGNAL`, `TUNNEL: GOING ON WITHOUT GPS`, `NO GPS SIGNAL`, `LOADING THE ROAD`; it stops with `NO PERMISSION: ALLOW YOUR POSITION IN THE BROWSER`, `NO GPS IN THIS BROWSER`
   or `OUTSIDE NORWAY: NO ROADS HERE`. After a refusal the browser's settings for the page must allow the position again.
 - **Battery**: positions and the screen lock (`navigator.wakeLock`, iPhone from iOS 16.4) only while following and while the page is seen; hidden, both end, and go on when it is seen again.
 - **Privacy**: the position is used on this page only. Not in the address bar, a link or the copied debug report (two decimals there); SHARE, HOST and JOIN refuse while it follows, and a room that opens anyway (an invite

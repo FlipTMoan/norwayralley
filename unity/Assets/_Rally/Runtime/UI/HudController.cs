@@ -274,7 +274,7 @@ namespace Rally.UI
             // a narrow desktop window keeps its keyboard); the help line is for keyboards.
             bool touch = Rally.Geo.BrowserDom.TouchUi();
             if (touchControls != null) touchControls.style.display = touch && racingHud && !gps ? DisplayStyle.Flex : DisplayStyle.None;
-            if (helpLine != null) helpLine.style.display = touch || menu ? DisplayStyle.None : DisplayStyle.Flex;
+            if (helpLine != null) helpLine.style.display = touch || menu || gps ? DisplayStyle.None : DisplayStyle.Flex;
             // Phones in portrait (the panel scales with the screen, see RallyPanel): buttons under the clock, a smaller car panel.
             if (hud != null && !float.IsNaN(root.layout.width)) hud.EnableInClassList("narrow", root.layout.width < 900f);
             hud?.EnableInClassList("touch", touch);   // the dial moves between the thumb clusters (Hud.uss, .dialMode.touch)

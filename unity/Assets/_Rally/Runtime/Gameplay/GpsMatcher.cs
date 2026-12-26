@@ -187,6 +187,9 @@ namespace Rally.Gameplay
             return best;
         }
 
+        /// <summary>As before the first fix.</summary>
+        public void Reset() { guesses.Clear(); Shown = null; any = false; freeCost = 0; afresh = AfreshPrice; }
+
         /// <summary>After a gap in the fixes: the one guess left is where the car was drawn meanwhile, <paramref name="unsure"/> m either way.</summary>
         public void GoOnFrom(GpsStep step, double s, double v, double unsure)
         {

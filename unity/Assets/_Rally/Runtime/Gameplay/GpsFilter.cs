@@ -44,6 +44,8 @@ namespace Rally.Gameplay
         const double Back = 4;
 
         public bool Has { get; private set; }
+        /// <summary>The last fix taken lies out of reach of the ones before it, and the next one said the same: a leap.</summary>
+        public bool Leapt { get; private set; }
         public GpsFix Last { get; private set; }
         /// <summary>The smoothed position and velocity.</summary>
         public double2 P { get; private set; }
@@ -58,6 +60,7 @@ namespace Rally.Gameplay
         {
             if (!(f.Accuracy <= WorstAccuracy) || Has && f.Time <= Last.Time + 0.05) return false;
             double dt = Has ? f.Time - Last.Time : 0;
+            Leapt = false;
             // The last position said again (some phones do that when the signal goes) is no news; a car that stands says it too.
             if (Has && math.all(f.P == Last.P) && Last.Speed > 2) return false;
             if (Has && dt < 30 && math.distance(f.P, Last.P) - f.Accuracy - Last.Accuracy > TopSpeed * dt)
@@ -66,7 +69,7 @@ namespace Rally.Gameplay
                 bool again = hasStrayed && math.distance(f.P, strayed.P) - f.Accuracy - strayed.Accuracy < TopSpeed * math.max(f.Time - strayed.Time, 0.5);
                 strayed = f; hasStrayed = true;
                 if (!again) return false;
-                Has = false;
+                Has = false; Leapt = true;
             }
             hasStrayed = false;
             if (!Has || dt > 10) { recent.Clear(); ppp = double.NaN; stoodAt = f.P; still = false; }
