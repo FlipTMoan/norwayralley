@@ -49,7 +49,7 @@ namespace Rally.Core
         {
             if (path) return 0.8f;
             if (salted) return 0.6f * edge * (1f - 0.9f * track);
-            float lane = math.saturate(0.42f + 0.33f * junction + 0.25f * math.smoothstep(0.03f, 0.07f, math.abs(grade)));
+            float lane = math.saturate(0.55f + 0.3f * junction + 0.25f * math.smoothstep(0.03f, 0.07f, math.abs(grade)));
             return math.lerp(lane * (1f - 0.8f * track), 1f, edge);
         }
 

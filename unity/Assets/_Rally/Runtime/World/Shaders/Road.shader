@@ -243,7 +243,7 @@ Shader "Rally/Road"
             {
                 if (path) return 0.8;
                 if (salted) return 0.6 * edge * (1 - 0.9 * track);
-                float lane = saturate(0.42 + 0.33 * junction + 0.25 * smoothstep(0.03, 0.07, abs(grade)));
+                float lane = saturate(0.55 + 0.3 * junction + 0.25 * smoothstep(0.03, 0.07, abs(grade)));
                 return lerp(lane * (1 - 0.8 * track), 1, edge);
             }
             float GritSanded(float track, float junction, float grade, float dirt)
@@ -606,11 +606,11 @@ Shader "Rally/Road"
                         float patchN = VNoise(wxz * 0.8 + 9.1) * 0.55 + (jn ? VNoise(wxz * 2.2) : VNoise(float2(along * 0.22, across * 2.4))) * 0.45;
                         float grains = 0.5, nearGrain = saturate(1.4 - dist / 12) * saturate(2 - length(pX) * 47 - length(pY) * 47);
                         [branch] if (_RoadLook.y > 0.5 && nearGrain > 0) grains = lerp(0.5, smoothstep(0.35, 0.65, VNoise(wxz * 47)), nearGrain);   // single grains near the camera (PCs)
-                        float3 sandC = float3(0.225, 0.20, 0.165) * (0.7 + 0.6 * patchN);   // crushed rock, grey-beige
+                        float3 sandC = float3(0.30, 0.265, 0.215) * (0.7 + 0.6 * patchN);   // crushed rock, grey-beige
                         float cov = saturate(left * (0.25 + 1.3 * patchN)) * (0.45 + 0.55 * grains) * 0.85 * (1 - snowy);
                         albedo = lerp(albedo, sandC, cov);
                         rough = lerp(rough, 0.95, cov);
-                        albedo = lerp(albedo, sandC * 0.75, saturate(strewn * (0.3 + 0.9 * patchN)) * (0.25 + 0.75 * grains) * 0.55);
+                        albedo = lerp(albedo, sandC * 0.58, saturate(strewn * (0.3 + 0.9 * patchN)) * (0.25 + 0.75 * grains) * 0.55);
                     }
                 }
                 macroH *= 1 - 0.85 * snowy;

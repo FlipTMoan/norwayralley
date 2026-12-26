@@ -119,7 +119,7 @@ namespace Rally.Tests.Edit
             string N(float v) => v.ToString(CultureInfo.InvariantCulture);
             foreach (var part in new[]
             {
-                "smoothstep(-10, -2, days) * (1 - smoothstep(sweep - 4, sweep + 3, days))", "if (path) return 0.8;", "0.6 * edge * (1 - 0.9 * track)", "saturate(0.42 + 0.33 * junction + 0.25 * smoothstep(0.03, 0.07, abs(grade)))",
+                "smoothstep(-10, -2, days) * (1 - smoothstep(sweep - 4, sweep + 3, days))", "if (path) return 0.8;", "0.6 * edge * (1 - 0.9 * track)", "saturate(0.55 + 0.3 * junction + 0.25 * smoothstep(0.03, 0.07, abs(grade)))",
                 "lerp(lane * (1 - 0.8 * track), 1, edge)", "(0.55 + 0.3 * junction + 0.3 * smoothstep(0.03, 0.07, abs(grade))) * lerp(0.35, 1, dirt) * (1 - 0.3 * track)", "wcls > 2.5 ? 0.8 : wcls > 1.5 ? 0.95 : wcls > 0.5 ? 1 : !paved ? 0.3 : town ? 0.85 : 0.5",
                 $"kerbed || saltedRoad ? {N(RoadGrit.SweepFirst)} : {N(RoadGrit.SweepLast)}", "1 - smoothstep(0.1, 0.9, i.halfW - side)",
             }) StringAssert.Contains(part, s);
