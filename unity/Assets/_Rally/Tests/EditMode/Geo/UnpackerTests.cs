@@ -21,7 +21,7 @@ namespace Rally.Tests.Geo
         /// <summary>The worker's own code in a node process; answers while Post waits.</summary>
         sealed class Node : Unpacker.IPort, IDisposable
         {
-            [Serializable] sealed class Reply { public int id = 0, ok = 0; public double ms = 0; public string b64 = null, error = null; }
+            [Serializable] sealed class Line { public int id = 0, ok = 0; public double ms = 0; public string b64 = null, error = null; }
             readonly Process p;
             public readonly Dictionary<string, int> Jobs = new Dictionary<string, int>();
             public double Ms;
@@ -37,11 +37,10 @@ namespace Rally.Tests.Geo
                 p.StandardInput.WriteLine("{\"id\":" + id + ",\"op\":\"" + op + "\",\"a\":[" + string.Join(",", Array.ConvertAll(a, x => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture)))
                     + "],\"b64\":\"" + (length > 0 ? Convert.ToBase64String(bytes, from, length) : "") + "\"}");
                 p.StandardInput.Flush();
-                var r = JsonUtility.FromJson<Reply>(p.StandardOutput.ReadLine());
+                var r = JsonUtility.FromJson<Line>(p.StandardOutput.ReadLine());
                 Ms += r.ms;
-                Reply(r.id, r.ok != 0, string.IsNullOrEmpty(r.b64) ? null : Convert.FromBase64String(r.b64), r.error);
+                UnpackerTests.Reply(r.id, r.ok != 0, string.IsNullOrEmpty(r.b64) ? null : Convert.FromBase64String(r.b64), r.error);
             }
-            static void Reply(int id, bool ok, byte[] bytes, string error) => UnpackerTests.Reply(id, ok, bytes, error);
             public void Dispose() { try { p.StandardInput.Close(); if (!p.WaitForExit(3000)) p.Kill(); } catch { } p.Dispose(); }
         }
 
