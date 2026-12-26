@@ -470,6 +470,14 @@ namespace Rally.Gameplay
             return true;
         }
 
+        /// <summary>The time card was closed (or restarted from): the race's box goes at once, not after <see cref="RaceResultSeconds"/>.</summary>
+        void HideRaceResult()
+        {
+            if (raceResultUntil <= 0f) return;
+            raceResultUntil = 0f;
+            Hud?.ShowRace(null, null);
+        }
+
         /// <summary>
         /// The result table: by time, DNF last, one line each ("1 OLA 4:12.30", "2 YOU 4:15.00", "3 KARI ~4:20.10", "4 NILS DNF"),
         /// and the player's place. Pure, for tests.
