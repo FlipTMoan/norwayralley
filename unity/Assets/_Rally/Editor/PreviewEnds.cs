@@ -24,7 +24,7 @@ namespace Rally.Editor
     {
         static bool endSurvey;
         static int endShots = 10;
-        const float EndSurveyM = 1200f;
+        const float EndSurveyM = 600f;   // a town within 1200 m takes a quarter of an hour
 
         static void EndSurveyArgs(string[] args)
         {
