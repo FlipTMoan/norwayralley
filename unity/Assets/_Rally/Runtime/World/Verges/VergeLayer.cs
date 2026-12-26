@@ -303,6 +303,8 @@ namespace Rally.World
                 if (box.Centre.x > b.MinE && box.Centre.x < b.MaxE && box.Centre.y > b.MinN && box.Centre.y < b.MaxN) output.Add(box);
         }
 
+        public bool Paved(Utm33 p) => world.Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out _);
+
         public void Dispose() { if (trees.IsCreated) trees.Dispose(); }
     }
 }

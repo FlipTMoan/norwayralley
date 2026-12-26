@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using Rally.World;
 using Unity.Collections;
@@ -34,7 +35,7 @@ namespace Rally.Tests.World
         const int Res = 32, N = 65;   // 512 m: 32 cover cells of 16 m, a 65 × 65 height / mask grid of 8 m
 
         /// <summary>A flat 512 m wood of one stand, scattered at its full density: the trees, and the share of the ground under their crowns.</summary>
-        static (TreeInstance[] trees, float cover) Wood(int species, float crown, float topM, float height, float treeLine, bool road = false, TreeBlock[] blocks = null)
+        static (TreeInstance[] trees, float cover) Wood(int species, float crown, float topM, float height, float treeLine, bool road = false, TreeBlock[] blocks = null, List<PathMask.Line> paths = null)
         {
             var cover = new NativeArray<Color32>(Res * Res, Allocator.TempJob);
             var heights = new NativeArray<float>(N * N, Allocator.TempJob);
@@ -47,11 +48,12 @@ namespace Rally.Tests.World
             for (int k = 0; k < cover.Length; k++) cover[k] = new Color32((byte)(species * 64 + hcode), (byte)math.round(crown * 255), LandcoverSplat.Forest * LandcoverSplat.ClassStep, a);
             for (int k = 0; k < heights.Length; k++) heights[k] = height;
             if (road) for (int j = 0; j < N; j++) mask[j * N + 32] = 255;   // the column at x = 256 m
+            var bits = new NativeArray<uint>(PathMask.Words, Allocator.TempJob); if (paths != null) PathMask.Fill(bits, paths);
             new ScatterJob
             {
                 Res = Res, N = N, Capacity = outp.Length, CellM = 8f, CoverCell = 16f, Density = 1f, TreeLine = treeLine, SnowLine = 2200f, Scale = 1f, Seed = 7,
-                Cover = cover, Heights = heights, Mask = mask, Out = outp, Count = count, Blocks = runs,
-            }.Run();
+                Cover = cover, Heights = heights, Mask = mask, Out = outp, Count = count, Blocks = runs, Paths = paths != null ? bits : default,
+            }.Run(); bits.Dispose();
             var trees = outp.GetSubArray(0, count[0]).ToArray();
             if (blocks != null) runs.CopyTo(blocks);
             cover.Dispose(); heights.Dispose(); mask.Dispose(); outp.Dispose(); count.Dispose(); runs.Dispose();
@@ -65,6 +67,17 @@ namespace Rally.Tests.World
             }
             int n = 0; foreach (bool h in hit) if (h) n++;
             return (trees, n / (512f * 512f));
+        }
+
+        /// <summary>A cycle path drawn through a wood had trees in the middle of it: the road mask's 8 m cells miss a strip 3 m wide (26 Dec 2026).</summary>
+        [Test]
+        public void NoTreesOnAPathThroughAWood()
+        {
+            float2 a = new float2(-20, 130), b = new float2(540, 330);
+            var path = new List<PathMask.Line> { new PathMask.Line { Points = new List<float2> { a, math.lerp(a, b, 0.4f), b }, Width = 3f } };
+            int On(TreeInstance[] trees, float within) { int n = 0; foreach (var t in trees) { float2 d = math.normalize(b - a), v = t.Pos.xz - a; if (math.abs(v.x * d.y - v.y * d.x) < within) n++; } return n; }
+            var before = Wood(LandcoverSplat.SpeciesSpruce, 0.75f, 18f, 200f, 1050f).trees; var after = Wood(LandcoverSplat.SpeciesSpruce, 0.75f, 18f, 200f, 1050f, paths: path).trees;
+            Assert.Greater(On(before, 1.5f), 10); Assert.AreEqual(0, On(after, 1.6f)); Assert.Greater(after.Length, before.Length * 0.97f, "the wood beside it stays");
         }
 
         [TestCase(LandcoverSplat.SpeciesSpruce, 0.75f, 18f, 200f)]
