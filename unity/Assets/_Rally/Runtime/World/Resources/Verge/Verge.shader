@@ -158,8 +158,9 @@ Shader "Rally/Verge"
             // strip, where the grass stands thin on gravel.
             if (_NatureLess < 1.5)
             {
-                float blade = floor(i.uv.x * 384), foot = Hash21(float2(blade, i.color.r * 57.3)), end = i.uv.x < 0.5 && i.uv.y > 0.875 ? smoothstep(0.15, 0.5, abs(cp.x)) : 0;
-                if (i.uv.z < 0.4 * foot * foot || Hash21(float2(blade, i.color.g * 91.7)) < 0.85 * end) alpha = 0;
+                float blade = floor(i.uv.x * 384), clump = round(i.color.r * 255) + round(i.color.g * 255) * 0.37,   // (whole steps: the interpolated tint differs from pixel to pixel and dotted the blades)
+                      foot = Hash21(float2(blade, clump)), end = i.uv.x < 0.5 && i.uv.y > 0.875 ? smoothstep(0.15, 0.5, abs(cp.x)) : 0;
+                if (i.uv.z < 0.4 * foot * foot || Hash21(float2(blade, clump + 7.3)) < 0.85 * end) alpha = 0;
             }
             clip(alpha - _Cutoff);
         }
