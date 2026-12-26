@@ -2837,7 +2837,7 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
 
 ### Trains by the timetable (2026-12-26, `World/Trains/`, `tasks/plan_20261226_trains.md`)
 
-- **Tables** (`Resources/Trains`, bake/README.md): `Timetable.bytes` (`TrainTable`) and `Lines.bytes` (`RailLines`: 4,176 km of track in 2,030 links with heights, 1,036 level crossings). A **state** is link * 2 + direction;
+- **Tables** (`Resources/Trains`, bake/README.md): `Timetable.bytes` (`TrainTable`) and `Lines.bytes` (`RailLines`: 4,260 km of track in 2,255 links with heights, 1,036 level crossings). A **state** is link * 2 + direction;
   a pattern's way is a `TrainLeg` per run without turning (Sørtoget turns at Kristiansand).
 - **Time**: `OsloTime.ToLocal(Sky.Utc)`; Sundays and public holidays run the Sunday timetable. A train at its last station goes on as the next one out from the same track if its kind of train fits (`TrainClock.Day`), else it
   stands 5 minutes; one that starts stands there 10 minutes before (less when another train needs the track).
@@ -2849,6 +2849,8 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
 - **Tracks** (`Roads/RailTracks`): a way of OSM that `RailLines.Carries` gets the table's height for its bed (`RibbonMesh.AreaSurfaceY`, still pulled to a road it crosses), a deck with piers over its bridges (no pier on a road)
   and a mouth at its tunnels; sidings, crossovers and dense tiles are drawn when trains use them. Other railways are as before.
 - **Level crossings** (`Roads/LevelCrossings`): put among the tile's signal plants by `PlaceSignals`; the plant is dark until a train comes. A crossing NVDB has registered keeps its own lamps.
+- **Sound** (`Traffic/TrainPass`, `Core/TrainNoise`, through `MoreOutside` to `OutsideChoir`): heard whole with the engine off, faintly beside an idling one. The nearest point of the train sounds; loudness by distance, speed
+  and length, dull from afar, the tone falls as it goes by. Electric sets are steel wheels, a Di 4 its engine and rail joints; a crossing's bell rings within 160 m until the barriers are down. To listen: `RALLY_TRAIN_WAV=<file>` with `TrainPassTests`.
 - **Budget**: within 2 % of the frame (0.3 ms of 60 frames a second); not measured yet. `GameController.TrainLimits` by DETAIL RANGE and QUALITY's step (AUTO goes down the same ladder). Far cars are 60–420 triangles, near ones
   250–1,300; one draw call a car, near cars within the shadow distance one more per cascade.
 
@@ -2865,7 +2867,7 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
 
   Barriers are drawn to 600 m, on phones 250 m. The places of all trains are looked up twice a second (0.2–0.3 ms on a PC), those near every frame; a car's mesh and about a kilometre of track are made a frame.
 - **Not done**: freight trains, catenary, doors that open, platforms; a few trains a day still meet on a single line (counted by the baker, `dispatch`).
-- Links: `&trains=0`, `&trains=<seconds>` (the next train here passes then). Tests: `TrainTests`.
+- Links: `&trains=0`, `&trains=<seconds>` (the next train here passes then). Tests: `TrainTests`, `TrainPassTests`.
 
 ### Trout (2026-12-23, `tasks/plan_20261223_wind_and_trout.md`)
 

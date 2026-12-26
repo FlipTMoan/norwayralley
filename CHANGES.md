@@ -17,7 +17,8 @@ Not published yet.
 - **Level crossings**: lamps flash 38 s before a train, the barriers are down 23 s before it and go up behind it. The traffic stops, and LEARNER brakes. What stands there is OpenStreetMap's; where it does not say, public
   roads get half barriers. A train is solid.
 - A 31 m² garage that stands on Bergensbanen in the map (near Dale) is left out.
-- You hear a train pass and a crossing's bell. A click on a train shows its line, where it runs and the next stop.
+- Owner: "Make sure trains ... make sound when engine is off". With the engine off you hear a train come, pass and go, and a crossing's bell close by; beside a running engine only faintly.
+- A click on a train shows its line, where it runs and the next stop.
 - `&trains=0` leaves them out; `&trains=30` moves the timetable so that the next train on the nearest track passes in 30 seconds.
 
 ## 2026-12-26 — Unity: no trees through bridges
