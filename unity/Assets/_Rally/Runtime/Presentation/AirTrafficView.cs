@@ -231,6 +231,34 @@ namespace Rally.Presentation
             mesh.SetUVs(1, uv1, 0, n, keep);
         }
 
+        /// <summary>The planes heard at <paramref name="ear"/> (world), each from where it was when its sound left it (<see cref="AirSound"/>).</summary>
+        public void Gather(float3 ear, System.Collections.Generic.List<OutsideVoice> into)
+        {
+            if (mesh == null || sky == null || go == null || !go.activeSelf) return;
+            double t = AirTraffic.Seconds(sky.Utc);
+            var eyeUtm = FloatingOrigin.ToUtm(ear); Vector3 eye = ear;
+            for (int p = 0; p < count + moveCount; p++)
+            {
+                bool high = p < count; int j = p - count;
+                bool At(double when, out float3 w)
+                {
+                    Utm33 at; float alt; w = default;
+                    if (high) { if (!AirTraffic.Pose(flights[p], when, out at, out alt, out _, out _)) return false; }
+                    else if (!AirportTraffic.Pose(moves[j], moves[j].Kind == MoveKind.Arrival ? flowArr : flowDep, when, out at, out alt, out _, out _, out _, out _)) return false;
+                    w = World(at, alt, eyeUtm, eye); return true;
+                }
+                if (!At(t, out var now) || math.distance(now, ear) > AirSound.Reach + 4000f) continue;
+                double left = t - AirSound.Delay(math.distance(now, ear));
+                if (!At(left, out var w)) continue;
+                left = t - AirSound.Delay(math.distance(w, ear));   // once more: the plane was nearer or farther then
+                if (!At(left, out w) || !At(left - 0.5, out var before)) continue;
+                float d = math.distance(w, ear);
+                float level = AirSound.Level(d, high ? 0.6f : moves[j].Kind == MoveKind.Arrival ? 0.5f : 1f);
+                if (level <= 0f) continue;
+                into.Add(new OutsideVoice { Id = high ? flights[p].Seed : 1UL << 40 | moves[j].Seed, Kind = OutsideKind.Jet, At = w, Level = level, Bright = AirSound.Bright(d), Pitch = AirSound.Pitch((math.distance(before, ear) - d) / 0.5f) });
+            }
+        }
+
         /// <summary>A UTM point at a height as a world position, lowered by the earth's curve from the eye (d²/2R).</summary>
         static Vector3 World(Utm33 at, float alt, Utm33 eyeUtm, Vector3 eye)
         {
