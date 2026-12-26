@@ -284,7 +284,7 @@ namespace Rally.Gameplay
             int n = raceOn && !InRoom ? math.min(raceCount, OpponentsMax) : 0;
             if (n == 0 || stage == null || carFiles == null) return true;
             bool all = true;
-            foreach (int i in Roster.Pick(RaceSeed(stage), n)) if (Roster.All[i].Car != CarKind.Buggy) all &= WantCar(Roster.All[i].Car);
+            foreach (int i in Roster.Pick(RaceSeed(stage), n, raceSkill)) if (Roster.All[i].Car != CarKind.Buggy) all &= WantCar(Roster.All[i].Car);
             return all;
         }
 
@@ -363,7 +363,7 @@ namespace Rally.Gameplay
             SeePeople(cars[near].Path);   // GameController.People.cs: the AI drivers pass cyclists and pedestrians like slow cars
             race.LearnerPlayer = car.Learner != null;   // no blocking against a learner
             if (Time.timeScale > 0f)   // the help screen pauses the game: no step (CarSim must not see dt 0)
-                race.Step(math.min(0.05f, math.max(1e-4f, dt)), world, stage, player, true, i => oppPhysics[i], !racing && flow.Phase != Phase.Finished);   // the player's car's step (CarController); a retired player's rivals race on
+                race.Frame(math.max(1e-4f, dt), world, stage, player, true, i => oppPhysics[i], !racing && flow.Phase != Phase.Finished);   // the player's car's step (CarController); a retired player's rivals race on
             if (racing) CheckOpponentRedLights();
             for (int i = 0; i < cars.Length; i++)   // stuck: RECOVER out of view and more than 60 m away (plan §3.7), 5 s as for the player
             {
@@ -649,7 +649,7 @@ namespace Rally.Gameplay
                 {
                     // Drive what is drawn.
                     race.Cars[i] = c = new OpponentCar(kinds[pick], stage, (ulong)(i + 1) * 0x9E37ul);
-                    c.Path.Skill = Roster.GripUse(skill, who.Pace);
+                    c.Path.Skill = Roster.GripUse(skill, who.Pace); c.Path.Attack = Roster.AttackOf(skill);
                     c.Path.Margin = who.Aggression > 0.5f ? 0.3f : 0.5f;
                 }
                 // The corridor from the drawn road where the graph knows it (NVDB width), the surface from the drawn road; the stage's

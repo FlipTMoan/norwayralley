@@ -39,6 +39,8 @@ namespace Rally.Opponents
         public WinterRoad Winter;
         /// <summary>Share of the grip limit the profile asks for (plan §2.3: NORMAL 0.86–0.93).</summary>
         public float Skill = 0.9f;
+        /// <summary>0: with something in hand. 1 (HARD): brakes later and takes crests faster (<see cref="SpeedProfile.BrakeUse"/>, <see cref="SpeedProfile.CrestUse"/>).</summary>
+        public float Attack;
         /// <summary>Kept from the road's edge, beyond the car's half width (m; plan §3.2).</summary>
         public float Margin = 0.5f;
 
