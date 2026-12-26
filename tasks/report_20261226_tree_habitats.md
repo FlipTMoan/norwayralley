@@ -25,3 +25,17 @@ Checked by a second round of searches (summaries again):
 From general knowledge still, NO source found: the narrow mountain form of spruce, less aspen on wet ground, more rowan by houses.
 Not yet in: black alder (coast to Trøndelag, seldom over 300 m), hazel (to 500-600 m, coast to Steigen), elm (to Beiarn), lime, beech, bird cherry, sitka, larch: groups 2 to 4.
 Maps: `TreeHabitat` on the climate grid with real heights, one per kind (plantkinds-runs/map/maps.jpg).
+
+# Group 2: low plants of woods, heaths and bogs (World/GroundHabitat, rule and tests only, not in the game)
+
+The plants are drawn already (verge layer: heather, crowberry, bilberry, lichen, fern, juniper, willow, dwarf birch, cotton grass). What is wrong is where: `VergeRules.Floor` goes by the forest map's
+species alone (35 % reindeer lichen in every pine wood) and open heath has no plants beyond 12 m from the road. Read as search summaries, not page by page; the shares are ESTIMATES.
+
+| Plant | What the sources say | Source |
+|---|---|---|
+| Reindeer lichens | Poor ground in the mountains and in open conifer woods, pine above all; also strong in the coast heath. Plants of lichen pine woods lean to the inland and the east (said of their fungi) | snl.no/reinlav; NINA report 1042 |
+| Bilberry | The commonest forest type of Norway, 23 % of the forest; spruce leads it, pine and downy birch outside the spruce's range | snl.no/blåbærskog |
+| Heather, coast heath | A belt along the coast from Hvaler to Lofoten, most in the outermost section (O3); needs grazing and burning | NIBIO (kudos.dfo.no), Geonorge product sheet |
+| Dwarf birch | Most of the country, on bogs in the lowland and on firm ground in the mountains; less common outermost on the south-west coast; also in the willow thickets | snl.no/dvergbjørk, snl.no/Planteliv_i_Norge |
+
+No source found, general knowledge: height limits of bilberry, crowberry, juniper and willow; crowberry's larger share in the north; heather 300 m as the coast heath's upper limit.
