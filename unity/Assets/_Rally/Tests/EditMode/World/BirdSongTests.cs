@@ -329,7 +329,7 @@ namespace Rally.Tests.World
                 Assert.AreEqual(0, choir.Clips, "nothing is held on the drive");
                 choir.Near = true; most = 0;
                 Run(1f, 60f);
-                Assert.That(most, Is.InRange(1, BirdChoir.NearMaxVoices)); Assert.LessOrEqual(choir.Clips, BirdChoir.NearMaxClips);
+                Assert.That(most, Is.InRange(1, BirdChoir.NearChorusVoices)); Assert.LessOrEqual(choir.Clips, BirdChoir.NearChorusClips);
             }
             finally { choir.Dispose(); layer.Dispose(); }
         }
