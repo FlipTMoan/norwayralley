@@ -154,14 +154,17 @@ namespace Rally.World
                 {
                     int a = Links[i].First + k; linkOf[a] = i;
                     if (k + 1 == Links[i].Count) break;
-                    double2 p = Point(a), q = Point(a + 1); int n = (int)(math.distance(p, q) / 8) + 1; long was = long.MinValue;
-                    for (int j = 0; j <= n; j++)
+                    // every cell within 2 m of the segment, by the boxes of pieces of it (a cell it only cuts a corner of counts too)
+                    double2 p = Point(a), q = Point(a + 1); int n = (int)(math.distance(p, q) / 64) + 1;
+                    for (int j = 0; j < n; j++)
                     {
-                        var c = math.lerp(p, q, (double)j / n); long key = Key((int)math.floor(c.x / Cell), (int)math.floor(c.y / Cell));
-                        if (key == was) continue;
-                        was = key;
-                        if (!cells.TryGetValue(key, out var l)) cells[key] = l = new List<int>(8);
-                        if (l.Count == 0 || l[l.Count - 1] != a) l.Add(a);
+                        double2 c = math.lerp(p, q, (double)j / n), f = math.lerp(p, q, (j + 1.0) / n), lo = math.min(c, f) - 2, hi = math.max(c, f) + 2;
+                        for (int x = (int)math.floor(lo.x / Cell); x <= (int)math.floor(hi.x / Cell); x++)
+                            for (int y = (int)math.floor(lo.y / Cell); y <= (int)math.floor(hi.y / Cell); y++)
+                            {
+                                long key = Key(x, y); if (!cells.TryGetValue(key, out var l)) cells[key] = l = new List<int>(8);
+                                if (l.Count == 0 || l[l.Count - 1] != a) l.Add(a);
+                            }
                     }
                 }
         }
