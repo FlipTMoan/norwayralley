@@ -1155,12 +1155,18 @@ namespace Rally.Gameplay
                 RallyLog.Info($"overlay: {key} areas: {RibbonMesh.LastAreas} car parks and squares drawn, {RibbonMesh.LastAreasSkipped} left out (too big or reaching past the tile's roads), {areasDropped} over the dense-tile budget; {RibbonMesh.LastLineParts} path / railway-bed polygons from {lineAreas?.Count ?? 0} lines ({lineMetres / 1000:0.0} km{(lineAreas == null && lineMetres > 0 ? ", too many: left out" : "")}); "
                     + FormattableString.Invariant($"areas {RibbonMesh.LastAreaMs:0} ms (longest {RibbonMesh.LastAreaMaxMs:0.0}), paths and beds {RibbonMesh.LastLineMs:0} ms (longest {RibbonMesh.LastLineMaxMs:0.0}); vertices {RibbonMesh.LastAreaVerts} + {RibbonMesh.LastLineVerts}"));
             // The rails and the kerbs before the swap, in steps: the old ribbon stays until everything of the new one is made.
-            Mesh rails = null, kerbs = null;
+            Mesh kerbs = null; var rails = new List<Mesh>();
             if (mesh != null)
             {
                 yield return null;
                 tp = FrameProbe.Start();
-                rails = RailsOf(key, od?.Roads?.Rails);
+                for (var rs = RailSteps(key, od?.Roads?.Rails, rails); rs.MoveNext();)
+                {
+                    FrameProbe.Stop(".rb.rails", tp);
+                    yield return null;
+                    if (world == null || !world.Tiles.ContainsKey(key)) { Destroy(mesh); foreach (var m in rails) Destroy(m); yield break; }
+                    tp = FrameProbe.Start();
+                }
                 FrameProbe.Stop(".rb.rails", tp);
                 for (var ks = KerbMesh.BuildSteps(lines, key.Origin, key.Bounds, (p, way) => KerbMesh.OpenAt(roads, roads, p, way), (m, metres) => { kerbs = m; KerbsMade(key, m, metres); }); ;)
                 {
@@ -1170,7 +1176,8 @@ namespace Rally.Gameplay
                     if (!more) break;
                     yield return null;
                     if (world != null && world.Tiles.ContainsKey(key)) continue;
-                    foreach (var m in new[] { mesh, rails, kerbs }) if (m != null) Destroy(m);
+                    foreach (var m in new[] { mesh, kerbs }) if (m != null) Destroy(m);
+                    foreach (var m in rails) Destroy(m);
                     yield break;
                 }
             }
@@ -1182,7 +1189,7 @@ namespace Rally.Gameplay
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterials = new[] { TarmacMaterial, GravelMaterial };
             ribbons[key] = go;
-            AddToRibbon(go, "Tracks", rails);
+            foreach (var m in rails) AddToRibbon(go, "Tracks", m);
             AddToRibbon(go, "Kerbs", kerbs);
             tp = FrameProbe.Start();
             SetRoadside(key, go, lines, limits != null ? p => SignPlacement.KmhAt(limits, new Utm33(p.x, p.y)) : (Func<double2, int>)null);   // GameController.RoadsideWinter.cs: snow poles and banks
@@ -1191,14 +1198,28 @@ namespace Rally.Gameplay
             trains?.Changed();   // GameController.Trains.cs: the tracks' heights again
         }
 
-        /// <summary>The tile's tracks (RailMesh: rails in the streets, on their beds, across level crossings); null without any.</summary>
-        Mesh RailsOf(TileKey key, List<RoadWay> rails)
+        /// <summary>The tile's tracks (RailMesh: rails in the streets, on their beds, across level crossings, on the trains' bridges), a kilometre or so of them a frame.</summary>
+        System.Collections.IEnumerator RailSteps(TileKey key, List<RoadWay> rails, List<Mesh> into)
         {
-            if (rails == null || rails.Count == 0 || roads == null) return null;
-            var mesh = RailMesh.Build(rails, key.Origin, key.Bounds, (double2 p, out bool street) => RailMesh.SurfaceY(roads, p, out street), out float metres,
-                p => world.BaseHeightAt(new Utm33(p.x, p.y)), p => !roads.Nearest(new Utm33(p.x, p.y), 16, RoadLayer.Ground, out var q) || q.Distance > q.Half + 2.5);
+            if (rails == null || rails.Count == 0 || roads == null) yield break;
+            const double PerStep = 1200; var step = new List<RoadWay>(); double inStep = 0, all = 0; float metres = 0; bool first = true;
+            foreach (var w in rails) if (RailMesh.Drawn(w)) all += RailMesh.MetresIn(w, key.Bounds);
+            for (int i = 0; i <= rails.Count; i++)
+            {
+                if (i < rails.Count) { double m = RailMesh.MetresIn(rails[i], key.Bounds); if (m > 0) { step.Add(rails[i]); inStep += m; } if (inStep < PerStep && i + 1 < rails.Count) continue; if (i + 1 < rails.Count) { Make(); yield return null; } }
+                else Make();
+            }
             RallyLog.Info(FormattableString.Invariant($"overlay: {key} tracks: {metres:0} m ({rails.Count} track ways)"));
-            return mesh;
+
+            void Make()
+            {
+                if (step.Count == 0 && !first) return;
+                if (step.Count == 0) step.Add(rails[0]);   // (a tunnel's mouth may stand where none of its track is drawn)
+                var mesh = RailMesh.Build(step, key.Origin, key.Bounds, (double2 p, out bool street) => RailMesh.SurfaceY(roads, p, out street), out float done,
+                    p => world.BaseHeightAt(new Utm33(p.x, p.y)), p => !roads.Nearest(new Utm33(p.x, p.y), 16, RoadLayer.Ground, out var q) || q.Distance > q.Half + 2.5, all, first);
+                if (mesh != null) into.Add(mesh);
+                metres += done; first = false; step.Clear(); inStep = 0;
+            }
         }
 
         /// <summary>The tile's kerbs along town streets are made (KerbMesh, owner 2026-12-17).</summary>

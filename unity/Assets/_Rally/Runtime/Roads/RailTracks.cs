@@ -17,7 +17,8 @@ namespace Rally.Roads
     {
         static RailLines lines; static readonly Dictionary<long, bool> carries = new Dictionary<long, bool>(LongKeys.Comparer);
         /// <summary>The table in use; set once when the game's world is made.</summary>
-        public static RailLines Lines { get => lines; set { lines = value; carries.Clear(); } }
+        public static RailLines Lines { get => lines; set { lines = value; carries.Clear(); onGround.Clear(); } }
+        static readonly Dictionary<long, List<List<double2>>> onGround = new Dictionary<long, List<List<double2>>>(LongKeys.Comparer);
 
         /// <summary>The bed's drawn top over the table's height (as every paved area and strip over its ground).</summary>
         public static float Top => RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, 1);
@@ -72,6 +73,8 @@ namespace Rally.Roads
         /// <summary>The stretches of a train's way that lie on the ground: where the table has no bridge and no tunnel (a line built after the ground model runs under or over it).</summary>
         public static List<List<double2>> OnGround(RoadWay w)
         {
+            if (onGround.TryGetValue(w.Id, out var known)) return known;   // (asked for the bed, the trees and the verges of every tile the way runs through)
+            if (onGround.Count > 1500) onGround.Clear();
             var parts = new List<List<double2>>(); List<double2> now = null; double2 was = default; bool cut = false;
             var pts = Fine(w, 4);
             for (int i = 0; i + 1 < pts.Count; i++)
@@ -82,7 +85,7 @@ namespace Rally.Roads
                 now.Add(pts[i + 1]); was = pts[i + 1];
             }
             if (!cut) { parts.Clear(); var all = new List<double2>(w.Nodes.Count); foreach (var n in w.Nodes) all.Add(new double2(n.E, n.N)); parts.Add(all); }
-            return parts;
+            return onGround[w.Id] = parts;
         }
 
         // ---- bridges ------------------------------------------------------------------------------------------------------------------

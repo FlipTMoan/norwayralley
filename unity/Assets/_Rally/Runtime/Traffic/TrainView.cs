@@ -41,7 +41,7 @@ namespace Rally.Traffic
         readonly Dictionary<TrainConsist, string[]> keys = new Dictionary<TrainConsist, string[]>();
         readonly Transform root; readonly Material material; readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
         static readonly int EndsId = Shader.PropertyToID("_Ends"), PlainId = Shader.PropertyToID("_Plain");
-        DateTime was; double2 searchedAt; float nextSearch; bool plainWas;
+        int made; DateTime was; double2 searchedAt; float nextSearch; bool plainWas;
 
         public TrainView(TrainClock clock, Transform parent)
         {
@@ -86,7 +86,7 @@ namespace Rally.Traffic
         /// <summary>Moves the trains to where they are at a local moment.</summary>
         public void Update(DateTime local, float3 eye)
         {
-            Boxes.Clear();
+            Boxes.Clear(); made = 0;
             var u = FloatingOrigin.ToUtm(eye); var here = new double2(u.E, u.N);
             bool look = Time.unscaledTime >= nextSearch || math.abs((local - was).TotalSeconds) > 5 || math.distance(here, searchedAt) > 200;
             if (look) { Clock.Near(local, here, SearchM, Around); searchedAt = here; nextSearch = Time.unscaledTime + 0.5f; }
@@ -133,8 +133,9 @@ namespace Rally.Traffic
                         var wa = FloatingOrigin.ToWorld(new Utm33(a.x, a.y), ya); var wb = FloatingOrigin.ToWorld(new Utm33(b.x, b.y), yb); var d = math.normalize(wa - wb);
                         var at = wb + d * car.Rear; float far = math.distance(at, eye);
                         s.Go.transform.SetPositionAndRotation(at, Quaternion.LookRotation(d, Vector3.up));
-                        Dress(s, consist, c, far);
+                        bool ready = Dress(s, consist, c, far);
                         Boxes.Add(new TrainBox { Middle = at, Forward = math.normalizesafe(d.xz, new float2(0, 1)), HalfLength = car.Length * 0.5f, HalfWidth = 1.5f, Speed = n.Pose.V, Train = index });
+                        on = ready;
                     }
                 }
                 if (s.Go.activeSelf != on) s.Go.SetActive(on);
@@ -150,20 +151,23 @@ namespace Rally.Traffic
             return true;
         }
 
-        void Dress(CarSlot s, TrainConsist consist, int c, float far)
+        /// <summary>The car's mesh, shadow and lamps; false while its mesh waits (one is made a frame).</summary>
+        bool Dress(CarSlot s, TrainConsist consist, int c, float far)
         {
             if (!keys.TryGetValue(consist, out var k)) { keys[consist] = k = new string[consist.Cars.Length * 2]; for (int i = 0; i < k.Length; i++) k[i] = TrainMesh.Key(consist.Cars[i / 2], i % 2); }
             // (a little hysteresis: no flicker at the limit)
             bool near = far < NearM * (s.Key == k[c * 2] ? 1.1f : 1f); var key = k[c * 2 + (near ? 0 : 1)];
             if (s.Key != key)
             {
-                if (!meshes.TryGetValue(key, out var m)) { m = TrainMesh.Build(consist.Cars[c], near ? TrainMesh.Near : TrainMesh.Far); if (!Application.isEditor) m.UploadMeshData(true); meshes[key] = m; }
+                if (!meshes.TryGetValue(key, out var m) && made > 0) return s.Key == k[c * 2] || s.Key == k[c * 2 + 1];   // until then as it was, or not there
+                if (m == null) { made++; m = TrainMesh.Build(consist.Cars[c], near ? TrainMesh.Near : TrainMesh.Far); if (!Application.isEditor) m.UploadMeshData(true); meshes[key] = m; }
                 s.Filter.sharedMesh = m; s.Key = key;
             }
             bool shadow = far < ShadowM; if (s.Shadow != shadow) { s.Shadow = shadow; s.Renderer.shadowCastingMode = shadow ? ShadowCastingMode.On : ShadowCastingMode.Off; }
             // white lamps in front, red behind; none between two sets
             var ends = new float4(c == 0 ? 1 : 0, c == consist.Cars.Length - 1 ? -1 : 0, 1, 0.22f);
             if (math.any(ends != s.Ends)) { s.Ends = ends; block.SetVector(EndsId, ends); s.Renderer.SetPropertyBlock(block); }
+            return true;
         }
 
         public void Dispose()

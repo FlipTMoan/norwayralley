@@ -16,6 +16,9 @@ namespace Rally.World
         readonly GameObject root = new GameObject("Train sound");
         AudioSource roll, beat, diesel, bell; float level, pitch = 1f, pan, bellLevel;
 
+        /// <summary>Made with the world, while it loads.</summary>
+        public TrainSound() { roll = Voice("Roll", RollSamples()); beat = Voice("Beat", BeatSamples()); }
+
         /// <summary>How loud (0..1) a train is at a distance (m from its nearest car) and speed (m/s). Pure.</summary>
         public static float Level(float distance, float speed) => speed < 0.3f ? 0f : math.saturate(math.pow(math.saturate(speed / 38f), 0.8f)) / (1f + math.pow(math.max(0f, distance - 6f) / 28f, 1.6f));
 
@@ -73,7 +76,7 @@ namespace Rally.World
         /// <summary>Every frame: the loudest train (its nearest car's distance, speed, how fast it comes nearer in m/s, −1 left to 1 right, diesel), and the nearest ringing crossing's distance (infinite: none).</summary>
         public void Update(float distance, float speed, float closing, float side, bool isDiesel, float bellDistance, float outside, float dt)
         {
-            float want = Level(distance, speed) * outside; if (want > 0.004f && roll == null) { roll = Voice("Roll", RollSamples()); beat = Voice("Beat", BeatSamples()); }
+            float want = Level(distance, speed) * outside;
             if (isDiesel && distance < 200f && diesel == null) diesel = Voice("Diesel", DieselSamples());
             float k = 1f - math.exp(-dt / 0.12f); level = math.lerp(level, want, k); pan = math.lerp(pan, math.clamp(side, -0.85f, 0.85f), k);
             pitch = math.lerp(pitch, (0.72f + 0.4f * math.saturate(speed / 45f)) * (1f + math.clamp(closing, -70f, 70f) / 343f), k);

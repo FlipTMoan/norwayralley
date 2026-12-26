@@ -79,7 +79,7 @@ namespace Rally.Roads
         /// The tile's tracks (metres from <paramref name="origin"/>, heights absolute), or null when none lies on a drawn surface in
         /// <paramref name="own"/>. <paramref name="metres"/>: track drawn.
         /// </summary>
-        public static Mesh Build(List<RoadWay> rails, Utm33 origin, Bounds25833 own, SurfaceFn surfaceY, out float metres, Func<double2, float> ground = null, Func<double2, bool> clear = null)
+        public static Mesh Build(List<RoadWay> rails, Utm33 origin, Bounds25833 own, SurfaceFn surfaceY, out float metres, Func<double2, float> ground = null, Func<double2, bool> clear = null, double? trackInTile = null, bool mouths = true)
         {
             metres = 0;
             if (rails == null || rails.Count == 0) return null;
@@ -87,8 +87,8 @@ namespace Rally.Roads
             double2 o = new double2(origin.E, origin.N);
             // Sleepers only where the tile has little track (a line through the countryside): a station's or yard's tens of kilometres of
             // sleepers cost Oslo ~150 MB of wasm heap (measured 2026-12-11); there the bed and rails are drawn without them.
-            double trackHere = 0;
-            foreach (var w in rails)
+            double trackHere = trackInTile ?? 0;
+            if (trackInTile == null) foreach (var w in rails)
                 if (w.Nodes != null && Drawn(w))
                     for (int i = 0; i + 1 < w.Nodes.Count; i++)
                     {
@@ -167,8 +167,15 @@ namespace Rally.Roads
                     along += len;
                 }
             }
-            RailTracks.Mouths(b, o, own);
+            if (mouths) RailTracks.Mouths(b, o, own);
             return b.V.Count == 0 ? null : BridgeMesh.ToMesh(b, null, "Tracks");
+        }
+
+        /// <summary>The metres of a way's track in a box (segments by their middle).</summary>
+        public static double MetresIn(RoadWay w, Bounds25833 own)
+        {
+            double m = 0; if (w.Nodes != null) for (int i = 0; i + 1 < w.Nodes.Count; i++) { double2 p0 = new double2(w.Nodes[i].E, w.Nodes[i].N), p1 = new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N); if (RibbonMesh.Owns(own, (p0 + p1) * 0.5)) m += math.distance(p0, p1); }
+            return m;
         }
 
         /// <summary>The decks of a train's way (its points at most <see cref="Step"/> m apart) in this tile, in pieces of about 6 m.</summary>
