@@ -80,6 +80,23 @@ namespace Rally.Tests.World
             Assert.Greater(On(before, 1.5f), 10); Assert.AreEqual(0, On(after, 1.6f)); Assert.Greater(after.Length, before.Length * 0.97f, "the wood beside it stays");
         }
 
+        /// <summary>
+        /// Owner 26 Dec 2026, "Tree in middle of road" on a 4.5 m wide bridge (OSM way 116715954, 59.91375, 11.13015): the carve mask's 8 m cells miss a narrow deck. Every width and direction: no trunk within
+        /// 4 m of the deck, and the wood beside it stays.
+        /// </summary>
+        [Test]
+        public void NoTreesThroughABridge([Values(1.5f, 2.6f, 6f)] float half, [Values(0f, 20f, 45f, 90f)] float degrees)
+        {
+            float2 dir = new float2(math.cos(math.radians(degrees)), math.sin(math.radians(degrees))), mid = 257f, a = mid - dir * 150f, b = mid + dir * 150f;
+            var lines = new List<PathMask.Line>();
+            PathMask.AddDecks(new List<CarveSegment> { new CarveSegment { A = a, B = mid, HalfWidth = half, Flags = CarveSegment.DeckOnly }, new CarveSegment { A = mid, B = b, HalfWidth = half, Flags = CarveSegment.DeckOnly },
+                new CarveSegment { A = 0f, B = 500f, HalfWidth = 5f, Flags = Rally.Core.RoadBody.Body }, new CarveSegment { A = 0f, B = 500f, HalfWidth = 5f, Flags = CarveSegment.TunnelOnly } }, lines);
+            Assert.AreEqual(2, lines.Count, "the decks only");
+            int On(TreeInstance[] trees) { int n = 0; foreach (var t in trees) { float2 v = t.Pos.xz - a; if (math.distance(v, dir * math.clamp(math.dot(v, dir), 0f, 300f)) < half + 4f) n++; } return n; }
+            var before = Wood(LandcoverSplat.SpeciesSpruce, 0.75f, 18f, 200f, 1050f).trees; var after = Wood(LandcoverSplat.SpeciesSpruce, 0.75f, 18f, 200f, 1050f, paths: lines).trees;
+            Assert.Greater(On(before), 10); Assert.AreEqual(0, On(after)); Assert.Greater(after.Length, before.Length * 0.93f, "the wood beside it stays");
+        }
+
         [TestCase(LandcoverSplat.SpeciesSpruce, 0.75f, 18f, 200f)]
         [TestCase(LandcoverSplat.SpeciesPine, 0.55f, 16f, 200f)]
         [TestCase(LandcoverSplat.SpeciesDeciduous, 0.65f, 12f, 200f)]
