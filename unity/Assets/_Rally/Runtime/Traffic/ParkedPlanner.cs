@@ -58,11 +58,11 @@ namespace Rally.Traffic
         public const double SlotM = 6.3, JunctionClear = 5.0, YardClear = 2.4;
         public const float StallW = 2.5f, StallL = 5.0f, AisleM = 6.0f;
         /// <summary>Steepest along and across, on the coarse ground; and the least a car on its own wheels stands off a plane (m).</summary>
-        public const float MaxPitch = 0.14f, MaxRoll = 0.09f, MaxTwist = 0.10f;
+        public const float MaxPitch = 0.17f, MaxRoll = 0.13f, MaxTwist = 0.06f;
 
         sealed class House
         {
-            public Building B; public double2 C, U; public double HL, HW; public HouseKind Kind; public bool Shop, Small; public float Area;
+            public Building B; public double2 C, U; public double HL, HW; public HouseKind Kind; public bool Shop, Small, Barn; public float Area;
         }
         struct Line { public double2 A, B; public double Half; }
 
@@ -80,9 +80,9 @@ namespace Rally.Traffic
         double2 lo, hi;
         double2 mid;
 
-        /// <summary>Why spots were left out, over every plan made: the survey's and the log's.</summary>
-        public readonly int[] Refused = new int[Enum.GetValues(typeof(Why)).Length];
-        public enum Why { None, Cell, Car, House, Road, Junction, Deck, Line, Closed, Obstacle, Stop, Drive, Water, Ground, Slope, Bend, Farmed, Lot }
+        /// <summary>Why places were left out, by kind, over every plan made (the survey).</summary>
+        public readonly int[,] Refused = new int[Enum.GetValues(typeof(ParkedKind)).Length, Enum.GetValues(typeof(Why)).Length];
+        public enum Why { None, Cell, Car, House, Road, Junction, Deck, Line, Closed, Obstacle, Stop, Drive, Water, Ground, Slope, Bend, Farmed, Lot, Behind }
 
         public static int2 CellOf(double2 p) => (int2)math.floor(p / CellM);
         public static Bounds25833 BoundsOf(int2 cell) => new Bounds25833(cell.x * CellM, cell.y * CellM, (cell.x + 1) * CellM, (cell.y + 1) * CellM);
@@ -210,6 +210,7 @@ namespace Rally.Traffic
             h.C = o + h.U * ((u0 + u1) * 0.5) + v * ((v0 + v1) * 0.5); h.HL = (u1 - u0) * 0.5; h.HW = (v1 - v0) * 0.5;
             h.Area = (float)(4 * h.HL * h.HW);
             h.Kind = HouseStyles.KindFor(b.Tags, Buildings.FamilyFor(b.Tags, (float)(2 * h.HL), (float)(2 * h.HW)), h.Area, 0);
+            h.Barn = FarmPlanner.IsFarmBuilding(b, out _);
             h.Shop = b.Tags.ContainsKey(ShopParse.ShopTag);
             h.Small = h.Kind == HouseKind.Shed || h.Kind == HouseKind.Barn || h.Area < 35f;
             return h;
@@ -225,7 +226,7 @@ namespace Rally.Traffic
             ParkedKind kind; int want = 1;
             bool barn = false;
             if (h.Kind == HouseKind.Detached || h.Kind == HouseKind.Farmhouse)
-                foreach (var o in houses) if (o.Kind == HouseKind.Barn && math.distancesq(o.C, h.C) < 80 * 80) { barn = true; break; }
+                foreach (var o in houses) if (o.Barn && o.Area > 60f && math.distancesq(o.C, h.C) < 80 * 80) { barn = true; break; }
             if (h.Shop || h.Kind == HouseKind.Commercial) { kind = ParkedKind.Shop; want = 1 + (int)(VehicleSheet.Draw(seed, 20) * 3f); }
             else if (h.Kind == HouseKind.Church) { if (h.Area < 60f) yield break; kind = ParkedKind.Church; want = 3; }
             else if (h.Kind == HouseKind.Cabin) kind = ParkedKind.Cabin;
@@ -235,7 +236,7 @@ namespace Rally.Traffic
             if (kind == ParkedKind.Row || kind == ParkedKind.Shop || kind == ParkedKind.Church)
                 foreach (var (a, _) in lots) if (Reaches(a.Outer, h.C, h.HL + 45)) yield break;   // they park there
             // The car road the house stands by, on its own level.
-            if (!map.Roads.Nearest(U(h.C), kind == ParkedKind.Cabin || kind == ParkedKind.Farm ? 60 + h.HL : 45 + h.HL, RoadLayer.Ground, out var road)) { Refused[(int)Why.Road]++; yield break; }
+            if (!map.Roads.Nearest(U(h.C), kind == ParkedKind.Cabin || kind == ParkedKind.Farm ? 90 + h.HL : 45 + h.HL, RoadLayer.Ground, out var road)) { Refused[(int)kind, (int)Why.Road]++; yield break; }
             // Every place at its walls: alongside a wall, or with the nose to it; the nearest to the road first.
             tries.Clear();
             var v = Right(h.U);
@@ -256,12 +257,23 @@ namespace Rally.Traffic
             for (int i = 0; i < tries.Count && i < 24 && put < want; i++)
             {
                 if (i % 4 == 3) yield return null;
+                if (kind == ParkedKind.Row || kind == ParkedKind.Shop || kind == ParkedKind.Church)   // on the street's side: not in a closed courtyard
+                    if (Behind(road.Point, tries[i].p)) { Refused[(int)kind, (int)Why.Behind]++; continue; }
                 ulong own = seed + (ulong)put * 0xD6E8FEB86659FD93UL;
                 if (put > 0) type = ParkedRules.TypeOf(own, kind);
                 if (put > 0 && kind == ParkedKind.House && VehicleSheet.Draw(seed, 21) > 0.7f) break;   // one-car homes
                 var f = tries[i].f; if (VehicleSheet.Draw(own, 22) < 0.5f) f = -f;
                 if (Put(tries[i].p, f, put > 0 && (kind == ParkedKind.House || kind == ParkedKind.Farm) ? ParkedKind.SecondCar : kind, type, own, 0, float.NaN, road.RoadY)) { put++; drives.Add(road.Point); }
             }
+        }
+
+        /// <summary>A building stands between the road and a place.</summary>
+        bool Behind(double2 from, double2 to)
+        {
+            var way = to - from; double len = math.length(way), far; if (len < 1) return false;
+            var mid = (from + to) * 0.5; way /= len;
+            foreach (var h in houses) { far = h.HL + h.HW + len * 0.5; if (math.distancesq(h.C, mid) < far * far && Meets(mid, way, len * 0.5 - 0.5, 0.1, h.B.Polygon, false)) return true; }
+            return false;
         }
 
         static bool Reaches(List<Utm33> ring, double2 p, double r)
@@ -289,33 +301,35 @@ namespace Rally.Traffic
             var n = Right(e); double deep = 0, back = 0;
             foreach (var q in r) { double d = math.dot(P(q) - o, n); deep = math.max(deep, d); back = math.min(back, d); }
             if (-back > deep) { n = -n; deep = -back; }
+            // A strip beside a street (parking=street_side): one behind the other.
+            bool strip = deep >= 1.9 && deep < StallL + 0.2; float along = strip ? 6.2f : StallW;
             // The cell's box along the rows.
             double s0 = double.MaxValue, s1 = double.MinValue;
             for (int k = 0; k < 4; k++) { double s = math.dot(new double2((k & 1) == 0 ? lo.x : hi.x, (k & 2) == 0 ? lo.y : hi.y) - o, e); s0 = math.min(s0, s); s1 = math.max(s1, s); }
             int row = 0;
-            for (double d = 0.3; d + StallL <= deep + 0.1; row++, d += row % 2 == 1 ? StallL + AisleM : StallL)
+            for (double d = strip ? deep * 0.5 - StallL * 0.5 : 0.3; strip ? row == 0 : d + StallL <= deep + 0.1; row++, d += row % 2 == 1 ? StallL + AisleM : StallL)
             {
-                for (int i = (int)math.floor(s0 / StallW); i <= (int)math.ceil(s1 / StallW); i++)
+                for (int i = (int)math.floor(s0 / along); i <= (int)math.ceil(s1 / along); i++)
                 {
-                    var p = o + e * ((i + 0.5) * StallW) + n * (d + StallL * 0.5);
+                    var p = o + e * ((i + 0.5) * along) + n * (d + StallL * 0.5);
                     if (!In(p, 0)) continue;
                     if (output.Count >= most) yield break;
                     ulong seed = ((ulong)a.Id * 0x9E3779B97F4A7C15UL ^ (ulong)(row * 8192 + i + 4096)) * 0xC2B2AE3D27D4EB4FUL;
-                    var f = VehicleSheet.Draw(seed, 22) < 0.7f ? -n : n; if (row % 2 == 1) f = -f;
-                    if (!InLot(a, p, f)) { Refused[(int)Why.Lot]++; continue; }
-                    Put(p + e * (0.2 * (VehicleSheet.Draw(seed, 23) - 0.5f)), f, kind, ParkedRules.TypeOf(seed, kind, StallL - 0.05f), seed, 0, float.NaN, float.NaN);
+                    var f = VehicleSheet.Draw(seed, 22) < 0.7f ? -n : n; if (row % 2 == 1) f = -f; if (strip) f = Right(f);
+                    if (!InLot(a, p, f, strip ? 0.9 : 1.0, strip ? 2.6 : StallL * 0.5)) { Refused[(int)kind, (int)Why.Lot]++; continue; }
+                    Put(p + e * (0.2 * (VehicleSheet.Draw(seed, 23) - 0.5f)), f, kind, ParkedRules.TypeOf(seed, kind, StallL - 0.05f), seed, 0, float.NaN, float.NaN, strip);
                     if ((i & 7) == 0) yield return null;
                 }
                 yield return null;
             }
         }
 
-        static bool InLot(RoadArea a, double2 p, double2 f)
+        static bool InLot(RoadArea a, double2 p, double2 f, double hw, double hl)
         {
             var t = Right(f);
             for (int k = 0; k < 4; k++)
             {
-                var q = p + f * ((k & 1) == 0 ? -StallL * 0.5 : StallL * 0.5) + t * ((k & 2) == 0 ? -1.0 : 1.0);
+                var q = p + f * ((k & 1) == 0 ? -hl : hl) + t * ((k & 2) == 0 ? -hw : hw);
                 if (!Inside(q, a.Outer)) return false;
                 if (a.Holes != null) foreach (var h in a.Holes) if (Inside(q, h)) return false;
             }
@@ -367,19 +381,19 @@ namespace Rally.Traffic
         void AtKerb(RoadWay w, double2 c, int side, ulong seed)
         {
             var g = map.Roads;
-            if (!g.Nearest(U(c), 6, RoadLayer.Ground, out var hit) || hit.Id != w.Id || hit.Tunnel || hit.Bridge) { Refused[(int)Why.Road]++; return; }
+            if (!g.Nearest(U(c), 6, RoadLayer.Ground, out var hit) || hit.Id != w.Id || hit.Tunnel || hit.Bridge) { Refused[(int)ParkedKind.Street, (int)Why.Road]++; return; }
             int type = ParkedRules.TypeOf(seed, ParkedKind.Street); var t = VehicleSheet.All[type];
             int oneway = g.WayOneway(w.Id); int lanes = 1;
             if (int.TryParse(w.Tag("lanes"), out int tagged) && tagged > 0) lanes = math.clamp(oneway != 0 ? tagged : tagged / 2, 1, 4);
             float half = hit.Half, over = ParkedRules.Intrusion(half, (oneway != 0 ? 2f * half : half) / lanes);
-            if (over < 0f) { Refused[(int)Why.Road]++; return; }
+            if (over < 0f) { Refused[(int)ParkedKind.Street, (int)Why.Road]++; return; }
             double2 dir = hit.Tangent, n = Right(dir) * side;
             var p = hit.Point + n * (half - over + (over > 0f ? 0f : 0.1f) + t.Width * 0.5f + 0.02f * VehicleSheet.Draw(seed, 25));
             // Not in a bend: the line the same way a car's length either side.
             for (int k = -1; k <= 1; k += 2)
-                if (!g.Nearest(U(hit.Point + dir * (k * 11.0)), 5, RoadLayer.Ground, out var on) || math.abs(math.dot(on.Tangent, dir)) < 0.985) { Refused[(int)Why.Bend]++; return; }
-            foreach (var d in drives) if (math.distancesq(d, hit.Point) < 25.0) { Refused[(int)Why.Drive]++; return; }
-            foreach (var s in stops) if (math.distancesq(s.xy, p) < s.z * s.z) { Refused[(int)Why.Stop]++; return; }
+                if (!g.Nearest(U(hit.Point + dir * (k * 11.0)), 5, RoadLayer.Ground, out var on) || math.abs(math.dot(on.Tangent, dir)) < 0.985) { Refused[(int)ParkedKind.Street, (int)Why.Bend]++; return; }
+            foreach (var d in drives) if (math.distancesq(d, hit.Point) < 25.0) { Refused[(int)ParkedKind.Street, (int)Why.Drive]++; return; }
+            foreach (var s in stops) if (math.distancesq(s.xy, p) < s.z * s.z) { Refused[(int)ParkedKind.Street, (int)Why.Stop]++; return; }
             // On the right the way the traffic goes; on the left often against it (allowed on a small street).
             var f = side > 0 == (oneway >= 0) ? dir : -dir; if (oneway == 0 && VehicleSheet.Draw(seed, 26) < 0.2f) f = -f;
             Put(p, f, ParkedKind.Street, type, seed, w.Id, hit.RoadY + RoadConstants.RoadLift, float.NaN);
@@ -413,10 +427,10 @@ namespace Rally.Traffic
 
         // ---- a place is free ------------------------------------------------------------------------------------------
 
-        bool Put(double2 p, double2 f, ParkedKind kind, int type, ulong seed, long way, float level, float roadY)
+        bool Put(double2 p, double2 f, ParkedKind kind, int type, ulong seed, long way, float level, float roadY, bool strip = false)
         {
-            var why = Check(p, f, kind, VehicleSheet.All[type], way, roadY);
-            Refused[(int)why]++;
+            var why = Check(p, f, kind, VehicleSheet.All[type], way, roadY, strip);
+            Refused[(int)kind, (int)why]++;
             if (why != Why.None) return false;
             // A parked car is not laid out with a ruler: a degree or two, less in the street.
             float yaw = (float)math.atan2(f.x, f.y) + (VehicleSheet.Draw(seed, 31) - 0.5f) * (kind == ParkedKind.Street ? 0.015f : 0.05f);
@@ -426,7 +440,7 @@ namespace Rally.Traffic
 
         static bool IsLot(ParkedKind k) => k == ParkedKind.LotHome || k == ParkedKind.LotWork || k == ParkedKind.LotTrail;
 
-        Why Check(double2 p, double2 f, ParkedKind kind, VehicleType t, long way, float roadY)
+        Why Check(double2 p, double2 f, ParkedKind kind, VehicleType t, long way, float roadY, bool strip)
         {
             double hl = t.Length * 0.5, hw = t.Width * 0.5; var r = Right(f); bool lot = IsLot(kind), street = kind == ParkedKind.Street;
             double2 reach = math.abs(f) * (hl + 0.3) + math.abs(r) * (hw + 0.3);
@@ -437,7 +451,7 @@ namespace Rally.Traffic
                 var v = o.Vehicle;
                 if (Obb.Overlap(o.P, o.Forward, v.Length * 0.5f + 0.25f, v.Width * 0.5f + 0.15f, p, f, (float)hl, (float)hw, out _)) return Why.Car;
             }
-            double room = lot ? 0.3 : 0.5;
+            double room = lot ? 0.3 : street ? 0.2 : 0.5;
             foreach (var h in houses)
             {
                 double far = h.HL + h.HW + hl + 1; if (math.distancesq(h.C, p) > far * far) continue;
@@ -472,14 +486,18 @@ namespace Rally.Traffic
                 }
                 else
                 {
-                    double clear = lot ? hit.Half + 0.35 : hit.Flat + (RoadsideWinter.WantsBank(g.KindOf(hit.Id)) ? YardClear : kind == ParkedKind.Gate && hit.Id == way ? 0.15 : 0.6);
+                    double clear = Clear(hit);
                     if (hit.Distance < clear) return Why.Road;
-                    if (k == 0 && hit.Distance > clear + hl + hw) break;   // no corner can reach it, nor a road behind it
+                    // Past a road's end a wider road further off answers first (RoadGraph.Nearest): that end too.
+                    bool two = g.Nearest(U(q), 10, RoadLayer.Ground, hit.Id, out var next);
+                    if (two && next.Distance < Clear(next)) return Why.Road;
+                    if (k == 0 && hit.Distance > clear + hl + hw && !(two && next.Distance < Clear(next) + hl + hw)) break;   // no corner can reach one
                 }
             }
+            double Clear(in RoadHit h) => lot ? h.Half + 0.5 : h.Flat + (RoadsideWinter.WantsBank(g.KindOf(h.Id)) ? YardClear : kind == ParkedKind.Gate && h.Id == way ? 0.15 : 0.6);
             if (map.Farmed(p)) return Why.Farmed;
-            if (lot && !map.LotDrawn(p)) return Why.Lot;
-            for (int k = 0; k < 3; k++) if (!map.Dry(p + f * ((k - 1) * hl))) return Why.Water;
+            if (lot && !strip && !map.LotDrawn(p)) return Why.Lot;   // a strip lies on the street's own level band, drawn or not
+            for (int k = 0; k < 5; k++) if (!map.Dry(k == 0 ? p : p + f * ((k & 1) == 0 ? -hl : hl) + r * (k < 3 ? -hw : hw))) return Why.Water;
             if (street) return Why.None;   // the road's own graded band; ParkedCars.Seat looks at the drawn ground
             double axle = t.Wheelbase * 0.5;
             float a0 = map.PlanGround(p - f * axle), a1 = map.PlanGround(p + f * axle), b0 = map.PlanGround(p - r * 0.8), b1 = map.PlanGround(p + r * 0.8);

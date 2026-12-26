@@ -123,7 +123,7 @@ namespace Rally.Gameplay
             string s = parked.Survey(InHouse, where) + "\n" + parked.Numbers(eye, 400f);
             foreach (var w in where) s += "\n  " + w;
             var no = parked.Refused; s += "\n  places refused:";
-            for (int i = 1; i < no.Length; i++) if (no[i] > 0) s += $" {(ParkedPlanner.Why)i} {no[i]}";
+            for (int k = 0; k < no.GetLength(0); k++) { s += $"\n   {(ParkedKind)k}:"; for (int i = 1; i < no.GetLength(1); i++) if (no[k, i] > 0) s += $" {(ParkedPlanner.Why)i} {no[k, i]}"; }
             return s;
         }
 
@@ -165,8 +165,8 @@ namespace Rally.Gameplay
                 return g.world.Tiles.TryGetValue(TileKey.At(TileKind.Coarse, u), out var t) && t.HasHeights && t.Base.IsCreated ? t.SampleBase(u) : float.NaN;
             }
 
-            // Not WaterAt alone: a frozen lake counts as dry there, and the ice goes in spring.
-            public bool Dry(double2 p) { var u = new Utm33(p.x, p.y); return !g.world.InMappedWater(u) && g.world.WaterAt(FloatingOrigin.ToWorldXZ(u)).Depth <= 0.02f; }
+            // Not TileWorld.WaterAt: a frozen lake counts as dry there, and the ice goes in spring.
+            public bool Dry(double2 p) { var u = new Utm33(p.x, p.y); return Water.WaterAt(g.world.WaterAround(u), u, g.world.CarvedHeightAt(u)).Depth <= 0.02f; }
 
             public void Obstacles(Bounds25833 b, List<double3> output)
             {

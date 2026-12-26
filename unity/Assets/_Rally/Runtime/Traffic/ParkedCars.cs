@@ -73,7 +73,7 @@ namespace Rally.Traffic
         IEnumerator job; int2 jobKey; bool jobStale;
         ParkedScene scene; DateTime was; float wasAt;
         float nextScan, nextFill; double2 filledAt = double.PositiveInfinity; Utm33 origin;
-        bool told;
+        bool told, settled;
 
         /// <summary>The cars standing in range, for TrafficView; how many; and how far they are drawn now (nearer than asked where there are more than the cap).</summary>
         public StillCar[] Still = new StillCar[0];
@@ -86,7 +86,7 @@ namespace Rally.Traffic
         public ParkedCars(IParkedWorld world) { this.world = world; }
 
         public int CellCount => cells.Count;
-        public int[] Refused => planner.Refused;
+        public int[,] Refused => planner.Refused;
         public IEnumerable<Car> All { get { foreach (var c in cells.Values) foreach (var k in c.Cars) yield return k; } }
 
         /// <summary>The roads, houses, trees or posts in a box changed: its cells are planned again.</summary>
@@ -181,6 +181,7 @@ namespace Rally.Traffic
                     if (d >= best || cells.TryGetValue(k, out var c) && !c.Dirty || !ParkedPlanner.Ready(world, k)) continue;
                     best = d; key = k; found = true;
                 }
+            settled = !found;
             if (!found) return;
             jobKey = key; jobStale = false; job = planner.Steps(world, key, spots);
         }
@@ -245,7 +246,7 @@ namespace Rally.Traffic
         /// <summary>The list for the draw, four times a second or after 4 m.</summary>
         void Fill(double2 eye, float time)
         {
-            bool moved = !FloatingOrigin.Origin.Equals(origin);
+            bool moved = FloatingOrigin.Origin.E != origin.E || FloatingOrigin.Origin.N != origin.N;   // not Equals: it would box, every frame
             if (!moved && time < nextFill && math.distancesq(eye, filledAt) < 16) return;
             origin = FloatingOrigin.Origin; nextFill = time + 0.25f; filledAt = eye;
             float draw = scene.DrawM;
@@ -271,7 +272,7 @@ namespace Rally.Traffic
                     Still[Count++] = new StillCar { At = FloatingOrigin.ToWorld(new Utm33(k.Spot.P.x, k.Spot.P.y), k.Y), Turn = k.Turn, Paint = k.Paint, Snow = snow, Type = k.Spot.Type };
                 }
             }
-            if (!told && Count > 0) { told = true; RallyLog.Info($"parked cars: {Numbers(eye, draw)}"); }
+            if (!told && settled && Count > 0) { told = true; RallyLog.Info($"parked cars: {Numbers(eye, draw)}"); }
         }
 
         /// <summary>How many stand within a distance, by where, for the log and the survey.</summary>
