@@ -20,7 +20,7 @@ namespace Rally.Roads
     public static partial class RibbonMesh
     {
         /// <summary>The end's skirt goes down this far (m); deeper than the sides' (<see cref="SkirtDrop"/>): past a road's end the ground may fall away.</summary>
-        public const float EndDrop = 1.2f;
+        public const float EndDrop = 3f;
         /// <summary>A rounded end reaches at most this far past the way's end before its shoulder begins (m); a narrow road's is a half circle.</summary>
         public const float EndReach = 2.5f;
         /// <summary>Pieces of the half turn.</summary>
