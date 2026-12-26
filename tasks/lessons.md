@@ -2532,6 +2532,11 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   `-previewInside` borders).
 - **What a player does while pressing the gas:** a feature asked for with a double tap was tested from a pause only. Test controls from the state people are in: driving.
 
+## 2026-12-26
+- A look-ahead with a fixed number of samples gets coarser with speed (1.2 m apart at 170 km/h) and steps over small things. Give it a step in metres, and test at the top speed and at 12 frames a second too.
+- "Trees in the road" can be trees on something that only looks like a road. Whatever is drawn as asphalt (paths, car parks) must be in the masks of the trees and the plants, not only the roads.
+- Read every "sudden slow-down … contact none" line in the drive logs: it is the game itself that took the speed.
+
 ## 2026-12-25 — pillars under a suspension bridge: look at everything in the picture, not at the thing just built
 - The owner saw pillars under Hardangerbrua. The bridge had none; four made-up power-line towers stood in the fjord behind it. I had seen them the evening before and written "probably not from this package".
   Rule: whatever looks wrong in a review picture is looked into before the picture goes to the owner, whoever's code drew it.
