@@ -7,7 +7,7 @@ _Updated 2026-12-26 (Unity: passenger trains by the timetable, level crossings; 
 Not published yet.
 
 - Owner: "add trains based on time tables (make sure trains have right colors)". About 1,460 passenger trains run on a weekday, 990 on a Saturday, 910 on a Sunday or holiday, where Entur's timetable of an
-  ordinary week (11–17 January 2027) has them at the game's clock: 33 lines, 342 stations. It is approximate: whole minutes, that week's works left out, and trains moved a few minutes. On a single track one waits at a station or in a
+  ordinary week (11–17 January 2027) has them at the game's clock: 33 lines, 342 stations. It is approximate: whole minutes, that week's works left out, and trains moved a few minutes (13 at most at a stop). On a single track one waits at a station or in a
   passing loop until the other is by, each direction on its own track of the loop.
 - **Trains**: 23 sets of 14 types built in code, with their real number of cars and length: Vy's type 74 and 75 in green, a few in the older red and silver, type 69, 70 and 72, Bergensbanen, Flåmsbana's green
   coaches, Flytoget's silver and dark grey sets, SJ's blue type 76, 73 and 93, the night trains, the red diesel engines of Nordlandsbanen, Sørtoget's blue. Colours are read from dated photos;
@@ -19,6 +19,8 @@ Not published yet.
 - A 31 m² garage that stands on Bergensbanen in the map (near Dale) is left out.
 - Owner: "Make sure trains ... make sound when engine is off". With the engine off you hear a train come, pass and go, and a crossing's bell close by; beside a running engine only faintly.
 - A click on a train shows its line, where it runs and the next stop.
+- Known: on a weekday 79 pairs of trains still meet inside each other somewhere in the country (of 1,453 trains, 29 of the pairs at a platform). Opponents in a RACE drive through closed crossings. No overhead line, platforms
+  or opening doors. Memory: 2 to 3 MB in the web build on a country road; near a large station not settled. Frame time not measured.
 - `&trains=0` leaves them out; `&trains=30` moves the timetable so that the next train on the nearest track passes in 30 seconds.
 
 ## 2026-12-26 — Unity: no trees through bridges

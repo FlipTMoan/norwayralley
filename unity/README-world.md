@@ -2870,7 +2870,7 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
   trains are drawn: a car 3–25 KB far and up to 84 KB near, a train 130–440 KB, at most 24 unused ones kept (all types together would be 5 MB); 30 s after the last train they and the track's heights are freed.
   Measured in the web build (wasm heap in use, Hjerkinn and 11.5 km of rv29, `&trains=0` beside it): 2 to 3 MB more at the start, after 3 minutes beside the line and 10 km from it.
   Sound: 0.9 MB of loops (`TrainNoise`) while one listens near a train with the engine off, freed with `OutsideChoir`'s.
-- **Not done**: freight trains, catenary, doors that open, platforms; a few trains a day still meet on a single line (counted by the baker, `dispatch`).
+- **Not done**: freight trains, catenary, doors that open, platforms; 79 pairs of trains on a weekday and 34 on a Sunday still stand in each other somewhere (a survey of every 10 s of daylight).
 - Links: `&trains=0`, `&trains=<seconds>` (the next train here passes then). Tests: `TrainTests`, `TrainPassTests`.
 
 ### Trout (2026-12-23, `tasks/plan_20261223_wind_and_trout.md`)
