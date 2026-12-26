@@ -339,8 +339,10 @@ namespace Rally.Vehicle
                 SweepYaw(before, yawBefore, visBefore, rotBefore);
                 SweepWalls(before);
             }
+            touched = false;
             PushOutOfHouses(FootprintDeep);
             ResolveCollisions();
+            if (learner && touched && !tumbled && !input.Frozen) LearnerWall(guideBefore, dt);
             diag.SolidsTime(System.Diagnostics.Stopwatch.GetTimestamp() - solidsT0);
             if (learner) state.Damage = damageKept;   // learner mode: no damage (walls, houses, rough ground, an overheating engine)
             diag.Watch(ref state, input, Ground, dt, damageBefore);
@@ -512,7 +514,7 @@ namespace Rally.Vehicle
             for (int i = 0; i < n; i++)
             {
                 var h = castHits[i];
-                if (h.collider == box || h.distance <= 0f || h.distance >= best || IsShrub(h.collider)) continue;   // distance 0: already overlapping, the overlap pass owns it
+                if (h.collider == box || h.distance <= 0f || h.distance >= best || IsShrub(h.collider) || Passes(h.collider)) continue;   // distance 0: already overlapping, the overlap pass owns it
                 if (math.abs(h.normal.y) > 0.7f) continue;   // the top of something: the ground model owns that
                 best = h.distance;
             }
@@ -605,7 +607,7 @@ namespace Rally.Vehicle
             var c = state.Pos.xz + CarSim.Forward(state.Yaw) * box.center.z;
             if (!solids.FootprintPush(c, state.Yaw, box.size.z * 0.5f, box.size.x * 0.5f, minDepth, out var push)) return;
             float len = math.length(push);
-            CarSim.ApplyWallHit(ref state, push / len, len);
+            CarSim.ApplyWallHit(ref state, push / len, len); touched = true;
             CarSim.SyncBodyVelocity(ref state);
             state.VisualPos.xz = state.Pos.xz;
             diag.HousePush(len);
@@ -634,7 +636,7 @@ namespace Rally.Vehicle
                 for (int i = 0; i < n; i++)
                 {
                     var o = overlaps[i];
-                    if (o == box || IsShrub(o)) continue;
+                    if (o == box || IsShrub(o) || Passes(o)) continue;
                     bool old = false;
                     for (int j = 0; j < already && !old; j++) old = startOverlaps[j] == o;
                     if (!old) return true;
@@ -657,6 +659,27 @@ namespace Rally.Vehicle
             }
         }
 
+        bool touched;   // a wall, a railing or a house pushed the car this frame
+
+        /// <summary>
+        /// Learner mode: where the road goes on, a railing or a wall beside it turns the car along the road and leaves it its speed (owner 2026-12-26: "Make sure they do not stop the
+        /// speed of the car"); leaning on Fetsund bru's railing at full gas took a car from 78 to 3 km/h.
+        /// </summary>
+        void LearnerWall(in LearnerCar was, float dt)
+        {
+            if (!guide.GoesOn(was.Pos, was.Vel, math.length(state.Vel), out var onward)) return;
+            state.Vel = onward;
+            float to = CarSim.WrapAngle(math.atan2(onward.x, onward.y) + (math.dot(was.Vel, CarSim.Forward(was.Yaw)) < 0f ? math.PI : 0f) - state.Yaw);
+            float turn = math.clamp(to, -3f * dt, 3f * dt);
+            state.Yaw = CarSim.WrapAngle(state.Yaw + turn);
+            state.VisualRotation = math.mul(quaternion.RotateY(turn), state.VisualRotation);
+            state.YawVel = 0f; state.Crash = 0f;
+            CarSim.SyncBodyVelocity(ref state);
+        }
+
+        /// <summary>Learner mode: a lamp post or a sign at the road's edge is driven through, not into (a post on a roundabout stopped the car for good).</summary>
+        bool Passes(Collider c) => Learner != null && c is CapsuleCollider cap && cap.radius < 0.4f && c.gameObject.layer != 0 && (TreeLayers.value & (1 << c.gameObject.layer)) == 0;
+
         bool IsShrub(Collider c) => (TreeLayers.value & (1 << c.gameObject.layer)) != 0 && c is CapsuleCollider cap && cap.height < ThinTreeHeight;
 
         /// <summary>
@@ -674,7 +697,7 @@ namespace Rally.Vehicle
             for (int i = 0; i < n; i++)
             {
                 var other = overlaps[i];
-                if (other == box) continue;
+                if (other == box || Passes(other)) continue;
                 if (!Physics.ComputePenetration(box, pos, rot, other, other.transform.position, other.transform.rotation, out Vector3 dir, out float dist)) continue;
                 var horizontal = new float2(dir.x, dir.z);
                 float len = math.length(horizontal);
@@ -696,7 +719,7 @@ namespace Rally.Vehicle
                     Collided?.Invoke(ev);
                     continue;
                 }
-                float into = CarSim.ApplyWallHit(ref state, normal, dist * len);
+                float into = CarSim.ApplyWallHit(ref state, normal, dist * len); touched = true;
                 CarSim.SyncBodyVelocity(ref state);
                 state.VisualPos.xz = state.Pos.xz;
                 pos = (Vector3)state.VisualPos;

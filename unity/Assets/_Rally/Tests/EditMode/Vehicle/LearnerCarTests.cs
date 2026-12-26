@@ -298,6 +298,20 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.IsTrue(ok, log.ToString());
         }
 
+        /// <summary>26 Dec 2026, Fetsund: leaning on the bridge's railing at full gas took the car from 78 to 3 km/h; into a roundabout at 87 km/h it goes round at 40.</summary>
+        [Test]
+        public void ARailingLeavesTheSpeedAndARoundaboutTakesItTo40()
+        {
+            var guide = new LearnerGuide { Road = (float2 at, float2 vel, out float2 along, out float2 mid) => { along = new float2(0, 1); mid = new float2(-at.x, 0); return at.y < 1000f; } };
+            Assert.IsFalse(guide.GoesOn(0f, new float2(0, 20), 5f, out _), "not armed: a car put down in the wild");
+            var car = CarController.GuideView(CarState.Create(CarSpec.For(CarKind.Porsche), 1), CarSpec.For(CarKind.Porsche), 0f);
+            guide.Before(car, _ => LearnerGround.Drivable, 1f / 60f);
+            Assert.IsTrue(guide.GoesOn(new float2(4, 0), new float2(2, 21), 5f, out var on)); Assert.AreEqual(math.length(new float2(2, 21)), math.length(on), 0.01f); Assert.Less(on.x, 0f, "a little away from the railing");
+            Assert.IsTrue(guide.GoesOn(new float2(4, 0), new float2(24, 1), 5f, out on)); Assert.AreEqual(11f, math.length(on), 0.01f, "into the ring");
+            Assert.IsFalse(guide.GoesOn(new float2(4, 2000), new float2(0, 20), 5f, out _), "the road ends");
+            guide.Braking = true; Assert.IsTrue(guide.GoesOn(new float2(4, 0), new float2(2, 21), 5f, out on)); Assert.AreEqual(5f, math.length(on), 0.01f, "the driver brakes");
+        }
+
         [Test]
         public void ReversingStaysOnTheRoad()
         {

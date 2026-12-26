@@ -113,6 +113,20 @@ namespace Rally.Core
         /// <summary>From this speed (m/s) the road decides at its edge; the least share of the speed an edge may leave; how fast it turns the car's way (rad/s) and moves it in (m/s).</summary>
         const float RoadSpeed = 2f, Kept = 0.985f, RoadTurn = 3f, RoadIn = 4f;
 
+        /// <summary>Into a road across the car's way (a roundabout's ring, a T): along it, at no more than this (m/s, 40 km/h).</summary>
+        const float AcrossSpeed = 11f;
+
+        /// <summary>After walls and railings (Vehicle/CarController): the velocity the car goes on with where the road does, from the one it had (<paramref name="vel"/>).</summary>
+        public bool GoesOn(float2 at, float2 vel, float least, out float2 onward)
+        {
+            onward = vel;
+            if (!Armed || !AlongRoad(at, vel, out var way, out _)) return false;
+            onward = way * SpeedOn(vel, way, Braking ? least : math.max(least, math.length(vel)));
+            return true;
+        }
+
+        static float SpeedOn(float2 vel, float2 way, float speed) => math.dot(math.normalizesafe(vel), way) < 0.25f ? math.min(speed, AcrossSpeed) : speed;
+
         /// <summary>The car's way along the road from <paramref name="vel"/>, leaning a little toward its middle.</summary>
         bool AlongRoad(float2 at, float2 vel, out float2 way, out float2 inward)
         {
@@ -236,7 +250,7 @@ namespace Rally.Core
             }
             float going = math.length(c.Vel);
             if (Armed && going > RoadSpeed && math.length(c.Vel + push) < Kept * going && AlongRoad(c.Pos, c.Vel, out var cushionWay, out _))
-                push = Toward(c.Vel, cushionWay, RoadTurn * dt) - c.Vel;
+                { var to = Toward(c.Vel, cushionWay, RoadTurn * dt); push = math.normalizesafe(to) * SpeedOn(c.Vel, cushionWay, going) - c.Vel; }
             Bias = target + (Bias - target) * math.exp(-BiasRate * math.max(0f, dt));
             if (math.abs(Bias) < 1e-3f && target == 0f) Bias = 0f;
             Brake = brake;
@@ -554,7 +568,7 @@ namespace Rally.Core
             float speed = Braking ? math.length(to.Vel) : math.max(math.length(to.Vel), math.length(before.Vel));
             if (speed > RoadSpeed && math.length(after.Vel) < Kept * speed && AlongRoad(before.Pos, before.Vel, out var way2, out var inward2))
             {
-                after.Vel = way2 * speed;
+                after.Vel = way2 * SpeedOn(before.Vel, way2, speed);
                 after.Pos = before.Pos + after.Vel * dt + Limit(inward2, RoadIn * dt);
                 bool back = math.dot(before.Vel, new float2(math.sin(before.Yaw), math.cos(before.Yaw))) < 0f;
                 float yawTo = Wrap(math.atan2(way2.x, way2.y) + (back ? math.PI : 0f) - before.Yaw);

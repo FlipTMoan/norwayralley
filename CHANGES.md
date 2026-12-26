@@ -10,6 +10,8 @@ _Updated 2026-12-26 (Unity: natural colours of grass, trees and heath; Unity: HA
 
 - Owner: "in learner mode the roadsides are still stopping the car. Make sure they do not stop the speed of the car". As long as the road goes on ahead, its edge now only turns the car along the road and
   moves it in, at the speed it had; before, a notch, a step or a corner facing the car could take most of it, and a wheel held at the edge dragged. Only a real end of the road still brakes the car.
+  Railings, walls and houses beside the road turn the car along it too, and lamp posts and signs are driven through (LEARNER only): on Fetsund bru the railing took a car from 78 to 3 km/h, and a post at the
+  roundabout before it stopped it for good. Straight into a roundabout or a T the car goes on round at 40 km/h.
 - Owner: "The snow sticks should not stop the car wen driven into, the should bend down and pop back up when car has passed". The poles were never solid (it was LEARNER's edge beside them); they stood
   stiff through the car. Now they fold down in the car's direction and swing back up behind it (`PoleBend`).
 

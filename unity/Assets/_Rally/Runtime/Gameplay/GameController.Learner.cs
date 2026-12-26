@@ -65,7 +65,7 @@ namespace Rally.Gameplay
             return world.CarMayDrive(xz) && !InClosedLane(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
         }
 
-        /// <summary><see cref="LearnerGuide.Road"/>: the road at the car, followed 24 m on in steps of 6 m.</summary>
+        /// <summary><see cref="LearnerGuide.Road"/>: the road at the car, followed 24 m on in steps of 6 m; a road across its way (a roundabout, a T) to the side it leans to.</summary>
         bool LearnerRoad(float2 at, float2 vel, out float2 along, out float2 toMiddle)
         {
             along = toMiddle = 0f;
@@ -73,7 +73,6 @@ namespace Rally.Gameplay
             var u = FloatingOrigin.ToUtm(at);
             var t = (float2)h.Tangent; var v = math.normalizesafe(vel);
             if (math.dot(t, v) < 0f) t = -t;
-            if (math.dot(t, v) < 0.25f) return false;   // across the road: a side road, a turn in the road
             along = t; toMiddle = (float2)(h.Point - new double2(u.E, u.N));
             var p = at + toMiddle;
             for (int k = 0; k < 4; k++)
