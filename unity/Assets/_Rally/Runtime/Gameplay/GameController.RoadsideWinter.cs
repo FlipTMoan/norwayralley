@@ -139,7 +139,7 @@ namespace Rally.Gameplay
                 freshSnow = math.lerp(freshSnow, snowing ? 1f : 0f, 1f - math.exp(-dt / (snowing ? 120f : 1800f)));
                 float ground = SnowCover.Ground(winterDate, winterLat, winterHeight, winterCoast);
                 float road = WinterRoads.SnowCover(winterDate, winterLat, winterHeight, winterCoast);
-                roadWeatherTarget = new float4(wetQuery ?? rainWet, freshSnow, RoadsideWinter.Thaw(ground, road, w.TempC), winterLat < 65.0 ? 1f : 0f);
+                roadWeatherTarget = new float4(wetQuery ?? math.max(rainWet, NatureSpray), freshSnow, RoadsideWinter.Thaw(ground, road, w.TempC), winterLat < 65.0 ? 1f : 0f);
                 roadWinterTarget = RoadsideWinter.RoadShaderParams(winterDate, winterLat, winterCoast);
                 if (!roadWinterSet) { roadWinterSet = true; roadWinter = roadWinterTarget; roadWeather = roadWeatherTarget; }
                 Roadside.SetSeason(RoadsideWinter.PoleSeason(winterDate, ground), SnowCover.ShaderParams(winterDate, winterLat, winterCoast));

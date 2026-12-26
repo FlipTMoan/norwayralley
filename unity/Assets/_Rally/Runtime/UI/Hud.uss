@@ -46,6 +46,10 @@
 .slowReason { position: absolute; bottom: 82px; left: 0; right: 0; -unity-text-align: middle-center; font-size: 13px; color: rgb(255, 150, 40); }
 .status { position: absolute; bottom: 60px; left: 0; right: 0; -unity-text-align: middle-center; font-size: 14px; color: rgb(255, 255, 255); }
 /* Roadside repair (2026-12-08): stopped with a flat or a leaking radiator, CHANGE WHEEL / PATCH RADIATOR above the speed; a bar while it is done. */
+.viewButton { position: absolute; bottom: 160px; align-self: center; font-size: 16px; padding: 10px 22px; display: none; }   /* a lookout's VIEW (GameController.View) */
+.narrow .viewButton { bottom: 230px; }
+.viewFade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(0, 0, 0); opacity: 0; }
+.viewName { position: absolute; left: 0; right: 0; bottom: 36px; font-size: 22px; color: rgb(255, 255, 255); -unity-text-align: middle-center; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); display: none; }
 .repairPanel { position: absolute; bottom: 110px; left: 0; right: 0; align-items: center; display: none; }
 .narrow .repairPanel { bottom: 175px; }
 .repairButton { font-size: 14px; padding: 10px 16px; }

@@ -208,6 +208,7 @@ namespace Rally.Gameplay
                 Hud.ShareClicked += Share;   // GameController.Share.cs
                 Hud.MenuClicked += BackToMenu;
                 Hud.RepairClicked += k => TryRepair((RepairKind)k);
+                Hud.ViewClicked += StartView;   // GameController.View.cs
                 WireAssist();     // GameController.Assist.cs: RECOVER, the welcome card
                 logWindow = Hud.GetComponent<Rally.UI.LogWindow>();
                 WireTimeMenu();   // GameController.Time.cs
@@ -261,6 +262,7 @@ namespace Rally.Gameplay
 #if UNITY_EDITOR
             if (query.Length == 0) query = EditorQuery;   // editor/batch runs only; a link-less web visit starts at DefaultStart (Karl Johans gate)
 #endif
+            Rally.World.Clipmap.Asked = Rally.World.Clipmap.AskedBy(query);   // comparing: how the landscape's rings meet
             bench = query.Contains("bench");
             benchToFinish = query.Contains("benchfinish");
             memLog = query.Contains("memlog");   // GameController.MemLog.cs
@@ -379,6 +381,7 @@ namespace Rally.Gameplay
             signs = new SignLayer(world.Root, world.PropColliders, (p, level) => world.HeightAtLevel(FloatingOrigin.ToWorldXZ(p), level));   // the ground the car drives on, at the post's road's level
             world.GroundChanged += signs.GroundChanged;   // the posts are checked where the ground changed
             world.GroundChanged += WorksGroundChanged;    // and what stands at roadworks
+            world.GroundChanged += b => sights?.GroundChanged(b);   // where a waterfall begins and ends
             lights = new LightLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
             world.Lights = lights;
             CreateSpeedCameras();   // GameController.SpeedCameras.cs
@@ -1861,7 +1864,7 @@ namespace Rally.Gameplay
             if (MainCamera != null) world.Scheduler.SetHorizon(TileScheduler.HorizonFor(RenderSettings.fog ? RenderSettings.fogDensity : 0f,
                 world.Far != null && world.Far.Active ? math.min(MainCamera.farClipPlane, world.Far.NearReach) : MainCamera.farClipPlane));
             long tWorld = FrameProbe.Start();
-            world.Update(carPos, velocity, MainCamera, dt);
+            world.Update(StreamFocus(carPos), velocity, MainCamera, dt);
             FrameProbe.Stop("world.update", tWorld);
             if (car != null) tunnelShade?.Update(world, carPos);
             UpdateRoadworks(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Roadworks.cs
@@ -1923,6 +1926,7 @@ namespace Rally.Gameplay
             UpdateAssist(ref s, q, dt);   // GameController.Assist.cs: speed sign, stuck hint
             UpdateMarkers(carS, dt);
             LogLearner();   // GameController.Learner.cs: &learnerlog
+            UpdateView();   // GameController.View.cs: a lookout's VIEW
         }
 
         /// <summary>
@@ -2529,6 +2533,7 @@ namespace Rally.Gameplay
         /// </summary>
         void HandleKeys()
         {
+            if (ViewKeys()) return;   // a lookout's VIEW has every key while it is up (GameController.View.cs)
             if (FinishCardKeys()) return;   // the time card at the finish (GameController.FinishCard.cs)
             if (WelcomeKeys()) return;   // the welcome card has the keys while it is up (GameController.Assist.cs)
             var gp = Gamepad.current;

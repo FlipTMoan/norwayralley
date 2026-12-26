@@ -32,6 +32,9 @@ namespace Rally.Presentation
         Vector3 move, lastCam, camVel;
         bool haveCam;
 
+        /// <summary>A waterfall's spray at the car, 0 … 1 (GameController.Nature): drops as a shower's while the sky stays as it is.</summary>
+        public static float Spray;
+
         /// <summary>What falls now (the debug window, the log).</summary>
         public PrecipLook Shown { get; private set; }
 
@@ -85,7 +88,7 @@ namespace Rally.Presentation
         {
             if (sky == null) sky = GetComponent<SkyAndTime>();
             var cam = Camera.main;
-            var look = sky != null ? Precipitation.Look(sky.Weather) : default;
+            var look = sky != null ? Precipitation.Look(Precipitation.WithSpray(sky.Weather, Spray)) : default;
             Shown = look;
             bool show = look.Kind != PrecipKind.None && look.Intensity > 0.005f && cam != null && !sky.Sheltered;
             if (!show || !Ensure()) { if (go != null) go.SetActive(false); haveCam = false; return; }

@@ -44,6 +44,9 @@ namespace Rally.Vehicle
         AudioClip[] fwBangs;
         AudioClip fwCrackle, fwThump;
         int fwNext;
+        /// <summary>A waterfall's roar at the camera, 0..1 (set each frame by the game, World/Nature); its voice is made at the first fall.</summary>
+        public float FallRoar;
+        AudioSource fallRoar;
         /// <summary>The fireworks' climax rumble, 0..1 (set each frame by the game).</summary>
         public float FireworkRumble;
         float[] noise; // the shared 2 s noise bed (audio.js:48)
@@ -265,6 +268,14 @@ namespace Rally.Vehicle
             if (FireworkRumble > 0.01f && !fwRumble.isPlaying) fwRumble.Play();
             fwRumble.volume = Fade(fwRumble.volume, Mathf.Min(0.35f, FireworkRumble * 0.35f) * master, 0.6f, dt);
             if (FireworkRumble <= 0.01f && fwRumble.volume < 0.002f && fwRumble.isPlaying) fwRumble.Stop();
+
+            if (FallRoar > 0.01f && fallRoar == null) fallRoar = Voice("waterfall", NoiseClip(Biquad.Lowpass(1100f, 0.5f)), true);
+            if (fallRoar != null)
+            {
+                fallRoar.volume = Fade(fallRoar.volume, Mathf.Min(0.42f, FallRoar * 0.42f) * master * (1f - 0.4f * cabinW), 0.4f, dt);
+                fallRoar.pitch = 0.75f + 0.25f * FallRoar;
+                if (fallRoar.volume > 0.002f) { if (!fallRoar.isPlaying) fallRoar.Play(); } else if (fallRoar.isPlaying) fallRoar.Stop();
+            }
 
             // Thrown over by a crash (CarTumble): every knock of a corner or the roof on the road.
             knock -= dt;

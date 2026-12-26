@@ -2507,6 +2507,15 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - `DeviceOrientationEvent.requestPermission()` REJECTS when the event was no real tap (the touchend of a drag) and RESOLVES 'denied' when the player says no. The code took both as a
   refusal, so one drag before START switched tilt off for the visit. Rule: keep "not now" and "no" apart for every permission, and test the page script with both answers.
 
+## 2026-12-24 — nature sites: two slots on one project, and shapes looked at without Unity
+- Four queued jobs of one project each waited for "whichever slot opens first". The second slot opened while the first still ran the same project: Unity refused
+  ("another Unity instance is running with this project open") and all four ended in seconds, their place in the queue gone. Rule: one waiting job per project
+  folder, or a second clone for the second slot.
+- Waiting for a Unity slot took 20 to 40 minutes on a shared PC. Most faults in shapes were found meanwhile by building the meshes in a small .NET program
+  against the quick-compiled runtime and drawing them with a z-buffer in Python: walks that dived over an edge, a restaurant with 15 m walls, a camera behind a wall.
+- An expectation in a test about real terrain was a guess ("the fjord is 300 m east"): it failed twice. Look the height up in the source first.
+- A coarse terrain that stands over a finer drawn rock throws its shadow on it in blots: look the shadow up some metres towards the light.
+
 ## 2026-12-24 — National tourist routes: the router's fastest way was not the route
 
 - DRIVE on a tourist route asked the router from end to end. Nobody had compared the answer with the route: Jæren went by the E39 (0 % on the tourist road), Aurlandsfjellet through the
@@ -2575,3 +2584,16 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - The survey said 60 more groups and 160 birds drawn, and the picture from the car showed three ducks: the draw cap went to the nearest birds all round, five of six of them beside or behind the car. Rule: for anything with
   a cap, look at the picture from the driver's place, and spend the cap on what is in view first.
 - Do not edit a shell script while it runs: bash reads it as it goes, and the job died with a syntax error after its last step. Copy it for the next run.
+- **A made-up queue finds the locks a drive never shows.** An hour of simulated traffic at a roadworks light, on a road cut into two ways and with a side road 36 m behind the line, stood still for good twice: the queue held the junction
+  those coming out needed. Rule: anything that makes traffic wait is tried with a joint and a junction inside the queue, and the test asks that cars still pass at the hour's end, not only how many did.
+- **"No place found" must say why.** The first two test starts had no roadworks and one line in the log. Counting the refusals by reason and listing the places that would do turned guessing into choosing.
+
+## 2026-12-25 — "waterfalls in the air": the thing named was not the thing seen
+- The report said waterfalls, and the first reading of the code found faults in the waterfall strips. A film of the drive showed streams: 94 % of the stream points within 300 m stood more than 0.5 m over the ground, in a valley with
+  two mapped waterfalls. Rule: look at the place in the running game before choosing which code is at fault.
+- A height taken from one terrain (coarse tile) was drawn on another (1 m tile, and a ring's long triangles far off). Any mesh that lies on the ground needs the drawn ground, at draw time.
+- The survey said 0 in the air while the first pictures showed water and boulders in the sky: it checked the CPU twin, not the shader. A global (`_ClipView`) was overwritten by the far terrain's own clipmap. A survey of something the graphics card
+  works out must read back the card's own numbers (`PreviewFalls.GpuCheck`), and the pictures are looked at before the numbers are believed.
+- "I saw no holes" came from films at half a second a picture; twelve pictures from one place, with the change on and off, showed slits of sky at once. To compare two versions: the same camera, the same moment, only the switch changed.
+- A saving in one pass must be looked at in the picture too: a cheaper shadow pass gave shadows that are not there, twice.
+- Graphics card milliseconds from its load are worth nothing unless its clock is written down with them: on a busy PC the clock drops and every build looks dearer.

@@ -1,6 +1,8 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
   <Style src="Hud.uss" />
   <ui:VisualElement name="redFlash" class="redFlash" picking-mode="Ignore" />
+  <ui:VisualElement name="viewFade" class="viewFade" picking-mode="Ignore" />
+  <ui:Label name="viewName" text="" class="viewName" picking-mode="Ignore" />
   <ui:VisualElement name="hud" class="hud">
     <ui:VisualElement class="top drivingHud" picking-mode="Ignore">
       <ui:Label name="clock" text="0:00.00" class="clock" />
@@ -41,6 +43,7 @@
     </ui:VisualElement>
     <ui:Label name="slowReason" text="" class="slowReason drivingHud" />
     <ui:Label name="status" text="" class="status drivingHud" />
+    <ui:Button name="viewButton" text="VIEW (I)" tooltip="The view from this lookout: the camera glides out over the edge for a few seconds; any key or tap comes back" class="smallButton viewButton" />
     <ui:VisualElement name="repairPanel" class="repairPanel drivingHud">
       <ui:VisualElement class="row repairButtons">
         <ui:Button name="repairWheel" text="CHANGE WHEEL (T)" class="smallButton repairButton" />
@@ -104,7 +107,7 @@
         <ui:Label name="debugText" text="" class="debugText" />
       </ui:ScrollView>
     </ui:VisualElement>
-    <ui:Label name="helpLine" text="H help · WASD drive · SHIFT drift · X hold speed · Q/E gear · G auto/manual · R recover (repaired, to the start) · BACKSPACE back to the road · N new stage · Y team · U time · V weather · ESC menu · 1/2/3 C camera · drag look · wheel zoom · P wheel pedals · F10 debug · F9 copy debug · F2 log · M mute" class="helpLine drivingHud" />
+    <ui:Label name="helpLine" text="H help · WASD drive · SHIFT drift · X hold speed · Q/E gear · G auto/manual · R recover (repaired, to the start) · BACKSPACE back to the road · I view · N new stage · Y team · U time · V weather · ESC menu · 1/2/3 C camera · drag look · wheel zoom · P wheel pedals · F10 debug · F9 copy debug · F2 log · M mute" class="helpLine drivingHud" />
     <ui:VisualElement name="touchControls" class="touchControls" picking-mode="Ignore">
       <ui:VisualElement class="touchSide" picking-mode="Ignore">
         <ui:Button name="touchLeft" class="touchButton buttonsPad" />
@@ -233,6 +236,7 @@
           <ui:VisualElement class="helpRow"><ui:Label text="MY ROUTES" class="helpCell helpKey helpCol0" /><ui:Label text="your saved routes. They download in the background and then drive without the internet" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="TOURIST ROUTES" class="helpCell helpKey helpCol0" /><ui:Label text="the 18 National Tourist Routes" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="50 SIGHTS, 25 BIRD SITES" class="helpCell helpKey helpCol0" /><ui:Label text="DRIVE THERE starts 1 to 3 km before one. Come close to it for a stamp. The bird sites have their best months" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="VIEW" class="helpCell helpKey helpCol0" /><ui:Label text="shows when you stop in the parking bay of a famous lookout: the button or I. The camera glides out over the edge; any key or tap returns" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="TOP 10" class="helpCell helpKey helpCol0" /><ui:Label text="the ten best times on each route, kept on this device. LEARNER runs are kept apart" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="RACE" class="helpCell helpKey helpCol0" /><ui:Label text="MODE on the start screen: 1 to 7 AI drivers" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="SHARE" class="helpCell helpKey helpCol0" /><ui:Label text="copies a link to this place with your car and settings" class="helpCell helpKey helpCol1" /></ui:VisualElement>
