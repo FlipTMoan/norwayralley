@@ -2136,7 +2136,8 @@ cone, aim; `HeadlightRule` picks the beam) and publishes the shaping (`_RallyHea
 shader (Road, TerrainClipmap, Verge, Sign, House, Tree, Fur, Tunnel) adds the lights through `Shaders/AdditionalLights.hlsl`,
 which treats each spot light as a headlight: falloff 1/(1+(d/(range/3))²), a smooth end from 70 % of the range, softened
 Lambert (wrap 0.35), a cut above the beam axis; point lights stay physical. `HeadlightBeam.Lit` is its C# twin (tests).
-Car paint (URP Lit) keeps Unity's 1/d², equal at 20 m.
+Car paint (URP Lit) keeps Unity's 1/d², equal at 20 m. What glows on the car itself is `CarLamps` (2026-12-26: lenses, glows, one draw a car;
+`GameController.CarLamps` for the player, opponents and friends).
 
 SkyAndTime is the only writer of these; SkyBinder only assigns the skybox and scrolls the clouds (with the weather's wind).
 Seasons (phase 3) of `tasks/plan_20261209_seasons_daylight_weather.md` come in as a further input of `SceneLook.Evaluate`.
