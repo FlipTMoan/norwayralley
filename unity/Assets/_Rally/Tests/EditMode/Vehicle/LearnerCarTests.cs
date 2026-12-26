@@ -310,10 +310,73 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.IsTrue(guide.GoesOn(at, v, z, 5f, dt, out var on, out var aside)); Assert.AreEqual(math.length(v), math.length(on), 0.01f); Assert.Less(on.x, 0f, "a little away from the railing"); Assert.Less(aside.x, 0f);
             Assert.IsTrue(guide.GoesOn(at, v, z, 25f, dt, out on, out _)); Assert.AreEqual(25f, math.length(on), 0.01f, "the engine pulls: it goes faster along the railing");
             Assert.IsTrue(guide.GoesOn(at, new float2(24, 1), z, 24f, dt, out on, out _)); Assert.AreEqual(11f, math.length(on), 0.01f, "into the ring");
-            Assert.IsTrue(guide.GoesOn(at, 0f, z, 0.1f, dt, out on, out _)); Assert.Greater(on.y, 0f, "a car that stands against a wall comes off it");
+            bool Pinned(float2 p) { bool led = false; for (int i = 0; i < 100 && !led; i++) led = guide.GoesOn(p, 0f, z, 0.1f, dt, out on, out _); return led; }
+            Assert.IsFalse(guide.GoesOn(at, 0f, z, 0.1f, dt, out on, out _), "at walking pace the driver turns round there"); Assert.IsTrue(Pinned(at)); Assert.Greater(on.y, 0f, "a car that stands against a wall comes off it");
             Assert.IsFalse(guide.GoesOn(new float2(4, 2000), new float2(0, 20), z, 20f, dt, out _, out _), "the road ends: a wall there stops it");
-            Assert.IsTrue(guide.GoesOn(new float2(4, 2000), 0f, z, 0f, dt, out on, out _), "but never pins it");
+            Assert.IsTrue(Pinned(new float2(4, 2000)), "but never pins it");
             guide.Braking = true; Assert.IsTrue(guide.GoesOn(at, v, z, 5f, dt, out on, out _)); Assert.AreEqual(5f, math.length(on), 0.01f, "the driver brakes");
+        }
+
+        /// <summary>
+        /// Owner 26 Dec 2026: "In learner mode allow driving outside roads at below 5km/h for turning car around etc". Full lock at 4 km/h goes round over the roadside; with the gas down out there it
+        /// stays at 5 km/h; back on the road it drives as before; at 30 km/h the roadside holds; it does not go into water.
+        /// </summary>
+        [Test]
+        public void AtWalkingPaceTheCarMayLeaveTheRoadToTurnRound([Values(60, 15)] int fps, [Values(false, true)] bool water)
+        {
+            float dt = 1f / fps; var spec = CarSpec.For(CarKind.Porsche); var ground = new RoadGround { On = Straight };
+            var route = StageRoute.Make(new[] { new Utm33(0, -5000), new Utm33(0, 5000) }, new FlatGround { Height = _ => 100f }, roadWidth: 7f, surface: Surface.Asphalt);
+            var guide = new LearnerGuide { Road = (float2 at, float2 vel, out float2 along, out float2 mid) => { along = new float2(0, vel.y < 0 ? -1 : 1); mid = new float2(-at.x, 0); return math.abs(vel.y) > 0.25f * math.length(vel); } };
+            if (water) guide.MayLeave = p => math.abs(p.x) < Edge + 0.3f;
+            Func<float2, LearnerGround> probe = p => Straight(p) ? LearnerGround.Drivable : LearnerGround.Blocked;
+            var s = CarState.Create(spec, 7); CarSim.Reset(ref s, spec, ground, new float2(1.5f, 0f), 0f);
+            float outMost = 0f, fastOut = 0f; bool wasOut = false;
+            void Run(float seconds, float kmh, float steer)
+            {
+                for (float t = 0f; t < seconds; t += dt)
+                {
+                    var input = new CarInput { Throttle = s.SpeedKmh < kmh ? 0.5f : 0f, Steer = steer, GripMode = SlideMode.Minimal };
+                    input = CarController.LearnerInput(guide, ref s, spec, input, probe, dt, out var before);
+                    CarSim.Step(ref s, spec, input, ground, route, ReadOnlySpan<WallBox>.Empty, dt);
+                    CarController.LearnerKerb(guide, ref s, spec, before, probe, dt);
+                    for (int w = 0; w < 4; w++) outMost = math.max(outMost, math.abs(LearnerGuide.Wheel(CarController.GuideView(s, spec, 0f), s.Pos.xz, s.Yaw, w).x) - Edge);
+                    if (guide.Out) { wasOut = true; fastOut = math.max(fastOut, s.SpeedKmh); }
+                }
+            }
+            Run(12f, 4f, 1f);
+            if (water) { Assert.Less(outMost, 0.35f, "no wheel into the water"); return; }
+            Assert.IsTrue(wasOut, "it may go off the road"); Assert.Greater(outMost, 0.8f);
+            Run(4f, 60f, 0f);
+            Assert.LessOrEqual(fastOut, 5.1f, "off the road no faster than 5 km/h, however much gas");
+            // Back on: put on the road's middle by the driver, it speeds up and the roadside holds again.
+            CarSim.Reset(ref s, spec, ground, new float2(0f, 50f), 0f); guide.Disarm(); outMost = 0f; wasOut = false;
+            Run(5f, 40f, 0f); Assert.Greater(s.SpeedKmh, 35f); Run(5f, 40f, 0.5f);
+            Assert.IsFalse(wasOut, "at 40 km/h the roadside holds"); Assert.Less(outMost, 0.6f);
+        }
+
+        /// <summary>A car that set off with a wheel on the verge along the road is moved in and drives on, not held at 5 km/h.</summary>
+        [Test]
+        public void HalfOffTheRoadItComesBackOnAndSpeedsUp()
+        {
+            float dt = 1f / 60f; var spec = CarSpec.For(CarKind.Porsche); var ground = new RoadGround { On = Straight };
+            var route = StageRoute.Make(new[] { new Utm33(0, -5000), new Utm33(0, 5000) }, new FlatGround { Height = _ => 100f }, roadWidth: 7f, surface: Surface.Asphalt);
+            var guide = new LearnerGuide { Road = (float2 at, float2 vel, out float2 along, out float2 mid) => { along = new float2(0, vel.y < 0 ? -1 : 1); mid = new float2(-at.x, 0); return true; } };
+            Func<float2, LearnerGround> probe = p => Straight(p) ? LearnerGround.Drivable : LearnerGround.Blocked;
+            var s = CarState.Create(spec, 7); CarSim.Reset(ref s, spec, ground, new float2(Edge - 1.1f, 0f), 0f);
+            void Run(float seconds, float kmh, float steer)
+            {
+                for (float t = 0f; t < seconds; t += dt)
+                {
+                    var input = new CarInput { Throttle = s.SpeedKmh < kmh ? 0.5f : 0f, Brake = s.SpeedKmh > kmh + 1f ? 0.5f : 0f, Steer = steer, GripMode = SlideMode.Minimal };
+                    input = CarController.LearnerInput(guide, ref s, spec, input, probe, dt, out var before);
+                    CarSim.Step(ref s, spec, input, ground, route, ReadOnlySpan<WallBox>.Empty, dt);
+                    CarController.LearnerKerb(guide, ref s, spec, before, probe, dt);
+                }
+            }
+            for (int i = 0; i < 40 && !guide.Out; i++) Run(0.25f, 4f, 0.4f);
+            Assert.IsTrue(guide.Out);
+            Run(8f, 50f, 0f);
+            Assert.IsFalse(guide.Out); Assert.Greater(s.SpeedKmh, 30f);
         }
 
         [Test]

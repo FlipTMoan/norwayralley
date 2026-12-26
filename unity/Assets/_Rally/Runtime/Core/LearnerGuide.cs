@@ -103,6 +103,30 @@ namespace Rally.Core
         Func<float2, LearnerGround> ahead, aheadOf;
 
         /// <summary>
+        /// Owner 26 Dec 2026: "In learner mode allow driving outside roads at below 5km/h for turning car around etc". Slower than this (m/s) no edge holds the car or turns it; off the road it goes no faster
+        /// (<see cref="Out"/>), until all four wheels are on a road again.
+        /// </summary>
+        public const float TurnSpeed = 5f / 3.6f;
+        /// <summary>Across the road (a car being turned round) it is let out from this speed too (m/s), slowed to <see cref="TurnSpeed"/> there: one tap on the gas is more than 5 km/h.</summary>
+        const float AcrossTo = 10f / 3.6f;
+
+        /// <summary>The driver is turning round: at walking pace, or slowly and more than about 37° across the road (or past its end).</summary>
+        bool TurningRound(in LearnerCar c)
+        {
+            float v = math.length(c.Vel);
+            if (v < TurnSpeed) return true;
+            if (v >= AcrossTo || Road == null) return false;
+            return !Road(c.Pos, c.Vel, out var along, out _) || math.dot(c.Vel, along) < 0.8f * v;
+        }
+        /// <summary>The car left the road at walking pace, a wheel or all of it.</summary>
+        public bool Out { get; private set; }
+        /// <summary>Where a wheel may go off the road at walking pace (not into water, over a drop, into a closed lane). Null: anywhere.</summary>
+        public Func<float2, bool> MayLeave;
+        /// <summary>A car standing against a wall with the gas down is led along the road after so long (s): time enough to change gear while turning round.</summary>
+        const float PinnedFor = 1.5f;
+        float pinned;
+
+        /// <summary>
         /// The road the car is on, if it goes on ahead the way the car moves: its direction there and the way to its middle (m); false at its end, off a road, or across it.
         /// While it goes on, the edge turns the car along the road and never takes its speed (owner 2026-12-26: "Make sure they do not stop the speed of the car"). Null: the edges alone decide (tests).
         /// </summary>
@@ -123,7 +147,13 @@ namespace Rally.Core
         public bool GoesOn(float2 at, float2 vel, float2 heading, float speed, float dt, out float2 onward, out float2 aside)
         {
             onward = vel; aside = 0f;
-            if (!Armed || Road == null) return false;
+            if (!Armed || Out || Road == null) return false;
+            if (math.max(speed, math.length(vel)) < TurnSpeed)
+            {
+                pinned += dt;
+                if (pinned < PinnedFor) return false;
+                pinned = 0f;
+            }
             var going = math.length(vel) > RoadSpeed ? vel : heading * RoadSpeed;
             bool on = Road(at, going, out var along, out var inward);
             if (math.lengthsq(along) < 0.5f) return false;   // no road near
@@ -168,7 +198,7 @@ namespace Rally.Core
         /// <summary>A placement (start, R, RECOVER, a new stage): off until the car stands on a road again.</summary>
         public void Disarm()
         {
-            Armed = false; Bias = 0f; Brake = 0f; Free = 0f; side = 0; Holds = 0; LastHold = 0f;
+            Armed = false; Out = false; Bias = 0f; Brake = 0f; Free = 0f; side = 0; Holds = 0; LastHold = 0f; pinned = 0f;
         }
 
         /// <summary>Wheel <paramref name="i"/> (0 FL, 1 FR, 2 RL, 3 RR, as Vehicle.CarSim.WheelOffset) at a pose, world XZ.</summary>
@@ -192,6 +222,12 @@ namespace Rally.Core
                 if (g == LearnerGround.Drivable) drivable++;
                 else if (g == LearnerGround.Blocked) blocked++;
             }
+            pinned = math.max(0f, pinned - 0.3f * dt);
+            if (Out)
+            {
+                if (blocked > 0) { Bias = 0f; Brake = 0f; Free = 0f; side = 0; return default; }
+                Out = false; Armed = true;
+            }
             if (!Armed && drivable > 0 && blocked == 0) Armed = true;
             else if (Armed && blocked == 4) Armed = false;   // wholly off (pushed out by a house, a teleport): wait for a road again
 
@@ -199,7 +235,8 @@ namespace Rally.Core
             var forward = new float2(math.sin(c.Yaw), math.cos(c.Yaw));
             float vf = math.dot(c.Vel, forward), speed = math.abs(vf);
             Free = 0f;
-            if (Armed && speed >= MinSpeed)
+            bool turning = Armed && TurningRound(c);
+            if (Armed && !turning && speed >= MinSpeed)
             {
                 float dir = vf >= 0f ? 1f : -1f;
                 float look = math.clamp(speed * LookSeconds, LookMin, LookMax);
@@ -251,7 +288,7 @@ namespace Rally.Core
             }
             else side = 0;
             float turn = 0f; float2 shift = 0f;
-            var push = Armed ? Cushion(c, ground, dt, out turn, out shift) : (float2)0f;
+            var push = Armed && !turning ? Cushion(c, ground, dt, out turn, out shift) : (float2)0f;
             if (brake > 0f && AlongRoad(c.Pos, c.Vel, out var roadWay, out _))
             {
                 // No dead end: the road goes on, only no bend the guide tried stays on it. Toward the road's own way, no brake.
@@ -466,6 +503,7 @@ namespace Rally.Core
         /// </summary>
         public bool Hold(in LearnerCar before, ref LearnerCar after, Func<float2, LearnerGround> ground, float dt)
         {
+            if (Out) return Outside(before, ref after, ground, dt);
             if (!Armed) return false;
             int was = 0, off = 0;
             for (int i = 0; i < 4; i++)
@@ -475,6 +513,7 @@ namespace Rally.Core
                 if (ground(Wheel(after, after.Pos, after.Yaw, i)) == LearnerGround.Blocked) off |= 1 << i;
             }
             if (off == 0) return false;
+            if (TurningRound(before) && MayStep(before, after, ground)) { Out = true; return Outside(before, ref after, ground, dt); }
             var to = after;
 
             // The step is cut back where the wheel reaches the edge: the position alone when the new heading is fine at the old position
@@ -586,6 +625,33 @@ namespace Rally.Core
                 after.Yaw = Wrap(before.Yaw + math.clamp(yawTo, -RoadTurn * dt, RoadTurn * dt));
                 after.YawRate = 0f;
             }
+            return true;
+        }
+
+        /// <summary>No wheel comes off the road where it may not (<see cref="MayLeave"/>); one that is there already does not hold the car.</summary>
+        bool MayStep(in LearnerCar before, in LearnerCar after, Func<float2, LearnerGround> ground)
+        {
+            if (MayLeave == null) return true;
+            for (int i = 0; i < 4; i++)
+            {
+                var w = Wheel(after, after.Pos, after.Yaw, i);
+                if (ground(w) == LearnerGround.Blocked && !MayLeave(w) && MayLeave(Wheel(before, before.Pos, before.Yaw, i))) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Off the road at walking pace: no faster than <see cref="TurnSpeed"/>, not where a wheel may not go; a car half on the road that wants to drive on along it is moved in.</summary>
+        bool Outside(in LearnerCar before, ref LearnerCar after, Func<float2, LearnerGround> ground, float dt)
+        {
+            if (!MayStep(before, after, ground)) { after.Pos = before.Pos; after.Yaw = before.Yaw; after.Vel = 0f; after.YawRate = 0f; return true; }
+            float speed = math.length(after.Vel);
+            if (speed <= TurnSpeed) return false;
+            after.Vel *= TurnSpeed / speed;
+            after.Pos = before.Pos + Limit(after.Pos - before.Pos, TurnSpeed * dt);
+            int on = 0;
+            for (int i = 0; i < 4; i++) if (ground(Wheel(after, after.Pos, after.Yaw, i)) != LearnerGround.Blocked) on++;
+            var way = after.Vel / TurnSpeed;
+            if (on >= 2 && Road != null && Road(after.Pos, way * RoadSpeed, out var along, out var inward) && math.dot(way, along) > 0.8f) after.Pos += Limit(inward, TurnSpeed * dt);
             return true;
         }
 

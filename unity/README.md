@@ -1712,6 +1712,9 @@ run by `Vehicle/CarController` around `CarSim.Step` (static `LearnerInput` / `Le
 - **The roadside never takes the speed** (2026-12-26): while the road goes on ahead (`LearnerGuide.Road`, wired to `GameController.LearnerRoad`: followed 24 m on in steps of 6 m, at the road's own height, streets for
   cars only) its edge, a railing, a wall or a house beside it turns the car along the road at the speed it had (`LearnerGuide.GoesOn`, `CarController.LearnerWall`); posts and signs are passed through. Only a real end
   of the road brakes. Into a roundabout or a T the car goes on round at 40 km/h.
+- **Off the road at walking pace** (2026-12-26, owner: "for turning car around etc"): under `LearnerGuide.TurnSpeed` (5 km/h), or under 10 km/h and more than 37° across the road or past its end, no pull, cushion or kerb;
+  a wheel that leaves sets `LearnerGuide.Out`: at most 5 km/h until all four wheels are on a road. `MayLeave` (`GameController.LearnerMayLeave`) keeps the wheels out of water over 0.3 m, off drops over 2.5 m and out of a
+  closed lane. A car half on the road that wants to drive on along it is moved in. Against a wall at that pace the car is led along the road only after 1.5 s.
 - **Arming**: once a wheel stands on known drivable ground and none on blocked ground. Every placement (start, `&at=`, R, RECOVER, a
   new stage) disarms it, so a car started in a field or on a footpath is left alone until it reaches a road (TO ROAD puts it on the
   nearest road).

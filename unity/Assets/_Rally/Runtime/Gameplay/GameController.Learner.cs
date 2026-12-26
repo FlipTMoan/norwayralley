@@ -56,7 +56,11 @@ namespace Rally.Gameplay
         {
             car.Learner = learner ? learnerProbe ??= LearnerProbe : null;
             car.Guide.Road = LearnerRoad;
+            car.Guide.MayLeave = LearnerMayLeave;
         }
+
+        /// <summary>Off the road at walking pace, to turn round: not into water, not over an edge (a bridge without a railing, a quay), not into the closed lane at roadworks.</summary>
+        bool LearnerMayLeave(float2 xz) => !InClosedLane(xz) && world.WaterAt(xz).Depth < 0.3f && math.abs(world.HeightAt(xz) - car.State.Pos.y) < 2.5f;
 
         /// <summary>The flow, the car (a new one too: SpawnCar) and the HUD follow the setting.</summary>
         void ApplyLearner()
@@ -186,7 +190,7 @@ namespace Rally.Gameplay
             for (int i = 0; i < 4; i++)
                 if (world.CarMayDrive(LearnerGuide.Wheel(new LearnerCar { FrontAxle = car.Spec.FrontAxle, RearAxle = car.Spec.FrontAxle - car.Spec.Wheelbase, HalfTrack = car.Spec.Track * 0.5f }, s.Pos.xz, s.Yaw, i))) on++;
             var g = car.Guide;
-            RallyLog.Info(FormattableString.Invariant($"learnerlog: {(learner ? "ON" : "OFF")} t {flow.StageTime:0.00} speed {s.SpeedKmh:0} km/h steer {car.LastInput.Steer:0.00} surface {SurfaceName(s, false)} onroad {(s.OnRoad ? 1 : 0)} wheels on car surface {on}/4 {road} armed {(g.Armed ? 1 : 0)} pull {g.Bias:0.00} holds {g.Holds} goes on {(g.Road == null ? "NOT WIRED" : g.Road(s.Pos.xz, s.Vel, out _, out _) ? "1" : "0")} penalty {flow.PenaltyTime:0.0} damage {car.Damage * 100f:0.0}%") + WorksDebug());
+            RallyLog.Info(FormattableString.Invariant($"learnerlog: {(learner ? "ON" : "OFF")} t {flow.StageTime:0.00} speed {s.SpeedKmh:0} km/h steer {car.LastInput.Steer:0.00} surface {SurfaceName(s, false)} onroad {(s.OnRoad ? 1 : 0)} wheels on car surface {on}/4 {road} armed {(g.Armed ? 1 : 0)} pull {g.Bias:0.00} holds {g.Holds} {(g.Out ? "OUT " : "")}goes on {(g.Road == null ? "NOT WIRED" : g.Road(s.Pos.xz, s.Vel, out _, out _) ? "1" : "0")} penalty {flow.PenaltyTime:0.0} damage {car.Damage * 100f:0.0}%") + WorksDebug());
         }
     }
 }
