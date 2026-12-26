@@ -4,6 +4,11 @@ _Updated 2026-12-26 (Unity: LEARNER lets you off the road at walking pace; Unity
 
 ## 2026-12-26 — Unity: LEARNER lets you off the road at walking pace, to turn round
 
+**Published 2026-12-26**: the game (release `unity-web`, build 95afecba) and the map data (release `data-bundle`, folder rel11-data: 118,825 more measured houses in Vestfold), live about 15:15 UTC; with it all entries
+down to "a route starts in the right-hand lane". Rollback: build 1a9a09a and folder rel10-data. Full suite 2,274 passed, 0 failed, 3 skipped; driven on the live page on a PC and at phone size, no errors. Frame time against
+1a9a09a (GTX 1060, measured on an earlier candidate, before slow PCs left out the landscape's blend): phone size +6 %, wet E6 +10 %, Senja +19 %. Not tried on a real phone. Known: Drammensbrua 11 % (was 4) and the
+Sotraveien slip road 21 % (was 11) are steeper until the next release.
+
 - Owner: "In learner mode allow driving outside roads at below 5km/h for turning car around etc". Below 5 km/h no roadside holds the car. Turning across the road at under 10 km/h, or at a road's end, it is slowed to
   5 km/h and let out. Off the road it goes no faster than 5 km/h, however much gas; with all four wheels on a road LEARNER is as before. Not into water, over a drop of more than 2.5 m or into the closed lane at roadworks.
 
@@ -29,7 +34,7 @@ _Updated 2026-12-26 (Unity: LEARNER lets you off the road at walking pace; Unity
 
 ## 2026-12-26 — Unity: natural colours: grass, fields, flowers, trees and heath as in photos
 
-Not published yet. Frame time not measured yet. Seen in the editor's pictures only, not yet in a web build or on a phone.
+Not tried on a real phone yet.
 
 - Owner: "Color of grass etc needs to be more natural." The ground was grey-teal because the satellite's bands had been read as screen colours, and the verge plants on it were painted
   with twice the colour of real grass. Both now have the yellow-green of ground photos, and they meet (`tasks/report_20261226_natural_colours.md`).
@@ -41,8 +46,6 @@ Not published yet. Frame time not measured yet. Seen in the editor's pictures on
 - Phones and slow PCs leave out the costly part by themselves. `&naturelook=0` in the address draws the old light on plants, to compare.
 
 ## 2026-12-26 — Unity: roads that shine, and puddles after rain
-
-Not published yet.
 
 - Owner: "are there better ways to render roads than we do. Make sure to make game more realistic."
 - **Dry asphalt** has a shine: a glare towards a low sun, paler at a low angle, the polished wheel tracks brighter than the stones between them, bitumen seals and
@@ -94,21 +97,15 @@ Not published yet.
 
 ## 2026-12-26 — Unity: jumping is a setting, off by default
 
-Not published yet.
-
 - The car jumps on `Space` (gamepad A, triangle on a wheel) only with SETTINGS > CONTROLS > JUMP: ON. It is OFF until you choose it, and the choice is kept on the device.
 
 ## 2026-12-26 — Unity: no car against your green light at roadworks
-
-Not published yet.
 
 - On a slow device a car could come out of the closed-off stretch against the player's green light: the traffic followed at most 0.05 s of each frame while the lights kept real time (41 of 50 greens at
   10 frames a second). Near a site it now takes as many steps as the time asks for, at most 5 a frame: 0 of 50. Test: `RoadworksTests`.
 - In winter the lights stand on the snowbank and the crew on the ground that is drawn.
 
 ## 2026-12-26 — Unity: a light touch of a railing costs next to nothing
-
-Not published yet. Not driven yet.
 
 - A car dragging along a bridge railing at about 1 km/h into it went from 60 to 20 km/h in 15 s with the gas down (Storseisundbrua, 63.01655, 7.35100), with and without LEARNER: the scrape was taken again every
   frame of the contact. It now goes by the square of how hard the touch is; a real hit costs as before. (Tried and taken out: keeping LEARNER 0.4 m from the edge on bridges and in tunnels. It made a step
@@ -185,8 +182,6 @@ Not published yet. Not driven yet.
 - Not checked: a real phone, a friends room. Not in the lists because the game has no model of them: Steller's eider, ruff, godwits.
 ## 2026-12-25 — Unity: no steps inside long tunnels
 
-Not published yet. Nothing of it driven or looked at in the browser yet; start time, frame time and memory not measured.
-
 - The map's roads are worked out square by square (6 km), and a tunnel that goes on into the next square was worked out twice from different information: other bridges at its mouth, other roads over it, other lines of the
   road register. The two halves met with a step in the road. At 355 places where a tunnel crosses such a border the heights from both sides were compared, over the whole country: in the published game 38 were more than 10 cm
   apart and 24 more than 1 m; now none is over 10 cm (the largest 4 cm, Øksfjordtunnelen), and width and shape are the same on both sides. The worst were Rossåstunnelen on E39 12 m, Vikatunnelen 5 m, Tosentunnelen, Fedaheitunnelen, a ramp in Bjørvika and Vallaviktunnelen (Rv 13, 60.48923 N 6.82294 E) 4 to 5 m. In Spiralen in Drammen the road had
@@ -239,8 +234,6 @@ Not published yet. Nothing of it driven or looked at in the browser yet; start t
 
 
 ## 2026-12-26 — Unity: smoother roads at the ends of large bridges
-
-Not published yet.
 
 - **Decks beside a large bridge come up to it too**, not only the roads: slip roads and short decks behind its end fell to the terrain model's ground (Puddefjordsbroen, Stavanger bybru, Askøybrua: 33 % became 11 %).
 - **A tunnel mouth close behind a bridge** stood on the terrain model's cliff; it comes within reach of the bridge's end (Åstfjordbrua: 35 % became 7 %).
@@ -353,8 +346,6 @@ Tests, editor pictures (summer, winter, night) and drives in the web build on a 
   starts. A new start, RECOVER and the start screen have the engine running. The birds' voices are a change of their own. Tests: `EngineSwitchTests`.
 
 ## 2026-12-25 — Unity: cows and horses in their pastures, ploughing in spring, harvest in autumn
-
-Not published yet.
 
 - Owner: "In April may just after snow dissapears one should see tractors on some fields plowing. In September on should see them harvesting. Cows, horses should be in enclosed areas near farms."
 - **Pastures** beside some farms, with posts and wires, netting, tape or wooden rails and a gate: Norwegian Red, black and white and beef cattle from May to October; fjord horses, Dole horses and warmbloods all
