@@ -2868,6 +2868,7 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
   Barriers are drawn to 600 m, on phones 250 m. The places of all trains are looked up twice a second (0.2–0.3 ms on a PC), those near every frame; a car's mesh and about a kilometre of track are made a frame.
 - **Memory**: no textures. The tables take 2.6 MB for the whole country, wherever one drives (tracks, ways and patterns 1.9, the index of the tracks 0.25, two days' trains 0.45; the 0.26 MB of files are let go once read). Meshes only where
   trains are drawn: a car 3–25 KB far and up to 84 KB near, a train 130–440 KB, at most 24 unused ones kept (all types together would be 5 MB); 30 s after the last train they and the track's heights are freed.
+  Measured in the web build (wasm heap in use, Hjerkinn and 11.5 km of rv29, `&trains=0` beside it): 2 to 3 MB more at the start, after 3 minutes beside the line and 10 km from it.
   Sound: 0.9 MB of loops (`TrainNoise`) while one listens near a train with the engine off, freed with `OutsideChoir`'s.
 - **Not done**: freight trains, catenary, doors that open, platforms; a few trains a day still meet on a single line (counted by the baker, `dispatch`).
 - Links: `&trains=0`, `&trains=<seconds>` (the next train here passes then). Tests: `TrainTests`, `TrainPassTests`.
