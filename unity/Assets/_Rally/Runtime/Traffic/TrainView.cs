@@ -121,6 +121,7 @@ namespace Rally.Traffic
             foreach (var s in slots) foreach (var c in s.Cars) { if (s.Run != null && c.Key != null) worn.Add(c.Key); else if (c.Key != null) { c.Key = null; c.Filter.sharedMesh = null; } }
             gone.Clear(); foreach (var k in meshes.Keys) if (!worn.Contains(k)) gone.Add(k);
             foreach (var k in gone) { UnityEngine.Object.Destroy(meshes[k]); meshes.Remove(k); }
+            if (gone.Count > 0) RallyLog.Info($"trains: {gone.Count} car meshes let go, {meshes.Count} kept{(all ? " (no train drawn for 30 s)" : "")}");
         }
         readonly HashSet<string> worn = new HashSet<string>(); readonly List<string> gone = new List<string>(); float idle;
 
