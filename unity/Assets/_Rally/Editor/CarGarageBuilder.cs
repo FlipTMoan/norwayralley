@@ -357,7 +357,6 @@ namespace Rally.Editor
             var dmg = root.AddComponent<CarDamageVisual>();
             dmg.Body = bodyRenderer;
             var fx = root.AddComponent<CarEffects>(); fx.DamageVisual = dmg;
-            fx.BrakeLights = root.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == "BrakeLights");
             root.AddComponent<CarAudio>();
             string path = PrefabPath(def.Kind);
             Debug.Log($"CarGarageBuilder {def.Kind}: saving {path} (body '{(bodyRenderer ? bodyRenderer.name : "none")}' from {bodyParts.Count} part(s), {root.GetComponentsInChildren<Renderer>(true).Length} renderers)");
