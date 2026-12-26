@@ -329,6 +329,7 @@ namespace Rally.Vehicle
             CarSim.Step(ref state, Spec, input, Ground, Route, ReadOnlySpan<WallBox>.Empty, dt);
             if (tumbled && !state.Tumbling) Shield = math.max(Shield, 1.5f);   // back on its wheels: a moment to get out of the way
             if (learner && !input.Frozen && !tumbled && state.Resets == resetsBefore) LearnerKerb(guide, ref state, Spec, guideBefore, Learner, dt);
+            float drove = math.length(state.Vel);   // before any wall
             // Colliders moved this frame (the tree pool, a FloatingOrigin rebase of the tile roots) reach PhysX queries only
             // at the next simulation step with autoSyncTransforms off: sync first, or the car tests stale positions.
             long solidsT0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -342,7 +343,7 @@ namespace Rally.Vehicle
             touched = false;
             PushOutOfHouses(FootprintDeep);
             ResolveCollisions();
-            if (learner && touched && !tumbled && !input.Frozen) LearnerWall(guideBefore, dt);
+            if (learner && touched && !tumbled && !input.Frozen) LearnerWall(guideBefore, drove, dt);
             diag.SolidsTime(System.Diagnostics.Stopwatch.GetTimestamp() - solidsT0);
             if (learner) state.Damage = damageKept;   // learner mode: no damage (walls, houses, rough ground, an overheating engine)
             diag.Watch(ref state, input, Ground, dt, damageBefore);
@@ -665,10 +666,11 @@ namespace Rally.Vehicle
         /// Learner mode: where the road goes on, a railing or a wall beside it turns the car along the road and leaves it its speed (owner 2026-12-26: "Make sure they do not stop the
         /// speed of the car"); leaning on Fetsund bru's railing at full gas took a car from 78 to 3 km/h.
         /// </summary>
-        void LearnerWall(in LearnerCar was, float dt)
+        void LearnerWall(in LearnerCar was, float drove, float dt)
         {
-            if (!guide.GoesOn(was.Pos, was.Vel, math.length(state.Vel), out var onward)) return;
+            if (!guide.GoesOn(was.Pos, was.Vel, CarSim.Forward(was.Yaw), drove, dt, out var onward, out var aside)) return;
             state.Vel = onward;
+            state.Pos.xz += aside; state.VisualPos.xz += aside;
             float to = CarSim.WrapAngle(math.atan2(onward.x, onward.y) + (math.dot(was.Vel, CarSim.Forward(was.Yaw)) < 0f ? math.PI : 0f) - state.Yaw);
             float turn = math.clamp(to, -3f * dt, 3f * dt);
             state.Yaw = CarSim.WrapAngle(state.Yaw + turn);

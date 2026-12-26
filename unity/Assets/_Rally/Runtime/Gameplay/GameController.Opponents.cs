@@ -622,7 +622,7 @@ namespace Rally.Gameplay
             foreach (var c in race.Cars)
             {
                 var p = c.Path.At(c.S);
-                RallyLog.Info(FormattableString.Invariant($"opp: at {c.S:0} m {c.Speed * 3.6f:0} km/h (profile {p.Speed * 3.6f:0}, cap {c.Driver.SpeedCap * 3.6f:0}), {RaceCar.Of(c).Lat:+0.0;-0.0} m right (half {p.Half:0.0}, line {p.Offset:+0.0;-0.0}), throttle {c.LastInput.Throttle:0.00} brake {c.LastInput.Brake:0.00} steer {c.LastInput.Steer:+0.00;-0.00} slip {c.State.WheelSlip:0.0}, gear {c.State.Gear}, houses {c.HouseSeconds:0.0} s, {(c.State.OnRoad ? "on" : "off")} road (drawn {world.SurfaceAt(c.State.Pos.xz)}, {DrawnRoad(c)}), car {100f - c.State.Damage.Total * 100f:0}%"));
+                RallyLog.Info(FormattableString.Invariant($"opp: at {c.S:0} m {c.Speed * 3.6f:0} km/h y {c.State.Pos.y:0.0} road {p.RoadY:0.0} (profile {p.Speed * 3.6f:0}, cap {c.Driver.SpeedCap * 3.6f:0}), {RaceCar.Of(c).Lat:+0.0;-0.0} m right (half {p.Half:0.0}, line {p.Offset:+0.0;-0.0}), throttle {c.LastInput.Throttle:0.00} brake {c.LastInput.Brake:0.00} steer {c.LastInput.Steer:+0.00;-0.00} slip {c.State.WheelSlip:0.0}, gear {c.State.Gear}, houses {c.HouseSeconds:0.0} s, {(c.State.OnRoad ? "on" : "off")} road (drawn {world.SurfaceAt(c.State.Pos.xz)}, {DrawnRoad(c)}), car {100f - c.State.Damage.Total * 100f:0}%"));
             }
             oppMs.Clear();
         }

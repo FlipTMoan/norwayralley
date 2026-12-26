@@ -78,10 +78,11 @@ namespace Rally.Gameplay
             for (int k = 0; k < 4; k++)
             {
                 p += t * 6f;
-                if (!world.RoadUnder(p, 6, out var g) || g.Distance > 2.5 || !world.CarMayDrive(p) || InClosedLane(p)) return false;
+                if (!world.RoadUnder(p, 8, out var g) || g.Distance > g.Flat || !world.CarMayDrive(p) || InClosedLane(p)) return false;   // (a slip road's line ends beside the road it joins)
                 var w = (float2)g.Tangent; if (math.dot(w, t) < 0f) w = -w;
                 if (math.dot(w, t) < 0.2f) return false;
-                var q = FloatingOrigin.ToUtm(p); p += (float2)(g.Point - new double2(q.E, q.N)); t = w;
+                if (g.Distance < 2.5) { var q = FloatingOrigin.ToUtm(p); p += (float2)(g.Point - new double2(q.E, q.N)); }
+                t = w;
             }
             return true;
         }

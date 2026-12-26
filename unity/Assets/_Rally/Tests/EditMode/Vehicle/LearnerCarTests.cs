@@ -303,13 +303,17 @@ namespace Rally.Tests.Edit.Vehicle
         public void ARailingLeavesTheSpeedAndARoundaboutTakesItTo40()
         {
             var guide = new LearnerGuide { Road = (float2 at, float2 vel, out float2 along, out float2 mid) => { along = new float2(0, 1); mid = new float2(-at.x, 0); return at.y < 1000f; } };
-            Assert.IsFalse(guide.GoesOn(0f, new float2(0, 20), 5f, out _), "not armed: a car put down in the wild");
+            float2 z = new float2(0, 1), at = new float2(4, 0), v = new float2(2, 21); float dt = 1f / 60f;
+            Assert.IsFalse(guide.GoesOn(0f, new float2(0, 20), z, 20f, dt, out _, out _), "not armed: a car put down in the wild");
             var car = CarController.GuideView(CarState.Create(CarSpec.For(CarKind.Porsche), 1), CarSpec.For(CarKind.Porsche), 0f);
-            guide.Before(car, _ => LearnerGround.Drivable, 1f / 60f);
-            Assert.IsTrue(guide.GoesOn(new float2(4, 0), new float2(2, 21), 5f, out var on)); Assert.AreEqual(math.length(new float2(2, 21)), math.length(on), 0.01f); Assert.Less(on.x, 0f, "a little away from the railing");
-            Assert.IsTrue(guide.GoesOn(new float2(4, 0), new float2(24, 1), 5f, out on)); Assert.AreEqual(11f, math.length(on), 0.01f, "into the ring");
-            Assert.IsFalse(guide.GoesOn(new float2(4, 2000), new float2(0, 20), 5f, out _), "the road ends");
-            guide.Braking = true; Assert.IsTrue(guide.GoesOn(new float2(4, 0), new float2(2, 21), 5f, out on)); Assert.AreEqual(5f, math.length(on), 0.01f, "the driver brakes");
+            guide.Before(car, _ => LearnerGround.Drivable, dt);
+            Assert.IsTrue(guide.GoesOn(at, v, z, 5f, dt, out var on, out var aside)); Assert.AreEqual(math.length(v), math.length(on), 0.01f); Assert.Less(on.x, 0f, "a little away from the railing"); Assert.Less(aside.x, 0f);
+            Assert.IsTrue(guide.GoesOn(at, v, z, 25f, dt, out on, out _)); Assert.AreEqual(25f, math.length(on), 0.01f, "the engine pulls: it goes faster along the railing");
+            Assert.IsTrue(guide.GoesOn(at, new float2(24, 1), z, 24f, dt, out on, out _)); Assert.AreEqual(11f, math.length(on), 0.01f, "into the ring");
+            Assert.IsTrue(guide.GoesOn(at, 0f, z, 0.1f, dt, out on, out _)); Assert.Greater(on.y, 0f, "a car that stands against a wall comes off it");
+            Assert.IsFalse(guide.GoesOn(new float2(4, 2000), new float2(0, 20), z, 20f, dt, out _, out _), "the road ends: a wall there stops it");
+            Assert.IsTrue(guide.GoesOn(new float2(4, 2000), 0f, z, 0f, dt, out on, out _), "but never pins it");
+            guide.Braking = true; Assert.IsTrue(guide.GoesOn(at, v, z, 5f, dt, out on, out _)); Assert.AreEqual(5f, math.length(on), 0.01f, "the driver brakes");
         }
 
         [Test]

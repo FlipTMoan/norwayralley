@@ -117,11 +117,22 @@ namespace Rally.Core
         const float AcrossSpeed = 11f;
 
         /// <summary>After walls and railings (Vehicle/CarController): the velocity the car goes on with where the road does, from the one it had (<paramref name="vel"/>).</summary>
-        public bool GoesOn(float2 at, float2 vel, float least, out float2 onward)
+        /// <param name="heading">where the car points (a car that stands has no way)</param>
+        /// <param name="speed">what the engine or the brakes made of its speed this frame, before the wall</param>
+        /// <param name="aside">this frame's step (m) away from the wall, toward the road's middle</param>
+        public bool GoesOn(float2 at, float2 vel, float2 heading, float speed, float dt, out float2 onward, out float2 aside)
         {
-            onward = vel;
-            if (!Armed || !AlongRoad(at, vel, out var way, out _)) return false;
-            onward = way * SpeedOn(vel, way, Braking ? least : math.max(least, math.length(vel)));
+            onward = vel; aside = 0f;
+            if (!Armed || Road == null) return false;
+            var going = math.length(vel) > RoadSpeed ? vel : heading * RoadSpeed;
+            bool on = Road(at, going, out var along, out var inward);
+            if (math.lengthsq(along) < 0.5f) return false;   // no road near
+            // Where the road does not go on (a house corner on a square, a closed street): only off the wall and on at walking pace, never pinned to it.
+            float2 way = math.normalize(along + 0.12f * math.normalizesafe(inward) * math.saturate(math.length(inward)));
+            float keep = Braking ? speed : math.max(speed, math.length(vel));
+            if (!on) { if (keep > 3f) return false; keep = Braking ? speed : math.max(keep, 1.5f); }
+            onward = way * SpeedOn(going, way, keep);
+            aside = Limit(inward, (on ? RoadIn : 1.5f) * dt);
             return true;
         }
 
