@@ -27,7 +27,7 @@ namespace Rally.Editor
     /// with the register's piers: how many have a pier inside their longest span. Writes DIR/pierset.txt.
     /// <c>-previewPower</c>: the power lines of the coarse tiles within 3 km of the start placed again: poles in the sea, a lake or a river (must be 0; and as it was
     /// before 2026-12-25), the longest span and the lowest wire over water, spans left out over bridge decks. Writes DIR/power.txt.
-    /// <c>-previewNoLift</c>: no deck lifted over dry land under it (Bridges.LiftOverLand).
+    /// <c>-previewLift</c>: decks lifted over dry land under them, as before 2026-12-26 (Bridges.LiftOverLand).
     /// <c>-previewBridgesOff</c>: decks graded and drawn as before (BridgeTable.On).
     /// </summary>
     public static partial class PreviewShots
@@ -37,7 +37,7 @@ namespace Rally.Editor
         static void BridgeArgs(string[] args)
         {
             bridgeSurvey = Array.IndexOf(args, "-previewBridges") >= 0; powerSurvey = Array.IndexOf(args, "-previewPower") >= 0; bridgeSet = Arg(args, "-previewBridgeSet"); pierSet = Arg(args, "-previewPierSet") ?? Arg(args, "-previewDeckSet"); deckSet = Arg(args, "-previewDeckSet") != null;
-            Bridges.LiftOverLand = Array.IndexOf(args, "-previewNoLift") < 0;
+            Bridges.LiftOverLand = Array.IndexOf(args, "-previewLift") >= 0;
             BridgeTable.On = BridgePiers.On = Array.IndexOf(args, "-previewBridgesOff") < 0;
         }
 
@@ -221,7 +221,7 @@ namespace Rally.Editor
                     if (seen < length - 3) { whole = false; break; }   // not all of it in this region
                     at.Sort(); at.Add(length); some[pass] = at.Count - 2; for (int i = 1; i < at.Count; i++) gaps[pass] = math.max(gaps[pass], at[i] - at[i - 1]); said[pass] = deckSet ? said[pass] : string.Join(",", at.GetRange(1, at.Count - 2).ConvertAll(x => x.ToString("0", iv)));
                 }
-                BridgePiers.On = Bridges.LiftOverLand = true; if (!whole) { left++; continue; }
+                BridgePiers.On = true; if (deckSet) Bridges.LiftOverLand = false; if (!whole) { left++; continue; }
                 n++; for (int pass = 0; pass < 2; pass++) { count[pass] += some[pass]; if (gaps[pass] < 0.9f * span - 2.5f) bad[pass]++; }   // (piers stand on samples 5 m apart)
                 sb.AppendLine(FormattableString.Invariant($"{way} {length:0} m, longest span {span:0} m: before [{said[0]}], now [{said[1]}]{(gaps[1] < 0.9f * span - 2.5f ? "  PIER IN THE LONGEST SPAN" : "")}"));
                 if (n % 20 == 0) Debug.Log($"PreviewShots pierset: {n} done, {bad[0]} before, {bad[1]} now");

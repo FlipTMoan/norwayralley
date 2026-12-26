@@ -151,7 +151,9 @@ Not published yet. Nothing of it driven or looked at in the browser yet; start t
 - **A tunnel mouth close behind a bridge** stood on the terrain model's cliff; it comes within reach of the bridge's end (Åstfjordbrua: 35 % became 7 %).
 - **A deck that the map splits just before the bridge's end** takes the surveyed height there (Loftesnesbrui: a dip of 1.8 m).
 - The service road beside the lanes of Varoddbrua sør lies at the lanes' height; the girder no longer stands over it.
-- Sandesundbrua and Kvellandsbrua stay as before.
+- **A deck that forks just before the end** keeps both branches at the surveyed height (Breviksbrua, Loftesnesbrui, Askøybrua).
+- **Headroom over a road lifts the deck only where the road passes.** A deck that falls was held level from there to its lower end: Fetsund bru stood 11 m too high at its east end.
+- **No deck is lifted over dry land under it** any more, only over water, roads and railways: the E18 east of Kristiansand stood on a deck 9 m over the hillside it lies on.
 
 ## 2026-12-25 — Unity: no road in the sky by Dokka
 

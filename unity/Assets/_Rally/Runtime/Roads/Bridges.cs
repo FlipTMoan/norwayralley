@@ -99,8 +99,6 @@ namespace Rally.Roads
         }
         /// <summary>Ramp length per metre of headroom lift (<see cref="KeepHeadroom"/>).</summary>
         public const double HeadroomRun = 40;
-        /// <summary>A road that crosses at so flat an angle that it runs under the deck for longer than this (m) lifts it along its own slope, not level: Fetsund bru, 595 m, stood level 11 m over its east end for a road at its west one.</summary>
-        public const double LevelReach = 25;
 
         /// <summary>True when OSM tags make a way a bridge (<c>bridge=yes|viaduct|…</c>, not <c>no</c> / <c>culvert</c>, not a tunnel).</summary>
         public static bool IsBridgeTag(Dictionary<string, string> tags)
@@ -109,8 +107,11 @@ namespace Rally.Roads
             return !tags.TryGetValue("tunnel", out var t) || t == "no";
         }
 
-        /// <summary>A/B switch for previews: false lifts no deck over dry land under it, only over water (and, in KeepHeadroom, over roads and railways).</summary>
-        public static bool LiftOverLand = true;
+        /// <summary>
+        /// A/B switch for previews: true lifts a deck until it clears dry land under it too, as before 2026-12-26. A deck clears the water (ApplyProfile), the roads and railways
+        /// under it (KeepHeadroom); land that stands over the line between its ends is a cutting, or the terrain model's: the E18 at 58.1976, 8.1683 stood 9 m over the hillside it lies on.
+        /// </summary>
+        public static bool LiftOverLand;
 
         /// <summary>How far (m) a deck may rise or hang from the straight line between its ends: Hålogalandsbrua, the most in Norway, 33 m.</summary>
         public const double FarthestOffLine = 40;
@@ -366,7 +367,8 @@ namespace Rally.Roads
                 {
                     double off = math.abs(s[i] - sc) - reach;
                     double wgt = off <= 0 ? 1 : off < ramp ? Smoothstep(1 - off / ramp) : 0;
-                    top[i] = math.max(top[i], (reach > LevelReach ? h[i] : at) + need * wgt);
+                    // Ramped back to the deck's own height: ramped to the height at the crossing, a deck that falls stood level from there to its lower end (Fetsund bru, 11 m too high).
+                    if (wgt > 0) top[i] = math.max(top[i], math.lerp(h[i], at + need, wgt));
                 }
             }
             for (int i = 0; i < n; i++) h[i] = math.max(h[i], top[i]);
