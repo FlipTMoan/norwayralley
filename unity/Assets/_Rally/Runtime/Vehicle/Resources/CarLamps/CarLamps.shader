@@ -60,7 +60,7 @@ Shader "Rally/CarLamps"
                     cs = Nearer(ws, toCam, 0.03);
                     // Seen from afar a lens is a few pixels: brighter instead of smaller (as Rally/TrafficBody).
                     gain = (head ? 1.3 : 1) * smoothstep(-0.3, -0.1, facing) * lerp(0.55, 1, smoothstep(-0.1, 0.6, facing)) * (1 + min(d * 0.03, 3));
-                    cover = head || back ? 0 : 0.75;
+                    cover = head || back ? 0 : 0.92;   // red glass: also in the beams of the car behind
                     o.at = float4(v.at.xy, v.kind.w, 0);
                 }
                 else if (v.kind.x < 1.5)
@@ -102,7 +102,7 @@ Shader "Rally/CarLamps"
                     a = saturate((1 - edge) / w) * (0.6 + 0.9 * exp(-3 * r2));
                 }
                 else if (i.at.w < 1.5) a = (exp(-0.5 * r2) + 0.5 * exp(-3.5 * r2)) * saturate(1 - r2 / 9);
-                else { float q = saturate(1 - p.x * p.x); a = q * q * exp(1.3 * p.y - 1.3) * smoothstep(-1, -0.4, p.y); }   // strongest at the bumper (p.y 1), fading backwards
+                else { float q = saturate(1 - p.x * p.x); a = q * q * exp(1.3 * p.y - 0.8) * smoothstep(-1, -0.4, p.y) * smoothstep(1, 0.45, p.y); }   // strongest just behind the bumper, fading under the car and backwards
                 return half4(i.color.rgb * a, i.color.a * saturate(a));
             }
             ENDHLSL

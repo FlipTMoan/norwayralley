@@ -193,7 +193,7 @@ namespace Rally.Vehicle
                 for (int c = 0; c < 4; c++)
                 {
                     float u = c == 0 || c == 3 ? -1f : 1f, v = c < 2 ? -1f : 1f;
-                    Add(new Vector3(u * wide, ShineUp, back - ShineBack * 0.5f * (0.9f - v)), Vector3.up, new Vector4(2f, (float)CarLampPart.Tail, 0f, 1f), new Vector4(u, v, 0f, 0f));
+                    Add(new Vector3(u * wide, ShineUp, back + 0.6f - (ShineBack + 0.6f) * 0.5f * (1f - v)), Vector3.up, new Vector4(2f, (float)CarLampPart.Tail, 0f, 1f), new Vector4(u, v, 0f, 0f));
                 }
                 Quad(first, first + 1, first + 2, first + 3);
             }
