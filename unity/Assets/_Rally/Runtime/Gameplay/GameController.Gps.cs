@@ -33,6 +33,9 @@ namespace Rally.Gameplay
         /// <summary>The car is on its way to where the real one is: 1 the picture goes dark, 2 it is there, and the ground and roads load.</summary>
         int gpsLeap;
         bool gpsLoading;
+        /// <summary>The line for whom this is: on the start screen all the while the place loads, and as the drive begins.</summary>
+        const string GpsForWhom = "FOR PASSENGERS, NOT FOR THE DRIVER";
+        bool gpsTold;
         float gpsDark, gpsWaited, gpsAheadAt, gpsLogAt;
         double gpsFrame;
         int gpsCame, gpsDropped;
@@ -64,6 +67,7 @@ namespace Rally.Gameplay
             int turn = ++gpsTurn;
             gpsOn = true; gpsHas = false; gps = null; gpsRoads = null; gpsLeap = 0; gpsLoading = false; gpsState = -1; gpsCame = gpsDropped = 0; gpsPose = default;
             RallyLog.Veil = GpsLog.WithoutPlace;
+            gpsTold = false;
             gpsSays = null; gpsLogAt = 0f; gpsSince = Time.unscaledTime;
             BrowserDom.GpsWatch(true);
             Hud?.SetGps(true);
@@ -78,7 +82,6 @@ namespace Rally.Gameplay
             var mask = await NorwayMask();
             if (turn != gpsTurn) return;
             if (!(mask != null ? LocatedStart.Covered(here, mask) : LocatedStart.Covered(here, NorwayOutline.Rings, LocatedStart.OutlineBuffer))) { StopGps("OUTSIDE NORWAY: NO ROADS HERE"); return; }
-            Say("FOR PASSENGERS, NOT FOR THE DRIVER", 7f);
             if (car != null && route != null && route.Free && link.Kind == ShareLinks.Kind.Free && math.distance(gpsLast.P, CarAt()) < GpsReloadM)
             {
                 startHere = hereFix = hereSettled = true;   // from now on the player's own place: not in the address bar or the LOG (GameController.StartHere.cs)
@@ -167,6 +170,7 @@ namespace Rally.Gameplay
                 worksRead = true; worksOn = false; ForgetWorks();   // no made-up roadworks across the real car's way
             }
             if (flow.Phase == Phase.Countdown) flow.Update(flow.Countdown);   // nobody to count down for
+            if (!gpsTold && flow.Phase == Phase.Racing) { gpsTold = true; Say(GpsForWhom, 7f); }
             if (gps != null && Time.unscaledTime >= gpsAheadAt)
             {
                 gpsAheadAt = Time.unscaledTime + 2f;
@@ -249,7 +253,8 @@ namespace Rally.Gameplay
         /// <summary>The status line while following: what is wrong with the signal, else null.</summary>
         string GpsLine()
         {
-            if (!gpsOn || gpsLoading) return null;
+            if (!gpsOn) return null;
+            if (gpsLoading) return flow.Phase == Phase.Loading ? GpsForWhom + " · " + status : null;
             if (!gpsHas) return gpsState == 5 ? "NO GPS SIGNAL YET" : "WAITING FOR GPS";
             if (gpsLeap == 2 && gpsWaited > 1f) return "LOADING THE ROAD";
             double silent = gps?.Silent(BrowserDom.GpsNow()) ?? 0;
