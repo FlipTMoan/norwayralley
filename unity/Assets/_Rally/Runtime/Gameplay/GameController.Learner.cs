@@ -52,7 +52,7 @@ namespace Rally.Gameplay
         void ApplyLearner()
         {
             flow.Learner = learner;
-            if (car != null) car.Learner = learner ? learnerProbe ??= LearnerProbe : null;
+            if (car != null) { car.Learner = learner ? learnerProbe ??= LearnerProbe : null; car.Guide.Road = LearnerRoad; }
             if (Hud == null) return;
             Hud.SetLearner(learner);
             RefreshSettings();
@@ -63,6 +63,28 @@ namespace Rally.Gameplay
         {
             if (world == null || !TileReady(TileKey.At(TileKind.Coarse, FloatingOrigin.ToUtm(xz)))) return LearnerGround.Unknown;
             return world.CarMayDrive(xz) && !InClosedLane(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
+        }
+
+        /// <summary><see cref="LearnerGuide.Road"/>: the road at the car, followed 24 m on in steps of 6 m.</summary>
+        bool LearnerRoad(float2 at, float2 vel, out float2 along, out float2 toMiddle)
+        {
+            along = toMiddle = 0f;
+            if (world == null || !world.RoadUnder(at, 14, out var h)) return false;
+            var u = FloatingOrigin.ToUtm(at);
+            var t = (float2)h.Tangent; var v = math.normalizesafe(vel);
+            if (math.dot(t, v) < 0f) t = -t;
+            if (math.dot(t, v) < 0.25f) return false;   // across the road: a side road, a turn in the road
+            along = t; toMiddle = (float2)(h.Point - new double2(u.E, u.N));
+            var p = at + toMiddle;
+            for (int k = 0; k < 4; k++)
+            {
+                p += t * 6f;
+                if (!world.RoadUnder(p, 6, out var g) || g.Distance > 2.5 || !world.CarMayDrive(p) || InClosedLane(p)) return false;
+                var w = (float2)g.Tangent; if (math.dot(w, t) < 0f) w = -w;
+                if (math.dot(w, t) < 0.2f) return false;
+                var q = FloatingOrigin.ToUtm(p); p += (float2)(g.Point - new double2(q.E, q.N)); t = w;
+            }
+            return true;
         }
 
         /// <summary>The side of the road under a wheel, for its dust and snow (Vehicle/CarPowder): past the carriageway, out to a little beyond the shoulder.</summary>

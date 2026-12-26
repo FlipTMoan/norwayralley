@@ -40,7 +40,7 @@ namespace Rally.Tests.Edit.Vehicle
             public float2 End; public float EndYawDeg;
         }
 
-        static Result Drive(bool learner, float dt, Func<float2, bool> on, float2 start, float kmh, Func<float, CarState, float> keys, float seconds, bool reverse = false)
+        static Result Drive(bool learner, float dt, Func<float2, bool> on, float2 start, float kmh, Func<float, CarState, float> keys, float seconds, bool reverse = false, LearnerGuide.RoadOn road = null)
         {
             var ground = new RoadGround { On = on };
             var route = StageRoute.Make(new[] { new Utm33(0, -5000), new Utm33(0, 5000) }, new FlatGround { Height = _ => 100f }, roadWidth: 7f, surface: Surface.Asphalt);
@@ -49,7 +49,7 @@ namespace Rally.Tests.Edit.Vehicle
             CarSim.Reset(ref s, spec, ground, start, 0f);
             for (int i = 0; i < 60 * 20 && s.SpeedKmh < kmh - 0.5f; i++)   // up to speed on the road's middle, no guide yet
                 CarSim.Step(ref s, spec, new CarInput { Throttle = 1f }, ground, route, ReadOnlySpan<WallBox>.Empty, 1f / 60f);
-            var guide = new LearnerGuide();
+            var guide = new LearnerGuide { Road = road };
             Func<float2, LearnerGround> probe = p => on(p) ? LearnerGround.Drivable : LearnerGround.Blocked;
             var r = new Result { MinKmh = s.SpeedKmh };
             float key = 0f, prevX = s.Pos.x, prevDx = 0f, prevYaw = s.Yaw; var prevV = s.Vel;
@@ -276,6 +276,26 @@ namespace Rally.Tests.Edit.Vehicle
                 runs++; if (least < 0.8f) bad++;
             }
             Assert.LessOrEqual(bad, 1, $"runs of {runs} with a frame that took over a fifth of the speed");
+        }
+
+        /// <summary>
+        /// Owner 26 Dec 2026: "in learner mode the roadsides are still stopping the car. Make sure they do not stop the speed of the car". Where the road goes on, no edge takes the
+        /// speed: notches a metre deep, steps, side roads, a road that narrows at once, at all speeds, steered into the side or let go in a bend.
+        /// </summary>
+        [Test]
+        public void WhileTheRoadGoesOnItsSidesNeverTakeTheSpeed()
+        {
+            bool Way(float2 at, float2 vel, out float2 along, out float2 mid) { along = new float2(0, vel.y < 0 ? -1 : 1); mid = new float2(-at.x, 0); return math.abs(vel.y) > 0.25f * math.length(vel); }
+            var roads = new (string name, Func<float2, bool> on)[] { ("notches", Rough(1, 0.3f, 0.8f, false)), ("long notches", Rough(3, 0f, 3f, false)), ("side roads", Rough(2, 0.6f, 0.8f, true)), ("narrows", p => math.abs(p.x) <= (p.y % 80f + 80f) % 80f / 80f * 1.5f + 3f) };
+            var log = new System.Text.StringBuilder(); bool ok = true;
+            foreach (var (name, on) in roads) foreach (int fps in new[] { 60, 12 }) foreach (float kmh in new[] { 30f, 80f, 170f }) foreach (float steer in new[] { 0.1f, 0.4f, 1f, -0.4f })
+            {
+                float before = 0f, worst = 1f;
+                var d = Drive(true, 1f / fps, on, new float2(0f, -1500f), kmh, (t, s) => { if (t > 1f && before > 0f) worst = math.min(worst, s.SpeedKmh / before); before = s.SpeedKmh; return t > 0.5f ? steer : 0f; }, 16f, road: Way);
+                bool good = worst > 0.9f && d.MinKmh > 0.7f * kmh;   // (the rest is the tyres: full lock held at the side scrubs) ok &= good;
+                if (!good) log.AppendLine($"{name}, {fps} fps, {kmh} km/h, steer {steer}: a frame kept {worst:0.00}, least {d.MinKmh:0}, end {d.EndKmh:0} km/h, holds {d.Holds}, out {d.MaxWheelOut:0.0} m");
+            }
+            Assert.IsTrue(ok, log.ToString());
         }
 
         [Test]

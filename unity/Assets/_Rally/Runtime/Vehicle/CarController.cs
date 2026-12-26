@@ -371,6 +371,7 @@ namespace Rally.Vehicle
         /// </summary>
         public static CarInput LearnerInput(LearnerGuide guide, ref CarState s, in CarSpec spec, CarInput input, Func<float2, LearnerGround> probe, float dt, out LearnerCar before)
         {
+            guide.Braking = input.Brake > 0.05f || input.Handbrake;
             var assist = guide.Before(GuideView(s, spec, input.Steer), probe, dt);
             input.Steer = math.clamp(input.Steer + assist.Steer, -1f, 1f);
             if (assist.Brake > 0f) { input.Brake = math.max(input.Brake, assist.Brake); input.Throttle = 0f; }

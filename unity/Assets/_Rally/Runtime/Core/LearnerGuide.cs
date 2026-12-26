@@ -102,6 +102,32 @@ namespace Rally.Core
         public Func<float2, bool> Avoid;
         Func<float2, LearnerGround> ahead, aheadOf;
 
+        /// <summary>
+        /// The road the car is on, if it goes on ahead the way the car moves: its direction there and the way to its middle (m); false at its end, off a road, or across it.
+        /// While it goes on, the edge turns the car along the road and never takes its speed (owner 2026-12-26: "Make sure they do not stop the speed of the car"). Null: the edges alone decide (tests).
+        /// </summary>
+        public delegate bool RoadOn(float2 at, float2 vel, out float2 along, out float2 toMiddle);
+        public RoadOn Road;
+        /// <summary>The driver brakes: then the speed is the driver's to take.</summary>
+        public bool Braking;
+        /// <summary>From this speed (m/s) the road decides at its edge; the least share of the speed an edge may leave; how fast it turns the car's way (rad/s) and moves it in (m/s).</summary>
+        const float RoadSpeed = 2f, Kept = 0.985f, RoadTurn = 3f, RoadIn = 4f;
+
+        /// <summary>The car's way along the road from <paramref name="vel"/>, leaning a little toward its middle.</summary>
+        bool AlongRoad(float2 at, float2 vel, out float2 way, out float2 inward)
+        {
+            way = inward = 0f;
+            if (Road == null || math.lengthsq(vel) < RoadSpeed * RoadSpeed || !Road(at, vel, out var along, out inward)) return false;
+            way = math.normalize(along + 0.12f * math.normalizesafe(inward) * math.saturate(math.length(inward)));
+            return true;
+        }
+
+        static float2 Toward(float2 vel, float2 way, float most)
+        {
+            float turn = Wrap(math.atan2(way.x, way.y) - math.atan2(vel.x, vel.y));
+            return Rotate(vel, math.clamp(turn, -most, most));
+        }
+
         /// <summary>The guide works (see the class summary).</summary>
         public bool Armed { get; private set; }
         /// <summary>The steering the guide adds now (eased), and its brake.</summary>
@@ -201,6 +227,16 @@ namespace Rally.Core
             else side = 0;
             float turn = 0f; float2 shift = 0f;
             var push = Armed ? Cushion(c, ground, dt, out turn, out shift) : (float2)0f;
+            if (brake > 0f && AlongRoad(c.Pos, c.Vel, out var roadWay, out _))
+            {
+                // No dead end: the road goes on, only no bend the guide tried stays on it. Toward the road's own way, no brake.
+                brake = 0f;
+                float to = Wrap(math.atan2(roadWay.x, roadWay.y) - c.Yaw);
+                target = MaxBias * math.clamp(to * 3f, -1f, 1f);
+            }
+            float going = math.length(c.Vel);
+            if (Armed && going > RoadSpeed && math.length(c.Vel + push) < Kept * going && AlongRoad(c.Pos, c.Vel, out var cushionWay, out _))
+                push = Toward(c.Vel, cushionWay, RoadTurn * dt) - c.Vel;
             Bias = target + (Bias - target) * math.exp(-BiasRate * math.max(0f, dt));
             if (math.abs(Bias) < 1e-3f && target == 0f) Bias = 0f;
             Brake = brake;
@@ -513,6 +549,18 @@ namespace Rally.Core
                 }
             }
             Holds++;
+            // The road goes on: along it at the speed the car had, whatever the edge looks like there. (A wheel held at the edge with the steering turned away also dragged
+            // the car down: 47 to 9 km/h in 2.5 s at full throttle by Digernestunnelen.)
+            float speed = Braking ? math.length(to.Vel) : math.max(math.length(to.Vel), math.length(before.Vel));
+            if (speed > RoadSpeed && math.length(after.Vel) < Kept * speed && AlongRoad(before.Pos, before.Vel, out var way2, out var inward2))
+            {
+                after.Vel = way2 * speed;
+                after.Pos = before.Pos + after.Vel * dt + Limit(inward2, RoadIn * dt);
+                bool back = math.dot(before.Vel, new float2(math.sin(before.Yaw), math.cos(before.Yaw))) < 0f;
+                float yawTo = Wrap(math.atan2(way2.x, way2.y) + (back ? math.PI : 0f) - before.Yaw);
+                after.Yaw = Wrap(before.Yaw + math.clamp(yawTo, -RoadTurn * dt, RoadTurn * dt));
+                after.YawRate = 0f;
+            }
             return true;
         }
 
