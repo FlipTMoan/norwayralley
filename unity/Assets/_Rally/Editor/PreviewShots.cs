@@ -38,7 +38,7 @@ namespace Rally.Editor
     /// </summary>
     public static partial class PreviewShots
     {
-        const int W = 1280, H = 720;
+        static int W = 1280, H = 720;   // -previewSize WxH
         static string outDir, query, carId;
         static bool live, noCompute, bench, roadDebug;
         static float driveSecs, driveKmh;
@@ -79,6 +79,7 @@ namespace Rally.Editor
             SignalCycle.FlashAllDark = Array.IndexOf(args, "-previewSignalFlash") >= 0;
             lookSpots = Arg(args, "-previewLook");
             poseSpec = Arg(args, "-previewPoses");
+            if (Arg(args, "-previewSize") is string size) { var wh = size.Split('x'); W = int.Parse(wh[0]); H = int.Parse(wh[1]); }
             natureShots = Array.IndexOf(args, "-previewViews") >= 0 || Array.IndexOf(args, "-previewSnaps") >= 0;   // Editor/PreviewNature.cs
             worksShots = Array.IndexOf(args, "-previewWorks") >= 0;   // PreviewWorks.cs: the roadworks site of &works=N, surveyed and shot
             timesSpec = Arg(args, "-previewTimes");   // PreviewTime.cs
@@ -953,15 +954,22 @@ namespace Rally.Editor
         /// <summary>
         /// <c>-previewPoses "NAME|LAT,LON,UP|LAT,LON,UP;…"</c>: a camera UP m over the ground the game reports at the first point
         /// (in a road tunnel: its floor), looking at UP m over the ground at the second — the same places before and after a change
-        /// (portals, inside a tunnel). <c>-previewCarAt "NAME|LAT,LON,YAWDEG;…"</c>: the car is reset there (CarController.ResetTo,
+        /// (portals, inside a tunnel). A point <c>c,AHEAD,RIGHT,UP</c> is metres from the car. <c>-previewCarAt "NAME|LAT,LON,YAWDEG;…"</c>: the car is reset there (CarController.ResetTo,
         /// as the game places it) and the chase camera shot after it settled (NAME_settle, then NAME).
         /// </summary>
         static void PoseShots(CameraRig rig)
         {
+            var carT = UnityEngine.Object.FindAnyObjectByType<Rally.Vehicle.CarController>().transform;
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             float2 At(string latLon, out float up)
             {
                 var v = latLon.Split(',');
+                if (v[0] == "c")   // metres ahead of the car and to its right
+                {
+                    up = float.Parse(v[3], inv);
+                    float2 f = math.normalizesafe(((float3)carT.forward).xz);
+                    return ((float3)carT.position).xz + f * float.Parse(v[1], inv) + new float2(f.y, -f.x) * float.Parse(v[2], inv);
+                }
                 up = v.Length > 2 ? float.Parse(v[2], inv) : 0f;
                 return FloatingOrigin.ToWorldXZ(Proj.ToUtm(new LatLon(double.Parse(v[0], inv), double.Parse(v[1], inv))));
             }
@@ -969,7 +977,8 @@ namespace Rally.Editor
                 foreach (var spec in poseSpec.Split(';'))
                 {
                     var part = spec.Split('|');
-                    if (part.Length != 3) continue;
+                    if (part.Length < 3) continue;
+                    if (part.Length > 3) PoseOptions(rig, part[0], part[3]);
                     float2 from = At(part[1], out float upFrom), to = At(part[2], out float upTo);
                     string pname = part[0];
                     shots.Enqueue(($"18_{part[0]}", () =>
@@ -1001,6 +1010,29 @@ namespace Rally.Editor
                     shots.Enqueue(($"19_{part[0]}_settle", () => { if (rig != null) rig.enabled = true; car.ResetTo(at, yaw); }));
                     shots.Enqueue(($"19_{part[0]}", () => { }));
                 }
+        }
+
+        /// <summary>
+        /// A pose's optional fourth part "KEY=VALUE,…", which holds for the poses after it too: <c>t</c> the time (as -previewTimes; the season,
+        /// the verges and the snow get 15 s to follow), <c>w</c> the weather, <c>fov</c> the vertical field of view (a photo's), <c>_Name</c> a shader's global number (A/B).
+        /// </summary>
+        static void PoseOptions(CameraRig rig, string name, string options)
+        {
+            foreach (var one in options.Split(','))
+            {
+                var kv = one.Split('=');
+                float v = 0f;
+                if (kv.Length != 2 || kv[0] != "t" && kv[0] != "w" && !float.TryParse(kv[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) { Debug.Log($"PreviewShots: pose {name}, cannot read '{one}'"); continue; }
+                shots.Enqueue(($"skip_{name}", () =>
+                {
+                    if (rig != null) rig.enabled = false;
+                    if (kv[0] == "t") { if (TimeChoice.Parse(kv[1]) is TimeChoice t) game.Sky.Choose(t); }
+                    else if (kv[0] == "w") game.Sky.WeatherMode = WeatherChoice.Parse(kv[1]) ?? game.Sky.WeatherMode;
+                    else if (kv[0] == "fov") cam.fieldOfView = v;
+                    else Shader.SetGlobalFloat(kv[0], v);
+                }));
+                if (kv[0] == "t" || kv[0] == "w") for (int i = 0; i < 25; i++) shots.Enqueue(($"skip_{name}_{i}", () => { }));
+            }
         }
 
         /// <summary>
