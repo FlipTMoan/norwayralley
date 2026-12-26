@@ -40,6 +40,33 @@ namespace Rally.Roads
             return lines.Height(link, s) + Top;
         }
 
+        /// <summary>
+        /// A train's track in a box, for its bed: the bed's top at any point beside it is the height of the track's own middle there, so the bed is level across. (The nearest track to a
+        /// bed's edge may be the one next to it, a hand higher: at Vinstra, 2026-12-26, one rail lay under a tilted bed.) A road pulls it to its own height only where the track crosses it:
+        /// one that runs beside the railway, metres lower, does not (Flåm, 2026-12-26: 4 m).
+        /// </summary>
+        public sealed class Bed
+        {
+            readonly List<(double2 a, double2 d)> near = new List<(double2, double2)>(); readonly List<double2> crossings = new List<double2>();
+            /// <summary>A road's pull reaches this far (m) from a level crossing.</summary>
+            public const double CrossingReach = 40;
+
+            public Bed(List<double2> line, double2 lo, double2 hi)
+            {
+                for (int i = 0; i + 1 < line.Count; i++) { double2 a = line[i], b = line[i + 1]; if (math.all(math.max(a, b) > lo - 12) && math.all(math.min(a, b) < hi + 12)) near.Add((a, b - a)); }
+                if (lines != null) foreach (var c in lines.SiteAt) if (math.all(c > lo - 60) && math.all(c < hi + 60)) crossings.Add(c);
+            }
+
+            public float Top(double2 p)
+            {
+                double best = double.MaxValue; double2 at = p, dir = default;
+                foreach (var (a, d) in near) { double l2 = math.lengthsq(d); if (l2 < 1e-9) continue; var q = a + d * math.saturate(math.dot(p - a, d) / l2); double o = math.distancesq(p, q); if (o < best) { best = o; at = q; dir = d / math.sqrt(l2); } }
+                return lines != null && lines.Nearest(at, dir, 2.5, out int link, out float s, out _) ? lines.Height(link, s) + RailTracks.Top : float.NaN;
+            }
+
+            public bool AtCrossing(double2 p) { foreach (var c in crossings) if (math.distancesq(p, c) < CrossingReach * CrossingReach) return true; return false; }
+        }
+
         /// <summary>The point of the drawn tracks beside a point of the table's line (they lie within <see cref="RailLines.Near"/> m); false: none there.</summary>
         public static bool Snap(List<RoadWay> rails, double2 p, double2 dir, out double2 on)
         {

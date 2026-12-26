@@ -82,6 +82,22 @@ def fit(links, vrt, rounds=12, roads=()):
                 if l[x][1] @ l[y][1] < -0.9:
                     hx, hy = max(l[x][2], 1), max(l[y][2], 1); t = 2 / (hx + hy)   # slope before and after
                     R += [row] * 3; C += [l[x][0], near, l[y][0]]; D += [1 / hx, -1 / hx - 1 / hy, 1 / hy]; W.append(t * STEP * STEP / CURVE); row += 1
+    # tracks side by side (3 to 8 m) lie level with each other: 0.1 m
+    cells = {}
+    for q, (s, p) in enumerate(zip(S, P)):
+        for k in range(len(s)): cells.setdefault((int(p[k][0] // 30), int(p[k][1] // 30)), []).append((q, k))
+    for q, (s, p) in enumerate(zip(S, P)):
+        for k in range(1, len(s) - 1):
+            x, y = int(p[k][0] // 30), int(p[k][1] // 30); d = p[k + 1] - p[k - 1]; d = d / max(1e-9, np.hypot(*d)); done = set()
+            for i in (-1, 0, 1):
+                for j in (-1, 0, 1):
+                    for q2, k2 in cells.get((x + i, y + j), ()):
+                        if q2 <= q or q2 in done or k2 + 1 >= len(S[q2]): continue
+                        a = P[q2][k2]; e = P[q2][k2 + 1] - a; L2 = e @ e; t = (p[k] - a) @ e / max(L2, 1e-9)
+                        if not 0 <= t <= 1: continue
+                        o = p[k] - a - e * t; w = np.hypot(*o)
+                        if not 2.5 < w < 8 or abs(d @ e) < 0.97 * L2 ** 0.5 or free[q][k] != free[q2][k2]: continue
+                        R += [row] * 3; C += [idx[q][k], idx[q2][k2], idx[q2][k2 + 1]]; D += [1, t - 1, -t]; W.append(1 / 0.1); row += 1; done.add(q2)
     A = sp.csr_matrix((D, (R, C)), shape=(row, n)); W = np.array(W); N = len(ii); I = sp.csr_matrix((np.ones(N), (np.arange(N), ii)), shape=(N, n))
     AtA = A.T @ sp.diags(W ** 2) @ A + sp.identity(n) * 1e-9; w = w0 / 0.8 ** 2; z = None
     for k in range(rounds):

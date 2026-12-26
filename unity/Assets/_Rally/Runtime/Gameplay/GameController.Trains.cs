@@ -23,7 +23,7 @@ namespace Rally.Gameplay
     {
         TrainView trains; LevelCrossings crossings; TrainSound trainSound;
         bool trainsRead, trainsOn; float trainsAsked = float.NaN; TimeSpan trainsShift;
-        int trainTouched = -1; float trainTouchedAt = -9f, trainNearWas = float.NaN;
+        int trainsLogged = -1, trainTouched = -1; float trainTouchedAt = -9f, trainNearWas = float.NaN;
         /// <summary>A train weighs so much against a car that only the car moves (kg).</summary>
         const float TrainMass = 200_000f;
 
@@ -91,6 +91,8 @@ namespace Rally.Gameplay
             bool near = world.Scheduler.Budget < 1f; var lim = TrainLimits(near, QualityLadder.Current);
             trains.MaxTrains = lim.most; trains.DrawM = lim.draw; trains.NearM = lim.full; trains.ShadowM = QualitySettings.shadows == ShadowQuality.Disable ? 0f : lim.shadow; trains.Plain = near || !QualityLadder.IsOn(QualityFeature.FullTraffic);
             trains.Update(TrainTime(), cameraPos);
+            int first = trains.Now.Count == 0 ? 0 : trains.Now[0].Run.GetHashCode() ^ trains.Now.Count << 24;
+            if (first != trainsLogged) { trainsLogged = first; RallyLog.Info(TrainsDebug().TrimEnd()); }   // once per change: which trains are near
             crossings.Update(trains.Around, cameraPos, near ? 250f : 600f);
             HearTrains(cameraPos, dt);
             FrameProbe.Stop(".trains", t0);

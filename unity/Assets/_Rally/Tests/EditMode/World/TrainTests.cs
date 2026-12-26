@@ -290,15 +290,15 @@ namespace Rally.Tests.Edit
             RoadWay Way(long id, float a, float b, bool on) { var w = new RoadWay { Id = id }; w.Tags["railway"] = "rail"; if (on) w.Tags["bridge"] = "yes"; for (float s = a; s < b + 5; s += 10) { var p = rail.At(link, math.min(s, b), out _); w.Nodes.Add(new Utm33(p.x, p.y)); } return w; }
             var d = new RoadGraphData(); d.Rails.Add(Way(1, bridge.From - 240, bridge.From, false)); d.Rails.Add(Way(2, bridge.From, bridge.To, true)); d.Rails.Add(Way(3, bridge.To, bridge.To + 240, false));
             float even = rail.Height(link, bridge.From); float Ground(Utm33 p) => even + 1.5f * math.sin((float)(p.E * 0.11 + p.N * 0.07));
-            var key = TileKey.At(TileKind.Coarse, new Utm33(rail.At(link, bridge.From - 100, out _).x, rail.At(link, bridge.From - 100, out _).y)); Mesh mesh = null, tracks = null; var was = RailTracks.Lines;
+            var key = TileKey.At(TileKind.Coarse, new Utm33(rail.At(link, (bridge.From + bridge.To) * 0.5f, out _).x, rail.At(link, (bridge.From + bridge.To) * 0.5f, out _).y)); Mesh mesh = null, tracks = null; var was = RailTracks.Lines;
             try
             {
                 RailTracks.Lines = rail; foreach (var w in d.Rails) Assert.IsTrue(RailTracks.Carries(w));
                 var roads = new RoadGraph(); var lines = roads.SetTile(key, d, Ground);
                 mesh = RibbonMesh.Build(lines, key.Origin, key.Bounds, null, d.Areas, Ground, RibbonMesh.LineAreasOf(d)); roads.SetJunctionSurfaces(key, RibbonMesh.LastJunctionSurfaces);
-                int n = 0; for (float s = bridge.From - 230; s < bridge.From - 10; s += 7)
+                int n = 0; for (float s = bridge.From - 230; s < bridge.To + 230; s += 7)
                 {
-                    var p = rail.At(link, s, out _); if (!RibbonMesh.Owns(key.Bounds, p)) continue;
+                    var p = rail.At(link, s, out _); if (!RibbonMesh.Owns(key.Bounds, p) || rail.KindAt(link, s - 3) != RailLines.Ground || rail.KindAt(link, s + 3) != RailLines.Ground) continue;
                     Assert.AreEqual(rail.Height(link, s) + RailTracks.Top, RailMesh.SurfaceY(roads, p), 0.12f, "bed at " + s); n++;
                 }
                 Assert.Greater(n, 5);

@@ -489,7 +489,12 @@ def main():
                 w.append((k, f, i, min(x, D[i]), min(x + b_ - a_, D[i]))); x += b_ - a_
         ways_[pi] = w; places_[pi] = sorted(set(pl)); hops_[pi] = [(at0 + c[i][1], c[i + 1][0] - c[i][1], D[i]) for i in range(len(D))]; trips += [(pi, t, m) for t, m in P[pi][2]]
     hidden = {k for k in ids if sum(v - u for z, u, v in L[k].spans if z == 2) > 0.9 * L[k].len}
-    trips.sort(key=lambda t: t[0]); shift = dispatch(trips, ways_, hops_, places_, hidden, {k for k in ids if L[k].len < 1500})
+    trips.sort(key=lambda t: t[0]); old = None
+    if a.report and os.path.exists(a.report + ".pkl"):   # the same trains on the same ways as last time: the plan of last time (the search takes 13 minutes)
+        import pickle; old = pickle.load(open(a.report + ".pkl", "rb"))
+        if old[:5] != (trips, ways_, hops_, places_, hidden): old = None
+        else: print("the same ways as last time: its plan is kept")
+    shift = old[5] if old else dispatch(trips, ways_, hops_, places_, hidden, {k for k in ids if L[k].len < 1500})
     if a.report: import pickle; pickle.dump((trips, ways_, hops_, places_, hidden, shift, {k: (L[k].p, L[k].cls, L[k].left, L[k].right, L[k].spans, L[k].len) for w in ways_.values() for k, *_ in w}, [ln[p[0]][0] + ' ' + st[p[1][0][0]][0] + '-' + st[p[1][-1][0]][0] for p in P]), open(a.report + '.pkl', 'wb'))
     for d, waits, (before, after) in shift:   # (the first stop of the game's pattern is one earlier when the train comes from abroad)
         sv(d, o); uv(len(waits), o)
