@@ -1970,6 +1970,7 @@ namespace Rally.Gameplay
             if (session != null && !session.Closed) session.SendState(Packet(ref s, carS));
             UpdateFinishStop(dt);   // GameController.FinishCard.cs: the smooth stop and the time card
             UpdateOpponents(dt);   // GameController.Opponents.cs: the RACE field on the stage (MODE, &opp=N)
+            UpdateOutsideSound(dt);   // GameController.OutsideSound.cs: what passes is heard with the engine off
             UpdateTraffic(dt);   // GameController.Traffic.cs: road traffic round the player (&traffic=low|normal; off by default for now)
             UpdateCarContact();   // GameController.CarContact.cs: friends' cars are solid, contacts push and damage
             UpdateTrainContact();   // GameController.Trains.cs
