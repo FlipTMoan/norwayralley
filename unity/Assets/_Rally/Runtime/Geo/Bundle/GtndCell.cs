@@ -50,6 +50,17 @@ namespace Rally.Geo
             }
         }
 
+        /// <summary>Layers smaller than this (bytes, packed) are inflated where they are asked for: the way to the worker and back costs more.</summary>
+        const int WorthTheWay = 2048;
+
+        /// <summary>The layer inflated by the web's worker (<see cref="Unpacker"/>) before <see cref="Raw"/> or <see cref="Decode(string, Func{string, IReadOnlyList{object}})"/> asks for it; nothing where there is none.</summary>
+        public async System.Threading.Tasks.Task Prepare(string layer)
+        {
+            if (!Unpacker.On || raws.ContainsKey(layer) || layers.ContainsKey(layer) || !toc.TryGetValue(layer, out var e) || e.packed < WorthTheWay) return;
+            var r = await Unpacker.Inflate(data, e.offset, e.packed, e.rawLength);
+            if (r != null && !layers.ContainsKey(layer)) raws[layer] = r;
+        }
+
         /// <summary>A layer's raw (inflated) bytes, inflated once.</summary>
         public byte[] Raw(string layer)
         {

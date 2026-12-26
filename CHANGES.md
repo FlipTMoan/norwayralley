@@ -28,6 +28,48 @@ Not published yet.
 - Owner, on the phone: "Tree in middle of road" (59.91375, 11.13015). Roads on the ground keep 12 m to each side free of trees, a bridge only its own width, on a grid of 8 m that misses a narrow one: trees from the ground
   below stood up through the deck. Now no tree stands within 4 m of any bridge, so no crown reaches in over the road either.
 
+## 2026-12-26 — Unity: birds by the light, and a dawn chorus in April and May
+
+Not published yet.
+
+- Owner: "Make sure only nocturnal birds are heard when dark, and daytime birds at daytime. Also Dawn and evening coruss should be quite intense in April may". The sun decides now, not the clock: with it more than 6 degrees
+  down only owls, snipe and the small birds that do sing at night are heard (the woodcock a little into the dusk): April to June the robin and the bluethroat, now and then blackbird, redwing, song thrush, redstart and
+  cuckoo ("Some small birds do sing at night"). Blackbird, song thrush, robin and their like begin at the first light, finches, tits and the others at sunrise. Until now small birds were
+  silent from 23 to 4, when the May chorus begins, and some sang on in the dark.
+- **The chorus**: from the first light until a few hours after sunrise, and somewhat less round sunset, two and a half times as many birds sing from the leaves, each more often, up to 12 at once (6 on phones). Full from
+  10 April to early June, fading out by early July.
+
+## 2026-12-26 — Unity: what passes outside is heard with the engine off
+
+Not published yet.
+
+- Owner: "The humm from passing cars should be heard when engine is off", "Make sure trains, close planes and waterfalls make sound when engine is off". Cars that pass hum by their speed and weight, from their own side,
+  brighter close by, the tone falling as they go; planes near by roar at take-off and rumble high up, and the sound comes from where the plane was when it left it. Waterfalls are louder with the engine off. All of it faintly
+  over an idling engine, not while driving. At most six things at once, three on phones.
+- The cars have the tone colour of two real recordings (Pingel and ahill86, freesound.org, CC0), made in the game, so nothing is downloaded. All loops together take less than 2 MB, made at the first stop and let go 20 s after
+  you drive on.
+
+## 2026-12-26 — Unity: no route between two points: free drive instead of a standstill
+
+Not published yet.
+
+- Owner's phone: "LOAD FAILED: OSRM snapped both points to the same road". The route service knows no private and forest roads; START ENGINE asked it the same again, for ever. When it answers that there is no way, the game now
+  starts a free drive on its own roads from the first point, and says so. When the service cannot be reached START ENGINE tries again, as before.
+
+## 2026-12-26 — Unity: the map data is unpacked in the background
+
+Not published yet. Not measured yet.
+
+- Owner: "Do 1. Threaded unpacking". Terrain tiles with their detail, the fine ground by the road and the map layers are unpacked by a Web Worker (`lib/unpack.js`, `Geo/Bundle/Unpacker`), not by the thread that draws. The heights are
+  the same to the last bit (40 tiles, 2.6 million heights). Where a worker cannot run, fails or falls silent the game does it as before; `&worker=0` turns it off, `&probe` logs a checksum per tile.
+
+## 2026-12-26 — Unity: no trees through bridges
+
+Not published yet.
+
+- Owner, on the phone: "Tree in middle of road" (59.91375, 11.13015). Roads on the ground keep 12 m to each side free of trees, a bridge only its own width, on a grid of 8 m that misses a narrow one: trees from the ground
+  below stood up through the deck. Now no tree stands within 4 m of any bridge, so no crown reaches in over the road either.
+
 ## 2026-12-26 — Unity: LEARNER lets you off the road at walking pace, to turn round
 
 **Published 2026-12-26**: the game (release `unity-web`, build 95afecba) and the map data (release `data-bundle`, folder rel11-data: 118,825 more measured houses in Vestfold), live about 15:15 UTC; with it all entries

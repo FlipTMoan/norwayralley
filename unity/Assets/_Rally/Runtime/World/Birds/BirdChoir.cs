@@ -14,6 +14,10 @@ namespace Rally.World
     public sealed class BirdChoir : IDisposable
     {
         public const int MaxVoices = 5, NearMaxVoices = 3, MaxClips = 10, NearMaxClips = 5;
+        /// <summary>In the full dawn chorus (BirdSong.Chorus).</summary>
+        public const int ChorusVoices = 12, NearChorusVoices = 6, ChorusClips = 14, NearChorusClips = 7;
+        float chorus;
+        int Most => (int)math.round(math.lerp(Near ? NearMaxVoices : MaxVoices, Near ? NearChorusVoices : ChorusVoices, chorus));
         const float Master = 0.9f, Tick = 0.25f, LetGo = 20f;
 
         sealed class Voice
@@ -76,7 +80,8 @@ namespace Rally.World
                 Put(v, at, turn);
             }
             if (!(seconds >= last && seconds - last < 2.0)) { last = seconds; return; }   // the first time, or the clock was set
-            if (seconds - last < Tick) return;
+            chorus = BirdSong.Chorus(time);
+            if (seconds - last < Tick * (1f - 0.5f * chorus)) return;
             if (!Hoot(birds, at, turn, last, seconds, time, OwlSong.Calm(cloud, time.PrecipMmH, time.Fog, windMs))) Begin(birds, at, turn, last, seconds, time);
             last = seconds;
         }
@@ -97,10 +102,10 @@ namespace Rally.World
             near.Sort((a, b) => a.Distance.CompareTo(b.Distance));
             foreach (var s in near)
             {
-                if (Sounding >= (Near ? NearMaxVoices : MaxVoices)) return;
+                if (Sounding >= Most) return;
                 var v = BirdSong.Voice(s.Species);
-                float every = v.Every / math.sqrt(math.min(s.Count, 4));   // a flock is heard more often
-                if (!BirdSong.Begins(s.Seed, every, BirdSong.Share(v, time), from, to) || Calling(s.Seed)) continue;
+                float every = v.Every / (math.sqrt(math.min(s.Count, 4)) * math.lerp(1f, BirdSong.ChorusRate, v.From > 0 ? chorus : 0f));   // a flock is heard more often, all in the chorus
+                if (!BirdSong.Begins(s.Seed, every, BirdSong.Share(s.Species, time), from, to) || Calling(s.Seed)) continue;
                 bool song = v.From > 0 && v.Sings(time.Local.Month);
                 var kind = BirdSong.SoundOf(s.Species);
                 var clip = Take(kind + (song ? "_song" : "_call")) ?? Take(kind + (song ? "_call" : "_song"));
@@ -114,7 +119,7 @@ namespace Rally.World
         /// <summary>The owls of a clear, still night: one at a time, far off, now and then one that answers it.</summary>
         bool Hoot(BirdLayer birds, float3 at, quaternion turn, double from, double to, in BirdTime time, float calm)
         {
-            if (calm <= 0f || time.SunDeg > 2f || Sounding >= (Near ? NearMaxVoices : MaxVoices)) return false;
+            if (calm <= 0f || time.SunDeg > 2f || Sounding >= Most) return false;
             birds.Owls(FloatingOrigin.ToUtm(at), time.Local, owls);
             foreach (var o in owls)
             {
@@ -181,7 +186,7 @@ namespace Rally.World
                 var data = Load(name);
                 if (data != null)
                 {
-                    if (Clips >= (Near ? NearMaxClips : MaxClips)) DropOldest();
+                    if (Clips >= (chorus > 0.5f ? (Near ? NearChorusClips : ChorusClips) : Near ? NearMaxClips : MaxClips)) DropOldest();
                     var x = BirdSong.Decode(data, out int rate);
                     c = new Clip { Audio = AudioClip.Create(name, x.Length, 1, ClipRate, false), Speed = rate / (float)ClipRate };
                     c.Audio.SetData(x, 0);

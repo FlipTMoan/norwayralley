@@ -82,11 +82,32 @@ namespace Rally.Geo
                     if (patch.Cells[(j - oj0) * w + (i - oi0)] == null) return await inner.Fetch(bounds, cellM, ct, progress);   // abroad, or a cell failed
             ct.ThrowIfCancellationRequested();
 
+            var grid = new HeightGrid(n, cellM, bounds.Min);
+            if (Unpacker.On)
+            {
+                bool done;
+                try { done = await Unpacker.Coarse(grid, n, cellM, e0, n0, m, oi0, oj0, w, h, ci0, ci1, cj0, cj1, patch.Cells); ct.ThrowIfCancellationRequested(); }
+                catch { grid.Dispose(); throw; }
+                if (done)
+                {
+                    grid.Version++;
+                    RallyLog.Info($"tile: DEM {n}×{n} from the bundle's terrain ({w * h} cells) in {watch.ElapsedMilliseconds} ms (worker){Sum(grid, e0, n0)}");
+                    return grid;
+                }
+            }
+            try { foreach (var c in patch.Cells) if (c != null) { c.Decode(); await WorkBudget.Slice(); } }
+            catch (System.IO.InvalidDataException e)
+            {
+                grid.Dispose();
+                RallyLog.Info($"tile: damaged terrain cell ({e.Message}); asking Kartverket");
+                return await inner.Fetch(bounds, cellM, ct, progress);
+            }
+            catch { grid.Dispose(); throw; }
+
             // The 20.48 m surface on the grid plus the slope margin, then the grid with its detail, in row bands within the frame's
             // streaming budget (WorkBudget; the web build runs this on the main thread).
             int ne = n + 2 * m;
             var ext = new float[ne * ne];
-            var grid = new HeightGrid(n, cellM, bounds.Min);
             try
             {
                 for (int r0 = 0; r0 < ne; r0 += BandRows)
@@ -124,8 +145,17 @@ namespace Rally.Geo
             }
             catch { grid.Dispose(); throw; }
             grid.Version++;
-            RallyLog.Info($"tile: DEM {n}×{n} from the bundle's terrain ({w * h} cells) in {watch.ElapsedMilliseconds} ms");
+            RallyLog.Info($"tile: DEM {n}×{n} from the bundle's terrain ({w * h} cells) in {watch.ElapsedMilliseconds} ms{Sum(grid, e0, n0)}");
             return grid;
+        }
+
+        /// <summary>With <c>&amp;probe</c>: the tile and a checksum of its heights' bits, so a drive with the worker and one without (<c>&amp;worker=0</c>) can be held against each other in the browser.</summary>
+        static string Sum(HeightGrid g, double e, double n)
+        {
+            if (!FrameProbe.Enabled) return "";
+            uint h = 2166136261u;
+            for (int k = 0; k < g.Heights.Length; k++) h = unchecked((h ^ (uint)BitConverter.SingleToInt32Bits(g.Heights[k])) * 16777619u);
+            return FormattableString.Invariant($" · sum {e:0}_{n:0} {h:x8}");
         }
 
         /// <summary>Can the bundle answer this 1 m tile without Kartverket (an outage there does not matter then)?</summary>
@@ -138,6 +168,20 @@ namespace Rally.Geo
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var (block, col, row) = await bundle.FineTile(bounds);
             if (block == null) return null;
+            if (Unpacker.On)
+            {
+                var made = new HeightGrid(2 * FineBlock.TileSamples - 1, cellM, bounds.Min);
+                bool done;
+                try { done = await Unpacker.Fine(made, block, col, row); ct.ThrowIfCancellationRequested(); }
+                catch { made.Dispose(); throw; }
+                if (done)
+                {
+                    made.Version++;
+                    RallyLog.Info($"tile: DEM {made.N}×{made.N} from the bundle's fine ground in {watch.ElapsedMilliseconds} ms (worker){Sum(made, bounds.MinE, bounds.MinN)}");
+                    return made;
+                }
+                made.Dispose();
+            }
             await WorkBudget.Slice();
             ct.ThrowIfCancellationRequested();
             long t0 = FrameProbe.Start();
@@ -146,7 +190,7 @@ namespace Rally.Geo
             var grid = new HeightGrid(2 * FineBlock.TileSamples - 1, cellM, bounds.Min);
             try { await FineBlock.Fill(mm, grid, ct); }
             catch { grid.Dispose(); throw; }
-            RallyLog.Info($"tile: DEM {grid.N}×{grid.N} from the bundle's fine ground in {watch.ElapsedMilliseconds} ms");
+            RallyLog.Info($"tile: DEM {grid.N}×{grid.N} from the bundle's fine ground in {watch.ElapsedMilliseconds} ms{Sum(grid, bounds.MinE, bounds.MinN)}");
             return grid;
         }
 

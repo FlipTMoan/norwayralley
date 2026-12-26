@@ -32,7 +32,9 @@ namespace Rally.Geo
     /// <summary>A routing failure with the player-facing message the JS shows in the map status line.</summary>
     public sealed class RouteException : Exception
     {
-        public RouteException(string message) : base(message) { }
+        /// <summary>The router answered and there is no way between these points: asking again gives the same (an outage may pass).</summary>
+        public readonly bool NoWay;
+        public RouteException(string message, bool noWay = false) : base(message) { NoWay = noWay; }
     }
 
     public interface IRouter

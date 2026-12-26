@@ -123,10 +123,10 @@ namespace Rally.Tests.Geo
             var steep = new GtdmCell(File.ReadAllBytes(Path.Combine(V2, "steep_v2.gtdm")));
             Assert.AreEqual(1643f, steep.Heights.Max(), "the real crop");
             var bytes = File.ReadAllBytes(Path.Combine(V2, "cell_v2.gtdm"));
-            Assert.Throws<InvalidDataException>(() => new GtdmCell(bytes.Take(bytes.Length / 2).ToArray()), "truncated");
+            Assert.Throws<InvalidDataException>(() => new GtdmCell(bytes.Take(bytes.Length / 2).ToArray()).Decode(), "truncated");
             var v3 = (byte[])bytes.Clone();
             v3[4] = 3;
-            Assert.Throws<InvalidDataException>(() => new GtdmCell(v3), "version 3");
+            Assert.Throws<InvalidDataException>(() => new GtdmCell(v3).Decode(), "version 3");
         }
 
         [Test]
