@@ -164,6 +164,18 @@ namespace Rally.Tests.World
             Assert.Greater(flowers, 20, "flowers in the tall band in June");
             Assert.Less(p, 0.8f, "grass between the clumps");
             Assert.Greater(pn, 1.25f * p, "clustered, not evenly spread");
+
+            // Few of all the plants of the tall band flower (2026-12-26; about half of them did).
+            int all = 0, inFlower = 0;
+            for (int x = 0; x < 4000; x++)
+                for (int y = 0; y < 6; y++)
+                {
+                    if (!VergeRules.Herb(site, new int2(x, y + 100), new float2(x, y * 40) * 0.8f, out var k, out _, out _)) continue;
+                    all++;
+                    if (VergeRules.FloweringWindow(k).first > 0) inFlower++;
+                }
+            TestContext.WriteLine($"tall band: {inFlower} of {all} plants flower ({inFlower / (float)all:P1})");
+            Assert.That(inFlower / (float)all, Is.InRange(0.03f, 0.13f), "a few per cent, in patches");
         }
     }
 }

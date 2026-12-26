@@ -17,6 +17,10 @@ namespace Rally.Editor
     {
         public const int Size = 512, Layers = 9, Cols = 3, Rows = 3;
 
+        /// <summary>Only the ground layers again (no tree is baked: this one runs without graphics).</summary>
+        [MenuItem("Rally/Rebuild Ground Textures")]
+        public static void Rebuild() => Build("Assets/_Rally/Settings/Terrain", true);
+
         public static (Texture2DArray albedo, Texture2DArray normals) Build(string dir, bool force)
         {
             string aPath = dir + "/GroundAlbedo.png", nPath = dir + "/GroundNormals.png";
@@ -72,29 +76,31 @@ namespace Rally.Editor
         static float S(float e0, float e1, float x) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(e0, e1, x));
 
         /// <summary>
-        /// Sentinel-2 calibration (tasks/report_20261214_sentinel2_calibration.md §4, approved 2026-12-14): a linear gain per
-        /// layer that moves the layer's mean albedo to the satellite colour of its land class, at half the brightness step.
-        /// Grass, field, rock and bog only; the others matched or had no sample. Contains modified Copernicus Sentinel data 2023–2025.
+        /// A linear gain per layer that moves its mean albedo to the measured colour of its land class. The brightness is the Sentinel-2 calibration's
+        /// (tasks/report_20261214_sentinel2_calibration.md §4, half the step). The hue (2026-12-26, tasks/report_20261226_natural_colours.md): until then the satellite's
+        /// 665 / 560 / 490 nm bands were taken for linear sRGB, which leaves a plant 1.3–1.6 × too little red (665 nm is where chlorophyll absorbs most) and
+        /// 1.4 × too much blue: grey-teal grass. Now the bands converted to sRGB, which agrees with ground photos (hue 106–118°). Contains modified Copernicus Sentinel data 2023–2025.
         /// </summary>
-        static readonly Color[] S2Gain =
+        static readonly Color[] Gain =
         {
-            new Color(0.733f, 0.732f, 2.041f),   // grass
-            Color.white, Color.white,
-            new Color(0.564f, 0.600f, 2.177f),   // field
+            new Color(0.906f, 0.710f, 1.319f),   // grass
+            new Color(0.873f, 0.810f, 1.120f),   // conifer floor
+            new Color(0.810f, 0.812f, 1.178f),   // birch floor
+            new Color(0.603f, 0.605f, 1.219f),   // field
             new Color(0.666f, 0.689f, 0.670f),   // rock
-            Color.white,
-            new Color(0.510f, 0.766f, 1.879f),   // bog
+            new Color(1.300f, 1.300f, 1.300f),   // heath: a third brighter (open mountain in the satellite's colours, and photos)
+            new Color(0.586f, 0.744f, 1.479f),   // bog
             Color.white, Color.white,
         };
 
         static Color Calibrated(int layer, Color c)
         {
-            var g = S2Gain[layer];
+            var g = Gain[layer];
             float Ch(float x, float k) => Mathf.Clamp01(Mathf.LinearToGammaSpace(Mathf.GammaToLinearSpace(x) * k));
             return new Color(Ch(c.r, g.r), Ch(c.g, g.g), Ch(c.b, g.b), c.a);
         }
 
-        /// <summary>One texel of one layer (sRGB colour, after <see cref="S2Gain"/>) and its height 0..1.</summary>
+        /// <summary>One texel of one layer (sRGB colour, after <see cref="Gain"/>) and its height 0..1.</summary>
         static Color Sample(int layer, float u, float v, out float h) => Calibrated(layer, SampleRaw(layer, u, v, out h));
 
         static Color SampleRaw(int layer, float u, float v, out float h)

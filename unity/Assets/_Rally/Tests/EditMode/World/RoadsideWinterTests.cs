@@ -47,6 +47,23 @@ namespace Rally.Tests.Edit.World
             return o;
         }
 
+        /// <summary>Owner 26 Dec 2026: "The snow sticks should not stop the car wen driven into, the should bend down and pop back up when car has passed".</summary>
+        [Test]
+        public void ASnowPoleBendsUnderACarAndSwingsBackUp([Values(60f, 12f)] float fps)
+        {
+            var b = new PoleBend(); var foot = new double2(100.9, 50); float dt = 1f / fps; float most = 0f, back = 0f; int up = -1;
+            PoleBend.Body At(double n) => new PoleBend.Body { At = new double2(100, n), Yaw = 0f, HalfLength = 2.2f, HalfWidth = 0.95f, Way = 1f };
+            Assert.IsFalse(PoleBend.Covers(At(40), foot)); Assert.IsTrue(PoleBend.Covers(At(49), foot));
+            double pos = 30;
+            for (int k = 0; k < 4f * fps; k++)
+            {
+                pos += 20.0 / fps; b.Touch(At(pos), foot); b.Step(dt);
+                float a = b.Poles.Count > 0 ? b.Poles[0].Angle : 0f; most = math.max(most, a); if (pos > 53) back = math.min(back, a);
+                if (pos > 53 && b.Poles.Count == 0 && up < 0) up = k;
+            }
+            Assert.AreEqual(PoleBend.Flat, most, 0.01f, "flat under the car"); Assert.Less(back, -0.1f, "it swings past upright"); Assert.Greater(up, 0, "and stands again");
+        }
+
         [Test]
         public void PolesShowFromOctoberToFebruaryOnlyWithSnow()
         {

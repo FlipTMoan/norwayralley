@@ -32,8 +32,9 @@ namespace Rally.Editor
                 var p = new Painter(info.Width, info.Height, 1000 + (int)k);
                 if (GrassBase(k)) Blades(p, 40, 0.1f, 0.35f, 0.014f);   // a flower clump stands in grass
                 Paint(k, p);
+                float natural = k == VergeKind.Juniper || k == VergeKind.Lichen ? 0f : k == VergeKind.Willow ? 0.4f : 0.75f;   // juniper and willow are grey-green
                 int c = (int)k % N, r = (int)k / N;
-                tex.SetPixels(c * Cell, (N - 1 - r) * Cell, Cell, Cell, p.Downsample());
+                tex.SetPixels(c * Cell, (N - 1 - r) * Cell, Cell, Cell, System.Array.ConvertAll(p.Downsample(), c => Natural(c, natural)));
             }
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path));
             File.WriteAllBytes(Path, tex.EncodeToPNG());
@@ -155,6 +156,20 @@ namespace Rally.Editor
         static readonly Color Grass = new Color(0.30f, 0.46f, 0.14f), GrassDark = new Color(0.19f, 0.33f, 0.09f), GrassLight = new Color(0.46f, 0.58f, 0.2f);
         static readonly Color Leaf = new Color(0.24f, 0.42f, 0.12f), LeafDark = new Color(0.15f, 0.30f, 0.08f), Stem = new Color(0.32f, 0.42f, 0.16f);
         static readonly Color White = new Color(0.95f, 0.95f, 0.9f), Yellow = new Color(0.98f, 0.82f, 0.12f), Wood = new Color(0.35f, 0.27f, 0.2f);
+
+        /// <summary>
+        /// Leaves and blades (not petals, straw and wood) moved by <paramref name="share"/> from the painted greens to the green of grass in photos and on the ground
+        /// beside them (Editor/GroundTextures Gain, 2026-12-26): the paint had twice the chroma of a real verge.
+        /// </summary>
+        static Color Natural(Color c, float share)
+        {
+            Color l = c.linear;
+            float leaf = Mathf.Clamp01(((l.g - l.b) / Mathf.Max(l.g, 0.02f) - 0.25f) * 8f) * Mathf.Clamp01((l.g / Mathf.Max(l.r, 0.001f) - 1f) * 6f);
+            float y = 0.2126f * l.r + 0.7152f * l.g + 0.0722f * l.b;
+            var o = Color.Lerp(l, Color.Lerp(l, new Color(0.901f, 1.098f, 0.319f) * y, share) * 0.80f, leaf).gamma;
+            o.a = c.a;
+            return o;
+        }
 
         static Color GrassColour(Painter p) { float t = p.R(0, 1); return p.Vary(t < 0.4f ? Grass : t < 0.75f ? GrassDark : GrassLight, 0.12f); }
 

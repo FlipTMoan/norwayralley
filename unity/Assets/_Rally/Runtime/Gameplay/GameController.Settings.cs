@@ -91,6 +91,7 @@ namespace Rally.Gameplay
         void UpdateWinter()
         {
             EaseSnowSeason();        // GameController.Snow.cs
+            if (Sky != null) Sky.SnowOnGround = SnowCover.CoverFromParams(snowSeason, winterHeight);
             UpdateVegetationFrame(); // GameController.Vegetation.cs: the wind's gusts, the car's capsule for the verge plants
             UpdateGroundFog();       // GameController.GroundFog.cs: fog over lakes, bogs and valley floors when the weather allows
             if (Sky != null) Sky.Sheltered = world != null && world.CameraInTube;   // tunnels: no cloud shadows or slope mist (SkyAndTime)

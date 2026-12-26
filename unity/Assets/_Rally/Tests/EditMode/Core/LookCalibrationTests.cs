@@ -36,6 +36,34 @@ namespace Rally.Tests.Edit.Core
             Assert.Less(over.ExposureEv, clear.ExposureEv, "the exposure value (headlights, lamps, windows) still says it is duller");
         }
 
+        /// <summary>2026-12-26 (tasks/report_20261226_natural_colours.md): the land is lifted by day as a camera exposes it, the sky mostly held; nothing at night.</summary>
+        [Test]
+        public void TheLandIsLiftedByDayAndTheSkyHeld()
+        {
+            foreach (var w in new[] { WeatherMode.Clear, WeatherMode.Overcast })
+            {
+                var noon = Look(40, w); var night = Look(-12, w);
+                Assert.AreEqual(SceneLook.DayLift, noon.DayLift, 1e-5f);
+                Assert.That(noon.SkyHold, Is.InRange(0.5f * noon.DayLift, noon.DayLift), "the sky is not blown out");
+                Assert.AreEqual(0f, night.DayLift, 1e-6f); Assert.AreEqual(0f, night.SkyHold, 1e-6f);
+            }
+        }
+
+        [Test]
+        public void ThePlantsLightScalesWithTheDevice()
+        {
+            bool off = NatureLook.Off, phone = NatureLook.Phone;
+            try
+            {
+                NatureLook.Off = NatureLook.Phone = false;
+                Assert.AreEqual(0, NatureLook.Less(0), "a PC, all on");
+                Assert.AreEqual(1, NatureLook.Less((int)QualityFeature.SnowDetail + 1), "QUALITY's snow-detail step");
+                NatureLook.Phone = true; Assert.AreEqual(1, NatureLook.Less(0), "phones");
+                NatureLook.Off = true; Assert.AreEqual(2, NatureLook.Less(0), "&naturelook=0");
+            }
+            finally { NatureLook.Off = off; NatureLook.Phone = phone; }
+        }
+
         [Test]
         public void TheNightKeepsItsOwnRule()
         {

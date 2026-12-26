@@ -269,7 +269,7 @@ namespace Rally.Gameplay
             // &noareas / &nopaths: car parks and squares, paths and railway beds left out (A/B of their cost, tasks/road_types_20261211.md).
             noAreas = query.Contains("noareas"); noPaths = query.Contains("nopaths");
             qsweep = query.Contains("qsweep");   // GameController.Quality.cs: the frame time of every QUALITY step, standing at the start
-            FlagDays.Override = FlagDays.FromQuery(query); Flagpoles.Off = query.Contains("poles=0");   // Core/FlagDays: &flag=1 flags up whatever the date and hour, &flag=0 bare poles; &poles=0 none (A/B)
+            FlagDays.Override = FlagDays.FromQuery(query); Flagpoles.Off = query.Contains("poles=0"); NatureLook.Off = query.Contains("naturelook=0");   // Core/FlagDays: &flag=1 flags up whatever the date and hour, &flag=0 bare poles; &poles=0 none (A/B)
             ChristmasSeason.Override = ChristmasSeason.FromQuery(query);   // Core/ChristmasSeason: &xmas=1 window candles and lit garden spruces whatever the date, &xmas=0 none
             QualityFromLink(query);              // GameController.Quality.cs: &quality=auto|high|medium|low for this visit; &bench pins HIGH
             WildlifeFromLink(query);             // GameController.Wildlife.cs: &moose / &muskox / &reindeer / &bear / &wolf put animals standing in the road near the start, &rudolph red noses
