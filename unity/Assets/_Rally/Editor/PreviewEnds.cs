@@ -88,7 +88,7 @@ namespace Rally.Editor
                 verts += v.Length;
                 var ids = new Dictionary<(int, int, int), int>(v.Length); var id = new int[v.Length];
                 for (int i = 0; i < v.Length; i++) { var k = ((int)math.round(v[i].x * 200), (int)math.round(v[i].y * 200), (int)math.round(v[i].z * 200)); if (!ids.TryGetValue(k, out id[i])) ids[k] = id[i] = ids.Count; }
-                var once = new Dictionary<long, (int n, int a, int b, int c)>();
+                var once = new Dictionary<long, (int n, int a, int b, int c)>(LongKeys.Comparer);
                 for (int s = 0; s < m.subMeshCount; s++)
                 {
                     var t = m.GetTriangles(s); tris += t.Length / 3;
