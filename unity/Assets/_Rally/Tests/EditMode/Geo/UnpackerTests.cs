@@ -105,7 +105,7 @@ namespace Rally.Tests.Geo
             var asks = new List<(string data, Bounds25833 b, float cell)>();
             void FineTiles(string data, int most)
             {
-                var files = Directory.GetFiles(Path.Combine(data, "fine")); Array.Sort(files, StringComparer.Ordinal);
+                var files = Directory.GetFiles(Path.Combine(data, "fine"), "*.gtfn"); Array.Sort(files, StringComparer.Ordinal);
                 var pick = new System.Random(3); int got = 0;
                 for (int t = 0; t < 4000 && got < most; t++)
                 {
@@ -122,7 +122,7 @@ namespace Rally.Tests.Geo
             if (!string.IsNullOrEmpty(real))
             {
                 FineTiles(real, 40);
-                var cells = Directory.GetFiles(Path.Combine(real, "dem")); Array.Sort(cells, StringComparer.Ordinal);
+                var cells = Directory.GetFiles(Path.Combine(real, "dem"), "*.gtdm"); Array.Sort(cells, StringComparer.Ordinal);
                 var pick = new System.Random(5);
                 for (int t = 0; t < 40; t++)
                 {
@@ -154,7 +154,7 @@ namespace Rally.Tests.Geo
         {
             var files = new List<string>(Directory.GetFiles(Fixtures, "*.gtnd", SearchOption.AllDirectories));
             var real = Environment.GetEnvironmentVariable("RALLY_BUNDLE");
-            if (!string.IsNullOrEmpty(real)) foreach (var g in new[] { "osm", "nvdb", "roads" }) { var all = Directory.GetFiles(Path.Combine(real, g)); Array.Sort(all, StringComparer.Ordinal); for (int k = 0; k < 20; k++) files.Add(all[(k * 397 + 100) % all.Length]); }
+            if (!string.IsNullOrEmpty(real)) foreach (var g in new[] { "osm", "nvdb", "roads" }) { var all = Directory.GetFiles(Path.Combine(real, g), "*.gtnd"); Array.Sort(all, StringComparer.Ordinal); for (int k = 0; k < 20; k++) files.Add(all[(k * 397 + 100) % all.Length]); }
             using (var node = Started())
             {
                 int through = 0;
@@ -209,7 +209,7 @@ namespace Rally.Tests.Geo
 
         static Bounds25833 FineTile()
         {
-            var files = Directory.GetFiles(Path.Combine(Fine, "fine")); Array.Sort(files, StringComparer.Ordinal);
+            var files = Directory.GetFiles(Path.Combine(Fine, "fine"), "*.gtfn"); Array.Sort(files, StringComparer.Ordinal);
             var ij = Path.GetFileNameWithoutExtension(files[0]).Split('_'); var block = new FineBlock(File.ReadAllBytes(files[0]));
             for (int k = 0; k < 64; k++)
                 if (block.Has(k % 8, k / 8)) { double e = int.Parse(ij[0]) * 2048.0 + k % 8 * 256, n = int.Parse(ij[1]) * 2048.0 + k / 8 * 256; return new Bounds25833(e, n, e + 256, n + 256); }
