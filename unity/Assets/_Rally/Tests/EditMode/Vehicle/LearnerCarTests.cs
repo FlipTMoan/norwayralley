@@ -292,7 +292,7 @@ namespace Rally.Tests.Edit.Vehicle
             {
                 float before = 0f, worst = 1f;
                 var d = Drive(true, 1f / fps, on, new float2(0f, -1500f), kmh, (t, s) => { if (t > 1f && before > 0f) worst = math.min(worst, s.SpeedKmh / before); before = s.SpeedKmh; return t > 0.5f ? steer : 0f; }, 16f, road: Way);
-                bool good = worst > 0.9f && d.MinKmh > 0.7f * kmh;   // (the rest is the tyres: full lock held at the side scrubs) ok &= good;
+                bool good = worst > 0.9f && d.MinKmh > 0.7f * kmh; ok &= good;   // (the rest is the tyres: full lock held at the side scrubs)
                 if (!good) log.AppendLine($"{name}, {fps} fps, {kmh} km/h, steer {steer}: a frame kept {worst:0.00}, least {d.MinKmh:0}, end {d.EndKmh:0} km/h, holds {d.Holds}, out {d.MaxWheelOut:0.0} m");
             }
             Assert.IsTrue(ok, log.ToString());
