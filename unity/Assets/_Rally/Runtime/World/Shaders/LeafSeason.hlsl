@@ -25,10 +25,10 @@ float RallySwardSun(float ndl) { return saturate(ndl * 0.6 + 0.4); }
 float RallySwardGraze(float up) { float a = 1 - saturate(up); return 1 + 0.45 * a * a; }
 // Open grass towards and above the tree line is mountain pasture, not a lawn: how much of it (0..0.9) shows as heath (2026-12-26; the map calls most unmapped
 // open ground grass). The tree line is the latitude's (0 = not known: none), 250 m lower on the coast. noise 0..1 moves the edge ±60 m. Fields keep their colour.
-float RallyAlpine(float h, float treeLine, float noise) 
+float RallyAlpine(float h, float treeLine, float noise)
 {
-    float line = treeLine - 250 * _GrassFresh;
-    return treeLine > 1 ? 0.9 * smoothstep(0.55 * line, line + 40, h + (noise - 0.5) * 120) : 0;
+    float edge = treeLine - 250 * _GrassFresh;
+    return treeLine > 1 ? 0.9 * smoothstep(0.55 * edge, edge + 40, h + (noise - 0.5) * 120) : 0;
 }
 // Deciduous trees and bushes bare (Core/TreeWinter.LeafOff, C# twin LeafOffFromParams): the leaf calendar or snow on the
 // ground (a third of full cover), whichever comes first. Without a leaf season (editor previews) the winter window's leafless.

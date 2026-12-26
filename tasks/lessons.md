@@ -2611,3 +2611,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - PreviewShots: the first saved picture after frames that are not saved now and then came out black, with the old shader only by chance of the order. It looked like a NaN. Rule: draw the same
   view again before looking for a NaN; if it is fine the second time, the tool is at fault (`RenderBlackAgain`).
 - The eased weather keeps an old temperature when the new weather has none (`WeatherState.Lerp`): read `Sky.WeatherTarget` for a temperature.
+
+## 2026-12-26 — Natural colours: satellite bands are not screen colours, and a shader nobody compiled
+- The ground had been set to Sentinel-2's red, green and blue as if they were linear sRGB: grey-teal grass for twelve days, frozen in a test. Rule: convert band values to sRGB (spectrum, colour matching
+  functions) before using them as a colour, and hold every calibrated colour against ground photos too.
+- A float named `line` (a reserved word in HLSL) stopped the terrain, verge and tree shaders: no ground at all in the pictures, while the C# compile and all 2249 tests were green. Rule: after every change to a
+  shader or an include, one picture and `grep "Shader error"` in its log before the commit.
