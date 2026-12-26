@@ -356,7 +356,7 @@ namespace Rally.Roads
         {
             int n = s.Length;
             if (under == null || under.Count == 0 || n < 2) return;
-            var top = new double[n];
+            var top = new double[n]; double fall = math.max(0.04, math.abs(h[n - 1] - h[0]) / math.max(1, s[n - 1] - s[0]) + 0.02);
             for (int i = 0; i < n; i++) top[i] = double.NegativeInfinity;
             foreach (var (sc, g, reach) in under)
             {
@@ -369,8 +369,8 @@ namespace Rally.Roads
                 {
                     double off = math.abs(s[i] - sc) - reach;
                     double wgt = off <= 0 ? 1 : off < ramp ? Smoothstep(1 - off / ramp) : 0;
-                    // Ramped back to the deck's own height: ramped to the height at the crossing, a deck that falls stood level from there to its lower end (Fetsund bru, 11 m too high).
-                    if (LevelToTheEnd) top[i] = math.max(top[i], at + need * wgt); else if (wgt > 0) top[i] = math.max(top[i], math.lerp(h[i], at + need, wgt));
+                    // Beyond the ramp the level it came down to falls away faster than the deck does: held, a deck that falls stood level from there to its lower end (Fetsund bru, 11 m too high).
+                    top[i] = math.max(top[i], at + need * wgt - (LevelToTheEnd ? 0 : fall * math.max(0, off - ramp)));
                 }
             }
             for (int i = 0; i < n; i++) h[i] = math.max(h[i], top[i]);

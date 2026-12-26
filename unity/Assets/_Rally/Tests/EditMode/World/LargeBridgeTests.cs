@@ -127,7 +127,7 @@ namespace Rally.Tests.World
             int n = 120; var s = new double[n]; var h = new double[n]; for (int i = 0; i < n; i++) { s[i] = i * 5; h[i] = 126 - 0.02 * s[i]; }
             var was = (double[])h.Clone(); double at = 126 - 0.02 * 9, road = at + 0.4 - RoadConstants.OverpassClearance - RoadConstants.DeckThickness;
             Bridges.KeepHeadroom(s, h, new List<(double, double, double)> { (9, road, 13) });
-            Assert.AreEqual(at + 0.4, h[2], 1e-6, "its headroom"); for (int i = 0; i < n; i++) { Assert.GreaterOrEqual(h[i], was[i] - 1e-9); if (s[i] > 9 + 13 + 20) Assert.AreEqual(was[i], h[i], 1e-9, "Fetsund bru: as graded 20 m on"); }
+            Assert.AreEqual(at + 0.4, h[2], 1e-6, "its headroom"); for (int i = 0; i < n; i++) { Assert.GreaterOrEqual(h[i], was[i] - 1e-9); if (s[i] > 100) Assert.AreEqual(was[i], h[i], 1e-9, "Fetsund bru: as graded 100 m on"); }
             for (int i = 1; i < n; i++) Assert.Less(math.abs(h[i] - h[i - 1]) / 5, 0.08);
         }
 
