@@ -24,6 +24,7 @@ namespace Rally.Editor
     {
         static bool endSurvey;
         static int endShots = 10;
+        const float EndSurveyM = 1200f;
 
         static void EndSurveyArgs(string[] args)
         {
@@ -40,6 +41,7 @@ namespace Rally.Editor
             var ends = new List<(long way, double2 at, double2 outward, float half, bool round)>();
             var seen = new HashSet<(long, long, long)>();
             foreach (var e in RibbonMesh.EndsRecord) if (seen.Add((e.way, (long)math.round(e.at.x * 10), (long)math.round(e.at.y * 10)))) ends.Add(e);   // a tile built twice
+            ends.RemoveAll(e => math.length(FloatingOrigin.ToWorldXZ(new Utm33(e.at.x, e.at.y))) > EndSurveyM);
             const double cell = 16;
             var near = new Dictionary<(int, int), List<int>>();
             for (int i = 0; i < ends.Count; i++) { var k = ((int)math.floor(ends[i].at.x / cell), (int)math.floor(ends[i].at.y / cell)); if (!near.TryGetValue(k, out var l)) near[k] = l = new List<int>(); l.Add(i); }
@@ -49,6 +51,7 @@ namespace Rally.Editor
             foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
             {
                 if (!mf.name.StartsWith("Ribbon") || mf.sharedMesh == null) continue;
+                if (mf.GetComponent<Renderer>().bounds.SqrDistance(new Vector3(0, mf.GetComponent<Renderer>().bounds.center.y, 0)) > EndSurveyM * EndSurveyM) continue;   // the tiles round the start
                 var m = mf.sharedMesh; var v = m.vertices; var uv3 = new List<Vector2>(); m.GetUVs(3, uv3); var o = mf.transform.position;
                 verts += v.Length;
                 var ids = new Dictionary<(int, int, int), int>(v.Length); var id = new int[v.Length];
@@ -73,6 +76,7 @@ namespace Rally.Editor
                     var ab = math.normalizesafe(((float3)(pb - pa)).xz); var outw = new float2(ab.y, -ab.x);
                     if (math.dot(outw, ((float3)(pc - pa)).xz) > 0) outw = -outw;
                     float gap = 0; float2 at = default; float y = 0;
+                    if (math.lengthsq(((float3)pa).xz) > EndSurveyM * EndSurveyM) continue;
                     foreach (float f in new[] { 0.15f, 0.5f, 0.85f })
                     {
                         var p = Vector3.Lerp(pa, pb, f); var q = ((float3)p).xz + outw * 0.05f;

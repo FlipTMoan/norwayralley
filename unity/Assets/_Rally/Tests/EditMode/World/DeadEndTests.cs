@@ -37,11 +37,28 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void TheAsphaltRunsOnIntoTheMouth()
+        {
+            var way = DeadEnds.Of(Way(1, "residential", null, "1<", 0, 0, 100, 0));
+            Assert.IsTrue(DeadEnds.InApron(way, 0f) && DeadEnds.InApron(way, 10f)); Assert.IsFalse(DeadEnds.InApron(way, 15f)); Assert.IsFalse(DeadEnds.InApron(way, 100f));
+            var tail = DeadEnds.Of(Way(1, "residential", null, "0-1>,2-3<>", 0, 0, 100, 0, 150, 0, 168, 0));
+            Assert.IsTrue(DeadEnds.InApron(tail, 95f)); Assert.IsFalse(DeadEnds.InApron(tail, 50f)); Assert.IsTrue(DeadEnds.InApron(tail, 155f)); Assert.IsFalse(DeadEnds.InApron(tail, 159f), "a third of a short one at most");
+            Assert.IsFalse(DeadEnds.InApron(DeadEnds.Of(Way(1, "residential", null, "1", 0, 0, 100, 0)), 0f));
+            var g = new RoadGraph();
+            var lines = g.SetTile(Key, Data(Way(1, "secondary", "asphalt", null, 300, 500, 500, 500, 700, 500), Way(2, "residential", null, "1<", 500, 500, 500, 800)), Flat);
+            int gravel = 0;
+            foreach (var l in lines)
+                if (l.Id == 2 && l.Paved) { Assert.AreEqual(10f, l.Samples[l.Samples.Count - 1].S, 0.6f); Assert.AreEqual(0, l.Style & RoadMarkings.KerbBit, "the mouth has no kerb of its own"); Assert.AreNotEqual(0, l.Style & RoadMarkings.UnmarkedBit); }
+                else if (l.Id == 2) { gravel++; Assert.Greater(l.Length, 280f); }
+            Assert.AreEqual(1, gravel);
+        }
+
+        [Test]
         public void ATaggedSurfaceGoesBeforeTheMarkAndABadMarkIsNone()
         {
             Assert.IsNull(DeadEnds.Of(Way(1, "residential", "asphalt", "1", 0, 0, 100, 0)));
             Assert.IsNull(DeadEnds.Of(Way(1, "residential", null, null, 0, 0, 100, 0)));
-            foreach (var bad in new[] { "", "x", "3-1", "0-9", "1-", "-1" }) Assert.IsNull(DeadEnds.Of(Way(1, "residential", null, bad, 0, 0, 100, 0)), bad);
+            foreach (var bad in new[] { "", "x", "3-1", "0-9", "1-", "-1", "<" }) Assert.IsNull(DeadEnds.Of(Way(1, "residential", null, bad, 0, 0, 100, 0)), bad);
             Assert.IsFalse(DeadEnds.At(null, 5f));
         }
 

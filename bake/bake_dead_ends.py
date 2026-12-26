@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Short dead ends are gravel (owner 2026-12-26: "Dead en short roads(less than 500m) should be gravel"): marks them in a baked bundle's roads/ cells. The whole
+The country's road graph and its short dead ends (owner 2026-12-26: "Dead en short roads(less than 500m) should be gravel"). bake_surfaces.py uses it and writes the marks of a release; alone it marks every short dead end. The whole
 country's road graph is looked at in one go, so a mark never depends on a cell's edge nor on what a player has loaded.
 
     cp -al ~/rally-bake/work/rel11-data ~/rally-bake/work/ends-data
     python3 -I bake/bake_dead_ends.py --out ~/rally-bake/work/ends-data            # writes the marks, stamps and manifest.bin
     python3 -I bake/bake_dead_ends.py --out ~/rally-bake/work/rel11-data --survey ends.tsv --towns towns.gpkg    # counts only, writes nothing there
+    (towns.gpkg: ogr2ogr -f GPKG towns.gpkg norway-latest.osm.pbf multipolygons -where "landuse in ('residential','commercial','industrial','retail')" -t_srs EPSG:25833)
 
 A road counts as a dead end when one of its ends joins nothing a car can go on to and the way from there back to the last junction is under MAX_M. OSM ways
 that follow each other across a plain node are one road. A turning loop at the end belongs to it. For a street (unclassified, residential, living street) a side
@@ -246,6 +247,23 @@ def solve(nv, va, vb, length, access, street, anchored, max_m, loop_m):
     return dead, plain
 
 
+def in_towns(g, towns):
+    """Per stretch: does its way lie in a built-up area?"""
+    import shapely, sqlite3
+    db = sqlite3.connect(towns)
+    table, col = db.execute("select table_name, column_name from gpkg_geometry_columns").fetchone()
+    polys = [b[8 + (0, 32, 48, 48, 64)[(b[3] >> 1) & 7]:] for (b,) in db.execute(f'select "{col}" from "{table}"')]
+    polys = shapely.make_valid(shapely.from_wkb(polys))
+    at = np.flatnonzero(g["dead"] > 0)
+    mid = (g["a"][at] + g["b"][at]) // 2
+    inside = np.zeros(len(at), bool)
+    inside[np.unique(shapely.STRtree(polys).query(shapely.points(g["E"][mid], g["N"][mid]), predicate="within")[0])] = True
+    m, w = np.zeros(len(g["ids"])), np.zeros(len(g["ids"]))
+    np.add.at(m, g["way"][at], g["length"][at])
+    np.add.at(w, g["way"][at], g["length"][at] * inside)
+    return (w[g["way"]] >= 0.5 * m[g["way"]]) & (m[g["way"]] > 0)
+
+
 def analyse(out):
     t0 = time.time()
     ids, kinds, names, surf, struct, counts, x, y, ax, ay, polys = collect(out)
@@ -295,7 +313,7 @@ def analyse(out):
     dead, plain = solve(len(verts), va.astype(np.int64), vb.astype(np.int64), length, access[ew], street[ew], anchored, MAX_M, LOOP_M)
     print(f"{(dead > 0).sum()} dead stretches ({time.time() - t0:.0f} s)", flush=True)
     changed = (dead > 0) & marked[ew] & ~surf[ew] & ~struct[ew]
-    return dict(ids=ids, kinds=kinds, names=names, surf=surf, struct=struct, counts=counts, first=first, E=E, N=N, a=a, b=b, way=ew, length=length, dead=dead, plain=plain, changed=changed, x=x, y=y)
+    return dict(ids=ids, kinds=kinds, names=names, surf=surf, struct=struct, counts=counts, first=first, E=E, N=N, a=a, b=b, way=ew, length=length, dead=dead, plain=plain, changed=changed, x=x, y=y, node_a=va, node_b=vb, nodes=len(verts))
 
 
 def marks(g):
@@ -353,19 +371,7 @@ def survey(g, path, towns):
     kind = names[g["kinds"][g["way"]]]
     mid = (g["a"] + g["b"]) // 2
     E, N = g["E"][mid], g["N"][mid]
-    town = np.zeros(len(E), bool)
-    if towns:
-        import shapely, sqlite3
-        db = sqlite3.connect(towns)
-        table, col = db.execute("select table_name, column_name from gpkg_geometry_columns").fetchone()
-        polys = []
-        for (blob,) in db.execute(f'select "{col}" from "{table}"'):
-            env = (blob[3] >> 1) & 7
-            polys.append(blob[8 + (0, 32, 48, 48, 64)[env]:])
-        polys = shapely.make_valid(shapely.from_wkb(polys))
-        at = np.flatnonzero(g["dead"] > 0)
-        q = shapely.STRtree(polys).query(shapely.points(E[at], N[at]), predicate="within")[0]
-        town[at[np.unique(q)]] = True
+    town = in_towns(g, towns) if towns else np.zeros(len(E), bool)
     km = g["length"] / 1000
     dead = g["dead"] > 0
     print("\nall dead ends under 500 m, by class: stretches, km | of them marked (no surface tag, no bridge or tunnel) stretches, ways, km, in built-up areas ways, km | only by the driveway rule ways, km")
