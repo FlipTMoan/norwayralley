@@ -68,6 +68,7 @@ namespace Rally.World
             var pri = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);
             var leaf = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);   // OSM leaf_type hint
             if (features != null) Rasterize(features.Areas, grid.Origin, cell, res, cls, pri, leaf);    // water and wetland polygons are Areas too
+            RasterizeFallBeds(grid.Origin, cell, res, cls, pri, leaf);   // the named waterfalls' beds (LandcoverSplat.Sights.cs)
             if (features != null) RasterizeSights(features.Sights, grid.Origin, cell, res, cls, pri, leaf);   // cliffs, lookouts (LandcoverSplat.Sights.cs)
             var by = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);
             Surroundings(cover, features, grid, cell, res, cls, by);   // trees outside the mapped forest (LandcoverSplat.Outside.cs)

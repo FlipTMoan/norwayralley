@@ -119,6 +119,7 @@ namespace Rally.Gameplay
         FlatGround naturalGround;            // the uncarved DTM as an IGround, for StageRoute.AssignRoadY
         /// <summary>The raw coarse DTM the region road networks are fitted on (RoadNetwork): not the world's tiles, so no load order shows.</summary>
         RoadGround roadGround;
+        readonly NeighbourTubes neighbourTubes = new NeighbourTubes();
 
         // Track
         IRoute route;
@@ -207,6 +208,7 @@ namespace Rally.Gameplay
                 Hud.ShareClicked += Share;   // GameController.Share.cs
                 Hud.MenuClicked += BackToMenu;
                 Hud.RepairClicked += k => TryRepair((RepairKind)k);
+                Hud.ViewClicked += StartView;   // GameController.View.cs
                 WireAssist();     // GameController.Assist.cs: RECOVER, the welcome card
                 logWindow = Hud.GetComponent<Rally.UI.LogWindow>();
                 WireTimeMenu();   // GameController.Time.cs
@@ -233,6 +235,7 @@ namespace Rally.Gameplay
             RestoreQuality();   // GameController.Quality.cs
             FloatingOrigin.Rebased -= OnRebased;
             session?.Close();
+            DisposeRoadworks();   // GameController.Roadworks.cs
             signs?.Dispose();
             signs = null;
             lights?.Dispose();
@@ -259,6 +262,7 @@ namespace Rally.Gameplay
 #if UNITY_EDITOR
             if (query.Length == 0) query = EditorQuery;   // editor/batch runs only; a link-less web visit starts at DefaultStart (Karl Johans gate)
 #endif
+            Rally.World.Clipmap.Asked = Rally.World.Clipmap.AskedBy(query);   // comparing: how the landscape's rings meet
             bench = query.Contains("bench");
             benchToFinish = query.Contains("benchfinish");
             memLog = query.Contains("memlog");   // GameController.MemLog.cs
@@ -376,10 +380,12 @@ namespace Rally.Gameplay
             world.PropColliders = new PropColliderPool();
             signs = new SignLayer(world.Root, world.PropColliders, (p, level) => world.HeightAtLevel(FloatingOrigin.ToWorldXZ(p), level));   // the ground the car drives on, at the post's road's level
             world.GroundChanged += signs.GroundChanged;   // the posts are checked where the ground changed
+            world.GroundChanged += WorksGroundChanged;    // and what stands at roadworks
+            world.GroundChanged += b => sights?.GroundChanged(b);   // where a waterfall begins and ends
             lights = new LightLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
             world.Lights = lights;
             CreateSpeedCameras();   // GameController.SpeedCameras.cs
-            trafficSignals = new SignalLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
+            trafficSignals = new SignalLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial()) { Clock = SignalClock };
             world.Signals = trafficSignals;
             verges = new VergeLayer(world.Root, new TileVergeWorld(world, signs, lights));
             world.Trees.TileAdded += key => verges?.Invalidate(key.Bounds);   // the plants keep clear of the new trunks
@@ -630,29 +636,19 @@ namespace Rally.Gameplay
                         }
                         // No region answer (the fake sources, an area cached before road regions): the tile's own ways.
                         regionData ??= d.Roads;
-                        // Tubes that go on into other regions: those regions' tubes too (and the roads at their nodes), so a tube split
-                        // into ways is one tube with the same floor whichever region works it out (Tunnels.NetworkProfiles).
-                        List<RoadWay> tubeContext = null;
+                        // Tubes that go on into other regions: those regions' tubes too, the roads at their nodes and what their bridges say (NeighbourTubes),
+                        // so a tube split into ways is one tube with the same floor whichever region works it out (Tunnels.NetworkProfiles).
+                        List<RoadWay> tubeContext = null; SharedTubes sharedTubes = null;
                         if (roadRegions != null && regionData != null)
-                        {
-                            var haveRegions = new HashSet<RegionKey> { r };
-                            for (var missing = Tunnels.MissingTubeRegions(regionData, tubeContext, haveRegions); missing.Count > 0 && haveRegions.Count <= Tunnels.ContextRegions; missing = Tunnels.MissingTubeRegions(regionData, tubeContext, haveRegions))
-                                foreach (var m in missing)
-                                {
-                                    if (haveRegions.Count > Tunnels.ContextRegions) break;
-                                    haveRegions.Add(m);
-                                    var other = roadRegions.Region(new RoadRegions.Key(m.I, m.J), cts.Token);
-                                    while (!other.IsCompleted)
-                                    {
-                                        FrameProbe.Stop(".ov.roads", t0);
-                                        yield return WaitingForData;
-                                        if (!world.Tiles.ContainsKey(key)) yield break;
-                                        t0 = FrameProbe.Start();
-                                    }
-                                    if (other.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && other.Result != null)
-                                        Tunnels.AddTubeContext(other.Result, regionData, tubeContext ??= new List<RoadWay>());
-                                }
-                        }
+                            for (var around = neighbourTubes.Steps(r, regionData, roadRegions, roadGround, WaitingForData, (c, s) => { tubeContext = c; sharedTubes = s; }); ;)
+                            {
+                                bool more = around.MoveNext();
+                                FrameProbe.Stop(".ov.roads", t0);
+                                if (!more) break;
+                                yield return around.Current;
+                                if (!world.Tiles.ContainsKey(key)) yield break;
+                                t0 = FrameProbe.Start();
+                            }
                         var groundTiles = RoadGraph.GroundTilesFor(r, regionData, tubeContext);
                         var netWatch = System.Diagnostics.Stopwatch.StartNew();
                         while (!roadGround.Ready(groundTiles, cts.Token))
@@ -667,7 +663,7 @@ namespace Rally.Gameplay
                         try
                         {
                             var sea = new WaterProbe(null, roadGround.HeightAt);
-                            for (var build = roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext); ;)
+                            for (var build = roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext, sharedTubes); ;)
                             {
                                 bool more = build.MoveNext();
                                 FrameProbe.Stop(".ov.network", t0);
@@ -928,6 +924,7 @@ namespace Rally.Gameplay
             var plants = SignalPlacement.Place(set, roads, key.Bounds, PropInTunnel, out var st);
             trafficSignals.SetTile(key, plants);
             if (overlays.TryGetValue(key, out var od)) od.SignalsDone = true;
+            WorksTileReady(key);   // GameController.Roadworks.cs
             RallyLog.Info($"overlay: {key} traffic signals: {st.Plants} plants ({st.Dark} dark), {st.Poles} poles ({st.Synthesized} made up for plants without points); skipped {st.LaneOnly} lane-signal points/plants, {st.NoRoad} away from the roads, {st.InTunnel} in a tunnel, {st.OnRoad} on a road, {st.Skipped} plants with nothing drawn, {st.Stacked} points stacked at one placeholder spot");
         }
 
@@ -1353,6 +1350,7 @@ namespace Rally.Gameplay
             if (tile.Key.Kind == TileKind.Coarse)
             {
                 roads.RemoveTile(tile.Key); signs?.RemoveTile(tile.Key); lights?.RemoveTile(tile.Key); trafficSignals?.RemoveTile(tile.Key); overlays.Remove(tile.Key);
+                WorksTileGone(tile.Key);   // GameController.Roadworks.cs
                 roadsShown.Remove(tile.Key); roadsInSince.Remove(tile.Key); roadsCarved.Remove(tile.Key);
                 ShowRoads();   // a tile that waited for this tile's roads need not any more
             }
@@ -1588,6 +1586,7 @@ namespace Rally.Gameplay
             car.Ground = world;
             car.Frozen = true;
             car.AutoShift = autoShift;
+            car.JumpOn = jumpOn;
             car.GripMode = (SlideMode)sliding;
             car.Tyres = tyres;
             car.Winter = winter;
@@ -1655,7 +1654,7 @@ namespace Rally.Gameplay
             if (p == Phase.Countdown) autoQuality.NewStage();   // GameController.Quality.cs
             if (p == Phase.Countdown) lastViewRule.Reset();   // GameController.LastView.cs
             if (p == Phase.Finished) KeepLastView("finish");
-            if (p == Phase.Finished) status = flow.Retired ? "RETIRED" : $"FINISHED {HudController.Clock(flow.TotalTime)}" + (flow.RedLights > 0 ? $" · {flow.RedLights} RED LIGHT{(flow.RedLights > 1 ? "S" : "")} RUN" : "")
+            if (p == Phase.Finished) status = flow.Retired ? "RETIRED" : $"FINISHED {HudController.Clock(flow.TotalTime)}" + (flow.RedLights > 0 ? $" · {flow.RedLights} RED LIGHT{(flow.RedLights > 1 ? "S" : "")} RUN" : "") + (flow.PeopleHit > 0 ? $" · {flow.PeopleHit} {(flow.PeopleHit > 1 ? "PEOPLE" : "PERSON")} HIT" : "")
                     + (flow.OffroadMetres >= 50f ? FormattableString.Invariant($" · {flow.OffroadMetres / 1000f:0.0} KM OFF ROAD{(learner ? "" : $" +{flow.OffroadMetres * GameFlow.OffroadSecondsPerKm / 1000f:0} S")}") : "");
         }
 
@@ -1739,6 +1738,12 @@ namespace Rally.Gameplay
         }
 
         void Say(string text, float seconds) { transient = text; transientUntil = Time.time + seconds; }
+
+        /// <summary>The clock of every traffic light (s): the host's in a friends room, so all see the same phase; else the game's own.</summary>
+        double SignalClock() => session == null || session.Closed ? Time.timeAsDouble : RoomSeconds(session.IsHost, session.Clock, PeerBridge.NowMs);
+
+        /// <summary>The host's clock (s) as this player reads it at <paramref name="nowMs"/> on his own; his own until the first heartbeat is answered. Pure, for tests.</summary>
+        public static double RoomSeconds(bool host, in ClockSync clock, double nowMs) => (host || clock.Samples == 0 ? nowMs : clock.ToHost(nowMs)) / 1000;
 
         /// <summary>
         /// The red-light rule while racing (stage and free drive): the car's step since the last frame against the stop lines of
@@ -1845,7 +1850,7 @@ namespace Rally.Gameplay
                 // Nothing loaded yet (GameController.StartChoice.cs): the start screen's line (what START loads, asking where you are) and
                 // Enter as START ENGINE; ShowHud waits for a world.
                 Hud?.SetStartInfo(Time.time < transientUntil ? transient : status);
-                if (pendingQuery != null && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible))) StartEngine();
+                if (pendingQuery != null && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible && !Hud.BirdsVisible))) StartEngine();
                 return;
             }
             float dt = Time.deltaTime;
@@ -1859,9 +1864,10 @@ namespace Rally.Gameplay
             if (MainCamera != null) world.Scheduler.SetHorizon(TileScheduler.HorizonFor(RenderSettings.fog ? RenderSettings.fogDensity : 0f,
                 world.Far != null && world.Far.Active ? math.min(MainCamera.farClipPlane, world.Far.NearReach) : MainCamera.farClipPlane));
             long tWorld = FrameProbe.Start();
-            world.Update(carPos, velocity, MainCamera, dt);
+            world.Update(StreamFocus(carPos), velocity, MainCamera, dt);
             FrameProbe.Stop("world.update", tWorld);
             if (car != null) tunnelShade?.Update(world, carPos);
+            UpdateRoadworks(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Roadworks.cs
             long tSigns = FrameProbe.Start();
             signs?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             long tLights = FrameProbe.Start();
@@ -1887,7 +1893,7 @@ namespace Rally.Gameplay
             DrawBehindPicture();     // GameController.StartChoice.cs
             if (car == null) { long tPre = FrameProbe.Start(); UpdateStreamBeforeCar(); ParkCamera(); ShowHud(RouteQuery.None(float2.zero)); FrameProbe.Stop("precar", tPre); return; }
 
-            if (flow.Phase == Phase.Intro && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible))) StartEngine();
+            if (flow.Phase == Phase.Intro && Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame && (Hud == null || (!Hud.IsTyping && !Hud.SettingsVisible && !Hud.TimeVisible && !Hud.TeamVisible && !Hud.BirdsVisible))) StartEngine();
             ref var s = ref car.State;
             flow.Update(dt * UpdateGovernor(ref s, dt));   // the road ahead loading: a soft top speed, the slower stretch costs no time (GameController.Streaming.cs)
             var q = route.Nearest(s.Pos.xz, 120f);
@@ -1901,6 +1907,7 @@ namespace Rally.Gameplay
             LimitAnimals();      // GameController.Wildlife.cs: by the device and QUALITY
             actors.Update(dt, carS, s.Pos.xz, s.Speed, CarSim.CarRadius, s.Vel, CarSim.Forward(s.Yaw));
             UpdateAnimalNames();   // GameController.AnimalNames.cs: a click on an animal shows its name
+            UpdatePeople(dt);      // GameController.People.cs: the odd cyclist and pedestrian along the smaller roads
             CheckRedLights(s.Pos.xz, s.Speed);
             CheckEntries(s.Pos);   // GameController.Wildlife.cs: the place's, district's and protected area's name on entry
             if (s.WaterDepth > 0.05f && s.Speed > 2f) world.Wake?.Add(s.Pos.xz, 0.3f);
@@ -1919,6 +1926,7 @@ namespace Rally.Gameplay
             UpdateAssist(ref s, q, dt);   // GameController.Assist.cs: speed sign, stuck hint
             UpdateMarkers(carS, dt);
             LogLearner();   // GameController.Learner.cs: &learnerlog
+            UpdateView();   // GameController.View.cs: a lookout's VIEW
         }
 
         /// <summary>
@@ -1930,7 +1938,7 @@ namespace Rally.Gameplay
             ref var s = ref car.State;
             float end = stage != null && walk == null ? stage.Length - FinishBefore : float.PositiveInfinity;
             long t0 = FrameProbe.Start(), w0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            if (arrow == null) arrow = new RoadArrow();
+            if (arrow == null) arrow = new RoadArrow { Round = RoundWorks };   // round a closed lane (GameController.Roadworks.cs)
             // behind a tall car the chase camera sees the road only further out
             float seen = Rig != null && Rig.CurrentMode == CameraRig.Mode.Chase ? RoadArrow.SeenOver(CarHeight(), Rig.ChaseBack, Rig.ChaseUp) : 0f;
             if (flow.Phase == Phase.Countdown || flow.Phase == Phase.Racing) arrow.Update(route, world, s.Pos, s.Yaw, s.Speed, carS, end, dt, seen);
@@ -2078,6 +2086,13 @@ namespace Rally.Gameplay
                     hud.NoteArrow = hud.NoteDistance > StraightBeforeM ? 0f : Rally.UI.TurnArrow.For((int)t.Severity, t.Angle > 0f);
                 }
                 else hud.NoteKind = "";
+                if (WorksAhead(q.S, out float toWorks, out bool ourLane) && (next < 0 || toWorks < math.max(0f, turns[next].Entry - q.S)))
+                {
+                    // Roadworks before the next turn: the lights' distance, and over to the left where our lane is the closed one.
+                    hud.NoteKind = "ROADWORKS";
+                    hud.NoteDistance = (int)math.floor(toWorks / 50f + 0.5f) * 50;
+                    hud.NoteArrow = ourLane && toWorks < 50f ? Rally.UI.TurnArrow.For(0, true) : 0f;
+                }
             }
             hud.StageTime = flow.StageTime; hud.PenaltyTime = flow.PenaltyTime;
             hud.Status = StatusLine();
@@ -2407,6 +2422,7 @@ namespace Rally.Gameplay
             int.TryParse(BrowserDom.LocalGet("rally.sliding") ?? "0", out sliding);
             sliding = math.clamp(sliding, 0, GripMode.SlideLevels.Length - 1);
             muted = BrowserDom.LocalGet("rally.muted") == "1";
+            jumpOn = BrowserDom.LocalGet("rally.jump") == "1";   // SETTINGS > JUMP: off by default
             tyres = WinterRoads.ParseTyres(BrowserDom.LocalGet("rally.tyres")) ?? Tyres.Summer;
             LoadWeatherSetting();
             LoadQualitySetting();   // GameController.Quality.cs
@@ -2517,6 +2533,7 @@ namespace Rally.Gameplay
         /// </summary>
         void HandleKeys()
         {
+            if (ViewKeys()) return;   // a lookout's VIEW has every key while it is up (GameController.View.cs)
             if (FinishCardKeys()) return;   // the time card at the finish (GameController.FinishCard.cs)
             if (WelcomeKeys()) return;   // the welcome card has the keys while it is up (GameController.Assist.cs)
             var gp = Gamepad.current;
@@ -2530,6 +2547,14 @@ namespace Rally.Gameplay
             if (Hud != null && Hud.AskVisible)
             {
                 if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame || gp != null && gp.buttonEast.wasPressedThisFrame) Hud.AnswerAsk(false);
+                return;
+            }
+            if (Hud != null && Hud.BirdsVisible)
+            {
+                // MY BIRDS (GameController.BirdBook.cs): Esc or gamepad B go from a species to the list and from the list to the game, unless a text field has the keys.
+                var tk = Keyboard.current;
+                if ((tk != null && !Hud.IsTyping && tk.escapeKey.wasPressedThisFrame) || (gp != null && gp.buttonEast.wasPressedThisFrame))
+                { if (Hud.Birds.SpeciesOpen) Hud.Birds.ShowList(); else Hud.BirdsVisible = false; }
                 return;
             }
             if (Hud != null && Hud.TopTenVisible)
@@ -2717,7 +2742,10 @@ namespace Rally.Gameplay
         /// CHOOSE ROUTE (web template): the Leaflet map with the place search, MY ROUTES and the national tourist routes on one
         /// screen; opens on the current start/finish with the stage line drawn.
         /// </summary>
-        void OpenMap()
+        void OpenMap() => OpenMap(null, null);
+
+        /// <param name="bird">MY BIRDS' SHOW ON MAP: the place a bird was seen, marked and in the middle; null: none</param>
+        void OpenMap(LatLon? bird, string birdName)
         {
             if (Application.platform != RuntimePlatform.WebGLPlayer) { Say("CHOOSE ROUTE needs the web build", 3f); RallyLog.Info("map: the route screen (Leaflet map, MY ROUTES, tourist routes) only exists in the web build"); return; }
             mapOpen = true;
@@ -2728,6 +2756,7 @@ namespace Rally.Gameplay
             if (router == null) CreateSources();   // nothing loaded yet (GameController.StartChoice.cs): the pins snap through the router
             o["center"] = new Dictionary<string, object> { { "lat", here.Lat }, { "lon", here.Lon } };
             o["cars"] = MapCars();   // GameController.MapCars.cs: the car icon (and friends') while driving; the map centres on it
+            if (bird is LatLon b) o["bird"] = o["center"] = new Dictionary<string, object> { { "lat", b.Lat }, { "lon", b.Lon }, { "name", birdName } };
             BrowserDom.MapOpen(Json.Stringify(o));
             ShowRoutes();
             if (stage != null) BrowserDom.MapSetRoute(StageLineJson());
@@ -3165,9 +3194,11 @@ namespace Rally.Gameplay
             foreach (var v in actorViews.Values) Destroy(v.gameObject);
             actorViews.Clear();
             actors = null;
+            ClearPeople(); peopleRoads = null;   // GameController.People.cs
             DisposeOpponents();   // GameController.Opponents.cs
             DisposeTraffic();   // GameController.Traffic.cs
             trafficAsked = false;
+            DisposeRoadworks();   // GameController.Roadworks.cs: before the layers its signs and lights stand in
             if (car != null) Destroy(car.gameObject);
             car = null; audio = null; tunnelShade = null;
             signs?.Dispose(); signs = null;

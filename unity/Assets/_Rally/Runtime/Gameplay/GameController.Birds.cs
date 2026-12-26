@@ -5,6 +5,7 @@ using Rally.Core;
 using Rally.Geo;
 using Rally.World;
 using Unity.Mathematics;
+using UnityEngine;
 
 namespace Rally.Gameplay
 {
@@ -21,6 +22,7 @@ namespace Rally.Gameplay
     {
         BirdLayer birds;
         TileBirdWorld birdWorld;
+        BirdChoir choir;
         float nextBirdScene, nextBirdLog = 60f;
         BirdTime birdTime;
         static readonly DateTime BirdEpoch = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -45,7 +47,7 @@ namespace Rally.Gameplay
             if (density <= 0f) { RallyLog.Info("birds: off (&birds=0)"); return; }
             birdWorld = new TileBirdWorld(world);
             // More birds in protected areas (owner 2026-12-21): the wildlife bundle's protected layer, none without it.
-            birds = new BirdLayer(birdWorld) { Density = density, ReserveAt = WildlifeAreas.Reserve };
+            birds = new BirdLayer(birdWorld) { Density = density, ReserveAt = WildlifeAreas.Reserve, ReservesIn = () => WildlifeAreas.Data != null };
             if (density != 1f) RallyLog.Info(FormattableString.Invariant($"birds: {density:0.#} times the rates (&birds=)"));
         }
 
@@ -72,11 +74,24 @@ namespace Rally.Gameplay
             }
             double sec = (utc - BirdEpoch).TotalSeconds;
             birds.Update(FloatingOrigin.ToUtm(cameraPos), sec, FloatingOrigin.ToUtm(carPos), car != null ? math.abs(car.State.Speed) : 0f);
-            birds.Draw(cameraPos, sec, birdTime);
+            birds.Draw(cameraPos, sec, birdTime, look: MainCamera != null ? (float3)MainCamera.transform.forward : default);
             FrameProbe.Stop("birds.update", t0);
+            UpdateBirdsong(cameraPos, sec);
         }
 
-        void DisposeBirds() { birds?.Dispose(); birds = null; birdWorld?.Dispose(); birdWorld = null; }
+        /// <summary>The birds near the car are heard with its engine off, faintly over an idling one (World/Birds/BirdSong, BirdChoir); from the first tap on, as the engine.</summary>
+        void UpdateBirdsong(float3 cameraPos, double sec)
+        {
+            if (audio == null || !audio.Started) return;
+            choir ??= new BirdChoir();
+            choir.Near = birds.Near;
+            float ear = BirdSong.Ear(car.EngineOff, math.abs(car.State.Speed), audio.InTunnel);
+            long t0 = FrameProbe.Start();
+            choir.Update(birds, ear, cameraPos, Camera.main != null ? (quaternion)Camera.main.transform.rotation : quaternion.identity, sec, birdTime, Sky.Weather.Cloud, Sky.Weather.WindMs, UnityEngine.Time.deltaTime);
+            FrameProbe.Stop("birds.song", t0);
+        }
+
+        void DisposeBirds() { choir?.Dispose(); choir = null; birds?.Dispose(); birds = null; birdWorld?.Dispose(); birdWorld = null; }
 
         /// <summary>The birds layer (review shots, surveys); null when off.</summary>
         public BirdLayer Birds => birds;

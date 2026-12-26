@@ -51,6 +51,24 @@ namespace Rally.World
             }
         }
 
+        /// <summary>The named waterfalls' beds (<see cref="NatureSites.Beds"/>): bare rock, no trees in the water or its spray. Water stays water.</summary>
+        static void RasterizeFallBeds(Utm33 origin, float cell, int res, NativeArray<byte> cls, NativeArray<byte> pri, NativeArray<byte> leaf)
+        {
+            var beds = new List<(Utm33 a, Utm33 b, float half)>();
+            NatureSites.Beds(new Bounds25833(origin.E, origin.N, origin.E + cell * res, origin.N + cell * res), beds);
+            foreach (var (pa, pb, half) in beds)
+            {
+                float2 a = Local(pa, origin), b = Local(pb, origin);
+                float r = math.max(half, cell * 0.75f);
+                Stamp(math.min(a, b) - r, math.max(a, b) + r, cell, res, (k, p) =>
+                {
+                    if (SegDist(p, a, b) > r || cls[k] == Water) return;
+                    leaf[k] = ClearMark;
+                    if (pri[k] < CliffPri) { cls[k] = Rock; pri[k] = CliffPri; }
+                });
+            }
+        }
+
         /// <summary>A lookout's cell after <see cref="Trees"/>: no trees; forest or open land there is drawn as short meadow.</summary>
         public static void ClearLookout(ref byte c, ref int species, ref float crown)
         {

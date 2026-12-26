@@ -39,6 +39,9 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 | 61.09885, 7.48022 (Fodnestunnelen; any registered tunnel) | Lærdal | Owner 2026-12-23: "Does veivesenet have tunnel info? Is this used in getting things right?" (1 of 3: the name) | A tunnel of 100 m or more says its name and length on entering, from NVDB 67 (`Geo/TubeTags`) | `TubeDataTests`; log `place: entering` | fixed |
 | 62.24514, 5.89583 (Eiksundtunnelen, T8,5); 59.90763, 10.74582 (Bjørvikatunnelen, a box); 58.88529, 9.22207 (Nygård, underpass) | Tube size and shape (2 of 3) | A T8,5 was 11 m wide, a rectangular tunnel and an underpass had a mountain tunnel's arch; a road outside wider than its tube ran into the portal's side | The registered profile is the tube's width; the road gives way to it, inside and before the mouth; lids, rectangular tubes and unregistered tubes under 60 m are boxes | `-previewTunnels` WALL_ON_ROAD 0 where both tubes are registered; `TubeDataTests`; `-previewTubeShapesOff` | fixed |
 | 59.90167, 10.78250 (heading 115° / 295° and 151° / 331°) | Vålerenga, Oslo (tubes OSM 1254087882 and 311012201) | "does not look nice, asphalt must go all the way to walls, and other features intersection" (2026-12-24): gravel shoulders with a ragged edge inside the tube; two tubes that cross ran through each other, 1.6 m between their roads | In a tube one asphalt from wall to wall; tubes that cross keep a roof and a road between them (`Tunnels.KeepApart`) | `-previewInside` (HOLE, WALL_IN, ROAD_IN, FOREIGN = 0); `TubeInsideTests` | fixed |
+| 60.48923, 6.82294 (start `?drive=60.48860,6.82300`, full gas north) and 58.17893, 7.11473 | Vallaviktunnelen, Rv 13; Rossåstunnelen, E39 | The road rose 4 m in 5 m and threw the car through the roof (found by our survey 2026-12-24, old); Rossåstunnelen 12 m, and with only the border mended the step moved to its portal by Kvellandsbrua, 58.18473, 7.10520 | A tunnel that crosses a road region's border is worked out from the same input on both sides, and the region a portal lies in decides its height (`SharedTubes`, `NeighbourTubes`) | `TubeBorderTests`; `-previewTubeNets`: borders and mouths | fixed in code, not driven yet |
+| 59.89936, 10.75726 (start `?drive=59.8998,10.7573`, full gas) | Bjørvikatunnelen, a ramp | The two regions' floors were 4.5 m apart on their border (2026-12-24, came with that day's floor rules; seen in the survey, not driven. The car that got stuck at this start leaned on the wall: another fault, in `CarSim.ApplyWallHit`) | A tunnel's registered profile is worked out from what all its regions know (`SharedTubes`) | `TubeBorderTests.…SameProfile`; `-previewTubeNets` | fixed in code, not driven yet |
+| 59.90666, 10.73787 | Akershus festning, the gate road (OSM 131444633) | The rampart stood across the road, solid (found by our survey 2026-12-24) | Ramparts are open where a car road goes through them (`Buildings.OpenAtRoads`) | `LandmarkTests.ARampartIsOpen…`; `-previewInside` STOP = 0 | fixed in code, not driven |
 | 59.90122, 10.78373 and 59.90163, 10.78256 (start `?drive=59.90239,10.78240`) | Svartdalstunnelen at Vålerenga | The car stopped dead by nothing one can see, or was thrown aside, and the camera went into the car (found in our own drive 2026-12-24, old): a house on the hill over the tunnel pushed it, by its footprint in plan view | House footprints and the camera's house rule are off for a car in a tube or on a deck (`TileWorld.OffTheGround`); the camera asks at the car's level (`CameraRig.Level`) | `-previewInside` STOP = 0; `TubeDataTests.AHouseOnTheHill_…`; `CameraRigTests` | the stop: fixed, driven through in the browser (build 6cca845); the camera: fixed in code, drive pending |
 | 59.90130, 10.78329 and 59.90133, 10.78442 | Vålerenga, Oslo | An edge across the asphalt where the tube gets wider; a sand-coloured ledge of one floor over the other road's edge line | In a tube the road is flat from wall to wall (`RoadConstants.TubeLift`), widths at a joint follow the same rule as along the tube (`RoadGraph.LeaveRoom`); the wall begins before the floors part (`TubeWalls.NoseGap` < `FloorGap`) | `-previewInside` EDGE, WALL_IN; `TubeInsideTests` | fixed (survey 2026-12-24: 4 of 484 views left, 2 of them the tube's own signs); a small patch is left at 59.90131, 10.78076 |
 | 59.91119, 10.72530 (from Filipstad `?drive=59.910055,10.717955`); 59.90667, 10.74536 | Festningstunnelen at Vestbanen; Bjørvika | "make sure the inside is smooth an tubelike and no other graphics elements intersect the walls and space inside" (2026-12-24) | Wavy strips at the wall foot, flat wall ends and ledges at the ramps, holes to the sky, a sudden one-lane stretch | See README-world "Tubes smooth inside" | `-previewInside` | fixed |
@@ -144,6 +147,16 @@ Examples of a class, mountain birch valleys near the tree line. Survey: `-previe
 | 61.63435, 10.05274 | Venabygd / Ringebufjellet, 942 m | "Too few trees": map crown 0.61 beyond 260 m from the road, drawn 0.05 of the ground | Trees per cell from the map's crown cover and the stand's height (`ForestCover`), the tile's budget filled from the road outward | `ForestEdgeTests.AWoodCoversTheGroundTheMapSays`, `TheBudgetFillsFromTheRoadOutwardWithoutAStep` | fixed in scenery step 1; bare ground round the cabins is outside the forest map (step 2) |
 | 62.35137, 9.63204 | Drivdalen, E6 | "Too few trees as well": map crown 0.55, drawn 0.06; valley sides over 32° and woods above the latitude's tree line had none | Forest class up to 48°, small mountain birches wherever the map has a wood with a height | `ForestEdgeTests.ScrubAtTheTreeLine…` | fixed in scenery step 1 |
 
+## Nature sites (2026-12-24)
+
+Look checks: `PreviewShots.Run -previewLive -previewViews NAME` (`Editor/PreviewNature.cs`); the log line "lookout solids N, on roads 0" must hold.
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 59.94785, 6.58402 (camera 59.94815, 6.58392 at 199 m a.s.l.) | Låtefossen, Rv13 | Drawn as nothing (not in the poi data); calm green river surface up the fall | A named fall has its own bed: no calm water, ribbon or trees in it; water fills the bed, does not climb its walls | `NatureTests`; view LÅTEFOSSEN | fixed |
+| 58.98757, 6.18871 | Preikestolen | The edge was a rounded slope; first try: black blots where the terrain's coarse shadow fell on the new rock | Drawn cliffs look up their shadow some metres towards the sun, and give their depth nearer than they are | view PREIKESTOLEN | fixed |
+| 62.08988, 7.22280 | Flydalsjuvet | A walk dived over the edge where one map point lay outside it | A walk falls at most 12 % (`LookoutBuild.MaxGrade`) | view FLYDALSJUVET | fixed |
+
 ## Ground heights (2026-12-24)
 
 Found by comparing the coarse ground (`dem/`, Kartverket DTM 10 2021) with the fine tiles (`fine/`, Kartverket's 1 m model). Survey: `bake/repair_ground.py --plan` on a bundle (about 1 h).
@@ -159,3 +172,31 @@ Found by comparing the coarse ground (`dem/`, Kartverket DTM 10 2021) with the f
 | 59.61303, 6.77245 | Skårajuvet and 1 600 others (the owner's question for other bridges, 2026-12-25) | A pier every 30 m under every deck over 24 m, also in the middle of one long span | At most ceil(length / longest span − 0.05) − 1 piers, none under a bridge of one span, from the bridge register (`BridgePiers`) | `BridgePiersTests` | fixed |
 | 62.59540, 6.25202 (also 68.95658, 16.63304 Sandsøysundbrua and 62.61079, 7.12292 Tresfjordbrua) | Lepsøybrua (not an owner report: found 2026-12-25 before release) | The road beyond the bridge began 8 to 16 m under the deck's end: a causeway the terrain model has under water was spanned like a bridge from the sea bed | A span on a road that runs on from a large bridge comes up to its end like the ground does (`RoadNetwork.BridgeApproaches`) | `LargeBridgeTests.TheRoadUpToABridge_ComesUpToItsEnd`, `-previewBridgeSet all` ("the road on") | fixed |
 | 60.79092, 10.13743 (seen from 60.79023, 10.14751 and 60.80052, 10.11800) | Tranlivegen by Dokka, and 28 more ways (found by the birdsites helper 2026-12-25) | A road deck with rails stood 60 m up over the valley, like a suspension bridge | OSM has `bridge=yes` on the whole 5 km farm road; the deck was lifted over the highest land under it | `OverpassSource.CanBeBridge`, `Bridges.OverLand`, `Bridges.Impossible` | `LargeBridgeTests.ARoadTaggedAsABridgeByMistake_...` |
+
+
+## Cyclists and pedestrians (2026-12-25)
+
+Survey: `-previewPeople` with `&people=near` (people.txt): the ways of both kinds every 60 m of the small roads round a start; all fault counts must be 0.
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 61.11916, 10.45843 | by a bridge, Lillehammer | the walker's shoulder was 2.8 m over the ground (the road below the bridge) | the ground where somebody goes is his road's own banked surface within 0.35 m, else he takes the carriageway's edge or stops | the survey | fixed |
+| 58.14200, 7.99673 | Kristiansand | the shoulder lay on another road's carriageway alongside | nobody goes on a neighbouring carriageway; where the road goes on in a wider way he follows that one's edge | the survey | fixed |
+## Farms (2026-12-25)
+
+Pastures and fields by the road, for `-previewFarm` and `&farm=` (`unity/README-world.md`, "Farms: pastures, spring work, harvest"). Survey: on a road, in a house, in water, overlaps, trees in a field, out of the fence: all 0.
+
+| Lat, lon | Place | What is there |
+|---|---|---|
+| 60.6470, 10.8162 | Toten, south of Lena | cattle beside the road, 36 fields within 900 m, mostly grain |
+| 58.6785, 5.6213 | Jæren, Nærbø | two herds, mostly grass |
+| 63.8195, 11.4455 | Verdal | small fields, two herds |
+
+## Streams, waterfalls and the rings of the landscape (2026-12-25)
+
+Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against the drawn ground, jumps of the ground ahead per km).
+
+| Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
+|---|---|---|---|---|---|
+| 59.9432, 6.5870 (seen from 59.9415, 6.5860, Rv13 northwards; also the whole road 59.930-59.960) | Rv13 by Låtefossen | Streams as pale strips in the air, up to many metres over the rock | What lies on the ground takes its height from the ground that is drawn (`DrawnGround.hlsl`), not from the heights it was built on | `ClipmapTests`, `SightTests.AWaterfallFollowsItsStream…`; survey | fixed |
+| the same road, any road with hills | Rv13 by Låtefossen | Strips of hillside changed shape in one frame ahead of the car | A ring of the landscape goes over to the next before it ends (`Clipmap.Morph`) | `ClipmapTests.TheDrawnGroundDoesNotJump…`; survey | fixed |

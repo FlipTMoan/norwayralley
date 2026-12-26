@@ -42,7 +42,9 @@ namespace Rally.Editor
         static float insideRadius;
         static string insideAt;
 
-        static void InsideArgs(string[] args) { insideRadius = RadiusArg(args, "-previewInside", 900f); insideAt = Arg(args, "-previewInsideAt"); }
+        /// <summary><c>-previewInsideHeights</c>: the pieces, STEP and STEEP only, no pictures and no car; <c>-previewLevelSplitsOff</c>: without the floor rules (<see cref="Tunnels.LevelSplits"/>).</summary>
+        static bool insideHeights;
+        static void InsideArgs(string[] args) { insideRadius = RadiusArg(args, "-previewInside", 900f); insideAt = Arg(args, "-previewInsideAt"); insideHeights = Array.IndexOf(args, "-previewInsideHeights") >= 0; borderFile = Arg(args, "-previewTubeBorders"); netsFile = Arg(args, "-previewTubeNets"); int.TryParse(Arg(args, "-previewTubeOrder") ?? "0", out netsOrder); borderTrace = Array.IndexOf(args, "-previewTubeTrace") >= 0; if (Array.IndexOf(args, "-previewLevelSplitsOff") >= 0) Tunnels.LevelSplits = false; }
 
         sealed class InView
         {
@@ -136,6 +138,7 @@ namespace Rally.Editor
         /// <summary>Step 90: once the overlays are in, everything is set up and the views run one a frame, after the scripts' LateUpdate (HookInside).</summary>
         static void InsideTick(double now)
         {
+            if (borderFile != null || netsFile != null) { if (BordersTick()) Finish(0); return; }   // -previewTubeBorders, -previewTubeNets (PreviewBorders.cs, PreviewTubeNets.cs)
             if (inRan) { HookInside(false); InsideReport(); Finish(0); return; }
             if (inAt >= 0 || !ContinuityReady(now)) return;
             InsidePlan();
@@ -183,6 +186,7 @@ namespace Rally.Editor
                 l.Add(r);
             }
             StepSurvey(at);
+            if (insideHeights) return;
             CarSurvey(at);
             var from = new Dictionary<double2, int>(); var into = new HashSet<double2>();
             for (int i = 0; i < inPieces.Count; i++) { from[inPieces[i].A] = i; into.Add(inPieces[i].B); }
@@ -497,12 +501,14 @@ namespace Rally.Editor
                             inStops++; kinds[stop] = kinds.TryGetValue(stop, out int had) ? had + 1 : 1; Say("STOP", p, $"{stop} side {side}");
                         }
                     // Along five lines, on into the next piece: the ground (in the lanes) and the drawn asphalt (to the walls) rise with the road, no more.
+                    world.Roads.Nearest(new Utm33((q.A.x + q.B.x) / 2, (q.A.y + q.B.y) / 2), 4, RoadLayer.Tunnel, out var own);
                     for (int l = -2; l <= 2; l++)
                     {
                         float lat = l == 0 ? 0f : math.sign(l) * (math.abs(l) == 1 ? math.max(0f, q.Half - 0.3f) : W0 - 0.25f), g0 = float.NaN, d0 = float.NaN; bool lane = math.abs(l) < 2;
                         for (double s = -0.3; s < len + 0.3; s += 0.3)
                         {
-                            var p = q.A + t * s + n * lat; float y = q.Ya + rise * (float)s; var w = FloatingOrigin.ToWorld(new Utm33(p.x, p.y), y); world.ReferenceY = y + 0.5f;
+                            var p = q.A + t * s + n * lat; float y = q.Ya + rise * (float)s; var w = FloatingOrigin.ToWorld(new Utm33(p.x, p.y), y); world.ReferenceY = y + RoadConstants.RoadLift + RoadConstants.SurfaceLift(0f, q.Half);   // the car's base
+                            if (s > 0 && s < len && world.TunnelWayAt(w.xz, out long there) && there != own.Id) { g0 = d0 = float.NaN; continue; }   // behind the wall between two tubes: the other one
                             float down = faces.Near(new Vector3(w.x, y + 1.6f, w.z), Vector3.down, 2.6f), d = 1.6f - down;   // over the graded road
                             if (lane)
                             {

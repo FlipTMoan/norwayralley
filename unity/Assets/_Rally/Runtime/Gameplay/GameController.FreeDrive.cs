@@ -33,10 +33,13 @@ namespace Rally.Gameplay
         readonly List<FreeSector> freeAdded = new List<FreeSector>();
         readonly List<long> freeRetired = new List<long>();
 
-        /// <summary>Free drive, every <see cref="FreePlanEvery"/> s: plan the sectors newly ahead of the car, forget those given up.</summary>
+        /// <summary>
+        /// Every <see cref="FreePlanEvery"/> s: plan the sectors newly ahead of the car, forget those given up. Animals in free drive only (a stage plans its
+        /// own along its line); the cyclists and walkers (GameController.People.cs) on stages too.
+        /// </summary>
         void UpdateFreeWildlife(float3 pos, float yaw)
         {
-            if (!flow.FreeDrive || roads == null || actors == null) return;
+            if (roads == null || actors == null || !flow.FreeDrive && PeopleDensity() <= 0f) return;
             if (freeSectors == null || freeRoads != roads || freeActors != actors)
             {
                 freeSectors = new FreeDriveSectors(roads.LinksFrom, (Utm33 p, double limit, out int sample) => roads.NearestLink(p, limit, out sample, withBarred: true), roads.AnyNear);
@@ -46,6 +49,8 @@ namespace Rally.Gameplay
             if (Time.time < freeNext) return;
             freeNext = Time.time + FreePlanEvery;
             freeSectors.Update(FloatingOrigin.ToUtm(pos), CarSim.Forward(yaw), freeAdded, freeRetired);
+            PlanPeople(freeAdded, freeRetired);
+            if (!flow.FreeDrive) return;
             foreach (var key in freeRetired) actors.ForgetSector(key);
             int waiting = actors.PlacedCount;
             float km = 0f;
@@ -59,6 +64,7 @@ namespace Rally.Gameplay
         void ResetFreeWildlife()
         {
             freeSectors?.Clear();
+            ClearPeople();   // GameController.People.cs
             freeDebugDone = false; freeNext = 0f; freeGeneration++;
         }
 

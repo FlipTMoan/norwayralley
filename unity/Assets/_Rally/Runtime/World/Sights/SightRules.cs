@@ -45,8 +45,84 @@ namespace Rally.World
         public const float SightSignRoadM = 120f;
         /// <summary>Anything placed beside a road keeps this (m) beyond every road's drawn shoulder edge (no solids on roads or shoulders).</summary>
         public const float RoadClearM = 0.5f;
-        /// <summary>Waterfalls: drops under this (m) are not drawn as a falling strip.</summary>
-        public const float MinDrop = 2f, MaxDrop = 120f;
+        /// <summary>
+        /// Waterfalls (2026-12-25): the stream drawn through one within <see cref="FallStreamM"/> m is its line; it runs from <see cref="FallAbove"/> m above the mapped point
+        /// while the ground falls at least <see cref="FallSlope"/> (over 10 m), at most <see cref="FallLength"/> m; less than <see cref="MinDrop"/> m in all: no fall there.
+        /// </summary>
+        public const float FallStreamM = 30f, FallAbove = 8f, FallLength = 90f, FallStep = 2f, FallSlope = 0.45f, MinDrop = 3f;
+
+        /// <summary>
+        /// The line of a mapped waterfall, top first, every <see cref="FallStep"/> m: along the way it is mapped as, else along the nearest stream, else straight along
+        /// its downstream bearing; null where the ground has no real drop. <paramref name="width"/>: the water's width (m).
+        /// </summary>
+        public static List<Utm33> FallLine(Sight s, List<Waterway> streams, System.Func<Utm33, float> ground, out float width)
+        {
+            width = 4f;
+            var p = new double2(s.Points[0].E, s.Points[0].N);
+            List<Utm33> path = null; double at = 0;   // the point's place along it (m)
+            if (s.IsLine) path = s.Points;
+            else if (streams != null)
+            {
+                double best = FallStreamM;
+                foreach (var way in streams)
+                {
+                    if (way.Culvert || way.Points == null || way.Points.Count < 2) continue;
+                    double run = 0;
+                    for (int i = 1; i < way.Points.Count; i++)
+                    {
+                        double2 a = new double2(way.Points[i - 1].E, way.Points[i - 1].N), b = new double2(way.Points[i].E, way.Points[i].N), ab = b - a;
+                        double len = math.length(ab), t = len > 0 ? math.saturate(math.dot(p - a, ab) / (len * len)) : 0, d = math.distance(p, a + ab * t);
+                        if (d < best) { best = d; path = way.Points; at = run + t * len; width = math.clamp(Water.RiverWidth(way), 2.4f, 12f); }
+                        run += len;
+                    }
+                }
+            }
+            if (path == null)
+            {
+                if (float.IsNaN(s.Dir)) return null;
+                float a = math.radians(s.Dir); var dir = new double2(math.sin(a), math.cos(a)) * FallLength;
+                path = new List<Utm33> { new Utm33(p.x - dir.x, p.y - dir.y), s.Points[0], new Utm33(p.x + dir.x, p.y + dir.y) }; at = FallLength;
+            }
+            var total = 0.0;
+            for (int i = 1; i < path.Count; i++) total += math.distance(new double2(path[i - 1].E, path[i - 1].N), new double2(path[i].E, path[i].N));
+            Utm33 On(double m)
+            {
+                m = math.clamp(m, 0, total);
+                for (int i = 1; i < path.Count; i++)
+                {
+                    double2 a = new double2(path[i - 1].E, path[i - 1].N), b = new double2(path[i].E, path[i].N);
+                    double len = math.distance(a, b);
+                    if (m <= len || i == path.Count - 1) { var q = math.lerp(a, b, len > 0 ? math.min(m / len, 1) : 0); return new Utm33(q.x, q.y); }
+                    m -= len;
+                }
+                return path[0];
+            }
+            // Downstream is where the ground falls (a way may be drawn either way round).
+            int sign = ground(On(at + 25)) <= ground(On(at - 25)) ? 1 : -1;
+            // Down from the lip: the steep run that holds the mapped point or begins within FallLength / 2 below it.
+            var line = new List<Utm33>(); int lowAt = -1; float top = 0, low = 0;
+            const int window = (int)(10f / FallStep);
+            int n = (int)((FallAbove + FallLength) / FallStep), begun = -1;
+            var h = new float[n + window + 1];
+            for (int k = 0; k < h.Length; k++) h[k] = ground(On(at + sign * (k * FallStep - FallAbove)));
+            for (int k = 0; k < n; k++)
+            {
+                bool steep = h[k] - h[k + window] >= FallSlope * window * FallStep;
+                double m = at + sign * (k * FallStep - FallAbove);
+                if (m < 0 || m > total) { if (begun >= 0) break; continue; }
+                if (begun < 0)
+                {
+                    if (!steep) { if (k * FallStep - FallAbove > FallLength / 2) break; continue; }
+                    begun = k; top = low = h[k];
+                }
+                line.Add(On(m));
+                if (h[k] < low - 0.2f) { low = h[k]; lowAt = line.Count - 1; }
+                if (!steep && k - begun > window && h[k] - h[k + window] < 0.2f * window * FallStep) break;   // it has eased off: the pool
+            }
+            if (lowAt < 2 || top - low < MinDrop) return null;
+            line.RemoveRange(lowAt + 1, line.Count - lowAt - 1);
+            return line;
+        }
 
         public static bool IsTall(SightKind k) => k == SightKind.Turbine || k == SightKind.Mast || k == SightKind.Tower || k == SightKind.Lighthouse;
 

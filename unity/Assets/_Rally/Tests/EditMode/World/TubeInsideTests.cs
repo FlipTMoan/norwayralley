@@ -281,6 +281,28 @@ namespace Rally.Tests.World
             Assert.AreEqual(pr[3].h[pr[3].h.Length - 1], pr[4].h[0], 1e-6, "the ramp's two ways meet");
         }
 
+        /// <summary>Operatunnelen, 59.90335, 10.75863 (2026-12-24): a tube joined to one road runs on beside another one on another floor. It does not take that one's floor in one step.</summary>
+        [Test]
+        public void ATubeBetweenTwoOthers_DoesNotJumpFromOneFloorToTheOther()
+        {
+            // The first main tube on N 0..600 at E 500, level at 60 m, bends away at 300 m; the second one, 5 m to the side of the ramp from 330 m on, comes down from 72 m
+            // (checked 2026-12-25: 175 % in the ramp without the rule).
+            var ways = new List<RoadWay>
+            {
+                Way(1, "trunk", "yes", 500, 0, 500, 300, 480, 420, 420, 600), Way(2, "trunk_link", "yes", 500, 300, 502, 360, 504, 420, 506, 480, 508, 560, 510, 700),
+                Way(3, "trunk", "yes", 512, 260, 507, 330, 507, 420, 511, 480, 516, 700),
+                Way(4, "trunk", null, 500, -100, 500, 0), Way(5, "trunk", null, 420, 600, 400, 700), Way(6, "trunk", null, 512, 160, 512, 260), Way(7, "trunk", null, 516, 700, 520, 800), Way(8, "trunk_link", null, 510, 700, 505, 800),
+            };
+            float Ground(Utm33 p) => p.N < 20 ? 60f : p.N < 270 && p.E > 508 ? 72f : p.N > 580 ? (p.E < 460 ? 60f : 75f) : 200f;
+            bool Open(long k) { for (int i = 3; i < 8; i++) foreach (var q in ways[i].Nodes) if (RoadGraph.NodeKey(q) == k) return true; return false; }
+            foreach (var kv in Tunnels.NetworkProfiles(ways, Open, Ground, -500, new HashSet<long>()))
+                for (int i = 0; i + 1 < kv.Value.h.Length; i++)
+                {
+                    double len = kv.Value.st[i + 1] - kv.Value.st[i]; if (len < 1) continue;
+                    Assert.Less(math.abs(kv.Value.h[i + 1] - kv.Value.h[i]) / len, 0.2, $"way {kv.Key} at {kv.Value.st[i]:0} m: {kv.Value.h[i]:0.0} to {kv.Value.h[i + 1]:0.0}");
+                }
+        }
+
         [Test]
         public void ARampThatCrossesTheMainTubeUnderground_KeepsARoofAndARoadBetweenThem()
         {

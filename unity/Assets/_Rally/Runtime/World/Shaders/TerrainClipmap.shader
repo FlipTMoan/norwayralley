@@ -25,6 +25,7 @@ Shader "Rally/TerrainClipmap"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "TerrainGround.hlsl"
+        #include "DrawnGround.hlsl"
         #include "SnowSeason.hlsl"
         #include "LeafSeason.hlsl"
 
@@ -83,10 +84,9 @@ Shader "Rally/TerrainClipmap"
         // with a grid neighbour on it (±x, ±z and the two neighbours across the triangles' split diagonal) takes their
         // height (the lowest of them): the band grows by up to one cell and every triangle that holds the ribbon edge is at
         // road height or under it, embankment or cutting. Clipmap.DrawnHeight is the CPU twin (tests, PreviewShots).
-        float3 DisplacedPosition(Attributes v, out float3 normalWS, out float found)
+        float VertexHeight(float2 wxz, float cell, out float3 normalWS, out float found, out float road)
         {
-            float cell = _Level.z;
-            float2 wxz = _Level.xy + v.positionOS.xz * cell;
+            road = 1;   // the most any point asked here lies on a road's band; the 2 m ring does not ask
             float m, mx0, mx1, mz0, mz1, md0, md1, f;
             if (cell <= 2.5)   // the 2 m ring draws the band edge where it is (CarveApron): no masks needed
             {
@@ -94,8 +94,7 @@ Shader "Rally/TerrainClipmap"
                 float ax0 = GroundHeight(wxz - float2(cell, 0), f), ax1 = GroundHeight(wxz + float2(cell, 0), f);
                 float az0 = GroundHeight(wxz - float2(0, cell), f), az1 = GroundHeight(wxz + float2(0, cell), f);
                 normalWS = normalize(float3(ax0 - ax1, 2 * cell, az0 - az1));
-                h0 -= v.uv.x * _Level.w;
-                return float3(wxz.x, h0, wxz.y);
+                return h0;
             }
             float h = GroundHeightMask(wxz, found, m);
             float hx0 = GroundHeightMask(wxz - float2(cell, 0), f, mx0), hx1 = GroundHeightMask(wxz + float2(cell, 0), f, mx1);
@@ -109,6 +108,7 @@ Shader "Rally/TerrainClipmap"
                 // which the ribbon's skirt covers, never over it (2026-12-09, RoadCoverTests).
                 float hd0 = GroundHeightMask(wxz + float2(cell, -cell), f, md0), hd1 = GroundHeightMask(wxz + float2(-cell, cell), f, md1);
                 const float none = 1e9;
+                road = max(max(max(mx0, mx1), max(mz0, mz1)), max(max(md0, md1), m));
                 float lo = min(min(min(mx0 >= 0.75 ? hx0 : none, mx1 >= 0.75 ? hx1 : none), min(mz0 >= 0.75 ? hz0 : none, mz1 >= 0.75 ? hz1 : none)),
                                min(md0 >= 0.75 ? hd0 : none, md1 >= 0.75 ? hd1 : none));
                 // The band seen between the vertices too, at the half-way points of the six edges (quarter points from 64 m
@@ -119,18 +119,63 @@ Shader "Rally/TerrainClipmap"
                 {
                     if (quarter == 0 && s != 2) continue;
                     float t = s * 0.25 * cell, hs, ms;
-                    hs = GroundHeightMask(wxz + float2(t, 0), f, ms);  if (ms >= 0.75) lo = min(lo, hs);
-                    hs = GroundHeightMask(wxz - float2(t, 0), f, ms);  if (ms >= 0.75) lo = min(lo, hs);
-                    hs = GroundHeightMask(wxz + float2(0, t), f, ms);  if (ms >= 0.75) lo = min(lo, hs);
-                    hs = GroundHeightMask(wxz - float2(0, t), f, ms);  if (ms >= 0.75) lo = min(lo, hs);
-                    hs = GroundHeightMask(wxz + float2(t, -t), f, ms); if (ms >= 0.75) lo = min(lo, hs);
-                    hs = GroundHeightMask(wxz + float2(-t, t), f, ms); if (ms >= 0.75) lo = min(lo, hs);
+                    hs = GroundHeightMask(wxz + float2(t, 0), f, ms);  road = max(road, ms); if (ms >= 0.75) lo = min(lo, hs);
+                    hs = GroundHeightMask(wxz - float2(t, 0), f, ms);  road = max(road, ms); if (ms >= 0.75) lo = min(lo, hs);
+                    hs = GroundHeightMask(wxz + float2(0, t), f, ms);  road = max(road, ms); if (ms >= 0.75) lo = min(lo, hs);
+                    hs = GroundHeightMask(wxz - float2(0, t), f, ms);  road = max(road, ms); if (ms >= 0.75) lo = min(lo, hs);
+                    hs = GroundHeightMask(wxz + float2(t, -t), f, ms); road = max(road, ms); if (ms >= 0.75) lo = min(lo, hs);
+                    hs = GroundHeightMask(wxz + float2(-t, t), f, ms); road = max(road, ms); if (ms >= 0.75) lo = min(lo, hs);
                 }
                 if (lo < none)
                 {
                     h = lo;
                     normalWS = normalize(lerp(normalWS, float3(0, 1, 0), 0.5));
                 }
+            }
+            return h;
+        }
+
+        // Towards its outer edge a ring goes over to the ring outside it (DrawnGround.hlsl ClipMorph; 2026-12-25): the rings move on in steps of two cells, and
+        // without this each step raised or sank a strip of hillside ahead of the car by up to several metres in one frame. The outside ring's vertices are worked out in full
+        // only on this ring's very edge (32 cells out: any difference there is an open slit), by a road and in the 2 m ring; elsewhere 2 samples do for 26 to 50.
+        float3 DisplacedPosition(Attributes v, out float3 normalWS, out float found, bool lit, bool shadow)
+        {
+            float cell = _Level.z;
+            float2 wxz = _Level.xy + v.positionOS.xz * cell;
+            bool rim = v.uv.x < 0.5 && max(abs(v.positionOS.x), abs(v.positionOS.z)) > 31.5,   // (the skirt under the edge need not be exact)
+                  outer = cell > _ClipView.z * exp2(_ClipView.w - 1.5);
+            float road, h = VertexHeight(wxz, cell, normalWS, found, road), a = _ClipMorphOff > 1.5 ? (rim && !outer ? 1 : 0) : ClipMorph(wxz, cell);
+            // Edges only: past 256 m (no shadow is seen past 200 m) the shadow pass can leave them out. Not when the rings go over: a plain hill shaded the blended slope before it.
+            if (shadow && cell > 12 && _ClipMorphOff > 1.5) { a = 0; outer = false; }
+            [branch] if (a > 0)
+            {
+                float2 d = ClipParentStep(wxz, cell);
+                float3 n1 = normalWS, n2; float f1, f2, m1, m2, f;
+                float h1 = GroundHeightMask(wxz + d, f1, m1), h2 = GroundHeightMask(wxz - d, f2, m2);
+                [branch] if (max(road, max(m1, m2)) > 0.01 || rim)
+                {
+                    h1 = VertexHeight(wxz + d, 2 * cell, n1, f1, m1); h2 = h1; n2 = n1; f2 = f1;
+                    [branch] if (any(d != 0)) h2 = VertexHeight(wxz - d, 2 * cell, n2, f2, m2);   // else it is a vertex of the outside ring itself
+                    n1 = 0.5 * (n1 + n2);
+                }
+                else if (lit)
+                {
+                    float c = 2 * cell;
+                    n1 = normalize(float3(GroundHeightMask(wxz - float2(c, 0), f, m1) - GroundHeightMask(wxz + float2(c, 0), f, m1), 2 * c,
+                                          GroundHeightMask(wxz - float2(0, c), f, m1) - GroundHeightMask(wxz + float2(0, c), f, m1)));
+                }
+                [branch] if (min(f1, f2) > 0.5)
+                {
+                    h = lerp(h, 0.5 * (h1 + h2), a);
+                    normalWS = normalize(lerp(normalWS, n1, a));
+                }
+            }
+            // The outermost ring goes over to the far terrain's triangles in the same way (none without a far terrain: _RallyEdgeBand 0).
+            [branch] if (outer && _RallyEdgeBand > 0 && (_ClipMorphOff < 0.5 || (_ClipMorphOff > 1.5 && rim)))
+            {
+                float2 e = abs(wxz - _ClipView.xy);
+                float t = rim ? 1 : saturate((max(e.x, e.y) / cell - 24) / 5.5), y;
+                [branch] if (t > 0) { if (FarSurface(wxz, y)) h = lerp(h, y, t); }
             }
             h -= v.uv.x * _Level.w;   // skirt vertices hang below the surface
             return float3(wxz.x, h, wxz.y);
@@ -186,7 +231,7 @@ Shader "Rally/TerrainClipmap"
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                o.positionWS = DisplacedPosition(v, o.normalWS, o.found);
+                o.positionWS = DisplacedPosition(v, o.normalWS, o.found, true, false);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.skirt = v.uv.x;
                 o.sky = _RetroFlat > 0.5 ? 1 : SkyVisibility(o.positionWS.xz, o.positionWS.y + v.uv.x * _Level.w, normalize(o.normalWS));
@@ -501,7 +546,7 @@ Shader "Rally/TerrainClipmap"
             Varyings ShadowVert(Attributes v)
             {
                 Varyings o;
-                o.positionWS = DisplacedPosition(v, o.normalWS, o.found);
+                o.positionWS = DisplacedPosition(v, o.normalWS, o.found, false, true);
                 o.positionCS = TransformWorldToHClip(ApplyShadowBias(o.positionWS, o.normalWS, _LightDirection));
                 o.skirt = v.uv.x; o.sky = 1;
                 return o;
@@ -522,7 +567,7 @@ Shader "Rally/TerrainClipmap"
             Varyings DepthVert(Attributes v)
             {
                 Varyings o;
-                o.positionWS = DisplacedPosition(v, o.normalWS, o.found);
+                o.positionWS = DisplacedPosition(v, o.normalWS, o.found, false, false);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.skirt = v.uv.x; o.sky = 1;
                 return o;
@@ -543,7 +588,7 @@ Shader "Rally/TerrainClipmap"
             Varyings DepthVert(Attributes v)
             {
                 Varyings o;
-                o.positionWS = DisplacedPosition(v, o.normalWS, o.found);
+                o.positionWS = DisplacedPosition(v, o.normalWS, o.found, true, false);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.skirt = v.uv.x; o.sky = 1;
                 return o;

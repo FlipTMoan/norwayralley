@@ -35,6 +35,9 @@ namespace Rally.Actors
         public readonly float SideRest;     // the body bone's height lying on its side (half the body's width)
         public readonly float LieHeight;    // the body bone's height lying down on its belly, legs folded (sheep resting on the road)
 
+        /// <summary>How far (rad) the neck can go down to the grass.</summary>
+        public float MaxGraze = 1.75f;
+
         public AnimalRig(float3 body, float3 neck, float3 head, float3 fore, float3 hind, float knee, float hock, float hockBack, float3 ear, float3 muzzle, float sideRest, float lieHeight = 0f)
         {
             float3 M(float3 p) => new float3(-p.x, p.y, p.z);
@@ -85,6 +88,14 @@ namespace Rally.Actors
         /// <summary>Red fox: ~0.4 m at the shoulder, slim legs (wrists at 0.1 m), the head level, the big brush behind.</summary>
         public static readonly AnimalRig Fox = new AnimalRig(new float3(0f, 0.32f, 0f), new float3(0f, 0.35f, 0.19f), new float3(0f, 0.43f, 0.3f),
             new float3(0.042f, 0.26f, 0.16f), new float3(0.042f, 0.28f, -0.18f), 0.1f, 0.125f, 0.05f, new float3(0.03f, 0.465f, 0.3f), new float3(0f, 0.4f, 0.45f), 0.08f);
+
+        /// <summary>A cow (Norwegian Red): ~1.35 m at the withers, short legs (knees at 0.4 m), the head carried level with the back (2026-12-25, Livestock).</summary>
+        public static readonly AnimalRig Cow = new AnimalRig(new float3(0f, 1.0f, 0f), new float3(0f, 0.98f, 0.42f), new float3(0f, 1.24f, 0.98f),
+            new float3(0.17f, 0.82f, 0.46f), new float3(0.17f, 0.88f, -0.66f), 0.38f, 0.5f, 0.12f, new float3(0.1f, 1.315f, 0.99f), new float3(0f, 0.95f, 1.42f), 0.36f, 0.4f) { MaxGraze = 2.1f };
+
+        /// <summary>A horse: ~1.5 m at the withers, long legs (knees at 0.46 m, hocks at 0.58), the neck carried up at 45°.</summary>
+        public static readonly AnimalRig Horse = new AnimalRig(new float3(0f, 1.1f, 0f), new float3(0f, 1.15f, 0.36f), new float3(0f, 1.66f, 0.95f),
+            new float3(0.15f, 0.94f, 0.44f), new float3(0.15f, 1.0f, -0.6f), 0.46f, 0.58f, 0.13f, new float3(0.05f, 1.76f, 0.97f), new float3(0f, 1.37f, 1.42f), 0.3f, 0.34f) { MaxGraze = 2.4f };
 
         public static AnimalRig For(ActorKind kind) => kind switch
         {

@@ -56,7 +56,7 @@ namespace Rally.Gameplay
             InputKind.Wheel => new[]
             {
                 ("Gas / brake", "pedals - the first time press GAS, then BRAKE when asked (P learns them again)"), ("Steer", "the wheel"),
-                ("Gears", "automatic; the paddles shift by hand"), ("Handbrake / jump", "cross / triangle"),
+                ("Gears", "automatic; the paddles shift by hand"), ("Handbrake", "cross"),
                 ("Repaired, back to the start", "RECOVER button or R"), ("Help", "H or the ? button"),
             },
             InputKind.Touch => new[]

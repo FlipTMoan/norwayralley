@@ -25,6 +25,8 @@ namespace Rally.Gameplay
     public sealed partial class GameController
     {
         const float TrafficNetEvery = 3f;
+        /// <summary>The longest frame the traffic follows in full near roadworks (s).</summary>
+        const float TrafficCatchUp = 0.25f;
         /// <summary>Animals within this many metres of the player are obstacles for the traffic (the actors live only near the player).</summary>
         const float TrafficAnimalReach = 600f;
         TrafficNet trafficNet;
@@ -158,23 +160,33 @@ namespace Rally.Gameplay
             // The signals the AI obeys (plan P2): the plants within the ring, on the signals' own clock.
             trafficSim.Plants.Clear();
             if (trafficSignals != null) { trafficSignals.PlantsNear(new double2(me.E, me.N), trafficSim.SpawnRadius + 200f, trafficSim.Plants); trafficSim.SignalTime = trafficSignals.Clock(); }
-            trafficSim.Step(math.min(dt, 0.05f), new double2(me.E, me.N), view, trafficObstacles);
-            foreach (var hit in trafficSim.Hits)
+            trafficSim.Works.Clear();   // their lights are among the plants
+            foreach (var w in works) if (math.distance(w.Site.Mid, new double2(me.E, me.N)) < trafficSim.SpawnRadius + 600f) trafficSim.Works.Add(w.Site);
+            // A step is at most 0.05 s. Under 20 frames a second the traffic then runs slow, but the lights do not: at roadworks, where the one lane
+            // must be empty before the other way gets green, a long frame is taken in several steps.
+            for (float left = trafficSim.Works.Count > 0 ? math.min(dt, TrafficCatchUp) : math.min(dt, 0.05f); left > 0f;)
             {
-                // Impulse by the masses, restitution 0.15 (plan §2.6): a heavy vehicle stops the player.
-                float m = car.Spec.Mass, mv = hit.Mass;
-                float dv = 1.15f * hit.ClosingSpeed * mv / (m + mv);
-                var n = (float2)hit.Normal;
-                car.ApplyCarHit(n * dv, new float3(n.x, 0, n.y), hit.ClosingSpeed, mv);
-                RallyLog.Info(FormattableString.Invariant($"traffic: hit {VehicleSheet.All[trafficSim.Cars[hit.Car].Type].Id} at {hit.ClosingSpeed * 3.6f:0} km/h"));
-            }
-            // Solid: while the boxes overlap the player is pushed out and keeps no speed into the vehicle (it is never driven through).
-            foreach (var push in trafficSim.Pushes)
-            {
-                var n = (float2)push.Normal;
-                car.PushOut(n * push.Depth);
-                float into = math.dot(car.State.Vel, n);
-                if (into < 0f) car.ApplyCarHit(-n * into, new float3(n.x, 0, n.y), 0f, 0f);   // speedInto 0: no second damage
+                float step = math.min(left, 0.05f);
+                left = left - step < 0.002f ? 0f : left - step;
+                trafficSim.Step(step, new double2(me.E, me.N), view, trafficObstacles);
+                foreach (var hit in trafficSim.Hits)
+                {
+                    // Impulse by the masses, restitution 0.15 (plan §2.6): a heavy vehicle stops the player.
+                    float m = car.Spec.Mass, mv = hit.Mass;
+                    float dv = 1.15f * hit.ClosingSpeed * mv / (m + mv);
+                    var n = (float2)hit.Normal;
+                    car.ApplyCarHit(n * dv, new float3(n.x, 0, n.y), hit.ClosingSpeed, mv);
+                    RallyLog.Info(FormattableString.Invariant($"traffic: hit {VehicleSheet.All[trafficSim.Cars[hit.Car].Type].Id} at {hit.ClosingSpeed * 3.6f:0} km/h"));
+                }
+                // Solid: while the boxes overlap the player is pushed out and keeps no speed into the vehicle (it is never driven through).
+                foreach (var push in trafficSim.Pushes)
+                {
+                    var n = (float2)push.Normal;
+                    car.PushOut(n * push.Depth);
+                    float into = math.dot(car.State.Vel, n);
+                    if (into < 0f) car.ApplyCarHit(-n * into, new float3(n.x, 0, n.y), 0f, 0f);   // speedInto 0: no second damage
+                }
+                if (trafficSim.Pushes.Count > 0) break;   // the player's box has moved: the rest of the frame is let go
             }
             FrameProbe.Stop(".traffic", t0);
             long t1 = FrameProbe.Start();
@@ -226,6 +238,7 @@ namespace Rally.Gameplay
             trafficLevel = (TrafficLevel)((((int)trafficLevel + dir) % 3 + 3) % 3);
             BrowserDom.LocalSet("rally.traffic", trafficLevel.ToString().ToLowerInvariant());
             RallyLog.Info($"traffic: {trafficLevel} (cap {TrafficCap(trafficLevel)}, settings)");
+            ReplanPeople();   // GameController.People.cs: the cyclists and pedestrians follow TRAFFIC
         }
 
         void DisposeTraffic()

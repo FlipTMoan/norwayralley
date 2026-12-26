@@ -38,10 +38,14 @@ the game falls back to an estimate or a default when a live service does not ans
 | Road webcam stills (at speed cameras) | **Statens vegvesen** DATEX II CCTV (open WFS) | NLOD | live |
 | Forest: species, crown cover and top height | **NIBIO** Skogressurskart SR16 (WMS) | NLOD | bundle (`bake/bake_cover.py`, 2026-12-22); live only where the bundle has no cell (the JS game: live) |
 | Verge plants by region; the coast and mountains of the birds beyond the loaded map (2026-12-17) | **Artsdatabanken / Miljødirektoratet** bioclimatic zones and sections | NLOD 2.0 | bundle |
+| Where and when each bird species lives: numbers of records by month and part of the country, 2010–2026 (2026-12-25; counts only, no records) | **GBIF.org** occurrence counts, 25 December 2026: **Artsdatabanken / BirdLife Norge** Artsobservasjoner (doi 10.15468/zjbzel, CC BY 4.0, 84 %), Cornell Lab eBird (10.15468/aomfnb, CC BY 4.0), Fuglevennen.no (10.15468/tzw76a, CC BY-NC 4.0), bird observatories at Lista and Jomfruland (10.15468/ypvh2c, CC BY 4.0) and others | CC BY 4.0, 6 % CC BY-NC 4.0 | rules in the code (`BirdRules.Range.cs`, `BirdRangeTests.cs`) |
 | Reindeer herding areas and seasonal pastures | **Landbruksdirektoratet** (Reindrift) | NLOD | bundle |
 | Wild reindeer areas, carnivore management areas (bear, wolf) | **Miljødirektoratet** | NLOD 2.0 / NLOD | bundle |
 | Protected areas — national parks, nature reserves, bird sanctuaries, landscape protection areas: more birds and animals there (2026-12-21) | **Miljødirektoratet** Naturbase, Naturvernområder (ArcGIS REST, fetched once) | NLOD 2.0 | bundle (`wildlife/areas.gtwa`, layer `protected`) |
+| Where the owls live, by region, habitat and numbers of pairs (2026-12-25, Unity): read, rules written in code; no finds or nest places | **Store norske leksikon** (snl.no, the owls' articles), **BirdLife Norge** (NOF reports 2020-4 on the eagle owl and 2023-4 on the Ural owl), no.wikipedia | facts only | in the build |
 | How the females of ducks and songbirds and the wing ends of birds of prey look (2026-12-25, Unity): read, models built in code | **Wikipedia**, the species' articles (en.wikipedia.org) | CC BY-SA 4.0 (facts only, no text or pictures) | in the build |
+| The 25 bird watching sites (2026-12-25, Unity): each site's kinds of birds and their months | **GBIF.org** numbers of records within 3 km by species and month, 2010–2026, asked 25 December 2026 (mostly **Artsdatabanken / BirdLife Norge** Artsobservasjoner, CC BY 4.0; about 6 % of Norway's bird records there are CC BY-NC 4.0) | CC BY 4.0 / CC BY-NC 4.0, counts only, no records | in the build (`BirdRules.Places.cs`) |
+| The bird sites' facts, viewpoints and starts (2026-12-25, Unity) | **Wikipedia** (Norwegian, the sites' articles), **NIBIO** "Fugleturisme" fact sheets for Finnmark, **Statsforvalteren**, **Miljødirektoratet** (wetland visitor centres), birdingplaces.eu; car parks, bird towers and roads **© OpenStreetMap contributors**, names **Kartverket** stedsnavn, starts **OSRM** | facts only; ODbL, CC BY 4.0 | in the web page (`birdsites.json`) |
 | Glaciers | **NVE** glacier inventory 2018–19 (Bre2) | NLOD | bundle |
 | Place names on the status line: towns, villages, cities, city districts and suburbs (2026-12-21) | **© OpenStreetMap contributors** (Geofabrik extract, `place=*` nodes and areas, Oslo's bydeler `admin_level=9`) | ODbL | bundle |
 | Norway's land borders and economic zone (route map) | **© OpenStreetMap contributors** (Geofabrik extract) | ODbL | bundle |
@@ -54,6 +58,8 @@ the game falls back to an estimate or a default when a live service does not ans
 | Marinas, harbours, slipways and their piers, berth capacity (boats, 2026-12-16) | **© OpenStreetMap contributors** (extract of 2026-12-07, `bake/bake_harbours.py`) | ODbL | in the build (`Resources/Boats/Harbours.bytes`) |
 | Car ferry lines kept clear of boats | **Statens vegvesen NVDB 770** Ferjesamband | NLOD | bundle (global) |
 | Famous landmarks' 3D shapes (Nidarosdomen, Akershus, Ishavskatedralen …): building:part outlines and heights, city walls | **© OpenStreetMap contributors** (extract of 2026-12-08), reviewed and corrected from SNL, Wikipedia and reference photos | ODbL | in the build (code: no download, nothing fetched at run time) |
+| Nature sites (2026-12-24): the lines of 15 named waterfalls, walkways and platforms of the lookouts, three buildings' footprints | **© OpenStreetMap contributors** (extract of 2026-12-08, `bake/bake_nature.py`); heights, drops and sizes checked against Wikipedia; widths and materials by eye from photographs on Wikimedia Commons (looked at, none in the game) | ODbL | in the build (code) |
+| Nature sites: the ground at eight cliffs (Preikestolen, Trolltunga, Kjerag, Trollveggen, Besseggen, Geirangerfjorden, Vettisfossen, Mardalsfossen) | **© Kartverket** DTM 10 (Terrengmodell 10 m) | CC BY 4.0 | in the build (`Resources/Nature/Ground.bytes`, 185 KB) |
 | Vigeland installation, Frognerparken (2026-12-17): gate, bridge, fountain, plateau and Monolith outlines, 121 sculpture positions, 376 mapped trees, park paths | **© OpenStreetMap contributors** (extract of 2026-12-08, `bake/gen_vigeland.py`), figures from no.wikipedia "Vigelandsanlegget" | ODbL | in the build (code: `VigelandPark.Data.g.cs`) |
 | Ground colour calibration (no imagery in the game): median surface colour per land class, region and month | **Contains modified Copernicus Sentinel data 2023–2025** (Sentinel-2 L2A, read as small windows from Element84 Earth Search), classes from SR16 © NIBIO and © OpenStreetMap contributors | Copernicus open licence (attribution) | offline tool `bake/s2cal/`, nothing shipped |
 | International car ferries: Fjord Line Bergen–Stavanger–Hirtshals–Kristiansand timetable and quays | **Entur** national timetable (Journey Planner v3) | NLOD | live (one small query per day, cached), a bundled table checked 2026-12-16 as fallback |
@@ -368,7 +374,10 @@ builder still works only inside the loaded world.
   storage persistent (Chrome, Edge and Safari decide silently at the first
   stage; Firefox, which shows a prompt, is asked at the first SAVE ROUTE).
   SETTINGS → LOCAL CACHE shows the size and has CLEAR CACHE (pressed twice): it
-  removes the fetched map data and the stored start-screen view, never MY ROUTES.
+  removes the fetched map data and the stored start-screen view, never MY ROUTES or MY BIRDS.
+- **MY BIRDS** (Unity, 2026-12-25): a bird you click goes onto a checklist of all the species with the
+  place, date, sex and a note you can write; edit it under SETTINGS → MY BIRDS. Kept in your browser only
+  ([details](unity/README.md#my-birds-the-birds-clicked-2026-12-25)).
 - **Carved roads**: the route is stamped into the shared height field before
   the terrain mesh is rebuilt, so the visible surface, the gravel ribbon and
   the physics agree on where the road is. Roads are terraces cut through the
@@ -571,6 +580,38 @@ does not read the pre-baked map data bundle (the Unity version does; owner 2026-
   **timur_kiev_carspotter**, Wikimedia Commons, CC BY 3.0 (cut, mono, normalised; `unity/Assets/WebGLTemplates/Rally/engine-sound-credits.txt`).
 - Tyre screech (Unity game): two loops cut from "Chrysler LHS tire squeal 04 (04-25-2009).wav" by **audible-edge**, freesound.org/s/71739, CC0
   (`unity/Tools/tyre_loops.py`).
+- Birds' voices (Unity game; heard with the engine off): recordings from **iNaturalist**, **Wikimedia Commons** and the **British Library**, cut, cleaned of steady noise, levelled and packed small
+  (`unity/Tools/birdsong.py`, every cut in `unity/Tools/birdsong_cuts.tsv`).
+  CC BY 4.0: **Christoph Moning** ([fieldfare](https://www.inaturalist.org/observations/68535320), [mallard](https://www.inaturalist.org/observations/95020219), [greylag goose](https://www.inaturalist.org/observations/77764670), [long-tailed duck](https://www.inaturalist.org/observations/69297397), [starling](https://www.inaturalist.org/observations/84867931), [lapwing](https://www.inaturalist.org/observations/73833571), [curlew](https://www.inaturalist.org/observations/74245668), [brambling](https://www.inaturalist.org/observations/67561492), [meadow pipit](https://www.inaturalist.org/observations/73021170), [blue tit](https://www.inaturalist.org/observations/69805388), [common sandpiper](https://www.inaturalist.org/observations/144938613), [black woodpecker](https://www.inaturalist.org/observations/70624264), [tawny owl](https://www.inaturalist.org/observations/67564227), [skylark](https://www.inaturalist.org/observations/125906449), [Ural owl](https://www.inaturalist.org/observations/70603370));
+  **Andrejus Gaidamavičius** ([white wagtail](https://www.inaturalist.org/observations/278167136), [common crane](https://www.inaturalist.org/observations/347245636), [Bohemian waxwing](https://www.inaturalist.org/observations/347245585), [redwing](https://www.inaturalist.org/observations/322112616), [pink-footed goose](https://www.inaturalist.org/observations/286316768), [siskin](https://www.inaturalist.org/observations/342482365), [pied flycatcher](https://www.inaturalist.org/observations/338736713), [greenfinch](https://www.inaturalist.org/observations/265222096), [jackdaw](https://www.inaturalist.org/observations/414556341), [common buzzard](https://www.inaturalist.org/observations/264962667), [cuckoo](https://www.inaturalist.org/observations/338889555), [woodcock](https://www.inaturalist.org/observations/338859791), [long-eared owl](https://www.inaturalist.org/observations/267680121));
+  **Yves Bas** ([feral pigeon](https://www.inaturalist.org/observations/166030652), [barn swallow](https://www.inaturalist.org/observations/218574490), [bullfinch](https://www.inaturalist.org/observations/204524213), [redpoll](https://www.inaturalist.org/observations/339288596), [redshank](https://www.inaturalist.org/observations/415907063));
+  **Nigel Bentley** ([herring gull](https://www.inaturalist.org/observations/214432175), [great spotted woodpecker](https://www.inaturalist.org/observations/203918374), [tawny owl](https://www.inaturalist.org/observations/349395011));
+  **Jono** ([willow ptarmigan](https://www.inaturalist.org/observations/221904938), [common gull](https://www.inaturalist.org/observations/221981670), [red-throated diver](https://www.inaturalist.org/observations/221981838));
+  **Ron de Goede** ([black grouse](https://www.inaturalist.org/observations/362483548), [yellowhammer](https://www.inaturalist.org/observations/361149758));
+  **Thorsten Hackbarth** ([white-tailed eagle](https://www.inaturalist.org/observations/343360714));
+  **Donald Davesne** ([common eider](https://www.inaturalist.org/observations/222389109));
+  **Richard Ridgeway (British Library)** ([whooper swan](https://commons.wikimedia.org/wiki/File:Whooper_Swan_%28Cygnus_cygnus%29_%28W_CYGNUS_CYGNUS_R1_C6%29.ogg));
+  **William Sinclair (British Library)** ([oystercatcher](https://commons.wikimedia.org/wiki/File:Eurasian_Oystercatcher_%28Haematopus_ostralegus%29_%28W_HAEMATOPUS_OSTRALEGUS_R4_C7%29.ogg));
+  **Owen** ([golden plover](https://www.inaturalist.org/observations/308040454));
+  **Vladimír Fuka** ([kittiwake](https://www.inaturalist.org/observations/205958274));
+  **cigazze (iNaturalist)** ([common swift](https://www.inaturalist.org/observations/229353536));
+  **Linda Lötjönen** ([black-throated diver](https://www.inaturalist.org/observations/240392923));
+  **Aurelijus Narbutas** ([willow tit](https://www.inaturalist.org/observations/343475667));
+  **Victor C. Lewis (British Library)** ([house martin](https://commons.wikimedia.org/wiki/File:Common_House_Martin_%28Delichon_urbica%29_%28W_DELICHON_URBICA_R3_C3%29.ogg));
+  **Rex Ashby (British Library)** ([common snipe](https://commons.wikimedia.org/wiki/File:Common_Snipe_%28Gallinago_gallinago%29_%28W_GALLINAGO_GALLINAGO_R3_C5%29.ogg));
+  **Céline** ([eagle owl](https://www.inaturalist.org/observations/261889982)).
+  CC BY 3.0: **Dengis Chantal** ([great tit](https://commons.wikimedia.org/wiki/File:Parus_major_15mars2011.ogg));
+  **Amada44** ([robin](https://commons.wikimedia.org/wiki/File:Erithacus_rubecula_chirping.ogg));
+  **Jonn Leffmann** ([song thrush](https://commons.wikimedia.org/wiki/File:Taltrast.ogg));
+  **Justin Jansen (Waarneming.nl)** ([bluethroat](https://commons.wikimedia.org/wiki/File:Luscinia_svecica_song.ogg)).
+  CC0: **Dan Horowitz** ([Arctic tern](https://www.inaturalist.org/observations/300144073)).
+  Public domain: **Oona Räisänen (Mysid)** ([hooded crow](https://commons.wikimedia.org/wiki/File:Corvus_cornix.ogg), [house sparrow](https://commons.wikimedia.org/wiki/File:Passer_domesticus.ogg), [chaffinch](https://commons.wikimedia.org/wiki/File:Fringilla_coelebs.ogg), [magpie](https://commons.wikimedia.org/wiki/File:Pica_pica.ogg), [willow warbler](https://commons.wikimedia.org/wiki/File:Phylloscopus_rochilus.ogg), [blackbird](https://commons.wikimedia.org/wiki/File:Turdus_merula_2.ogg), [redstart](https://commons.wikimedia.org/wiki/File:Phoenicurus_phoenicurus.ogg));
+  **Rabe19** ([pygmy owl](https://commons.wikimedia.org/wiki/File:Sperlingskauz.OGG), [Tengmalm's owl](https://commons.wikimedia.org/wiki/File:Raufu%C3%9Fkauz_M%C3%A4nnchen.OGG));
+  **National Park Service** ([raven](https://commons.wikimedia.org/wiki/File:Common_Raven_Grand_Teton_National_Park.ogg));
+  **Sogning Norway** ([wren](https://commons.wikimedia.org/wiki/File:Troglodytes_troglodytes.ogg));
+  **Sleepytomcat (Jens Kraglund)** ([wood pigeon](https://commons.wikimedia.org/wiki/File:Ringeltaube_%28ruft%29.ogg));
+  **US National Park Service** ([Canada goose](https://commons.wikimedia.org/wiki/File:Branta_canadensis.ogg)).
+  Where owls live and when they sing: **Store norske leksikon** (snl.no). No finds or nests are used.
 - Stave churches (Unity game, `unity/Assets/_Rally/Runtime/World/StaveChurchTable.cs`): measurements and descriptions from
   **Store norske leksikon** (snl.no), **Wikipedia** and **Norges kirker** (NIKU, norgeskirker.no); footprints © OpenStreetMap
   contributors (ODbL). Measured drawings (public domain, Riksantikvaren / Fortidsminneforeningen archives via Wikimedia Commons)

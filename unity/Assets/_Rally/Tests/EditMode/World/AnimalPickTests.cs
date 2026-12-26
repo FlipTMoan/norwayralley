@@ -99,6 +99,10 @@ namespace Rally.Tests.World
                     Assert.IsTrue(pick.Best(null, out var a), $"{s}");
                     Assert.IsNotEmpty(a.Norwegian); Assert.IsNotEmpty(a.English);
                     Assert.AreEqual(BirdRules.Hen(s), a.Norwegian.EndsWith(" (hunn)"), $"{s}: {a.Norwegian}"); Assert.AreEqual(BirdRules.Hen(s), a.English.EndsWith(" (female)"), $"{s}: {a.English}");
+                    var sp = (BirdSpecies)a.Bird;
+                    StringAssert.StartsWith(BirdNames.Of(sp).no, a.Norwegian, "MY BIRDS gets the species of the name");
+                    Assert.AreEqual(BirdNames.SpeciesOf(sp), sp); Assert.AreEqual(a.Norwegian.EndsWith(" (hunn)"), a.Sex == 'f');
+                    if (BirdNames.HenOf(sp) == sp) Assert.AreEqual(' ', a.Sex, "not to be told");
                     Assert.Less(math.distance(a.At, a.Now().Value), 0.01f, "posed alone it is where it was drawn");
                     layer.Draw(eye, 1002, time, null, false);
                     if (a.Now() is float3 later) Assert.Less(math.distance(a.At, later), 60f, "followed");
@@ -152,7 +156,7 @@ namespace Rally.Tests.World
                 layer.Draw(new float3(0, 2, 0), 10.3, true);
                 var pick = Pick(Pixel(new float3(0, 2.5f, 20)));
                 layer.Offer(pick);
-                Assert.IsTrue(pick.Best(null, out var a)); Assert.AreEqual("ørret", a.Norwegian);
+                Assert.IsTrue(pick.Best(null, out var a)); Assert.AreEqual("ørret", a.Norwegian); Assert.AreEqual(-1, a.Bird, "no bird");
                 layer.Draw(new float3(0, 2, 0), 30, true);
                 Assert.IsNull(a.Now(), "the rings are gone");
             }
@@ -171,6 +175,7 @@ namespace Rally.Tests.World
             public bool OpenWater(Utm33 p, out float surface, out bool sea) { surface = Rally.World.Water.SeaLevel; return sea = p.N < -200; }
             public float TreeLine(Utm33 p) => 900f;
             public float Forest(Utm33 p, out bool field) { field = p.E < 0; return p.E > 200 ? 0.5f : 0.05f; }
+            public int Stand(Utm33 p) => LandcoverSplat.SpeciesSpruce;
             public bool HouseCell(long cx, long cy, out int count, out float area) { count = 0; area = 0f; return true; }
             public bool InHouse(Utm33 p, float margin) => false;
             public float RoofsOnRing(Utm33 centre, float radius, float half) => float.MinValue;

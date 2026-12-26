@@ -37,7 +37,7 @@ namespace Rally.Roads
                     if (mine.Add(RoadGraph.NodeKey(p))) count[RoadGraph.NodeKey(p)] = count.TryGetValue(RoadGraph.NodeKey(p), out var c) ? c + 1 : 1;
             }
             // NVDB 69 portal heights go with the ways (KeepNvdbTubes); its runs and portal positions do not (see there).
-            var kept = new RoadGraphData { Rails = data.Rails, Areas = data.Areas, Paths = data.Paths };
+            var kept = new RoadGraphData { Rails = data.Rails, Areas = data.Areas, Paths = data.Paths, TaggedFrom = data.TaggedFrom };
             if (KeepNvdbTubes) kept.TubePortalMids = data.TubePortalMids;
             int dropped = 0;
             foreach (var w in data.Ways)

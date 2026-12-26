@@ -341,16 +341,7 @@ namespace Rally.Roads
                     for (int i = 0; !inside && i + 1 < w.Nodes.Count; i++)
                         inside = Crosses(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N), rb.MinE, rb.MinN, rb.MaxE, rb.MaxN);
                     if (!inside) continue;
-                    for (int i = 0; i + 1 < w.Nodes.Count; i++)
-                    {
-                        var a = new double2(w.Nodes[i].E, w.Nodes[i].N); var b = new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N);
-                        int steps = (int)math.ceil(math.distance(a, b) / 250) + 1;
-                        for (int k = 0; k <= steps; k++)
-                        {
-                            var p = math.lerp(a, b, k / (double)steps);
-                            for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) set.Add(TileKey.At(TileKind.Coarse, new Utm33(p.x + di * 40, p.y + dj * 40)));
-                        }
-                    }
+                    TilesAlong(w, set);
                 }
             }
             var list = new List<TileKey>(set);
@@ -358,16 +349,31 @@ namespace Rally.Roads
             return list;
         }
 
+        /// <summary>The coarse tiles a way passes, 40 m to either side.</summary>
+        internal static void TilesAlong(RoadWay w, HashSet<TileKey> set)
+        {
+            for (int i = 0; i + 1 < w.Nodes.Count; i++)
+            {
+                var a = new double2(w.Nodes[i].E, w.Nodes[i].N); var b = new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N);
+                int steps = (int)math.ceil(math.distance(a, b) / 250) + 1;
+                for (int k = 0; k <= steps; k++)
+                {
+                    var p = math.lerp(a, b, k / (double)steps);
+                    for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) set.Add(TileKey.At(TileKind.Coarse, new Utm33(p.x + di * 40, p.y + dj * 40)));
+                }
+            }
+        }
+
         /// <summary>
         /// Build the region's network (<see cref="RoadNetwork.BuildSteps"/>) unless it is there; steps until it is. Several callers
         /// may step the same build (one per region); a build left half-way is picked up by the next caller.
         /// <paramref name="data"/> is asked for only when the build starts: the region's whole answer.
         /// </summary>
-        public System.Collections.IEnumerator EnsureNetworkSteps(RegionKey r, Func<RoadGraphData> data, Func<Utm33, float> ground, Func<double2, bool> wet, IReadOnlyList<RoadWay> tubeContext = null)
+        public System.Collections.IEnumerator EnsureNetworkSteps(RegionKey r, Func<RoadGraphData> data, Func<Utm33, float> ground, Func<double2, bool> wet, IReadOnlyList<RoadWay> tubeContext = null, SharedTubes shared = null)
         {
             while (!networks.ContainsKey(r))
             {
-                if (!pendingNetworks.TryGetValue(r, out var b)) pendingNetworks[r] = b = RoadNetwork.BuildSteps(r, data(), ground, wet, AddNetwork, tubeContext: tubeContext);
+                if (!pendingNetworks.TryGetValue(r, out var b)) pendingNetworks[r] = b = RoadNetwork.BuildSteps(r, data(), ground, wet, AddNetwork, tubeContext: tubeContext, shared: shared);
                 if (!b.MoveNext()) { pendingNetworks.Remove(r); yield break; }
                 if (!networks.ContainsKey(r)) yield return null;
             }

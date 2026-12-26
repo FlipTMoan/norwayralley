@@ -73,13 +73,17 @@ namespace Rally.World
 
         static readonly float3[] rockScratch = new float3[12];
 
-        /// <summary>Boulders, fence posts and power poles of one cell or tile in one mesh (null: nothing).</summary>
-        public static Mesh Props(List<Boulder> boulders, List<FencePost> posts, List<PowerPole> poles, float size, float minY, float maxY, string name, bool readable = false)
+        /// <summary>A square bar between two points over the ground (local xz, heights over the ground at each end): a rail, a post, a gate's tube.</summary>
+        public struct Bar { public float2 A, B; public float Ha, Hb, W; public Color32 C; }
+
+        /// <summary>Boulders, fence posts and power poles of one cell or tile, and a pasture's rails and gate, in one mesh (null: nothing).</summary>
+        public static Mesh Props(List<Boulder> boulders, List<FencePost> posts, List<PowerPole> poles, float size, float minY, float maxY, string name, bool readable = false, List<Bar> bars = null)
         {
             Clear();
             float tall = 2f;
             if (boulders != null) foreach (var b in boulders) { Rock(b); tall = math.max(tall, b.Radius * 2); }
             if (posts != null) foreach (var p in posts) Post(p);
+            if (bars != null) foreach (var b in bars) Beam(new float3(b.A.x, b.Ha, b.A.y), new float3(b.B.x, b.Hb, b.B.y), b.W, b.W, b.C, new Vector4(b.A.x, b.A.y, 0.2f, 0), new Vector4(b.B.x, b.B.y, 0.2f, 0));
             if (poles != null) foreach (var p in poles) { if (p.Tower) Tower(p); else HPole(p); tall = math.max(tall, p.Tower ? SceneryRules.LineHeight + 2 : SceneryRules.MinorHeight + 1); }
             return Finish(name, Box(size, minY, maxY, tall), true, 1, readable);
         }

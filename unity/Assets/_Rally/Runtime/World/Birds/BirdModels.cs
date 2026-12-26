@@ -47,6 +47,17 @@ namespace Rally.World
             public float Chord = 0.24f, Wrist = 0.22f, Tip = 0.06f, WristAt = 0.42f, TipAt = 0.72f, Sweep = 0.1f;
             /// <summary>Crest: length backward and rise.</summary>
             public float CrestBack, CrestUp;
+            /// <summary>Two ear tufts: how far they rise over the crown (0: none), in the crest's colour.</summary>
+            public float Ears;
+            /// <summary>An owl's facial disc: its radius in head radii (0: none) and its bands from the middle out (each to a share of the radius); <see cref="Square"/>: how much its corners stand out;
+            /// <see cref="SideBars"/>: the last band only on the sides. With a disc the <see cref="Mark"/> is the eye, on the disc, <see cref="EyeX"/> from its middle, in a ring of <see cref="Shade"/> (alpha 0: none).</summary>
+            public float Disc, Square, EyeX = 0.4f;
+            public (float to, Color c)[] Bands;
+            public bool SideBars;
+            public Color Shade;
+            /// <summary>Two pale crescents between the eyes, back to back (alpha 0: none), and the black chin with a white bow tie under the disc of the great grey owl.</summary>
+            public Color Brow;
+            public bool BowTie;
             public Coat Rump, Back, Breast, Front, NeckCoat, Crown, Face;
             public Color BillBase, BillTip, Leg = C(0.2f, 0.17f, 0.15f), Tail, TailEnd, Crest;
             /// <summary>Wing paint: coverts (inner), flight feathers (outer), tip; a bar across the spread wing before the wrist (alpha 0: none); the under side (alpha 0: as above).</summary>
@@ -74,6 +85,11 @@ namespace Rally.World
         /// <summary>A colour as seen on the screen (sRGB): the shader takes vertex colours as linear light.</summary>
         static Color C(float r, float g, float b) => new Color(math.pow(r, 2.2f), math.pow(g, 2.2f), math.pow(b, 2.2f));
 
+        /// <summary>The dark streaks down an owl's breast.</summary>
+        static readonly (Part, float, float, float, float)[] OwlStreaks =
+        {
+            (Part.Body, 4.3f, 2.3f, 0.028f, 0.009f), (Part.Body, 3.9f, 1.9f, 0.03f, 0.009f), (Part.Body, 3.7f, 2.65f, 0.03f, 0.009f), (Part.Body, 3.2f, 2.2f, 0.03f, 0.009f), (Part.Body, 2.6f, 2.45f, 0.03f, 0.008f),
+        };
         static readonly (Part, float, float, float, float)[] ThrushSpots =
         {
             (Part.Body, 4.35f, 2.2f, 0.013f, 0.013f), (Part.Body, 4.3f, 2.75f, 0.013f, 0.013f), (Part.Body, 3.75f, 1.75f, 0.014f, 0.012f), (Part.Body, 3.8f, 2.5f, 0.014f, 0.012f), (Part.Body, 3.3f, 2.05f, 0.014f, 0.012f),
@@ -834,19 +850,80 @@ namespace Rally.World
                         Bill = 0.035f, BillDeep = 0.025f, BillWide = 0.02f, BillDown = 0.022f, TailZ = -0.52f, TailW = 0.075f, TailBand = 0.05f, TailEnd = white, Legs = 0.14f, Leg = bars,
                         Chord = 0.24f, Wrist = 0.24f, Tip = 0.19f, Round = 0.14f, Sweep = 0.06f, Rump = new Coat(brown, brown, bars, bars), Back = new Coat(brown, brown, bars, bars), Breast = new Coat(brown, brown, bars, bars), Front = new Coat(brown, brown, bars, white),
                         NeckCoat = new Coat(brown, brown, white, bars), Crown = new Coat(brown, brown, brown, white), Face = new Coat(brown, bars, bars, white), BillBase = yellow, BillTip = C(0.85f, 0.74f, 0.25f), Tail = brown,
-                        Inner = brown, Outer = brown, WingTip = C(0.27f, 0.21f, 0.16f), Below = bars, BelowTip = C(0.5f, 0.45f, 0.4f), Mark = yellow, MarkAt = new float2(0.72f, 0.15f), MarkSize = 0.17f,
+                        Inner = brown, Outer = brown, WingTip = C(0.27f, 0.21f, 0.16f), Below = bars, BelowTip = C(0.5f, 0.45f, 0.4f), Mark = yellow, MarkAt = new float2(0f, 0.08f), MarkSize = 0.17f, Disc = 0.96f, EyeX = 0.4f, Bands = new[] { (0.7f, C(0.62f, 0.54f, 0.45f)), (1f, brown) }, Brow = white,
                     };
                 }
                 case BirdSpecies.GreatGreyOwl:   // a huge round face in grey rings
                 {
-                    Color grey = C(0.5f, 0.49f, 0.47f), soot = C(0.33f, 0.32f, 0.31f), ash = C(0.72f, 0.7f, 0.67f), yellow = C(0.96f, 0.84f, 0.25f);
+                    Color grey = C(0.5f, 0.49f, 0.47f), soot = C(0.33f, 0.32f, 0.31f), ash = C(0.72f, 0.7f, 0.67f), yellow = C(0.96f, 0.84f, 0.25f), ring = C(0.66f, 0.64f, 0.61f);
                     return new Form
                     {
                         B = 0.27f, W = 0.16f, H = 0.16f, Z = 0.06f, Pitch = 32f, Head = 0.17f, Neck = 0.15f, HeadAt = new float2(-0.05f, 0.1f), HeadFly = new float2(0f, 0.01f),
-                        Bill = 0.03f, BillDeep = 0.02f, BillWide = 0.016f, BillDown = 0.02f, TailZ = -0.54f, TailW = 0.075f, TailBand = 0.06f, TailEnd = soot, Legs = 0.15f, Leg = grey,
+                        Bill = 0.03f, BillDeep = 0.032f, BillWide = 0.018f, BillDown = 0.03f, TailZ = -0.54f, TailW = 0.075f, TailBand = 0.06f, TailEnd = soot, Legs = 0.15f, Leg = grey,
                         Chord = 0.25f, Wrist = 0.25f, Tip = 0.17f, Sweep = 0.05f, TipAt = 0.66f, Fingers = 5, FingerLong = 0.17f, Rump = new Coat(grey, grey, ash, ash), Back = new Coat(soot, grey, ash, ash), Breast = new Coat(soot, grey, ash, ash), Front = new Coat(grey, grey, ash, ash),
                         NeckCoat = new Coat(soot, grey, grey, white), Crown = new Coat(soot, grey, soot, grey), Face = new Coat(soot, ash, ash, white), BillBase = yellow, BillTip = yellow, Tail = grey,
-                        Inner = grey, Outer = C(0.62f, 0.57f, 0.48f), WingTip = soot, Below = ash, BelowTip = soot, Mark = yellow, MarkAt = new float2(0.78f, 0.12f), MarkSize = 0.1f,
+                        Inner = grey, Outer = C(0.62f, 0.57f, 0.48f), WingTip = soot, Below = ash, BelowTip = soot, Mark = yellow, MarkAt = new float2(0f, 0.1f), MarkSize = 0.115f, Disc = 1.2f, EyeX = 0.3f, Brow = white, BowTie = true,
+                        Bands = new[] { (0.28f, grey), (0.35f, soot), (0.52f, ring), (0.59f, soot), (0.76f, ring), (0.83f, soot), (0.93f, ring), (1f, C(0.17f, 0.15f, 0.14f)) },
+                    };
+                }
+                case BirdSpecies.EagleOwl:   // the largest: barrel-bodied, tawny and black, ear tufts, orange eyes, very broad wings
+                {
+                    Color umber = C(0.36f, 0.26f, 0.16f), bark = C(0.20f, 0.14f, 0.09f), tawny = C(0.66f, 0.49f, 0.30f), buff = C(0.76f, 0.61f, 0.41f), orange = C(0.98f, 0.52f, 0.06f);
+                    return new Form
+                    {
+                        B = 0.31f, W = 0.195f, H = 0.19f, Z = 0.03f, Pitch = 36f, Head = 0.145f, Neck = 0.145f, HeadAt = new float2(-0.05f, 0.12f), HeadFly = new float2(0f, 0.01f),
+                        Bill = 0.035f, BillDeep = 0.03f, BillWide = 0.02f, BillDown = 0.03f, TailZ = -0.52f, TailW = 0.095f, Legs = 0.13f, Leg = buff, Ears = 0.095f, Crest = bark,
+                        Chord = 0.27f, Wrist = 0.27f, Tip = 0.18f, WristAt = 0.46f, TipAt = 0.66f, Sweep = 0.04f, Fingers = 5, FingerLong = 0.16f,
+                        Rump = new Coat(umber, umber, tawny, tawny), Back = new Coat(bark, umber, tawny, buff), Breast = new Coat(bark, umber, tawny, tawny), Front = new Coat(umber, tawny, tawny, tawny), NeckCoat = new Coat(bark, umber, tawny, white), Crown = new Coat(bark, umber, tawny, tawny), Face = new Coat(umber, tawny, tawny, buff),
+                        BillBase = dark, BillTip = black, Tail = umber, Inner = umber, Outer = C(0.44f, 0.32f, 0.20f), WingTip = bark, Below = buff, BelowTip = C(0.42f, 0.32f, 0.22f), Mark = orange, MarkAt = new float2(0f, 0.14f), MarkSize = 0.21f, Disc = 1.02f, EyeX = 0.44f, Bands = new[] { (0.88f, tawny), (1f, bark) }, Brow = C(0.86f, 0.80f, 0.70f), Fleck = bark, Flecks = OwlStreaks,
+                    };
+                }
+                case BirdSpecies.UralOwl:   // pale and plain-faced, small dark eyes, a long tail
+                {
+                    Color dun = C(0.56f, 0.51f, 0.44f), umber = C(0.38f, 0.33f, 0.27f), pale = C(0.80f, 0.76f, 0.69f), disc = C(0.72f, 0.68f, 0.61f);
+                    return new Form
+                    {
+                        B = 0.27f, W = 0.15f, H = 0.15f, Z = 0.09f, Pitch = 27f, Head = 0.13f, Neck = 0.125f, HeadAt = new float2(-0.05f, 0.1f), HeadFly = new float2(0f, 0.01f),
+                        Bill = 0.03f, BillDeep = 0.022f, BillWide = 0.016f, BillDown = 0.024f, TailZ = -0.58f, TailW = 0.075f, TailMid = 0.05f, Legs = 0.16f, Leg = pale,
+                        Chord = 0.24f, Wrist = 0.24f, Tip = 0.16f, TipAt = 0.66f, Sweep = 0.05f, Fingers = 5, FingerLong = 0.15f,
+                        Rump = new Coat(dun, dun, pale, pale), Back = new Coat(umber, dun, pale, pale), Breast = new Coat(umber, dun, pale, pale), Front = new Coat(dun, pale, pale, pale), NeckCoat = new Coat(umber, dun, pale, pale), Crown = new Coat(dun, dun, disc, pale), Face = new Coat(dun, disc, disc, disc),
+                        BillBase = C(0.90f, 0.76f, 0.30f), BillTip = C(0.86f, 0.70f, 0.26f), Tail = dun, Inner = dun, Outer = C(0.66f, 0.61f, 0.53f), WingTip = umber, Band = umber, Below = pale, BelowTip = C(0.52f, 0.48f, 0.42f), Mark = C(0.04f, 0.03f, 0.03f), MarkAt = new float2(0f, 0.1f), MarkSize = 0.14f, Disc = 1.08f, EyeX = 0.36f, Bands = new[] { (0.9f, C(0.78f, 0.75f, 0.69f)), (1f, umber) }, Fleck = umber, Flecks = OwlStreaks,
+                    };
+                }
+                case BirdSpecies.TengmalmsOwl:   // small, with a large square head; white frames round yellow eyes that make it look surprised
+                {
+                    Color brown = C(0.38f, 0.28f, 0.20f), pale = C(0.84f, 0.79f, 0.71f), yellow = C(0.98f, 0.85f, 0.18f);
+                    return new Form
+                    {
+                        B = 0.3f, W = 0.175f, H = 0.175f, Z = 0.05f, Pitch = 34f, Head = 0.185f, Neck = 0.165f, HeadAt = new float2(-0.09f, 0.11f), HeadFly = new float2(-0.01f, 0.01f),
+                        Bill = 0.03f, BillDeep = 0.022f, BillWide = 0.018f, BillDown = 0.022f, TailZ = -0.5f, TailW = 0.075f, Legs = 0.1f, Leg = white,
+                        Chord = 0.25f, Wrist = 0.25f, Tip = 0.18f, Round = 0.13f, Sweep = 0.05f,
+                        Rump = new Coat(brown, brown, pale, pale), Back = new Coat(brown, brown, pale, pale), Breast = new Coat(brown, brown, pale, pale), Front = new Coat(brown, brown, pale, pale), NeckCoat = new Coat(brown, brown, brown, pale), Crown = new Coat(brown, brown, brown, brown), Face = new Coat(brown, white, white, white),
+                        BillBase = C(0.92f, 0.82f, 0.45f), BillTip = C(0.88f, 0.76f, 0.36f), Tail = brown, Inner = brown, Outer = brown, WingTip = C(0.30f, 0.22f, 0.16f), Bar = pale, Below = pale, BelowTip = C(0.50f, 0.43f, 0.35f), Mark = yellow, MarkAt = new float2(0f, 0.1f), MarkSize = 0.2f, Disc = 0.98f, Square = 0.1f, EyeX = 0.43f, Bands = new[] { (0.82f, white), (1f, C(0.15f, 0.10f, 0.08f)) },
+                    };
+                }
+                case BirdSpecies.LongEaredOwl:   // slim, long ear tufts close together, orange eyes in a rusty face
+                {
+                    Color brown = C(0.42f, 0.33f, 0.22f), ochre = C(0.78f, 0.58f, 0.34f), rust = C(0.76f, 0.50f, 0.28f), dusk = C(0.18f, 0.13f, 0.09f), orange = C(0.98f, 0.50f, 0.08f);
+                    return new Form
+                    {
+                        B = 0.3f, W = 0.125f, H = 0.125f, Z = 0.02f, Pitch = 27f, Head = 0.115f, Neck = 0.11f, HeadAt = new float2(-0.09f, 0.12f), HeadFly = new float2(0f, 0.01f),
+                        Bill = 0.03f, BillDeep = 0.022f, BillWide = 0.015f, BillDown = 0.024f, TailZ = -0.56f, TailW = 0.07f, Legs = 0.15f, Leg = ochre, Ears = 0.12f, Crest = dusk,
+                        Chord = 0.18f, Wrist = 0.18f, Tip = 0.13f, WristAt = 0.48f, TipAt = 0.8f, Round = 0.12f, Sweep = 0.05f,
+                        Rump = new Coat(brown, brown, ochre, ochre), Back = new Coat(brown, brown, ochre, ochre), Breast = new Coat(brown, brown, ochre, ochre), Front = new Coat(brown, ochre, ochre, ochre), NeckCoat = new Coat(brown, brown, ochre, ochre), Crown = new Coat(brown, brown, rust, rust), Face = new Coat(brown, rust, rust, rust),
+                        BillBase = dusk, BillTip = dusk, Tail = brown, Inner = brown, Outer = C(0.72f, 0.52f, 0.30f), WingTip = C(0.34f, 0.26f, 0.18f), Band = dusk, Below = C(0.86f, 0.76f, 0.60f), BelowTip = C(0.46f, 0.37f, 0.27f), Mark = orange, MarkAt = new float2(0f, 0.1f), MarkSize = 0.19f, Disc = 1.04f, Bands = new[] { (0.86f, rust), (1f, dusk) }, Brow = C(0.90f, 0.86f, 0.78f), Fleck = dusk, Flecks = OwlStreaks,
+                    };
+                }
+                case BirdSpecies.SnowyOwl:   // the male: white all over, yellow eyes
+                {
+                    Color snow = C(0.95f, 0.95f, 0.94f), yellow = C(0.98f, 0.82f, 0.12f);
+                    return new Form
+                    {
+                        B = 0.32f, W = 0.18f, H = 0.175f, Z = 0f, Pitch = 30f, Head = 0.125f, Neck = 0.13f, HeadAt = new float2(-0.05f, 0.11f), HeadFly = new float2(0.01f, 0.01f),
+                        Bill = 0.03f, BillDeep = 0.024f, BillWide = 0.017f, BillDown = 0.026f, TailZ = -0.5f, TailW = 0.085f, Legs = 0.07f, Leg = snow,
+                        Chord = 0.24f, Wrist = 0.23f, Tip = 0.15f, WristAt = 0.45f, TipAt = 0.66f, Sweep = 0.07f, Fingers = 4, FingerLong = 0.16f,
+                        Rump = new Coat(snow), Back = new Coat(snow), Breast = new Coat(snow), Front = new Coat(snow), NeckCoat = new Coat(snow), Crown = new Coat(snow), Face = new Coat(snow),
+                        BillBase = dark, BillTip = black, Tail = snow, Inner = snow, Outer = snow, WingTip = C(0.88f, 0.88f, 0.87f), Mark = yellow, MarkAt = new float2(0f, 0.14f), MarkSize = 0.17f, Disc = 0.95f, EyeX = 0.38f, Bands = new[] { (0.9f, snow), (1f, C(0.84f, 0.84f, 0.83f)) },
                     };
                 }
                 case BirdSpecies.HenHarrier:   // the male: pale grey with black wing tips
@@ -988,7 +1065,7 @@ namespace Rally.World
                         Bill = 0.03f, BillDeep = 0.02f, BillWide = 0.015f, BillDown = 0.02f, TailZ = -0.54f, TailW = 0.055f, TailMid = 0.05f, Legs = 0.16f, Leg = white,
                         Chord = 0.2f, Wrist = 0.2f, Tip = 0.13f, Round = 0.13f, Sweep = 0.09f, Rump = new Coat(brown, brown, bars, bars), Back = new Coat(brown, brown, bars, bars), Breast = new Coat(brown, brown, bars, bars), Front = new Coat(brown, bars, bars, bars), NeckCoat = new Coat(brown, brown, black, bars),
                         Crown = new Coat(brown, black, black, white), Face = new Coat(white, white, white, white), BillBase = C(0.9f, 0.8f, 0.3f), BillTip = C(0.85f, 0.72f, 0.25f), Tail = brown, Inner = brown, Outer = brown, WingTip = C(0.25f, 0.2f, 0.17f), Below = bars,
-                        BelowTip = C(0.45f, 0.42f, 0.38f), Mark = C(0.95f, 0.8f, 0.15f), MarkAt = new float2(0.72f, 0.15f), MarkSize = 0.14f,
+                        BelowTip = C(0.45f, 0.42f, 0.38f), Mark = C(0.95f, 0.8f, 0.15f), MarkAt = new float2(0f, 0.12f), MarkSize = 0.16f, Disc = 1.02f, EyeX = 0.38f, SideBars = true, Bands = new[] { (0.74f, white), (1f, black) },
                     };
                 }
                 case BirdSpecies.Nuthatch:
@@ -1162,7 +1239,7 @@ namespace Rally.World
                         Chord = 0.22f, Wrist = 0.22f, Tip = 0.19f, Round = 0.13f, WristAt = 0.48f, TipAt = 0.8f, Sweep = 0.04f,
                         Rump = new Coat(brown, brown, buff, buff), Back = new Coat(brown, brown, buff, buff), Breast = new Coat(brown, brown, buff, buff), Front = new Coat(brown, buff, buff, buff), NeckCoat = new Coat(brown, brown, brown, buff), Crown = new Coat(brown), Face = new Coat(brown, disc, disc, buff),
                         BillBase = C(0.85f, 0.76f, 0.45f), BillTip = C(0.75f, 0.66f, 0.38f), Tail = brown, Inner = brown, Outer = C(0.50f, 0.37f, 0.25f), WingTip = C(0.36f, 0.26f, 0.17f), Below = buff, BelowTip = C(0.52f, 0.42f, 0.32f), Bar = buff,
-                        Mark = C(0.03f, 0.03f, 0.04f), MarkAt = new float2(0.72f, 0.12f), MarkSize = 0.2f,
+                        Mark = C(0.03f, 0.03f, 0.04f), MarkAt = new float2(0f, 0.1f), MarkSize = 0.19f, Disc = 1.02f, Bands = new[] { (0.88f, disc), (1f, C(0.26f, 0.17f, 0.11f)) }, Brow = C(0.86f, 0.77f, 0.63f),
                     };
                 }
                 case BirdSpecies.Treecreeper:
@@ -1381,7 +1458,7 @@ namespace Rally.World
                         Bill = 0.03f, BillDeep = 0.02f, BillWide = 0.015f, BillDown = 0.022f, TailZ = -0.53f, TailW = 0.07f, TailBand = 0.05f, TailEnd = umber, Legs = 0.12f, Leg = cream,
                         Chord = 0.18f, Wrist = 0.18f, Tip = 0.13f, Round = 0.12f, WristAt = 0.5f, TipAt = 0.84f, Sweep = 0.05f,
                         Rump = new Coat(tawny, tawny, cream, cream), Back = new Coat(umber, tawny, cream, cream), Breast = new Coat(umber, tawny, cream, cream), Front = new Coat(umber, tawny, tawny, cream), NeckCoat = new Coat(umber, tawny, tawny, tawny), Crown = new Coat(umber, tawny, tawny, tawny), Face = new Coat(tawny, cream, cream, cream),
-                        BillBase = dusk, BillTip = dusk, Tail = tawny, Inner = tawny, Outer = C(0.80f, 0.64f, 0.40f), WingTip = dusk, Band = dusk, Bar = umber, Below = cream, BelowTip = dusk, Mark = dusk, MarkAt = new float2(0.72f, 0.12f), MarkSize = 0.24f,
+                        BillBase = dusk, BillTip = dusk, Tail = tawny, Inner = tawny, Outer = C(0.80f, 0.64f, 0.40f), WingTip = dusk, Band = dusk, Bar = umber, Below = cream, BelowTip = dusk, Mark = C(0.98f, 0.84f, 0.16f), MarkAt = new float2(0f, 0.1f), MarkSize = 0.16f, Disc = 1.02f, EyeX = 0.38f, Shade = dusk, Bands = new[] { (0.88f, cream), (1f, umber) }, Brow = C(0.94f, 0.90f, 0.80f),
                     };
                 }
                 case BirdSpecies.Peregrine:
@@ -1580,7 +1657,7 @@ namespace Rally.World
             void BillRing(float u, Color col)
             {
                 float taper = f.BillSteps == 2 ? (u <= 0.5f ? 1f - 0.4f * u : 0.8f - 1.44f * (u - 0.5f)) : 1f - 0.88f * u;
-                var c = head + new float3(0, -R * 0.08f - f.BillDown * u * u, R * 0.85f + f.Bill * u);
+                var c = head + new float3(0, -R * 0.08f - f.BillDown * u * u, R * (f.Disc > 0f ? 1.08f : 0.85f) + f.Bill * u);
                 foreach (var o in new[] { new float2(0, 1), new float2(1, 0), new float2(0, -1), new float2(-1, 0) })
                 { P.Add(c + new float3(o.x * f.BillWide * taper, o.y * f.BillDeep * taper, 0)); Col.Add(col); }
             }
@@ -1594,7 +1671,8 @@ namespace Rally.World
                 Skin(start, 4, f.BillSteps + 1);
             }
 
-            if (f.Mark.a > 0f)
+            if (f.Disc > 0f) Face();
+            else if (f.Mark.a > 0f)
                 for (int sd = -1; sd <= 1; sd += 2)
                 {
                     float3 c = head + new float3(sd * R * (0.93f - 0.75f * math.max(0f, f.MarkAt.x - 0.3f)), R * f.MarkAt.y, R * f.MarkAt.x);
@@ -1602,9 +1680,63 @@ namespace Rally.World
                     Quad(c + new float3(0, 0, -m), c + new float3(0, m, 0), c + new float3(-sd * m * 0.35f, 0, m), c + new float3(0, -m, 0), f.Mark, f.Mark);
                 }
 
+            // An owl's face: a shallow cone of coloured bands before the head, and on it the eyes, the pale crescents between them and the bow tie.
+            void Face()
+            {
+                float3 On(float x, float y, float lift) => head + R * new float3(x, y, 1.17f - 0.5f * math.length(new float2(x, y)) + lift);   // a point of the disc, in head radii from its middle
+                int Fan(float2 mid, float size, int sides, float lift, Color col)
+                {
+                    int first = P.Count;
+                    for (int k = 0; k < sides; k++) { float a = 2f * math.PI * (k + 0.5f) / sides; Add(On(mid.x + size * math.sin(a), mid.y + size * math.cos(a), lift), col); }
+                    for (int k = 2; k < sides; k++) { I.Add(first); I.Add(first + k - 1); I.Add(first + k); }
+                    return first;
+                }
+                void Add(float3 at, Color col) { P.Add(at); N.Add(math.normalize(new float3((at.x - head.x) / R * 0.4f, 0.12f + (at.y - head.y) / R * 0.3f, 1f))); Col.Add(col); }
+                void Strip(System.Func<float, (float2 a, float2 b)> edge, int steps, float lift, Color col)
+                {
+                    int first = P.Count;
+                    for (int k = 0; k <= steps; k++) { var (a, b) = edge(k / (float)steps); Add(On(a.x, a.y, lift), col); Add(On(b.x, b.y, lift), col); }
+                    for (int k = 0; k < steps; k++) { int i = first + 2 * k; I.Add(i); I.Add(i + 1); I.Add(i + 3); I.Add(i); I.Add(i + 3); I.Add(i + 2); }
+                }
+                int around = f.BowTie ? 16 : 8;
+                float from = 0f;
+                for (int b = 0; b < f.Bands.Length; b++)
+                {
+                    float to = f.Bands[b].to; bool last = b == f.Bands.Length - 1;
+                    for (int k = 0; k <= around; k++)
+                    {
+                        float a = 2f * math.PI * k / around, r1 = f.Disc * (1f - f.Square * math.cos(4f * a)), x = math.sin(a), y = math.cos(a);
+                        Color col = last && f.SideBars && math.abs(x) < 0.6f ? f.Bands[0].c : f.Bands[b].c;
+                        Add(On(from * r1 * x, from * r1 * y, 0f), col); Add(On(to * r1 * x, to * r1 * y, 0f), col);
+                        if (k == 0) continue;
+                        int i = P.Count - 4; I.Add(i); I.Add(i + 1); I.Add(i + 3); I.Add(i); I.Add(i + 3); I.Add(i + 2);
+                    }
+                    from = to;
+                }
+                for (int sd = -1; sd <= 1; sd += 2)
+                {
+                    int side = sd; var eye = new float2(side * f.EyeX, f.MarkAt.y);
+                    if (f.Shade.a > 0f) Fan(eye, 1.9f * f.MarkSize, 6, 0.035f, f.Shade);
+                    bool light = f.Mark.r + f.Mark.g > 0.3f;   // a yellow or orange iris round a black pupil; a dark eye is dark all over
+                    Fan(eye, f.MarkSize, 6, 0.05f, f.Mark);
+                    if (light) Fan(eye, 0.5f * f.MarkSize, 6, 0.065f, C(0.03f, 0.03f, 0.03f));
+                    if (f.Brow.a > 0f)   // from over the inner corner of the eye in to the bill's root and out again below it
+                        Strip(u => { float t = 2f * u - 1f, x = 0.05f + 0.2f * t * t, w = 0.13f * (1f - 0.55f * t * t), y = f.MarkAt.y - 0.04f + 0.44f * t; return (new float2(side * x, y), new float2(side * (x + w), y)); }, 4, 0.02f, f.Brow);
+                    if (f.BowTie)
+                    {
+                        Strip(u => (new float2(side * math.lerp(0.12f, 0.58f, u), math.lerp(-0.92f, -0.84f, u)), new float2(side * math.lerp(0.14f, 0.52f, u), math.lerp(-1.08f, -1.2f, u))), 1, 0.04f, C(0.96f, 0.96f, 0.94f));
+                        Strip(u => (new float2(0f, math.lerp(-0.42f, -1.2f, u)), new float2(side * math.lerp(0.07f, 0.17f, u), math.lerp(-0.42f, -1.2f, u))), 2, 0.05f, C(0.04f, 0.04f, 0.04f));
+                    }
+                }
+            }
+
             // crest: a blade from the forehead back over the nape
             if (f.CrestUp > 0f)
                 Tri(head + new float3(0, R * 0.75f, R * 0.5f), head + new float3(0, R * 0.55f, -R * 0.9f), head + new float3(0, R * 0.6f + f.CrestUp, -R * 0.7f - f.CrestBack), f.Crest);
+
+            if (f.Ears > 0f)
+                for (int sd = -1; sd <= 1; sd += 2)
+                    Tri(head + new float3(sd * R * 0.2f, R * 0.72f, R * 0.35f), head + new float3(sd * R * 0.82f, R * 0.4f, -R * 0.05f), head + new float3(sd * R * 0.95f, R * 0.6f + f.Ears, R * 0.05f), f.Crest);
 
             // tail: two halves, square, forked or wedged, with a band at the end
             float tr = f.W * 0.3f, tz0 = f.Z - f.B * 0.85f, ty = f.H * 0.25f, drop = (folded ? 0.02f : 0f) - (folded ? f.TailUp : 0f), tw = f.TailW * (folded ? 0.8f : 1.25f), band = f.TailBand;
@@ -1702,7 +1834,7 @@ namespace Rally.World
                         }
                     }
             }
-            if (f.Flecks != null)
+            if (f.Flecks != null && (folded || !BirdRules.Owl(BirdNames.SpeciesOf(s))))   // an owl's streaks are seen while it sits
                 foreach (var (on, ring, point, along, high) in f.Flecks)
                 {
                     if (on == Part.Wing && wingAt < 0) continue;

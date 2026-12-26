@@ -29,6 +29,8 @@ namespace Rally.Gameplay
             if (birds != null) yield return birds;
             if (trout != null) yield return trout;
             if (seaMammals != null) yield return seaMammals;
+            if (livestock != null) yield return livestock;
+            if (farms != null) yield return farms;
             yield return new AnimalNames(actorViews.Values);
         }
 
@@ -40,12 +42,14 @@ namespace Rally.Gameplay
             if (namedText == null) return;
             float left = namedUntil - Time.unscaledTime;
             var p = left > 0f && driving && MainCamera != null ? named.Now() : null;
-            if (p == null) { namedText = null; Hud?.ShowAnimal(null, default, 0f); return; }
+            if (p == null) { HideName(); return; }
             var v = MainCamera.WorldToViewportPoint((Vector3)p.Value);
-            Hud?.ShowAnimal(v.z > 0f ? namedText : null, new Vector2(v.x, v.y), math.saturate(left / NameFade));
+            Hud?.ShowAnimal(v.z > 0f ? namedText : null, new Vector2(v.x, v.y), math.saturate(left / NameFade), named.Bird >= 0);
         }
 
-        /// <summary>The name of the animal near a point of the screen (pixels, origin bottom left), shown beside it; false: none there, and nothing changes.</summary>
+        void HideName() { namedText = null; Hud?.ShowAnimal(null, default, 0f); }
+
+        /// <summary>The name of the animal near a point of the screen (pixels, origin bottom left), shown beside it, a bird put into MY BIRDS; false: none there, and nothing changes.</summary>
         public bool NameAnimal(float2 at, bool touch)
         {
             var pick = new AnimalPick(MainCamera, at, touch);
@@ -53,8 +57,9 @@ namespace Rally.Gameplay
             if (!pick.Best(InSight, out var found)) return false;
             named = found;
             namedText = AnimalPick.Label(found.Norwegian, found.English);
+            if (found.Bird >= 0) namedText += SeeBird(found);   // GameController.BirdBook.cs
             namedUntil = Time.unscaledTime + NameSeconds;
-            RallyLog.Info(System.FormattableString.Invariant($"animal: {namedText}, {math.distance(pick.Eye, found.At):0} m away"));
+            RallyLog.Info(System.FormattableString.Invariant($"animal: {AnimalPick.Label(found.Norwegian, found.English)}, {math.distance(pick.Eye, found.At):0} m away"));
             return true;
         }
 

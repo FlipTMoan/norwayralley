@@ -1,6 +1,6 @@
 # World / Roads layers — editor setup
 
-Updated 2026-12-25 (large bridges with their structures and surveyed roads, see "Large bridges"; piers from the register, see "Piers of ordinary bridges"; no power poles in water); road tubes smooth and closed inside, see "Tubes smooth inside"); 2026-12-23 (sheep, lynx and red foxes); 2026-12-19 (split tubes: OSM's two one-way halves of one tube take half NVDB's width each, keep one portal on a shared node, and no portal stands over another one + 10 % of the distance between them, Nibetunnelen; see "Split tubes"); 2026-12-18 (structure joins: a bridge deck that runs into a tunnel mouth meets the portal at one height where the old heights were steep apart, NVDB 69 portal heights there; paths not pulled by roads they cannot reach and carved at their own width; `-previewTunnels` structjoins.txt; see "Structure joins"); 2026-12-16 (rules cleanup: sloped rivers drawn full width, snowbanks open only at mouths, house plinths to the lowest ground — the canonical rules are indexed in `.claude/skills/README.md` "Rendering rules index"; 2026-12-14: smooth along the road: no head start past a run's end, rounded bank run-off, ribbon stations where a quad cannot follow a twist, `-previewProfile`; underpasses keep their roof under the road over them; 2026-12-13: road body: mound in the network fit, fill / cut faces and ditches in the carve and the car's ground, `-previewEmbank`; tyres on the top drawn surface: markings overlays and car parks under carriageways are the car's ground, `-previewTyres`; water drawn with ambient occlusion off: the depth copied after the opaques; no terrain on bridge decks: a deck cuts a bank that stands above it, RoadProfile.UnderDeck, Eidfjordelv bru; flagpoles in house yards and the Norwegian flag on official flag days: World/Flagpoles, Core/FlagDays; sky, air and grade: Hillaire LUT sky and aerial perspective, cloud shadows, slope mist, split toning; shores, boulders, reeds, field fences and power lines: World/Scenery; 2026-12-11: official reindeer, bear and wolf areas from the data bundle (Landbruksdirektoratet, Miljødirektoratet), herds steered by the seasonal pastures; animals in free drive too: the road graph around the car planned in ~1 km sectors seeded by the road, the stage rules and rates, none in tunnels, no time penalty; distance fog on the near terrain, roads, houses and water in WebGL 2; no frost smoke over frozen lakes; ground fog over lakes, bogs and valley floors when calm, humid and clear from night to the morning, steam fog over warm water; seasonal snow line: Rondane bare in summer, 2200 m in a southern July, lower north and outside summer; glaciers from OSM white all year on the near and far terrain, no trees or verge plants on them, driven as snow; more road types: pedestrian / bus streets and race tracks as roads, car parks and squares, cycle paths, railway beds with level crossings, tram rails; reindeer in the herding and wild reindeer areas, a red-nosed Rudolph in December, bears outside the den season and wolves in their areas, `&reindeer` / `&bear` / `&wolf` / `&rudolph`; Christmas lights: candle bridges and stars in some windows of homes, lit spruces in a few gardens, from Advent to tjugendedagen, after dark, `&xmas=1` / `&xmas=0`; a struck animal splats blood and dies: thrown, falls onto its side and lies on the road as an obstacle, a herd scatters, `&moose` / `&muskox`; 2026-12-10: tunnel mouths smooth: grades tied across way joints in the network fit, vertical curves in the tube floor, the car's ground past a way's end on the next way (Vallaviktunnelen, Granvin); headlights: the road lit to about 90 m on dipped beam and 200 m on high beam, houses, trees, animals and tunnels lit by them too; 2026-12-09: tunnels: daylight counted from the real portals, the car lit by the tunnel lamps inside, no houses in a portal or over a shallow tube; the real night sky: stars from the Yale Bright Star Catalogue turned by the sidereal time, the moon with its phase and moonlight; crossings at Buøy, Stavanger: a tube split into ways graded as one tube network, joints are no portals, tubes kept under the ground; bridge decks keep the N100 headroom over roads under them; `-previewCrossings` survey; winter roads from date and place, grip only; all houses of a tile: no 220/440 caps, houses built and their colliders added in steps; time of day: SkyAndTime the one owner of the light, real sun, headlights in the custom shaders; banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
+Updated 2026-12-25 (nature sites: falls, cliffs, lookouts, VIEW; the drawn ground: streams, falls, rings; large bridges, see "Large bridges"; piers from the register; cyclists and pedestrians); 2026-12-24 (road tubes smooth and closed inside, see "Tubes smooth inside"); 2026-12-23 (sheep, lynx and red foxes); 2026-12-19 (split tubes: OSM's two one-way halves of one tube take half NVDB's width each, keep one portal on a shared node, and no portal stands over another one + 10 % of the distance between them, Nibetunnelen; see "Split tubes"); 2026-12-18 (structure joins: a bridge deck that runs into a tunnel mouth meets the portal at one height where the old heights were steep apart, NVDB 69 portal heights there; paths not pulled by roads they cannot reach and carved at their own width; `-previewTunnels` structjoins.txt; see "Structure joins"); 2026-12-16 (rules cleanup: sloped rivers drawn full width, snowbanks open only at mouths, house plinths to the lowest ground — the canonical rules are indexed in `.claude/skills/README.md` "Rendering rules index"; 2026-12-14: smooth along the road: no head start past a run's end, rounded bank run-off, ribbon stations where a quad cannot follow a twist, `-previewProfile`; underpasses keep their roof under the road over them; 2026-12-13: road body: mound in the network fit, fill / cut faces and ditches in the carve and the car's ground, `-previewEmbank`; tyres on the top drawn surface: markings overlays and car parks under carriageways are the car's ground, `-previewTyres`; water drawn with ambient occlusion off: the depth copied after the opaques; no terrain on bridge decks: a deck cuts a bank that stands above it, RoadProfile.UnderDeck, Eidfjordelv bru; flagpoles in house yards and the Norwegian flag on official flag days: World/Flagpoles, Core/FlagDays; sky, air and grade: Hillaire LUT sky and aerial perspective, cloud shadows, slope mist, split toning; shores, boulders, reeds, field fences and power lines: World/Scenery; 2026-12-11: official reindeer, bear and wolf areas from the data bundle (Landbruksdirektoratet, Miljødirektoratet), herds steered by the seasonal pastures; animals in free drive too: the road graph around the car planned in ~1 km sectors seeded by the road, the stage rules and rates, none in tunnels, no time penalty; distance fog on the near terrain, roads, houses and water in WebGL 2; no frost smoke over frozen lakes; ground fog over lakes, bogs and valley floors when calm, humid and clear from night to the morning, steam fog over warm water; seasonal snow line: Rondane bare in summer, 2200 m in a southern July, lower north and outside summer; glaciers from OSM white all year on the near and far terrain, no trees or verge plants on them, driven as snow; more road types: pedestrian / bus streets and race tracks as roads, car parks and squares, cycle paths, railway beds with level crossings, tram rails; reindeer in the herding and wild reindeer areas, a red-nosed Rudolph in December, bears outside the den season and wolves in their areas, `&reindeer` / `&bear` / `&wolf` / `&rudolph`; Christmas lights: candle bridges and stars in some windows of homes, lit spruces in a few gardens, from Advent to tjugendedagen, after dark, `&xmas=1` / `&xmas=0`; a struck animal splats blood and dies: thrown, falls onto its side and lies on the road as an obstacle, a herd scatters, `&moose` / `&muskox`; 2026-12-10: tunnel mouths smooth: grades tied across way joints in the network fit, vertical curves in the tube floor, the car's ground past a way's end on the next way (Vallaviktunnelen, Granvin); headlights: the road lit to about 90 m on dipped beam and 200 m on high beam, houses, trees, animals and tunnels lit by them too; 2026-12-09: tunnels: daylight counted from the real portals, the car lit by the tunnel lamps inside, no houses in a portal or over a shallow tube; the real night sky: stars from the Yale Bright Star Catalogue turned by the sidereal time, the moon with its phase and moonlight; crossings at Buøy, Stavanger: a tube split into ways graded as one tube network, joints are no portals, tubes kept under the ground; bridge decks keep the N100 headroom over roads under them; `-previewCrossings` survey; winter roads from date and place, grip only; all houses of a tile: no 220/440 caps, houses built and their colliders added in steps; time of day: SkyAndTime the one owner of the light, real sun, headlights in the custom shaders; banked bends: superelevation from radius and speed, one banked cross section for ribbon, carve and car, the car on its four wheel contacts; terrain never drawn over the road at the coarse clipmap rings: lowest band height around a vertex; lifelike moose, muskox on Dovrefjell; 2026-12-08: moose only, on the wildlife danger stretches, procedural; coarse terrain from the bundle with generated detail, 1 m tiles along the route; map data bundle asked before NVDB and Overpass; 2026-12-02: baked tracks phase 1: tiles captured into records and restored from them, frozen tiles; 2026-11-28: junction clusters as one surface, medians kept; junctions with true corner fillets and junction polygons, N302 markings: centre line by speed and sight, give-way lines, dashed edge line across mouths; speed cameras from NVDB with the 2026 fines and a road-webcam glimpse; traffic signals from NVDB: poles, heads and lamps on a simulated cycle; junctions from the map's shared nodes: the main road through, side roads cut on its edge, its shoulder left out exactly; road joins 2: pinned nodes stay on OSM, side road ends on the main road, round curves; 2026-11-22: roads joined: mitred joins, junction mouths, dashes across joins, loading view; OSM roads per road region, shown as a joined network; street lights from NVDB; 2026-11-20: road tunnels and avalanche galleries, overpass carve rule, ways meeting at a node; house footprint rings for the car, nearest-first sign colliders; tile seams and the streaming frame budget; fuller birch crowns; road signs; road edge fit, earthworks, road surface detail; WebGL 2 path 2026-11-16). Code: `Assets/_Rally/Runtime/World` (Rally.World) and `Assets/_Rally/Runtime/Roads` (Rally.Roads).
 Tests: `Assets/_Rally/Tests/EditMode/World` (Rally.Tests.Edit).
 
 ## What has to be assigned in the editor
@@ -223,9 +223,9 @@ section of `.claude/skills/check-road-surface-norms`).
   a point read from the tile holding it. Water for the bridge rule: the DTM's sea only.
 - Gone: `EaseOntoNodes`, `EaseOntoJunctions`, `FollowAtNodes`, regrade / dirty tiles / `Rebuild`, `known` / held ground,
   the roads' wait for the neighbours' DTMs. Tubes no longer follow the road: the road meets the tube at its portal height.
-- **Tubes over regions** (2026-12-09): before a region's network is built, `GameController` reads the answers of the regions its
-  tubes reach into (`Tunnels.MissingTubeRegions` / `AddTubeContext`, at most `Tunnels.ContextRegions` = 8 more) and passes their
-  tubes and the roads at their nodes as `tubeContext`, so both regions of a tube that crosses a border solve the same tube network.
+- **Tubes over regions** (2026-12-09, once for all of them since 2026-12-25): before a region's network is built, `Gameplay.NeighbourTubes` reads the answers of the regions its tubes reach into, those that
+  their tubes reach into and so on (at most `Tunnels.ContextRegions` = 8 more), and passes their tubes and the roads at their nodes as `tubeContext`, with what the regions agree on about the tubes
+  (`Roads.SharedTubes`, see "One floor across a region's border").
 - Known limits: untagged water crossings see only the sea; a tube network reaching more than 8 other regions, or a region whose
   answer failed, is solved from what was read (its loose ends are portals, and two regions may then disagree at the border);
   a tagged bridge sees only the roads under it that its region's answer holds; a node exactly on a region border is pinned on
@@ -624,6 +624,17 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
 - **Decks, piers, signs:** a bridge deck over a tube is no thicker than there is room over its roof, and piers and abutments end on it (`BridgeMesh.RoofUnder`); a tunnel sign whose post would stand
   in the next tube's room is left out (`SignPlacement`).
 - **No shell deep in the rock:** the outside of a tube is built only near portals and where the rock over it is thinner than `TileWorld.ThinRock`.
+- **One floor across a region's border** (`Roads.SharedTubes`, `Gameplay.NeighbourTubes`; 2026-12-25): a tube network is worked out by every road region it passes, each for the pieces it draws. From its own
+  answer alone each got another floor: it knew other bridges, other roads over the tube and other NVDB lines. So a network (tubes joined, or within `Tunnels.ContextNear` = 30 m) that lies in more than one
+  region is **shared** when all its regions are known, and these are worked out once, for all of them: the registered profile, mouth and name (`TubeTags.Apply` over NVDB's lines together, `RoadGraphData.TaggedFrom`: `TubeRuns` is empty once `RoadStubs` has pruned an answer), the roads, railways
+  and paths over each tube, which are drawn open, and the portals the bridges hold (`StructureJoins`): **the region a portal lies in decides**, for the tube, the bridge's end and the road between.
+  A region uses this and not its own word, also about itself: that is why neither side nor the loading order shows. New input to `Tunnels.NetworkProfiles` must go through `SharedTubes` or the context.
+  Only roads near those tubes are looked at, and every loop yields after 4 ms (`Pause`); the log says "about shared tubes: … ms in … pieces, longest … ms".
+  `ShareFloors` follows a neighbour's floor only while that goes on steadily (`FloorGoesOn`): between two others a tube took the 4 m from one to the other in one step.
+  Limit: a network over more than 9 regions, or with a region whose answer failed, is not shared: each region is on its own there, as before.
+  Surveys: `-previewTubeNets FILE` (regions "I J") builds each region as the game does and writes the heights, width and shape of every tube piece it draws and 40 m each way of every portal, inside and outside; the same
+  height and shape must come from both sides of a border (`borders`), a mouth must meet its road, and `-previewTubeOrder SEED` shuffles the regions: nothing may change. A run that was stopped goes on where it was. `-previewTubeBorders FILE` compares chosen
+  crossings. Test: `TubeBorderTests`.
 - **Survey** `-previewInside [R]` (`Editor/PreviewInside.cs`, inside.txt): the camera stands in every tube every 20 m, both ways, sees 50 m and never past a portal, and each view is rendered as the
   tubes alone, tubes and roads, and everything. HOLE (a ray leaves the tubes' common room), WALL_IN (a tunnel face over a carriageway), ROAD_IN (a ribbon over its road), FOREIGN (anything else,
   by kind) must be 0; STEP is a wall or roof that jumps more than 8 cm in half a metre. The line's CAR part drives a car's box along both
@@ -641,10 +652,9 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
 - **Underpasses** (2026-12-14, Nygård on the E18 at Gjerstad, owner: "the tunnel ... is laid too high and blocks the crossing road"): a road crossing
   over a tube without a shared node at its ends (`Bridges.UnderPasses` on the tube's line) keeps the tube's crown `Tunnels.UnderpassRoof` (0.6 m)
   under that road's ground there, reached at 8 % from it, portals included (the DTM bridges an underpass, so the ground at its portals is the
-  embankment); the approaches come down to the portals in the network fit. Limit: a crossing road that only the other region's answer holds is
-  not seen by a region whose part of the tube it does not cross.
+  embankment); the approaches come down to the portals in the network fit. A crossing road that only another region's answer holds counts too (`SharedTubes.Over`).
 - **NVDB wins** (2026-12-14, `Tunnels.NetworkProfiles` + `NvdbTubes`, audit tasks/plan_20261214_tunnels_audit.md): with NVDB 67 Tunnelløp
-  heights in the bundle (`RoadGraphData.TubeRuns`, `TubePortals` from NVDB 69; merged across regions in `AddTubeContext`), each tube sample
+  heights in the bundle (`RoadGraphData.TubeRuns`, `TubePortals` from NVDB 69; put together across regions in `SharedTubes`), each tube sample
   takes the run's height within 8 m / 30° (stacked tubes: the run nearest the previous sample's height); the rest of the floor is shifted by
   the interpolated difference; a vertex inside a run (> 15 m from a free run end, > 30 m from an NVDB 69 portal) is never a portal. Tube
   networks of only service / track ways ≥ 60 m with no NVDB run are left out (`Tunnels.DroppedTubes`: mines, private systems). Railways and
@@ -1648,6 +1658,52 @@ Since 2026-12-18 (`tasks/plan_20261218_torghatten_dtm1.md`) the coarse tiles rou
 from that ground: the cliffs stand 100 m SW and 72 m NE of the centre, and the floor rises from 124 m to 145 m. From the 16 m ring
 on (~250 m), Rally/Rock draws the whole tube, because those rings smear the sharp cliffs by tens of metres.
 
+### Nature sites: named waterfalls, sharp cliffs, lookouts, VIEW (2026-12-24, `World/Nature/`, `tasks/plan_20261223_tourist_sites.md`)
+`NatureLayer` draws what lies round the camera from three tables of `NatureSites`; `GameController.Nature.cs` runs it, `&nature=0` leaves it out.
+
+**Falls** (`NatureSites.Data.g.cs`, `bake/bake_nature.py`): 15 falls, 27 arms: OSM's river line cut between two heights, moved up to 8 m to the
+lowest ground (2 m heights where we have them, else DTM 10), with its width at the lip and foot (by eye from photographs). `FallMesh`
+drapes the water on the drawn ground, column by column. Where the rock falls away faster than water can, it leaves the rock on a
+parabola (`Leap`), so a cliff gets a free veil and a slope a cascade, with no word about it in the table. UV0.y holds the seconds the
+water has travelled: `Rally/Fall`'s streaks speed up and stretch as it falls. Mist stands where the water lands and over the white
+parts, with a rainbow opposite the sun; the rock beside it is wet. A mesh is built again when the ground under it changes (coarse, then
+fine tiles). No water runs over a road on the ground; under a bridge it runs on. `Core/FallFlow` gives the water (May–June 1, late winter
+~0.16, more in rain; Vøringsfossen and Mardalsfossen only in their regulated season) and the ice (hard frost in the cold months). The
+nearest fall sounds (`CarAudio.FallRoar`), and at Låtefossen, Langfossen and Stigfossen its spray wets the road (`_RoadWeather.x`) and rains on the car
+(`Precipitation.WithSpray`), never in frost. The simple falls of `SightLayer`, calm river surfaces, stream ribbons and trees keep out of their beds.
+
+**Cliffs** (`NatureSites.Rocks`): eight squares of DTM 10 (`Resources/Nature/Ground.bytes`, 185 KB) where the bundle's 20 m heights round
+the edges off. The coarse tiles take them (`NatureGround.Override`, as Torghatten's), and `CliffMesh` draws the steep parts as rock of
+their own (`Rally/Cliff`, a right-triangulated network within 2–4 m of the heights), so an edge stays sharp from the fjord. Shapes no
+height map holds are built in code: Preikestolen's pulpit, Trolltunga, Kjeragbolten between its walls. No square may hold a road (the bake checks).
+
+**Depth pull**: clipmap rings far from the camera are off the true ground by tens of metres. Falls and cliffs keep their place on the
+screen but give their depth as if 3–3.5 % of the distance nearer, so the terrain's rounded edge does not cover them.
+
+**Lookouts** (`NatureSites.Lookouts`, `LookoutBuild`): walks and platforms from OSM's lines with railings, on posts, solid within 30 m
+of the car, each piece left out where it would reach a road's shoulder; three buildings by their OSM footprint, which the houses then leave out
+(`DrawsHouse`). `NatureLayer.SurveyLookouts` counts solids on roads: must be 0.
+
+**VIEW** (`NatureSites.Views`, `GameController.View.cs`): the car stands in a bay and no stage clock runs: the VIEW button or I glides the camera over the
+edge for 11 s; every key or tap returns. Views further than 450 m (Preikestolen, Trolltunga, Kjeragbolten, Besseggen) are cut to through black while the
+world streams round them. Pictures: `PreviewShots.Run -previewViews NAME,NAME|ALL -previewSnaps "name|lat,lon,m a.s.l.|lat,lon,m a.s.l."`.
+
+**Saltstraumen** (`Maelstrom`, `Core/Tide`): whirlpools and foam streaks on the strait that follow the moon's half-day tide and its springs and neaps. The
+rhythm is real, the hours are not from a tide table (perhaps an hour off).
+
+### The drawn ground: rings that go over, streams and falls that lie on it (2026-12-25)
+The clipmap draws the ground in seven rings (cells 2 … 128 m). Their origins move on in steps of two cells, so a strip of ground at each ring's edge changed from the coarse to the fine shape in one frame (up to 15 m by Låtefossen,
+146–198 of 1000 m driven with a jump over 0.5 m in steep valleys). Since 2026-12-25 a ring's outer vertices go over to the next ring's surface: `ClipMorph` 0 at 24 cells from the camera, 1 at 29.5
+(a ring reaches at least 30); nothing within 48 m of the camera goes over, so the ground at the car is the 2 m ring as before. Phones (NEAR) get `MorphMode.Off`, the rings as before; `MorphMode.Rims` (only the edge vertices meet the outside ring: no slits, strips still jump) cost 14 % GPU time there. `&morph=0`, `edge`, `full` in the address choose, to compare. At a vertex the next ring's surface is the mean of two of its vertices (`ClipParentStep`). `Shaders/DrawnGround.hlsl` holds this and `DrawnGround(xz)`: the height the
+rings draw at any point, for what must lie on the ground. Users: streams and rivers (Rally/Water, `_Flow`), the map's waterfalls (Rally/Waterfall). Not the boulders (too dear on phones) nor the trees. CPU twins:
+`Clipmap.Morph`, `Clipmap.DrawnAt`; survey `-previewFalls`. The outermost ring goes over to the far terrain's 256 m triangles (`FarSurface`). Cost: the outside ring is worked out in full (13 to 25 samples a vertex) only on the ring's edge, by a road and in the 2 m ring, elsewhere
+with 2 samples, 4 more for the normal. The shadow pass must draw the same ground (with edges only it may leave them out past 256 m): with plain heights far off, slopes by roads lay in shadows that are not there (2026-12-25).
+Only the near ground's clipmap may say which rings there are (`Clipmap.ShareView`).
+**Streams**: `Water.BuildMeshes` still lays the ribbons on the tile's base heights (bounds, triggers); the vertex shader sets the height again: flat across, but no higher than the ground on the downhill side, never over
+its cap under a road (the vertex normal carries the way from the middle and the cap). Drawn to 1.3 km (rivers from 5 m wide: 3.5 km). Where it is steeper than ~20° the water turns white. A 16 m cell of a sloped river area
+that falls more than 24° is drawn with the streams (`SteepCell`).
+**Waterfalls**: `SightRules.FallLine` finds the line (the mapped way, the nearest stream within 30 m, or the baked bearing), downhill, from the lip to the pool; under 3 m of drop there is none.
+
 ### Flagpoles and flag days (2026-12-12, `tasks/plan_20261212_flagpoles.md`)
 About one detached house, farmhouse or cabin in ten has a flagpole in the yard; on Norway's official flag days the flag flies.
 - **Who** (`World/Flagpoles.WantsPole`): 10 % of `HouseKind` Detached, Farmhouse and Cabin by a salted hash of the OSM id
@@ -1928,6 +1984,23 @@ the carve and scatter run on the main thread (Burst, one tile per frame).
 - **Red-light rule (`Signals/RedLightWatch`, `GameController.CheckRedLights`):** the car's step between frames against the
   stop lines of the plants within 80 m; see unity/README.md "Traffic lights" for the rule; +10 s via `GameFlow.OnRedLight`.
 - **Offline:** `FakeSources.Signals` puts a signalled pedestrian crossing on the fake road 1200 m into each chunk.
+
+### Roadworks (2026-12-25)
+- **Sources of the rules:** Statens vegvesen, Håndbok N301 Arbeid på og ved veg (2012 edition, PDF): plan 2.03 (p. 158–159: distances 200 / 125–150 / 25–50 m, lane ≥ 3.5 m), 2.6.4 (one lane at most 3.5 m on a road of 6 m), 3.1.1.3 (yellow-green ground), 3.2.7 fig. 3.2.8
+  (boards or cones at most 6 m apart at 50 km/h), 3.4.3 (shuttle lights: at most 60 km/h, 6 %, no junctions, sight 80 / 110 m, clearing time fig. 3.4.2, green and cycle fig. 3.4.3), 3.6.2.1 (no yellow flashers on the trailer beside working lights: ours are
+  dark). Statens vegvesen's course sheet on shuttle lights (August 2026) has the same rules of thumb. The edition in force, N301:2024, is only on a page we could not read by machine: check the numbers against it when somebody has it open.
+- **Site frame (`RoadworksSite`):** an axis on the road's centre line, the way the closed lane is driven, 5 m samples 200 m past both ends; `S` 0 at the works' start, `Lat` to the right. Free lane = 3.5 m from the left edge. `Over(s)` 0–1 leads a driver over (24 m) and back
+  (25 m): the same line for traffic (`TrafficSim.Round`), the arrow and the race cars (`PathBuffer.Narrow`). `Closed(p)` is learner mode's kerb.
+- **Which tile (`RoadworksRules.TileHasSite`):** a hash of (tile, week) that is the lowest of its 3 × 3 tiles, and a second one under the month's share. No road data in it, so phones (small road regions) and PCs agree.
+- **Which place (`RoadworksPlanner`):** one candidate per road and 40 m map square, 200 m inside the tile, in seeded order weighted by road class (trunk and primary 3, secondary 2, tertiary 1); up to 80 are tried, one per step of the frame's work budget. The log says why none
+  would do. Measured round Stange (41 tiles): 23 have a place, 86 of 179 km of roads down to tertiary are fit; with one tile in nine chosen that is a site per 34 km of such road in summer, per 200–300 km in
+  winter. Round Alvdal, with more junctions, about half as many. Planning 13 ms a tile in the editor, 57 ms at worst, cut into steps.
+- **Lights:** two `TrafficPlant`s (one per end, `Use` "Vegarbeid") with a `SignalTiming` of their own, set into `SignalLayer` under fine tile keys (NVDB's plants come under coarse ones), so everything that asks for plants gets them. Signs likewise in `SignLayer`.
+- **Traffic (`TrafficSim.Works`):** a speed cap from the line on, a stop at the line while `inLane` has somebody coming, no spawning within 120 m, and a vehicle hit between the lights drives on after 20 s. An obstacle ahead is judged against the line round the works. Proven by an hour of simulated traffic
+  each on three sites: about 200 vehicles each way, none meeting (`RoadworksTrafficTests`).
+- **Drawn (`RoadworksView`):** one vertex-coloured mesh (Rally/Tunnel) for all that stands still, one in the sign atlas' material (one sheet, `SignCatalog.WorksSheet`: 906 left and right, cone, 930 fields) for boards and cones, three small meshes for the digger's house and arm. A thing that is hit has its
+  corners in the mesh drawn together and flies as an object. The dug-up strip lies 3 cm over the asphalt: no hole. Within 900 m (450 m on the phone budget), boards, cones and arm within 320 m (180 m); shadows by QUALITY. Built again when the ground under it moved by more than 2 cm.
+- **Tools:** `-previewWorks` with `&works=400`: the survey (`in_free_lane`, `posts_on_road`: both must be 0; how many tiles have a place, planning time) and 21 pictures. FrameProbe `.works`.
 
 ### Speed cameras (2026-11-23)
 
@@ -2302,6 +2375,23 @@ Owner: "Try to refresh all the mammals so they look more realistic". Replaces th
   out before they are smaller than a pixel.
 - Pictures: `PreviewMoose.Run -mooseSheet` (September and January), `PreviewShots -previewMammals all`. Tests: `AnimalLooksTests`.
 
+## Cyclists and pedestrians (2026-12-25)
+
+Their own small sim beside the animals', because they live along the road and must never share the animals' blood (`AnimalBlood` is reached only through `CrossingActor`).
+
+| Part | Job |
+|---|---|
+| `Actors/PeopleRules` | which roads, rates per km, hour / light / weather / season, the day's seed, stopping distance, sight line, caps and ranges. Pure |
+| `Gameplay/PeopleRoads` | one person's way over the `RoadGraph` (`RoadPath`: the edge he keeps to, how far he can step aside, where the flat ground ends), clear of houses and water; null where he may not or cannot be |
+| `Actors/RoadPerson` | the sim, positions in EPSG:25833: Go, Wait, Tumble, Down, Sit, Stand; the player's car is the only one that can hit |
+| `Actors/PersonMesh`, `PersonPose`, `PersonView` | ten-bone person and four-bone bicycle from `AnimalMesh` tubes, two levels; poses as a pure function of the sim (feet on the ground, two-bone reach to pedals and grips); shared meshes by clothes |
+| `Resources/People/People.shader` | vertex colours; alpha 0.5 reflective tape (headlights sent back as from a sign), 1 a lamp; dithered in over the last 25 m of `_PeopleDraw` |
+| `Gameplay/GameController.People` | plans with the road sectors (`FreeDriveSectors`, now run on stages too), brings out, steps, hits |
+
+- A candidate is planned at the highest rate (0.9 per km and kind) with a draw `Keep`; he comes out when the rate of the road, the houses about and the moment is above it. So the same candidates serve every hour and everybody in a room.
+- Traffic: `TrafficSim.People`, `GoRound`: a lateral shift (`TrafficCar.Dodge`) once `MiddleFree`, until then they are a slow leader. RACE: `OpponentRace.People`, entries of the same list as the cars. LEARNER: `LearnerGuide.Avoid`, look-ahead only.
+- Pictures: `Rally.Editor.PreviewPeople.Run -peopleOut DIR`; in the world `-previewQuery "?drive=…&people=near"`. Tests: `PeopleTests`, and one each in `TrafficSimTests`, `RaceTests`, `LearnerGuideTests`.
+
 ## Animals in free drive (2026-12-11, plan_20261211_free_drive_animals)
 
 Owner: "Yes also in free drive". Free drive (`?drive=LAT,LON`, FREE DRIVE HERE) has no stage line (`RoadNetworkRoute`: no `S`,
@@ -2675,6 +2765,41 @@ screen-wide, one path for WebGPU and WebGL 2.
   when it has no rate, the species of 2026-12-23 on a road, a flying loop through ground, bridge or roof, waxwings not in a broadleaf tree,
   eagles in the wrong place = 0; CPU, draw calls, memory) and close-ups `40_birds_*`, and `41_birds_*_15m` as the driver sees them.
 
+### Farms: pastures, spring work, harvest (2026-12-25, `tasks/plan_20261225_farm_life.md`)
+
+Owner: "In April may just after snow dissapears one should see tractors on some fields plowing. In September on should see them harvesting. Cows, horses should be in enclosed areas near farms."
+
+- **Where** (`World/Farm/FarmPlanner`, pure, once per coarse tile within 700 m, in steps of 1 ms a frame): a mask of 8 m squares. Open to farming is OSM `farmland` / `meadow`, and, as
+  most Norwegian fields are not in OSM, land within 650 m of a farm building (register 241 house for animals and fodder, 249 other farm building; OSM barn, cowshed, stable without a code) that no map
+  names and that has no trees in the forest map. Closed: 13 m from the edge of a road's carriageway, tracks, paths, rails, streams, lakes, bog, mapped fences, houses (farm buildings 9 m,
+  homes 24 m), power poles, sports grounds, runways, slopes over 0.2 (pasture 0.3), land with over 24 homes round it, the tile's edge. Only within 210 m of a road cars drive on.
+- **Pastures**: beside the largest animal house of a yard, for 62 % of the farms in grass country and 30 % in the grain districts: up to 88 × 58 m for 3–11 cattle, 60 × 40 m for 1–4 horses. In the nearest
+  free place within ~90 m, along the road or the barn's wall, never across a field's edge, the gate towards the barn. Fence (`FarmFence`, the scenery's shaders): wooden posts with two electric
+  wires or sheep netting; for horses wooden rails (brown, some white) or white tape. Drawn, not solid, as the other field fences.
+- **Fields** (`FarmField`): from points in a seeded order, a strip grown row by row (5 m) along the nearest track, road, stream or field edge, at most 320 × 210 m, its ends straightened: 48 rows with a from and a
+  to. 0.6 ha at least; about 45 a tile round Lena on Toten. **Grain or grass** (`FarmRules.GrainShare`): a table of the grain districts (Østfold 0.8 … Toten 0.62, Innherred 0.6, Jæren 0.15, none in the
+  west and the north) with the height grain grows to. The shares are general knowledge, not measured.
+- **The year** (`FarmRules`, `FieldYear`, pure): spring work from the day the game's own snow (`SnowCover`) has under a tenth left there, not before 5 April, begun over 19 days (Jæren 5 April, Toten
+  at 220 m about 1 May, Målselv in late May): 90 % of the grain land and 20 % of the grass is ploughed, and harrowed, sown and rolled the next working day (five times over with the same tool). Grain is golden from ten days before the
+  harvest: 16 August by the Oslofjord, + 3 days a degree north, + 4 days per 100 m, begun over 20 days; the straw of 70 % is baled one to three days later. Last silage from 1 September (earlier in the north) over 20 days: mown, baled in white film the next working day.
+  Bales lie 16 days.
+- **Hours**: tractors from 7:30–9 to 18–20, combines from 10:30–11:30 to 19–20:30, one field in five until 22 with its lights on; one Sunday in ten; not on 1 and 17 May. Rain stops a combine, mower or baler
+  at once, a plough over 1 mm/h: the machine stands where it was. A machine drives 65 % of its hours, in stretches of nine minutes (`FarmRules.Driven`).
+- **The way** (`FieldPath`): up one row and down the next with a loop on the headland, at real speeds (plough 1.6 m/s and 1.2–1.6 m wide, harrow 2.2 m/s and 4 m, combine 0.95 m/s and 3.6 m);
+  the place follows from the seconds of driving done, so from the clock: a friends room sees the same machine at the same spot. Counted with the rules at 13:00: 1.4 machines per 2 × 2 km on Toten in
+  the first week of May, 0.6 on Jæren in mid April, 0.4–0.5 on Toten in September, 0.1–0.4 round Verdal, next to none round Voss.
+- **Drawing**: one shared grid a field (48 × 33 points, `Farm/Field.shader` laid on the drawn ground), its numbers in uniforms: no texture, no terrain tile built again. Standing grain is a second shared
+  grid with walls and a moving front (`Farm/Crop.shader`). Machines, bales, gulls and crows behind the plough: `FarmMesh`, instanced with the boats' material. Dust in the vertex shader (`Farm/Dust.shader`).
+- **Animals** (`Actors/LivestockLayer`, `HerdMotion`, `CattleMesh`, `HorseMesh`): Norwegian Red, plain and pied, black and white, beef cattle with calves; fjord horse, Dole, warmbloods. A herd keeps to a loose grid
+  that moves about the pasture, grazes, and in some seven-minute slots lies down; from the clock alone, never within 1.2 m of the fence. They look up when a car passes. Cattle are out from about 5 May to
+  10 October (27 October on the south-west coast; later out and earlier in further north and up), horses all year (45 % in December to February). A click shows the name.
+- **Limits**: 18 animals within 260 m (phone 8 within 170 m), 9 fields within 430 m (phone 4 within 260 m), 4 machines (phone 2); three quarters once QUALITY halves the birds, then no dust and no shadows.
+- **Cost**: no texture and no mesh of its own per field; a field is 3,000 triangles (standing grain as many again), a tractor with its tool 2,000–2,600, a combine with the waiting trailer 5,300, a cow or horse 3,600 near, a third and an eighth
+  of that further off. The web build's main thread: 0.08 ms a frame on average round Lena, single frames to 11 ms while an animal's mesh is made (one in ten frames; everything else first used is spread too). Probe sections `farms.update`,
+  `.farms.plan`, `.farms.pick`, `.farms.herds`. The GPU's share has not been measured on a quiet machine.
+- Debug: `&farm=0` off; `&farm=cows`, `&farm=horses`: every pasture has them whatever the date; `&farm=plough`, `harrow`, `combine`, `mow`, `bale`: that work on the fields within 260 m.
+- Checks: `FarmTests`; `PreviewShots -previewFarm "2026-04-28T14:00;…"` (`farm.txt`: on a road, in a house, in water, overlaps, trees in a field, out of the fence, all 0; pictures `45_farm_*`).
+
 ### Trout (2026-12-23, `tasks/plan_20261223_wind_and_trout.md`)
 
 - `World/Trout/TroutRules` (pure): `Activity` 0..1 = light (1 round sunset and sunrise, 0.12 at a high sun, more under cloud, 0.15 in the dark) × still
@@ -2709,6 +2834,7 @@ screen-wide, one path for WebGPU and WebGL 2.
   mammals' names. The trout answers for the fish and its rings.
 - `GameController.AnimalNames.cs`: in sight = drawn ground along the line, `TileWorld.ClearView` for houses, at most 30 m of wood; the label is
   `HudController.ShowAnimal` (`.animalTag`), 4 s. The log says `animal: NAME, N m away`.
+- A bird's offer also carries its species and sex (`AnimalFound.Bird`, `Sex`): MY BIRDS (2026-12-25, `unity/README.md`).
 
 ### The seasons' birds (2026-12-23, `tasks/plan_20261223_seasonal_birds.md`)
 
@@ -2735,6 +2861,27 @@ screen-wide, one path for WebGPU and WebGL 2.
   | black-throated diver (1–2) | – | – | – | – | – | – | lakes over 100 m a.s.l. 0.2 | 20 Apr–8 May … 1 Sep–5 Oct |
   | pink-footed goose (20–50), 40 % in a V | – | – | inner Trondheimsfjord 0.6, Vesterålen 0.4, west coast 0.15 | – | – | – | – | 12 Apr–20 May, 9 Sep–22 Oct; Vesterålen 2–28 May; west coast 19 Sep–6 Nov |
 
+- **The map comes late** (2026-12-25, `BirdLayer`). A cell's site, an eagle cell's and the cached distance to the sea carry how many of the 25 tiles round them were in (`Seen`; a cell also at how many of its points the 1 m ground was, `SeenByCell`); when more are, they are read again
+  (`Reread`, one cell and one eagle cell a frame). The seeds are the cell's, so a group that both sites plan is the same group and keeps its birds. A group with no place yet (no trees) waits and is tried again at 60 visits
+  (`Waiting`). The survey line "running against fresh" compares the running layer with one planned from nothing: 0 is right. `-previewBirdsOnly`: the survey without pictures.
+- **Bird watching sites** (2026-12-25, `BirdRules.Places.cs`): `Places` holds the 25 sites of `birdsites.json` (id, viewpoint, species), each species with twelve digits, one a month: its share of all
+  bird records within 3 km that month (GBIF.org, 2010 to 2026; about 7 per mille a step, under a fifth of its best month left out). `PlanPlace`, called once at the end of `PlanCell`, adds groups from
+  random numbers of its own, so the ordinary ones stay put; `PlaceRate` is the same as a rate and is part of `Rate`. Groups per km²: `PlaceStep` × the digit (eased from mid-month to mid-month, 0 in a
+  month with a 0) × nearness (12 at the viewpoint: a duck is seen from the car to 100 m or so, a small bird to 50; 2 at 200 m, 1 at 500 m, 0.3 at 1.5 km) × `Room` (the share of the cell the species can use; the water and its edge count twice). `BirdGroup.Place` marks them, and each tries ten spots in its cell, the nearest to the viewpoint first: waders of a
+  site are placed at the water. The digits do not go through `Season`: they are the place's own months. Not in the list: species without a model (ruff, bar-tailed godwit, Steller's eider, twite),
+  and birds that cannot swim on that water in the game (grebes and small divers on the sea, scoters and cormorants on lakes). Tests: `BirdPlaceTests`; survey: `-previewBirds` says what the site added.
+  Everywhere: when more birds are planned than may be drawn (`DrawCap`, unchanged), `BirdLayer.Draw(look:)` takes the groups in view first and then the others, nearest first in both.
+- **Where and when the others live** (2026-12-25, `BirdRules.Range.cs`; the shares and rates stay in `BirdRules.cs`): parts of the country (`OuterWest`, `InnerNorth`, `Varanger`, `Taiga`, `Mild`) and `Winterers`, the migrants of which a
+  part stays the winter on the mild coast. `Season` = the ramps of arrival and departure (`Travels`) or, if more, that part. In winter robin, wood pigeon, rock pipit, turnstone and redshank share the groups of tits, crows and gulls, as their
+  summer hosts are gone. `BirdRangeTests` holds 148 species against a table by month and 15 parts of the country made from GBIF's counts (share of all bird records there and then): `x` must be there, `.` must be all but gone, `m` and `g` are
+  known differences let be. A change that moves a bird out of its season fails there. Older numbers of single shares in this file may be a little off since then: the code is right.
+- **Owls** (2026-12-25, `BirdRules.Owls.cs`; values after the hens). `OwlRegion(owl, lat, lon, sea)` is the one place for where an owl lives (0..1 by region, also for the voices); `EagleOwlGround` its land from the terrain:
+  on the coast 0.3 on low ground to 1 on crags (70 m of relief within 300 m); inland at most 0.5, only with 70-140 m of relief within 300 m and 60-150 m of fall within 600 m, 50 m under the tree line
+  (`BirdSite.SteepM` / `DropM`, 16 heights a cell). `RodentYear`: 0.25..1 over 3.75 years with the peaks of Hedmark (2007 ... 2022), the north set later by a guess. Rates in groups per km² before region and year: eagle owl 0.03, Ural owl 0.008,
+  great grey 0.014 (was 0.07), Tengmalm's 0.05, long-eared 0.05 on farms, snowy 0.03 on the fell, pygmy 0.1, in winter 0.2 (was 0.16 and 0.35), hawk owl as before; the tawny and the short-eared owl keep their shares of crows
+  and kestrels, times `OwlPart`; what they do not take stays the host's, so the other birds are where they were (`ThePlans...`). Compared with pairs: eagle owl 451-681, Ural owl about 20, great grey under 70 in 2015.
+  Faces: `Form.Disc` with `Bands` (colours from the middle out), eyes on it (`Mark`, `EyeX`, `Shade`), `Brow` (crescents), `SideBars`, `BowTie`; up to 270 vertices an owl, 524 the great grey owl in flight (there is no far model of any bird; it is
+  one rare bird at a time). `Out`: a `NightOwl` planned on the wing is out only with the sun under 2 degrees; `OwlActivity` 0.25 by day, 1 in the dusk, 0.6 in the dark. The figures, regions and sources are in the file. Never finds or nest places.
 - **Females, fingers and flecks** (2026-12-25). 33 hens and `GreatNorthernDiverSummer` follow the 159 values that can be planned (`BirdRules.Planned`), models only. `BirdNames.HenOf` / `SpeciesOf` pair them;
   `BirdModels.Hens.cs` builds a hen from the male's `Form` in her own paint. `BirdRules.Female(species, member, group seed, date)` says who is one: `HenShare` 0.5 alternates (pairs), other shares are spread through the
   flock by the golden ratio; winter: goldeneye 0.6, scoters 0.4, blackbird 0.35, siskin, redpoll and crossbill 0.6 (but April to June), goosander and merganser 0.6 from October; songbirds 0.65 July to September
@@ -2796,7 +2943,7 @@ screen-wide, one path for WebGPU and WebGL 2.
   1000 m), `Winter` by place (November–March in the south's lowland, to 10 October–30 April), fieldfares in flocks of 5–20 while they leave.
 - `Passage`: arrival to some weeks past full numbers, and the departure; geese and cranes then fly over in a V.
 - Placement: the new species never stand on a road or deck (`IBirdWorld.OnRoad`) nor land there; perched waxwings only in a broadleaf tree
-  (`Tree(…, broadleaf)`), none without one; perched birds in the outer crown (`OnTheCrown`), not hidden in it; divers on lakes only; `ClearLoop` lifts every flying loop, the
+  (`Tree(…, broadleaf)`), none without one; perched birds in the outer crown (`OnTheCrown`), not hidden in it; the black-throated diver on lakes only (the red-throated at sea too since 2026-12-25); `ClearLoop` lifts every flying loop, the
   older species' too, over the ground, bridge decks and roofs it crosses, and terns and puffins fly only where their loop is open water.
 - `Resnap` (a cell a frame) places a group again when the map under it has changed since it was planned (`Stale`): a tile scatters its trees
   anew when its houses and roads land, water and houses come in late; birds were left in the air, in water and flying through roofs
@@ -2810,3 +2957,16 @@ screen-wide, one path for WebGPU and WebGL 2.
 - `BuildMs`: once 0.7 ms of a frame has gone into building new models, the rest wait for the next frames (a flock appears a frame or two later), so arriving in a new place is no hitch.
 - Cost: same cap (160, NEAR 70, half with QUALITY's full-birds step), same material; a flock of another kind is one draw call per pose. Simulated
   over 600 places each: +0–1 draw call on average (sea towns 6.5 → 7.5 in June), 95 % under 13, by a bird cliff 6 → 9.
+
+### The birds' voices (2026-12-25)
+
+- `World/Birds/BirdSong` (pure): per species how far it is heard, seconds between phrases, months of song and hours (`Day`, `Early`: also in the twilight and light nights, `Dusk`); `Ear` (engine off 1,
+  idling 0.18, driving or in a tunnel 0), `Weather`, `Share` (dawn 1, evening 0.7, day 0.4; calls 0.2), `Gain` ((1 − d/range)²), `Begins` (one chance in each stretch of the scene clock, by the bird's
+  seed: the same at any frame rate). `BirdLayer.Singers` lists the placed groups that are awake and in range, drawn or not. With them their unseen fellows: each cell is planned once more by the same rules, 4 times as many (`UnseenShare`), small birds only and only of the species placed near by.
+- `World/Birds/OwlSong` (pure) and `BirdLayer.Owls`: for each km² and night (noon to noon) a seed says whether an owl of a kind sings there and where; `BirdRules.OwlRegion` × `RodentYear` × habitat (`Chance`), `Season`, `Hours`,
+  `Calm` (clouds, rain, fog, wind), 7 min stretches of song and silence. Two new km² are looked at in a tick. A phone judges places beyond its map by the bioclimate zone. Never from finds or nests.
+- `World/Birds/BirdChoir` plays: 5 voices (NEAR 3), 10 unpacked sounds (NEAR 5), four ticks a second and one new sound a tick; all let go after 20 s of driving. The web player's panner gives the
+  direction (never wholly in one ear), the loudness is ours. A missing sound is silence. It plays a directional clip at pitch × rate / 44100, so the clips say 44,100 Hz and
+  the pitch holds their own rate. Eight seconds after the engine stops the log says who is in hearing (`birdsong: listening`).
+- Sounds: `World/Resources/Birdsong/<species>_song|_call.bytes`, the owls among them, made by `Tools/birdsong.py` from a list of cuts: a rate byte, then blocks of 64 samples (step and predictor,
+  4 bits a sample), decoded by `BirdSong.Decode`; 11 KB a second at 22 kHz. Not Unity's AudioClip import: that needs the browser's AAC decoder.

@@ -48,6 +48,8 @@ namespace Rally.UI
         int signShown = -1;
         /// <summary>A roadside repair button: 1 CHANGE WHEEL, 2 PATCH RADIATOR (T / F on a keyboard).</summary>
         public event System.Action<int> RepairClicked;
+        /// <summary>The VIEW button at a lookout (GameController.View).</summary>
+        public event System.Action ViewClicked;
         VisualElement repairPanel, repairTrack, repairBar, repairWork;
         Button repairWheel, repairRadiator;
         Label repairInfo;
@@ -135,6 +137,8 @@ namespace Rally.UI
             root.Q("repairIcon")?.Add(new ToolsIcon());
             ToolButton(repairWheel); ToolButton(repairRadiator);
             repairWheel?.RegisterCallback<ClickEvent>(_ => RepairClicked?.Invoke(1));
+            var viewBtn = root.Q<Button>("viewButton");
+            if (viewBtn != null) { viewBtn.RegisterCallback<ClickEvent>(_ => ViewClicked?.Invoke()); }
             repairRadiator?.RegisterCallback<ClickEvent>(_ => RepairClicked?.Invoke(2));
             hud = root.Q("hud");
             // The start column is at least as tall as the view: centred when it fits, scrolls when it does not (phones).
@@ -150,6 +154,7 @@ namespace Rally.UI
             WireSettings();
             WireTopTen();
             if (root.Q("finishOverlay") is VisualElement fo) FinishView = new FinishCardView(fo);
+            WireBirds();
             WireTeam();
             helpLine = root.Q<Label>("helpLine");
             debugPanel = root.Q("debugPanel"); debugText = root.Q<Label>("debugText");
@@ -373,7 +378,7 @@ namespace Rally.UI
         /// <summary>The help or the settings open: the game is paused (unless a room is open), closing both hands it back.</summary>
         void UpdatePause()
         {
-            bool pause = (HelpVisible || SettingsVisible || WelcomeVisible || TimeVisible || TopTenVisible || TeamVisible || (FinishView != null && FinishView.Visible)) && !KeepRunningUnderHelp;
+            bool pause = (HelpVisible || SettingsVisible || WelcomeVisible || TimeVisible || TopTenVisible || TeamVisible || BirdsVisible || (FinishView != null && FinishView.Visible)) && !KeepRunningUnderHelp;
             if (pause && !paused) { timeScaleBefore = Time.timeScale; Time.timeScale = 0f; AudioListener.pause = true; paused = true; }
             else if (!pause && paused) { Time.timeScale = timeScaleBefore; AudioListener.pause = false; paused = false; }
         }
@@ -424,6 +429,29 @@ namespace Rally.UI
             }
             speedSign.EnableInClassList("pulse", over && kmh > 0 && ((int)(Time.unscaledTime / 0.6f) & 1) == 0);
         }
+
+        /// <summary>The VIEW button of the lookout the car stands at (its name), null: none.</summary>
+        public void SetView(string name)
+        {
+            var b = root?.Q<Button>("viewButton");
+            if (b == null) return;
+            bool touch = Rally.Geo.BrowserDom.TouchUi();
+            b.text = name == null ? "" : touch ? $"VIEW: {name}" : $"VIEW: {name} (I)";
+            b.style.display = name == null ? DisplayStyle.None : DisplayStyle.Flex;
+        }
+
+        /// <summary>A view is shown: the driving HUD away, the place's name at the foot of the picture.</summary>
+        public void SetViewing(bool on, string name)
+        {
+            if (hud != null) hud.style.visibility = on ? Visibility.Hidden : StyleKeyword.Null;
+            if (touchControls != null) touchControls.style.visibility = on ? Visibility.Hidden : StyleKeyword.Null;
+            var l = root?.Q<Label>("viewName");
+            if (l != null) { l.text = name ?? ""; l.style.display = on ? DisplayStyle.Flex : DisplayStyle.None; }
+            if (!on) SetViewFade(0f);
+        }
+
+        /// <summary>Black over the picture, 0 … 1 (a cut to a far lookout).</summary>
+        public void SetViewFade(float v) { var f = root?.Q("viewFade"); if (f != null) f.style.opacity = v; }
 
         /// <summary>Stuck off the road: the TO ROAD button shows, lit amber.</summary>
         public bool ToRoadSuggested { set { roadButton?.EnableInClassList("on", value); } }
@@ -521,6 +549,37 @@ namespace Rally.UI
                 var b = new Button(() => TopTenRouteClicked?.Invoke(key)) { text = text };
                 b.AddToClassList("toggleButton"); b.AddToClassList("top10RouteButton");
                 list.Add(b);
+            }
+        }
+
+        // ---- MY BIRDS (Hud.uxml birdOverlay; UI/BirdListView; GameController.BirdBook.cs fills it; owner 2026-12-25) ----
+
+        /// <summary>The checklist and the sightings in the popup.</summary>
+        public BirdListView Birds { get; private set; }
+        /// <summary>A clicked bird's name label was itself clicked or tapped.</summary>
+        public event System.Action BirdNameClicked;
+        VisualElement birdOverlay;
+
+        void WireBirds()
+        {
+            birdOverlay = root.Q("birdOverlay");
+            if (birdOverlay == null) return;
+            Birds = new BirdListView(birdOverlay);
+            root.Q<Button>("birdClose")?.RegisterCallback<ClickEvent>(_ => BirdsVisible = false);
+            birdOverlay.RegisterCallback<ClickEvent>(e => { if (e.target == birdOverlay) BirdsVisible = false; });
+        }
+
+        /// <summary>MY BIRDS (SETTINGS > MY BIRDS, a bird's name label): over everything, pauses like the settings; Esc, X or a click outside close it.</summary>
+        public bool BirdsVisible
+        {
+            get => birdOverlay != null && birdOverlay.style.display == DisplayStyle.Flex;
+            set
+            {
+                if (birdOverlay == null) return;
+                if (!value && IsTyping) ((TextField)root.panel.focusController.focusedElement).Blur();   // what was typed counts
+                Shown(birdOverlay, value);
+                if (value) Rally.Core.TouchInput.Release();
+                UpdatePause();
             }
         }
 
@@ -1161,7 +1220,7 @@ namespace Rally.UI
             if (panel == null) return false;
             for (var e = panel.Pick(RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screen.x, Screen.height - screen.y))); e != null; e = e.parent)
                 if (e is Button || e is TextField || e is ScrollView || e is Slider || e is Toggle
-                    || e.ClassListContains("helpOverlay") || e == startScreen || e == debugPanel) return true;
+                    || e.ClassListContains("helpOverlay") || e == animalTag || e == startScreen || e == debugPanel) return true;
             return false;
         }
 
@@ -1206,8 +1265,9 @@ namespace Rally.UI
 
         Label animalTag;
 
-        /// <summary>The name of a clicked animal just over it (viewport point 0..1, y up), kept inside the screen; null hides it. Takes no clicks.</summary>
-        public void ShowAnimal(string text, Vector2 at, float alpha)
+        /// <summary>The name of a clicked animal just over it (viewport point 0..1, y up), kept inside the screen; null hides it. <paramref name="opens"/>: a click on it
+        /// opens MY BIRDS (a bird); else it takes none.</summary>
+        public void ShowAnimal(string text, Vector2 at, float alpha, bool opens = false)
         {
             if (hud == null) return;
             if (animalTag == null)
@@ -1215,6 +1275,7 @@ namespace Rally.UI
                 if (text == null) return;
                 animalTag = new Label { pickingMode = PickingMode.Ignore };
                 animalTag.AddToClassList("animalTag");
+                animalTag.RegisterCallback<PointerDownEvent>(_ => BirdNameClicked?.Invoke());   // the press: the label follows a flying bird
                 hud.Insert(0, animalTag);   // under the buttons and the instruments
             }
             float w = hud.layout.width, h = hud.layout.height;
@@ -1222,6 +1283,7 @@ namespace Rally.UI
             animalTag.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             if (!on) return;
             animalTag.text = text;
+            animalTag.pickingMode = opens ? PickingMode.Position : PickingMode.Ignore;
             float half = float.IsNaN(animalTag.layout.width) ? 90f : animalTag.layout.width * 0.5f + 4f;
             animalTag.style.left = Mathf.Clamp(at.x * w, half, Mathf.Max(half, w - half));
             animalTag.style.top = Mathf.Max((1f - at.y) * h - 16f, 34f);

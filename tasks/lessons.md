@@ -2427,6 +2427,28 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - `WetRoad` (water over a road) skipped tunnels and the sea, both on purpose, so 2.5 km of flooded tunnel in Oslo never showed in any survey, and the car's own water test
   said "dry". Rule: when a survey leaves out a case, count that case in a survey of its own, and test what is DRAWN, not what the car feels.
 
+## 2026-12-24 — A 4 m step in a tunnel on the border between two squares of the map
+
+- The same tunnel was worked out twice, from different input, and each half was right by itself. No test and no survey ever compared the two. Rule: what is computed in more than one place from data cut into
+  squares needs a test that builds it from both sides and compares at the border, and a survey over ALL borders, not the one that was reported (1 report, 37 places).
+- I first suspected my own rules of the day. A/B/C (rules on, off, the code before them) took 10 minutes and cleared them for Vallaviktunnelen (three places in Oslo did come from them). Rule: run the A/B before explaining, and before writing the fix.
+- For the last four places I first fixed a guess (crossing tunnels the neighbour did not know): no change at all. Then both regions wrote down every step of the calculation, and the first line that differed
+  named the cause in minutes: the tunnel's registered width and crown. Rule: when two calculations should agree, log both step by step and look for the FIRST difference (`-previewTubeTrace`, trdiff.py).
+- "The nearest road beside" can become another road from one sample to the next. Rule: a value followed along a line needs a limit on how much it may change per metre.
+- With the borders equal I wrote "no place got worse". At the borders that was true; in Rossåstunnelen the 6 m step had moved to the portal, which that survey did not look at. Rule: a step that leaves one survey
+  may have moved. Compare the whole line, before and after, and look where it meets the next thing (`-previewTubeNets`: pieces, borders and mouths).
+- Sharing input by letting each side add the other's word to its own is only the same on both sides if the merge is; it was not, and it depended on which region came first. Rule: work a shared thing out once, from
+  sorted input, and let every side use that and nothing of its own.
+- I named the long call of the hitch from reading the code (`Tunnels.NetworkProfiles`); a stopwatch per part showed the search for double roads over all of the neighbour's roads. Rule: time the parts before
+  splitting one.
+- **A check sees only what it compares.** My border work took the registered width and shape from the tunnels over a border (615 pieces in three quarters of the country). The survey compared the two sides' HEIGHTS:
+  equal, 0 of 355 apart. Both sides had lost the same thing, so comparing them with each other could not show it either; it showed when every column was compared with the live code. Rules for the whole class:
+  (1) a before / after compares everything the code hands on (height, width, shape, name, which ones there are), not only what the change was about, and every difference gets an explanation;
+  (2) "both sides agree" is not "both are right": compare with the old result or the source as well; (3) say what a check does not look at beside its result.
+  `-previewTubeNets` and `-previewTubeBorders` now write and compare width, wall, crown, mouth and name with the heights.
+- The unit test for it passed all the time: the game prunes its answers (`RoadStubs`), which drops NVDB's lines, and the test's answer had nothing to prune. Rule: build a test's input through the same steps as the game.
+- Two tests for these rules passed with the rules taken out. Rule: take the rule out once and see the test fail.
+
 ## 2026-12-24 — A survey of counts said "0 gaps" while the tubes were full of ledges, slivers and holes
 
 - `TUBE_GAP` and `WALL_ON_ROAD` asked the mesh at a few directions from the centre line; nobody rendered the driver's view. One picture every 20 m, compared pixel by pixel with the room the tube
@@ -2485,6 +2507,15 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - `DeviceOrientationEvent.requestPermission()` REJECTS when the event was no real tap (the touchend of a drag) and RESOLVES 'denied' when the player says no. The code took both as a
   refusal, so one drag before START switched tilt off for the visit. Rule: keep "not now" and "no" apart for every permission, and test the page script with both answers.
 
+## 2026-12-24 — nature sites: two slots on one project, and shapes looked at without Unity
+- Four queued jobs of one project each waited for "whichever slot opens first". The second slot opened while the first still ran the same project: Unity refused
+  ("another Unity instance is running with this project open") and all four ended in seconds, their place in the queue gone. Rule: one waiting job per project
+  folder, or a second clone for the second slot.
+- Waiting for a Unity slot took 20 to 40 minutes on a shared PC. Most faults in shapes were found meanwhile by building the meshes in a small .NET program
+  against the quick-compiled runtime and drawing them with a z-buffer in Python: walks that dived over an edge, a restaurant with 15 m walls, a camera behind a wall.
+- An expectation in a test about real terrain was a guess ("the fjord is 300 m east"): it failed twice. Look the height up in the source first.
+- A coarse terrain that stands over a finer drawn rock throws its shadow on it in blots: look the shadow up some metres towards the light.
+
 ## 2026-12-24 — National tourist routes: the router's fastest way was not the route
 
 - DRIVE on a tourist route asked the router from end to end. Nobody had compared the answer with the route: Jæren went by the E39 (0 % on the tourist road), Aurlandsfjellet through the
@@ -2514,3 +2545,55 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-25
 - **A place kept for later is kept on the map (`Utm33`), never in scene metres.** The origin moves every 2 km. The free-drive start was a `RoutePose` in scene metres: `R` was right in every short test and kilometres
   off after a long drive. Try anything that goes back to an earlier place after 5 km, not after 500 m.
+- **Something that lives along a road needs a survey of its whole way, not pictures of where it starts.** The first walkers looked right in every picture; the survey of 170 km of their ways found shoulders 3 m over the ground
+  by bridges and shoulders on the next road's carriageway. Ask the ground at every 5 m when the way is built, and keep the survey (`-previewPeople`).
+- **A made-up queue finds the locks a drive never shows.** An hour of simulated traffic at a roadworks light, on a road cut into two ways and with a side road 36 m behind the line, stood still for good twice: the queue held the junction
+  those coming out needed. Rule: anything that makes traffic wait is tried with a joint and a junction inside the queue, and the test asks that cars still pass at the hour's end, not only how many did.
+- **"No place found" must say why.** The first two test starts had no roadworks and one line in the log. Counting the refusals by reason and listing the places that would do turned guessing into choosing.
+- **A text field in UI Toolkit takes the focus back on Enter and Esc**, after a `Blur()` in the same key event: the field looked left but `IsTyping` stayed true and the next Esc did nothing. Rule: blur in
+  `schedule.Execute`, and press Esc twice in a real browser.
+- **The theme colours what my own style sheet forgets**: ListView rows and buttons turned light grey under the mouse, with light text. Rule: move the mouse over a new list in the web build before calling it done.
+- **A test road that is too tidy proves nothing.** The first fix of the sticky roadsides passed 72 drives on clean geometry and failed at once on real roads. Put the real thing's faults (notches, steps, mouths) into
+  the test, check that the old code fails it, and drive the build before saying it is fixed.
+- **Two publishes one right after the other leave a hole.** The site is built from both release files; sending the map data while the game's build started meant the map file was away just then, and the live
+  game had no map data of its own for four minutes. Send the map first, wait until its file is up, then the game: one build of the site with both.
+## 2026-12-25 — birds: a fact read before its part of the map is in
+- A bird cell was planned when its own tile was ready, but it also read the sea, houses and heights of the tiles round it and the trees: at Reine none of seven white-tailed eagles came, and no survey count showed it, because every
+  bird that was there was right. Rule: what reads beyond its own tile remembers how much was loaded and reads again when more is; and survey a streamed layer against one built from nothing at the same moment, not only for wrong things.
+## 2026-12-25
+- **A place kept for later is kept on the map (`Utm33`), never in scene metres.** The origin moves every 2 km. The free-drive start was a `RoutePose` in scene metres: `R` was right in every short test and kilometres
+  off after a long drive. Try anything that goes back to an earlier place after 5 km, not after 500 m.
+
+## 2026-12-25 — bird counts from GBIF: which name, which key, which season
+- Moved genera: a name that is a synonym (Gulosus aristotelis, Corvus monedula, Eudromias morinellus) can give a key with no records at all, and the bird looks absent. Rule: take the accepted key from
+  `species/match`, and list the most recorded keys that no species of the game uses.
+- Kinship: a bird that shares a summer visitor's groups is gone with it. One that stays the winter needs a winter host (robin with the tits), or a winter part of its own (`Winterers`).
+- Compare shares of all bird records there and then, not counts; feeder counts in January and hidden records (gyrfalcon) still bend them: a factor of three is noise.
+- Before a bird is put somewhere new, look whether its model is in the dress of that season (red-throated diver in winter: the great northern diver's model, smaller).
+- **Listen to the web build's own output, not only to the log.** The birds were "played" by every log line and test, but Unity's web player runs a directional (3D) source at pitch × clip rate / 44100: clips of
+  22,050 Hz sang an octave low at half speed and were cut in the middle. Engine, wind and tyres (2D) are right. Rule: a clip for a 3D source says 44,100 Hz and carries its own rate in `AudioSource.pitch`
+  (`BirdChoir`); for a new sound tap the page's AudioContext, record it and compare the spectrogram with the source.
+- **Silence is not yet a fault, and not yet proof either.** Before "fixing" a quiet place count what should be heard there (rate × area × range) and let the game log the same numbers.
+- **Two clocks drift apart when frames get long.** The traffic took at most 0.05 s a frame, the lights ran on the real clock: at 10 frames a second 41 of 50 greens came with a car still coming out of the one lane into the other way's green, though an hour of
+  simulation at a steady step had none. Rule: what must agree with a real clock takes the whole frame, in steps; try such a thing in a slow browser too.
+- **Most Norwegian fields are not in OSM.** Round Lena (Toten) and Verdal next to no `farmland` is mapped, round Brumunddal nearly all of it is. Look at three places in the data (`farm1-runs/survey`: counts and a drawn map) before
+  building on a layer; here the register's farm buildings and "open land with no trees and no other name" carry the fields, OSM farmland only sharpens them.
+- **Count how often a rare thing is met before drawing it.** Fields worked at real speeds, each on one day of a month, gave 0.1–0.3 machines per 4 km² at a moment: nobody would have seen one. A count over
+  real tiles by week (`survey/Season.cs`) cost a minute and set the widths, passes and pauses.
+## 2026-12-25 — bird sites: counts are not what one sees
+- The survey said 60 more groups and 160 birds drawn, and the picture from the car showed three ducks: the draw cap went to the nearest birds all round, five of six of them beside or behind the car. Rule: for anything with
+  a cap, look at the picture from the driver's place, and spend the cap on what is in view first.
+- Do not edit a shell script while it runs: bash reads it as it goes, and the job died with a syntax error after its last step. Copy it for the next run.
+- **A made-up queue finds the locks a drive never shows.** An hour of simulated traffic at a roadworks light, on a road cut into two ways and with a side road 36 m behind the line, stood still for good twice: the queue held the junction
+  those coming out needed. Rule: anything that makes traffic wait is tried with a joint and a junction inside the queue, and the test asks that cars still pass at the hour's end, not only how many did.
+- **"No place found" must say why.** The first two test starts had no roadworks and one line in the log. Counting the refusals by reason and listing the places that would do turned guessing into choosing.
+
+## 2026-12-25 — "waterfalls in the air": the thing named was not the thing seen
+- The report said waterfalls, and the first reading of the code found faults in the waterfall strips. A film of the drive showed streams: 94 % of the stream points within 300 m stood more than 0.5 m over the ground, in a valley with
+  two mapped waterfalls. Rule: look at the place in the running game before choosing which code is at fault.
+- A height taken from one terrain (coarse tile) was drawn on another (1 m tile, and a ring's long triangles far off). Any mesh that lies on the ground needs the drawn ground, at draw time.
+- The survey said 0 in the air while the first pictures showed water and boulders in the sky: it checked the CPU twin, not the shader. A global (`_ClipView`) was overwritten by the far terrain's own clipmap. A survey of something the graphics card
+  works out must read back the card's own numbers (`PreviewFalls.GpuCheck`), and the pictures are looked at before the numbers are believed.
+- "I saw no holes" came from films at half a second a picture; twelve pictures from one place, with the change on and off, showed slits of sky at once. To compare two versions: the same camera, the same moment, only the switch changed.
+- A saving in one pass must be looked at in the picture too: a cheaper shadow pass gave shadows that are not there, twice.
+- Graphics card milliseconds from its load are worth nothing unless its clock is written down with them: on a busy PC the clock drops and every build looks dearer.

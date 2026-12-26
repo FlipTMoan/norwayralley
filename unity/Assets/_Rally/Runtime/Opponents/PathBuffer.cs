@@ -30,6 +30,10 @@ namespace Rally.Opponents
         public Func<float2, float> HalfAt;
         /// <summary>The surface at a world xz (the drawn road); null, or not a road surface: the stage line's own.</summary>
         public Func<float2, Surface> SurfaceAt;
+        /// <summary>Where a lane is closed ahead (roadworks): the road's middle moves <paramref name="shift"/> m to the right of the tangent, its
+        /// <paramref name="half"/> width shrinks and <paramref name="speed"/> caps the profile (m/s); false where the road is open.</summary>
+        public delegate bool Narrowing(float2 centre, float2 tangent, ref float half, out float shift, out float speed);
+        public Narrowing Narrow;
         public CarSpec Spec;
         public Tyres Tyres;
         public WinterRoad Winter;
@@ -233,7 +237,7 @@ namespace Rally.Opponents
             float t = j > i ? math.saturate(f - i) : 0f;
             var ta = Tangent(i); var tb = Tangent(j);
             var tan = math.normalizesafe(math.lerp(ta, tb, t), ta);
-            return new PathPoint
+            var at = new PathPoint
             {
                 S = s,
                 Line = math.lerp(LinePoint(i), LinePoint(j), t),
@@ -249,6 +253,16 @@ namespace Rally.Opponents
                 Grade = j > i ? (RoadY(j) - RoadY(i)) / Step : 0f,
                 Stretch = j > i ? math.max(0.2f, math.distance(LinePoint(i), LinePoint(j)) / Step) : 1f,
             };
+            if (Narrow != null && Narrow(at.Centre, tan, ref at.Half, out float shift, out float speed))
+            {
+                var right = new float2(tan.y, -tan.x);
+                float lim = math.max(0f, at.Half - CarHalf - Margin);
+                at.Centre += right * shift;
+                at.Offset = math.clamp(at.Offset - shift, -lim, lim);
+                at.Line = at.Centre + right * at.Offset;
+                at.Speed = math.min(at.Speed, speed);
+            }
+            return at;
         }
 
         /// <summary>The speed the profile allows at <paramref name="s"/> (m/s).</summary>
@@ -256,7 +270,8 @@ namespace Rally.Opponents
         {
             float f = s / Step;
             int i = Clamp((int)math.floor(f)), j = Clamp(i + 1);
-            return math.lerp(vMax[R(i)], vMax[R(j)], j > i ? math.saturate(f - i) : 0f);
+            float v = math.lerp(vMax[R(i)], vMax[R(j)], j > i ? math.saturate(f - i) : 0f), half = 0f;
+            return Narrow != null && Narrow(Centre(i), Tangent(i), ref half, out _, out float speed) ? math.min(v, speed) : v;
         }
 
         /// <summary>

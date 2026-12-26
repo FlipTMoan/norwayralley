@@ -233,7 +233,7 @@ namespace Rally.World
         }
     }
 
-    /// <summary>The waterfalls' mesh for Rally/Waterfall: strips draped down the ground profile and mist cards at their feet.</summary>
+    /// <summary>The waterfalls' mesh for Rally/Waterfall: strips along the streams and mist cards at their feet.</summary>
     public sealed class WaterfallMesh
     {
         readonly List<Vector3> pos = new List<Vector3>();
@@ -241,44 +241,56 @@ namespace Rally.World
         readonly List<Vector4> uv = new List<Vector4>();
         readonly List<int> idx = new List<int>();
         public int Vertices => pos.Count;
+        /// <summary>The points (tile-local) and their UV0, for the tests and the survey.</summary>
+        public IReadOnlyList<Vector3> Positions => pos;
+        public IReadOnlyList<Vector4> Uvs => uv;
         public void Clear() { pos.Clear(); nrm.Clear(); uv.Clear(); idx.Clear(); }
 
-        /// <summary>A strip along <paramref name="line"/> (top first), <paramref name="width"/> m wide across <paramref name="across"/>; UV0 = (across 0..1, metres along, 0, seed).</summary>
-        public void Strip(List<float3> line, float3 across, float width, float seed)
+        public const int Columns = 5;
+
+        /// <summary>
+        /// A strip along <paramref name="line"/> (top first), <see cref="Columns"/> points across, from <paramref name="top"/> m wide at its lip to <paramref name="foot"/> m;
+        /// UV0 = (across 0..1, metres along, 0, seed). Rally/Waterfall lays every point on the drawn ground; the heights here are for the bounds and the tests.
+        /// </summary>
+        public void Strip(List<float3> line, float top, float foot, float seed, System.Func<float2, float> ground)
         {
             float along = 0;
-            int i0 = pos.Count;
-            for (int i = 0; i < line.Count; i++)
+            int i0 = pos.Count, n = line.Count;
+            for (int i = 0; i < n; i++)
             {
                 if (i > 0) along += math.distance(line[i - 1], line[i]);
-                float3 t = i < line.Count - 1 ? line[i + 1] - line[i] : line[i] - line[i - 1];
-                var n = math.normalizesafe(math.cross(across, t));
-                if (n.y < 0) n = -n;
-                pos.Add(line[i] - across * width * 0.5f); pos.Add(line[i] + across * width * 0.5f);
-                nrm.Add(n); nrm.Add(n);
-                uv.Add(new Vector4(0, along, 0, seed)); uv.Add(new Vector4(1, along, 0, seed));
-                if (i > 0)
+                float2 d = math.normalizesafe(line[math.min(i + 2, n - 1)].xz - line[math.max(i - 2, 0)].xz, new float2(0, 1)), side = new float2(d.y, -d.x);
+                float w = math.lerp(top, foot, i / math.max(1f, n - 1f));
+                for (int c = 0; c < Columns; c++)
                 {
-                    int a = i0 + (i - 1) * 2;
-                    idx.Add(a); idx.Add(a + 2); idx.Add(a + 3); idx.Add(a); idx.Add(a + 3); idx.Add(a + 1);
-                    idx.Add(a); idx.Add(a + 3); idx.Add(a + 2); idx.Add(a); idx.Add(a + 1); idx.Add(a + 3);   // both faces
+                    float u = c / (Columns - 1f);
+                    float2 q = line[i].xz + side * (u - 0.5f) * w;
+                    pos.Add(new Vector3(q.x, ground(q), q.y)); nrm.Add(Vector3.up);
+                    uv.Add(new Vector4(u, along, 0, seed));
+                }
+                if (i == 0) continue;
+                for (int c = 0; c + 1 < Columns; c++)
+                {
+                    int a = i0 + (i - 1) * Columns + c;
+                    idx.Add(a); idx.Add(a + 1); idx.Add(a + Columns + 1); idx.Add(a); idx.Add(a + Columns + 1); idx.Add(a + Columns);   // (Cull Off: one winding does)
                 }
             }
         }
 
-        /// <summary>Two crossed upright mist cards at <paramref name="foot"/>, <paramref name="size"/> m; UV0 = (u, v, 1, seed).</summary>
+        /// <summary>Three mist cards at <paramref name="foot"/>, <paramref name="size"/> m, turned to the camera by the shader (normal.x: the size); UV0 = (u, v, 1, seed).</summary>
         public void Mist(float3 foot, float size, float seed)
         {
-            for (int k = 0; k < 2; k++)
+            for (int k = 0; k < 3; k++)
             {
-                float a = k * math.PI / 2 + seed * 3f;
-                float3 s = new float3(math.cos(a), 0, math.sin(a)) * size * 0.5f, up = new float3(0, size * 0.8f, 0), down = new float3(0, -size * 0.1f, 0);
+                float a = (k / 3f + seed) * 2 * math.PI, s = size * (1f - 0.2f * k);
+                var p = foot + new float3(math.cos(a), 0, math.sin(a)) * size * 0.18f;
                 int i = pos.Count;
-                pos.Add(foot - s + down); pos.Add(foot - s + up); pos.Add(foot + s + up); pos.Add(foot + s + down);
-                for (int j = 0; j < 4; j++) nrm.Add(Vector3.up);
-                uv.Add(new Vector4(0, 0, 1, seed)); uv.Add(new Vector4(0, 1, 1, seed)); uv.Add(new Vector4(1, 1, 1, seed)); uv.Add(new Vector4(1, 0, 1, seed));
+                for (int j = 0; j < 4; j++)
+                {
+                    pos.Add(p); nrm.Add(new Vector3(s, 0, 0));
+                    uv.Add(new Vector4(j == 0 || j == 1 ? 0 : 1, j == 0 || j == 3 ? 0 : 1, 1, math.frac(seed + k * 0.37f)));
+                }
                 idx.Add(i); idx.Add(i + 1); idx.Add(i + 2); idx.Add(i); idx.Add(i + 2); idx.Add(i + 3);
-                idx.Add(i); idx.Add(i + 2); idx.Add(i + 1); idx.Add(i); idx.Add(i + 3); idx.Add(i + 2);
             }
         }
 
@@ -288,6 +300,7 @@ namespace Rally.World
             var m = new Mesh { name = name, indexFormat = pos.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             m.SetVertices(pos); m.SetNormals(nrm); m.SetUVs(0, uv); m.SetTriangles(idx, 0);
             m.RecalculateBounds();
+            var b = m.bounds; b.Expand(new Vector3(40, 120, 40)); m.bounds = b;   // laid on the drawn ground, the mist opened, in the shader
             m.UploadMeshData(true);
             return m;
         }
