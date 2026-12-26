@@ -316,7 +316,7 @@ namespace Rally.Tests.World
                 Run(1f, 60f);
                 Assert.Greater(asked.Count, 2, "a town in May: several species");
                 Assert.That(most, Is.InRange(2, BirdChoir.ChorusVoices)); Assert.Greater(most, BirdChoir.MaxVoices, "a May morning: the chorus");
-                Assert.LessOrEqual(choir.Clips, BirdChoir.MaxClips);
+                Assert.LessOrEqual(choir.Clips, BirdChoir.ChorusClips);
                 foreach (var src in GameObject.Find("birdsong").GetComponentsInChildren<AudioSource>())
                     if (src.clip != null)
                     {

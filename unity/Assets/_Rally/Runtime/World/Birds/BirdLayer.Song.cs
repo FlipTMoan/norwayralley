@@ -61,11 +61,18 @@ namespace Rally.World
                         if (BirdRules.Unit(BirdRules.Hash(g.Seed, 29)) >= more) continue;   // all of them in the dawn chorus only
                         var v = BirdSong.Voice(g.Species);
                         if (v.Range <= 0f || v.Range > UnseenM || (g.Mode != BirdMode.Perched && g.Mode != BirdMode.Ground) || !(placed.Contains(g.Species) || (chorus > 0.3f && v.From > 0)) || !BirdSong.Awake(v.Hours, g, lastTime)) continue;
-                        var p = new Utm33((cell.Cx + (double)g.U) * BirdRules.Cell, (cell.Cy + (double)g.V) * BirdRules.Cell);
-                        float d = (float)math.distance(new double2(p.E, p.N), new double2(here.E, here.N)), y = d < v.Range ? world.Natural(p) : float.NaN;
-                        if (float.IsNaN(y) || world.Wet(p)) continue;
-                        var pos = FloatingOrigin.ToWorld(p, y + 4f);
-                        if ((d = math.distance(pos, ear)) < v.Range) into.Add(new Singer { Species = g.Species, Count = 1, Seed = g.Seed, Pos = pos, Distance = d });
+                        // The thrushes, the robin and their like open the chorus: before the sun they are the strongest, so each has two neighbours singing against it.
+                        int voices = v.Hours == BirdHours.Early && v.From > 0 && chorus > 0.3f ? 3 : 1;
+                        for (int n = 0; n < voices; n++)
+                        {
+                            ulong seed = n == 0 ? g.Seed : BirdRules.Hash(g.Seed, 40UL + (ulong)n);
+                            double u = n == 0 ? g.U : BirdRules.Unit(BirdRules.Hash(seed, 1)), w = n == 0 ? g.V : BirdRules.Unit(BirdRules.Hash(seed, 2));
+                            var p = new Utm33((cell.Cx + u) * BirdRules.Cell, (cell.Cy + w) * BirdRules.Cell);
+                            float d = (float)math.distance(new double2(p.E, p.N), new double2(here.E, here.N)), y = d < v.Range ? world.Natural(p) : float.NaN;
+                            if (float.IsNaN(y) || world.Wet(p)) continue;
+                            var pos = FloatingOrigin.ToWorld(p, y + 4f);
+                            if ((d = math.distance(pos, ear)) < v.Range) into.Add(new Singer { Species = g.Species, Count = 1, Seed = seed, Pos = pos, Distance = d });
+                        }
                     }
                 }
             for (int i = 0; i < EaglesDrawn.Count; i++)
