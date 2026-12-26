@@ -1,7 +1,6 @@
 // The lamps of the garage cars (Vehicle/CarLamps), one mesh and one draw a car: the lenses lie on the model's own surface (cut at the lamp
-// table), a glow stands before each lamp and a red shine on the road behind. Added light, depth-tested, no textures; a red lens also covers what is under it
-// (the Volvo's are white on the model). Three kinds of vertices
-// (TEXCOORD0.x): 0 a lens (TEXCOORD1.xy −1..1 across it), 1 a glow (at the lamp's middle; TEXCOORD1 = its corner and the lens's half size),
+// table), a glow stands before each lamp and a red shine on the road behind. Added light, depth-tested, no textures; a red lens also covers what is under it.
+// Three kinds of vertices (TEXCOORD0.x): 0 a lens (TEXCOORD1.xy −1..1 across it), 1 a glow (at the lamp's middle; TEXCOORD1 = its corner and the lens's half size),
 // 2 the shine (TEXCOORD1.xy −1..1). TEXCOORD0.y the lamp (CarLampPart: 1 head, 2 tail and brake, 3 brake, 4 reversing), .z its side
 // (−1 left, 1 right), .w how round the lens is (0 a rectangle … 1 an ellipse). NORMAL = where the lamp points.
 // _CarLampRear = (tail lamps, brake, reversing, how dark it is 0..1), _CarLampFront = (left and right head lamp, shine on the road 0..1, mist 0..1);
