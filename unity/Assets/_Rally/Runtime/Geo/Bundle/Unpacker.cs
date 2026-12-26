@@ -38,6 +38,11 @@ namespace Rally.Geo
         static int nextId = 1, nextCell = 1, answered, failed;
         static double workerMs;
 
+        /// <summary>
+        /// False on phones (GameController.PhoneBudget): a second thread of JavaScript has memory of its own, 82 MB at phone size on 26 Dec 2026 and no smoother drive there; <c>&amp;worker=1</c> tries it.
+        /// </summary>
+        public static bool Wanted = true;
+
         /// <summary>A worker is there and answers.</summary>
         public static bool On => on ??= Begin();
 
@@ -48,8 +53,9 @@ namespace Rally.Geo
         {
             if (port == null) port = WebPort();
             if (port == null) return false;
-            bool ok = !BrowserDom.UrlParams().Contains("worker=0") && port.Start();
-            RallyLog.Info(ok ? "unpack: in a background worker" : "unpack: no background worker here, unpacked by the game");
+            string q = BrowserDom.UrlParams();
+            bool ok = !q.Contains("worker=0") && (Wanted || q.Contains("worker=1")) && port.Start();
+            RallyLog.Info(ok ? "unpack: in a background worker" : Wanted ? "unpack: no background worker here, unpacked by the game" : "unpack: by the game, to spare a phone's memory");
             return ok;
         }
 

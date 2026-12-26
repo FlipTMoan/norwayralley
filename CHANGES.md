@@ -70,10 +70,11 @@ Not published yet.
 
 ## 2026-12-26 — Unity: the map data is unpacked in the background
 
-Not published yet. Not measured yet.
+Not published yet.
 
 - Owner: "Do 1. Threaded unpacking". Terrain tiles with their detail, the fine ground by the road and the map layers are unpacked by a Web Worker (`lib/unpack.js`, `Geo/Bundle/Unpacker`), not by the thread that draws. The heights are
   the same to the last bit (40 tiles, 2.6 million heights). Where a worker cannot run, fails or falls silent the game does it as before; `&worker=0` turns it off, `&probe` logs a checksum per tile.
+- **Phones** unpack in the game as before: the worker took 82 MB more at phone size and the drive was no smoother for it (`&worker=1` tries it). On PCs it uses its memory again instead of leaving it lying about.
 
 ## 2026-12-26 — Unity: no trees through bridges
 
