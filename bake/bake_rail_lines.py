@@ -46,6 +46,7 @@ def sv(n, o): n = int(n); uv(n * 2 if n >= 0 else -n * 2 - 1, o)
 ACCEL, FAST, NEAR, DWELL = 0.9, 58.0, 45.0, 0.42     # m/s2, m/s, m/s between stations under 9 km apart, minutes: World/Trains/TrainTable.cs has the same
 HEADWAY, MOST = 1.4, 8              # minutes between two trains one after the other; half minutes a train may be moved to keep it
 LATE = 30                           # half minutes it may wait for other ones in all
+WORST = 13                          # minutes a train may be off the timetable at a stop (owner: "approximate"); two trains meet rather than this
 SECONDS = 800                       # how long dispatch looks for a better plan
 
 
@@ -98,7 +99,7 @@ def timeline(hops, waits):
     return r
 
 
-def dispatch(trips, ways, hops, places, hidden, short, seed=7):
+def dispatch(trips, ways, hops, places, hidden, short, seed=7, start=None, seconds=SECONDS):
     """
     trips [(pattern, start, days)]; ways {pattern: [(link, direction, hop, from, to)]} metres into the hop; hops {pattern: [(leave, minutes, metres)]}; places {pattern: [(hop, metres)]}
     where a train can wait: its stations (0 m into the hop) and passing loops. -> per trip (half minutes moved, ((hop, metres, half minutes), ...)). The timetable's whole minutes
@@ -107,7 +108,9 @@ def dispatch(trips, ways, hops, places, hidden, short, seed=7):
     short link (short: a platform's track, a switch) only one at a time. What is hidden in a tunnel counts a fifth. A search: every
     train takes its best plan against all others, round after round; two that stay in each other's way weigh more every round, so that some other train gives way.
     """
-    rnd = random.Random(seed); occ = collections.defaultdict(list); plan = [(0, ()) for _ in trips]; weight = {}; now_ = [None] * len(trips)
+    def off(i, d, waits):
+        h = hops[trips[i][0]]; return max(abs(d / 2 + end - (leave + mins)) for (go, end, mid), (leave, mins, _) in zip(timeline(h, waits), h))
+    rnd = random.Random(seed); occ = collections.defaultdict(list); plan = [(d, w) if off(i, d, w) <= WORST else (0, ()) for i, (d, w) in enumerate(start)] if start else [(0, ()) for _ in trips]; weight = {}; now_ = [None] * len(trips)
     def times(i, d, waits):
         p, t, m = trips[i]; t += d / 2; r = []; line = timeline(hops[p], waits); was = -1
         for l, f, h, x0, x1 in ways[p]:
@@ -163,10 +166,10 @@ def dispatch(trips, ways, hops, places, hidden, short, seed=7):
                             if sum(new.values()) <= late_most: tries.add((d, flat(new)))
             for d2, w2 in sorted(tries):
                 n = clashes(i, d2, w2, best[0] - 1e-9)
-                if n < best[0] - 1e-9: best = (n, (d2, w2))
+                if n < best[0] - 1e-9 and off(i, d2, w2) <= WORST: best = (n, (d2, w2))
         plan[i] = best[1]; put(i, True)
-    reach, late_most = MOST, LATE; start = time.time(); keep = None; turn = 0
-    while time.time() - start < SECONDS:
+    reach, late_most = MOST, LATE; begun = time.time(); keep = None; turn = 0
+    while time.time() - begun < seconds:
         order = list(range(len(trips))); rnd.shuffle(order); reach, late_most = (MOST, LATE) if turn < 15 else (MOST * 2, LATE + 14)   # the last few: a little more
         for i in order: better(i)
         left = set(); total = 0
@@ -176,7 +179,7 @@ def dispatch(trips, ways, hops, places, hidden, short, seed=7):
                 if v == 1: left.add(i)
                 if i < j: weight[(i, j)] = weight.get((i, j), 1) + 0.35
         if keep is None or total < keep[0]: keep = (total, list(plan), len(left))
-        if turn < 3 or turn % 10 == 0: print(f"dispatch {turn}: {len(left)} trains meet another in the open, {total:.1f} meetings (hidden ones a fifth), {time.time() - start:.0f} s", flush=True)
+        if turn < 3 or turn % 10 == 0: print(f"dispatch {turn}: {len(left)} trains meet another in the open, {total:.1f} meetings (hidden ones a fifth), {time.time() - begun:.0f} s", flush=True)
         turn += 1
         if not left: break
     print(f"dispatch: kept {keep[2]} trains, {keep[0]:.1f} meetings, after {turn} rounds")
