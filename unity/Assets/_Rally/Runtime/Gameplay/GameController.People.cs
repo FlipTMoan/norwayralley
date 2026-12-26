@@ -273,7 +273,7 @@ namespace Rally.Gameplay
                 float2 along = CarSim.Forward(b.Yaw);
                 if (math.abs(math.dot(d, along)) < b.HalfLength + 0.5f && math.abs(d.x * along.y - d.y * along.x) < b.HalfWidth + 0.5f) return false;
             }
-            return world.WaterAt(PersonToWorld(p)).Depth <= 0.05f && (parked == null || !parked.StandsAt(p, 0.5f, 0.4f, false));
+            return world.WaterAt(PersonToWorld(p)).Depth <= 0.05f && (parked == null || !parked.StandsAt(p, 0.5f, 0.4f));
         }
 
         /// <summary>What he stands or lies on: the road as the car has it; past the road's shoulder the terrain as it is drawn, which lies up to 0.3 m under the car's ground there.</summary>

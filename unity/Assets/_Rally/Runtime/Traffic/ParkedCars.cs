@@ -258,12 +258,13 @@ namespace Rally.Traffic
             for (int b = 0; b < bins.Length; b++) { if (n + bins[b] > scene.Cap) { reach = draw * b / bins.Length; break; } n += bins[b]; }
             Reach = reach;
             if (Still.Length < scene.Cap) Still = new StillCar[scene.Cap];
-            Count = 0;
+            Count = 0; beside.Clear();
             foreach (var c in cells.Values)
             {
-                if (RectDistance(c.Key, eye) >= reach) continue;
+                if (RectDistance(c.Key, eye) >= math.max(reach, BesideM)) continue;
                 foreach (var k in c.Cars)
                 {
+                    if (k.Stands && (k.Spot.Kind == ParkedKind.Street || k.Spot.Kind == ParkedKind.Gate) && math.distancesq(k.Spot.P, eye) < BesideM * BesideM) beside.Add(k.Spot);
                     if (!k.Stands || math.distancesq(k.Spot.P, eye) >= reach * reach || Count >= scene.Cap) continue;
                     // Snow stays on a car that has stood; some have been brushed off or driven today.
                     float snow = SnowCover.CoverFromParams(scene.Snow, k.Y) * math.saturate(0.2f + 1.2f * VehicleSheet.Draw(k.Spot.Seed, 10));
@@ -287,8 +288,8 @@ namespace Rally.Traffic
 
         // ---- what others ask -------------------------------------------------------------------------------------------
 
-        /// <summary>A point is over a parked car, or within so many metres before or behind it and beside it (under 5); <paramref name="road"/>: only those beside a road.</summary>
-        public bool StandsAt(double2 p, float along, float across, bool road)
+        /// <summary>A point is over a parked car, or within so many metres before or behind it and beside it (under 5).</summary>
+        public bool StandsAt(double2 p, float along, float across)
         {
             int2 a = ParkedPlanner.CellOf(p - 8), b = ParkedPlanner.CellOf(p + 8);
             for (int y = a.y; y <= b.y; y++)
@@ -298,12 +299,26 @@ namespace Rally.Traffic
                     for (int i = 0; i < c.Cars.Length; i++)
                     {
                         ref var k = ref c.Cars[i];
-                        if (!k.Out || k.Bad || road && k.Spot.Kind != ParkedKind.Street && k.Spot.Kind != ParkedKind.Gate) continue;
-                        var d = p - k.Spot.P; if (math.lengthsq(d) > 100) continue;
-                        var f = k.Spot.Forward; var t = k.Spot.Vehicle;
-                        if (math.abs(math.dot(d, f)) < t.Length * 0.5f + along && math.abs(d.x * f.y - d.y * f.x) < t.Width * 0.5f + across) return true;
+                        if (k.Out && !k.Bad && Over(k.Spot, p, along, across)) return true;
                     }
                 }
+            return false;
+        }
+
+        static bool Over(in ParkedSpot s, double2 p, float along, float across)
+        {
+            var d = p - s.P; if (math.lengthsq(d) > 100) return false;
+            var f = s.Forward; var t = s.Vehicle;
+            return math.abs(math.dot(d, f)) < t.Length * 0.5f + along && math.abs(d.x * f.y - d.y * f.x) < t.Width * 0.5f + across;
+        }
+
+        /// <summary>The cars standing beside a road within <see cref="BesideM"/> m of the camera (renewed with the drawn list): the few LEARNER's look-ahead asks about, many times a frame.</summary>
+        readonly List<ParkedSpot> beside = new List<ParkedSpot>();
+        const double BesideM = 90;
+        public int Beside => beside.Count;
+        public bool BesideAt(double2 p, float along, float across)
+        {
+            foreach (var s in beside) if (Over(s, p, along, across)) return true;
             return false;
         }
 

@@ -63,7 +63,7 @@ namespace Rally.Gameplay
         {
             if (car == null) return;
             bool solid = parked != null && !gpsOn;
-            car.Guide.Avoid = people.Count > 0 || solid ? guideAvoid ??= GuideAvoids : null;
+            car.Guide.Avoid = people.Count > 0 || solid && parked.Beside > 0 ? guideAvoid ??= GuideAvoids : null;
             if (!solid) return;
             ref var s = ref car.State;
             var me = FloatingOrigin.ToUtm(s.Pos); var fwd = CarSim.Forward(s.Yaw);
@@ -97,7 +97,7 @@ namespace Rally.Gameplay
             if (people.Count > 0 && AvoidPeople(xz)) return true;
             if (parked == null || gpsOn) return false;
             var u = FloatingOrigin.ToUtm(xz);
-            return parked.StandsAt(new double2(u.E, u.N), 2.5f, 0.2f, true);
+            return parked.BesideAt(new double2(u.E, u.N), 2.5f, 0.2f);
         }
 
         void DisposeParkedCars()

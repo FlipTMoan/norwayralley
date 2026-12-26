@@ -200,7 +200,7 @@ namespace Rally.Tests.Traffic
             for (int i = 0; i < 5; i++) p.Contacts(me, c.Y, 10f + i * 0.02f, (a, depth) => { pushes++; n = a; Assert.Greater(depth, 0f); }, (a, closing, type) => { hits++; speed = closing; });
             Assert.AreEqual(1, hits); Assert.AreEqual(5, pushes); Assert.AreEqual(10f, speed, 0.01f); Assert.Less(math.dot(n, f), -0.99, "back the way it came");
             p.Contacts(me, c.Y + 6f, 20f, (a, d) => Assert.Fail("on a bridge over it"), (a, b, d) => Assert.Fail());
-            Assert.IsTrue(p.StandsAt(c.Spot.P, 0f, 0f, false)); Assert.IsFalse(p.StandsAt(c.Spot.P + f * 40, 0f, 0f, true));
+            Assert.IsTrue(p.StandsAt(c.Spot.P, 0f, 0f)); Assert.IsFalse(p.BesideAt(O - 500, 0f, 0f));
         }
 
         [Test]
