@@ -27,7 +27,7 @@ namespace Rally.World
         {
             var set = distant ? far : near;
             if (set[(int)kind] != null) return set[(int)kind];
-            var x = OutsideSound.Noise(kind, Rate, distant ? 3.1f : 2.6f, distant, distant ? 12u : 11u);
+            var x = OutsideSound.Noise(kind, Rate, OutsideSound.Seconds(kind, distant), distant, distant ? 12u : 11u);
             var c = AudioClip.Create(kind + (distant ? "-far" : "-near"), x.Length, 1, Rate, false); c.SetData(x, 0);
             return set[(int)kind] = c;
         }

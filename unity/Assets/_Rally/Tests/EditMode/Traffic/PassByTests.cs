@@ -68,7 +68,7 @@ namespace Rally.Tests.Edit.Traffic
                     l.Add((short)(math.clamp(y * math.sqrt(1f - pan) * 1.4f, -1f, 1f) * 32000)); l.Add((short)(math.clamp(y * math.sqrt(pan) * 1.4f, -1f, 1f) * 32000));
                 }
             }
-            var jn = OutsideSound.Noise(OutsideKind.Jet, 44100, 2.6f, false); var jf = OutsideSound.Noise(OutsideKind.Jet, 44100, 3.1f, true);   // a take-off 450 m over the road at 80 m/s
+            var jn = OutsideSound.Noise(OutsideKind.Jet, 44100, OutsideSound.Seconds(OutsideKind.Jet, false), false); var jf = OutsideSound.Noise(OutsideKind.Jet, 44100, OutsideSound.Seconds(OutsideKind.Jet, true), true);   // a take-off 450 m over the road at 80 m/s
             {
                 float a = 0f, b = 0f, v = 80f, T = 34f;
                 for (int i = 0; i < (int)(T * R); i++)
