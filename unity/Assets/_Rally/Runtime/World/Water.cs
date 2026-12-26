@@ -931,14 +931,17 @@ namespace Rally.World
             var piece = new List<float2>();
             float step = steep ? SlopeStep / 4 : SlopeStep;   // steep: every 4 m, laid on the drawn ground by the shader
             int per = steep ? 4 : 1;
+            var falling = steep ? FallingWater(bodies, lake, path) : null;
+            if (steep && falling == null) return;
             for (int j = 0; j < (lake.SurfH - 1) * per; j++)
             {
                 double y0 = lake.SurfLo.y + j * step;
                 PathsD row = null;
                 for (int i = 0; i < (lake.SurfW - 1) * per; i++)
                 {
-                    if (SteepCell(lake, i / per, j / per) != steep) continue;
-                    if (steep && bodies.Falls.Count > 0 && WaterBodies.InFall(bodies.Falls, lake.SurfLo + new float2(i / per + 0.5f, j / per + 0.5f) * SlopeStep, SlopeStep * 0.6f)) continue;   // a named fall's own water (World/Nature); the pool at its foot stays
+                    if (steep ? !falling[j / per * (lake.SurfW - 1) + i / per] : SteepCell(lake, i, j)) continue;
+                    // A named fall's bed (World/Nature) with more than 3 m of drop in it: no flat square of river over the falling water (Vøringsfossen's ledge). The pool at its foot stays.
+                    if (!steep && bodies.Falls.Count > 0 && Drop(lake, i, j) > 3f && WaterBodies.InFall(bodies.Falls, lake.SurfLo + new float2(i + 0.5f, j + 0.5f) * SlopeStep, SlopeStep * 0.6f)) continue;
                     if (row == null) row = Clipper.RectClip(new RectD(lake.SurfLo.x, y0, lake.SurfLo.x + (lake.SurfW - 1) * SlopeStep, y0 + step), path);
                     if (row.Count == 0) break;
                     double x0 = lake.SurfLo.x + i * step;
@@ -969,11 +972,66 @@ namespace Rally.World
         /// A <see cref="SlopeStep"/> cell of a sloped river falling more than 24°: no surface but falling water (Låtefossen's river area lay over its falls as
         /// green plates, metres over the rock, 2026-12-25). Drawn with the streams, on the ground and white.
         /// </summary>
-        static bool SteepCell(WaterBodies.Lake lake, int i, int j)
+        static bool SteepCell(WaterBodies.Lake lake, int i, int j) => Drop(lake, i, j) > 0.45f * SlopeStep;
+        static float Drop(WaterBodies.Lake lake, int i, int j)
         {
             int k = j * lake.SurfW + i;
             float a = lake.Surface[k], b = lake.Surface[k + 1], c = lake.Surface[k + lake.SurfW], d = lake.Surface[k + lake.SurfW + 1];
-            return math.max(math.max(a, b), math.max(c, d)) - math.min(math.min(a, b), math.min(c, d)) > 0.45f * SlopeStep;
+            return math.max(math.max(a, b), math.max(c, d)) - math.min(math.min(a, b), math.min(c, d));
+        }
+
+        /// <summary>
+        /// The <see cref="SteepCell"/>s of a sloped river that are falling water (row-major, SurfW − 1 a row; null: none). The map's outline also laps up the rock beside the river, and is
+        /// wider than a named fall (Vøringsfossen: pale triangles on the gorge's wall, 2026-12-26). So: water comes from above, from the river's calm cells, a ribbon that ends here or
+        /// the next tile, down through steep cells; a steep cell nothing runs into is the bank. And a named fall (World/Nature) draws the steep cells joined to its bed, to <see cref="NatureSites.SameFallM"/>.
+        /// </summary>
+        static bool[] FallingWater(WaterBodies bodies, WaterBodies.Lake lake, PathD path)
+        {
+            int w = lake.SurfW - 1, h = lake.SurfH - 1;
+            bool any = false;
+            for (int j = 0; j < h && !any; j++) for (int i = 0; i < w && !any; i++) any = SteepCell(lake, i, j);
+            if (!any) return null;
+            var steep = new bool[w * h]; var falling = new bool[w * h];
+            var todo = new Queue<int2>();
+            float2 Mid(int i, int j) => lake.SurfLo + new float2(i + 0.5f, j + 0.5f) * SlopeStep;
+            float Mean(int i, int j) { int k = j * lake.SurfW + i; return (lake.Surface[k] + lake.Surface[k + 1] + lake.Surface[k + lake.SurfW] + lake.Surface[k + lake.SurfW + 1]) / 4; }
+            for (int j = 0; j < h; j++)
+            {
+                double y0 = lake.SurfLo.y + j * SlopeStep;
+                var row = Clipper.RectClip(new RectD(lake.SurfLo.x, y0, lake.SurfLo.x + w * SlopeStep, y0 + SlopeStep), path);
+                if (row.Count == 0) continue;
+                for (int i = 0; i < w; i++)
+                {
+                    double x0 = lake.SurfLo.x + i * SlopeStep;
+                    if (Clipper.RectClip(new RectD(x0, y0, x0 + SlopeStep, y0 + SlopeStep), row).Count == 0) continue;
+                    if (!SteepCell(lake, i, j)) { todo.Enqueue(new int2(i, j)); continue; }
+                    steep[j * w + i] = true;
+                    bool fed = x0 <= 0 || y0 <= 0 || x0 + SlopeStep >= TileScheduler.CoarseSize || y0 + SlopeStep >= TileScheduler.CoarseSize;
+                    for (int k = 0; k < bodies.Rivers.Count && !fed; k++)
+                        foreach (var p in bodies.Rivers[k].Points) if (math.cmax(math.abs(p - Mid(i, j))) <= SlopeStep * 1.5f) { fed = true; break; }
+                    if (fed) { falling[j * w + i] = true; todo.Enqueue(new int2(i, j)); }
+                }
+            }
+            Spread(falling, (from, to) => Mean(to.x, to.y) <= Mean(from.x, from.y) + 1f);
+            if (bodies.Falls.Count == 0) return falling;
+            var named = new bool[w * h];
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
+                    if (steep[j * w + i] && WaterBodies.InFall(bodies.Falls, Mid(i, j), SlopeStep * 0.6f)) { named[j * w + i] = true; todo.Enqueue(new int2(i, j)); }
+            Spread(named, (from, to) => WaterBodies.InFall(bodies.Falls, Mid(to.x, to.y), NatureSites.SameFallM));
+            for (int k = 0; k < named.Length; k++) falling[k] &= !named[k];
+            return falling;
+
+            void Spread(bool[] into, Func<int2, int2, bool> runs)
+            {
+                while (todo.Count > 0)
+                {
+                    var c = todo.Dequeue();
+                    for (int j = math.max(0, c.y - 1); j <= math.min(h - 1, c.y + 1); j++)
+                        for (int i = math.max(0, c.x - 1); i <= math.min(w - 1, c.x + 1); i++)
+                            if (steep[j * w + i] && !into[j * w + i] && runs(c, new int2(i, j))) { into[j * w + i] = true; todo.Enqueue(new int2(i, j)); }
+                }
+            }
         }
 
         static Mesh ToMesh(List<Vertex> verts, List<int> idx, string name)

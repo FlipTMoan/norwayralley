@@ -61,6 +61,23 @@ namespace Rally.Opponents
             return pick;
         }
 
+        /// <summary>
+        /// The field for a skill: on HARD the fast cars of the same draw and the fastest on pole (owner 2026-12-26: HARD is not to be held back). A pickup in front held the
+        /// whole field on a narrow road, where nobody can pass. EASY and NORMAL: <see cref="Pick(ulong,int)"/> as it is.
+        /// </summary>
+        public static int[] Pick(ulong seed, int n, Skill skill)
+        {
+            if (skill != Skill.Hard) return Pick(seed, n);
+            var all = Pick(seed, All.Length);
+            float Top(int i) => SpeedProfile.TopSpeed(CarSpec.For(All[i].Car));
+            var order = System.Linq.Enumerable.ToList(System.Linq.Enumerable.OrderByDescending(all, i => Top(i) >= FastCar ? 1 : 0));   // stable: the draw's order within each group
+            var pick = order.GetRange(0, math.clamp(n, 0, order.Count));
+            return System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OrderByDescending(pick, i => Top(i) * (0.9f + 0.1f * All[i].Pace)));
+        }
+
+        /// <summary>A car this fast (m/s, 190 km/h) races on HARD before the slower ones.</summary>
+        public const float FastCar = 190f / 3.6f;
+
         static ulong Next(ref ulong x)
         {
             ulong z = x += 0x9E3779B97F4A7C15ul;
@@ -69,12 +86,15 @@ namespace Rally.Opponents
             return z ^ (z >> 31);
         }
 
-        /// <summary>The skill's grip-use band (§2.3): EASY 0.80–0.86, NORMAL 0.86–0.93, HARD 0.92–0.97.</summary>
+        /// <summary>The skill's grip-use band (§2.3): EASY 0.80–0.86, NORMAL 0.86–0.93, HARD 1.00–1.06 (0.92–0.97 until 2026-12-26; the axles hold about 1.15).</summary>
         public static float GripUse(Skill skill, float pace)
         {
-            var (lo, hi) = skill switch { Skill.Easy => (0.80f, 0.86f), Skill.Hard => (0.92f, 0.97f), _ => (0.86f, 0.93f) };
+            var (lo, hi) = skill switch { Skill.Easy => (0.80f, 0.86f), Skill.Hard => (1.00f, 1.06f), _ => (0.86f, 0.93f) };
             return math.lerp(lo, hi, math.saturate(pace));
         }
+
+        /// <summary><see cref="PathBuffer.Attack"/> for a skill: only HARD brakes late.</summary>
+        public static float AttackOf(Skill skill) => skill == Skill.Hard ? 1f : 0f;
 
         /// <summary>The link's <c>&amp;skill=easy|normal|hard</c> (NORMAL otherwise).</summary>
         public static Skill ParseSkill(string value) => (value ?? "").ToLowerInvariant() switch

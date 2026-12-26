@@ -87,6 +87,28 @@ namespace Rally.Tests.Edit.Opponents
             return (minGap, me.S > slowS + 10f, touched);
         }
 
+        /// <summary>Owner 26 Dec 2026: "In the hard skill level against opponents, they should not be restricted". No speed limit was ever set, but HARD held back.</summary>
+        [Test]
+        public void HardRacesFastCarsWithTheFastestOnPoleAndStaysOnTheRoad()
+        {
+            for (ulong seed = 1; seed < 40; seed++)
+            {
+                var who = Roster.Pick(seed, 5, Skill.Hard);
+                CollectionAssert.AllItemsAreUnique(who); Assert.AreEqual(5, who.Length);
+                foreach (int i in who) Assert.GreaterOrEqual(SpeedProfile.TopSpeed(CarSpec.For(Roster.All[i].Car)), Roster.FastCar, Roster.All[i].Name);
+                CollectionAssert.AreEqual(Roster.Pick(seed, 5), Roster.Pick(seed, 5, Skill.Normal));
+            }
+            float Time(Skill s) { var r = Real("pass"); var car = Setup(r, CarKind.Carrera, WinterRoad.Bare, Tyres.Summer, Roster.GripUse(s, 0.75f)); car.Path.Attack = Roster.AttackOf(s); car.Place(0f, r.Ground, true); float t = 0f; for (; t < 600f && !car.Finished; t += Dt) car.Step(Dt, r.Ground, r.Route, true, false); Assert.AreEqual(0f, car.OffroadMetres, 0.5f, s.ToString()); return t; }
+            Assert.Less(Time(Skill.Hard), 0.96f * Time(Skill.Normal));
+        }
+
+        [Test]
+        public void ASlowDeviceDoesNotSlowTheField()
+        {
+            float At(float fps) { var road = Synthetic("bends", 3.5f, Rally.Core.Surface.Asphalt); var race = new OpponentRace(road.Route, 7ul, 1, Skill.Hard); race.PlaceGrid(40f, road.Ground, _ => true); for (float t = 0f; t < 20f; t += 1f / fps) race.Frame(1f / fps, road.Ground, road.Route, default, false, _ => true, false); return race.Cars[0].S; }
+            Assert.AreEqual(At(60f), At(12f), 0.04f * At(60f), "metres driven in 20 s");
+        }
+
         [Test]
         public void OnANarrowRoadItFollowsAtAHeadwayAndNeverPasses()
         {
