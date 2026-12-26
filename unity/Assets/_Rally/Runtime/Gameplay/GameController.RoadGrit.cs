@@ -15,7 +15,7 @@ namespace Rally.Gameplay
     /// </summary>
     public sealed partial class GameController
     {
-        static readonly int RoadGritId = Shader.PropertyToID("_RoadGrit");
+        static readonly int RoadGritId = Shader.PropertyToID("_RoadGrit"), RoadRimId = Shader.PropertyToID("_RoadRim");
         /// <summary>Sand and dirt on the roads (link <c>&amp;sand=0</c> off, A/B).</summary>
         public static bool RoadSand = true;
         /// <summary>The last snowfall held so many days back (link, PreviewShots); null: by the weather and RoadGrit.SinceSnow.</summary>
@@ -57,6 +57,8 @@ namespace Rally.Gameplay
             float k = math.saturate(Time.unscaledDeltaTime * 0.7f);
             gritShown = roadWinterSet && gritShown.z == target.z ? math.lerp(gritShown, target, k) : target;
             Shader.SetGlobalVector(RoadGritId, (Vector4)gritShown);
+            // Where the fine terrain is not in (phones; much of the north), the coarse ground is carved some 0.4 m under every road's edge: no ragged rim to see through (RibbonMesh.WholeEdge).
+            Shader.SetGlobalFloat(RoadRimId, world != null && Rally.Roads.RibbonMesh.CloseEnds ? 1f - world.FineCover(FloatingOrigin.ToUtm(p)) : 0f);
         }
 
         /// <summary>The sand under a wheel of the player's car 0..1 (CarController.GritAt).</summary>
