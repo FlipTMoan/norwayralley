@@ -312,14 +312,20 @@ namespace Rally.Roads
             return math.saturate(melt);
         }
 
-        /// <summary>Debug: <c>&amp;wet=0..1</c> in the link holds the road's wetness there (rain look without rain), else null.</summary>
-        public static float? WetFromQuery(string query)
+        /// <summary>Debug: <c>&amp;wet=FILM[,PUDDLES]</c> in the link, each 0..1, holds the road's wetness and its puddles there (rain look without rain; the
+        /// puddles as the film when left out), else null.</summary>
+        public static (float film, float puddles)? WetFromQuery(string query)
         {
             if (string.IsNullOrEmpty(query)) return null;
             foreach (var part in query.TrimStart('?').Split('&'))
-                if (part.StartsWith("wet=", StringComparison.Ordinal)
-                    && float.TryParse(part.Substring(4), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v))
-                    return math.saturate(v);
+            {
+                if (!part.StartsWith("wet=", StringComparison.Ordinal)) continue;
+                var v = part.Substring(4).Split(',');
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                if (!float.TryParse(v[0], System.Globalization.NumberStyles.Float, inv, out var film)) return null;
+                if (v.Length < 2 || !float.TryParse(v[1], System.Globalization.NumberStyles.Float, inv, out var puddles)) puddles = film;
+                return (math.saturate(film), math.saturate(puddles));
+            }
             return null;
         }
     }

@@ -168,7 +168,10 @@ namespace Rally.World
             public VergeKind Mown = VergeKind.Mown, Tall = VergeKind.TallGrass;
             /// <summary>Outer edge of the tall-grass band (m beyond the shoulder edge); fades out over 2 m beyond it.</summary>
             public float TallBand = 6f;
-            /// <summary>Share of the lattice points with grass on them; share of the tall band in flower drifts.</summary>
+            /// <summary>
+            /// Share of the lattice points with grass on them; share of the tall band in flower drifts. Halved on 2026-12-26: with <see cref="ClusterIn"/> about 8 % of
+            /// the band's plants flower in high season (it was half of them: a flower bed, not a verge), in patches, half of that where the grass is doubled near the car.
+            /// </summary>
             public float GrassDensity = 0.95f, FlowerShare = 0.4f;
             public (VergeKind kind, float weight)[] Flowers, Shrubs;
             public float ShrubDensity = 0.3f, ShrubScale = 1f;
@@ -181,23 +184,23 @@ namespace Rally.World
         /// </summary>
         public static readonly Palette[] Palettes =
         {
-            new Palette { Name = "lowland south and east (BN)", FlowerShare = 0.6f, ShrubDensity = 0.3f,
+            new Palette { Name = "lowland south and east (BN)", FlowerShare = 0.3f, ShrubDensity = 0.3f,
                 Flowers = new[] { (VergeKind.CowParsley, 3f), (VergeKind.Lupin, 2f), (VergeKind.LupinPink, 0.3f), (VergeKind.Cranesbill, 1.5f), (VergeKind.Vetch, 1.5f),
                     (VergeKind.RedClover, 1.5f), (VergeKind.Yarrow, 1.5f), (VergeKind.OxeyeDaisy, 1.5f), (VergeKind.Buttercup, 1f), (VergeKind.Fireweed, 0.7f), (VergeKind.Meadowsweet, 0.5f) },
                 Shrubs = new[] { (VergeKind.DogRose, 2f), (VergeKind.Raspberry, 2f), (VergeKind.Hazel, 2f), (VergeKind.Rowan, 1f), (VergeKind.GreyAlder, 1.5f), (VergeKind.BirchSapling, 1f) } },
-            new Palette { Name = "inland valleys and Trøndelag (SB, MB)", FlowerShare = 0.6f, ShrubDensity = 0.32f,
+            new Palette { Name = "inland valleys and Trøndelag (SB, MB)", FlowerShare = 0.3f, ShrubDensity = 0.32f,
                 Flowers = new[] { (VergeKind.Lupin, 3f), (VergeKind.LupinPink, 0.45f), (VergeKind.Fireweed, 2.5f), (VergeKind.CowParsley, 1.5f), (VergeKind.Buttercup, 2f),
                     (VergeKind.RedClover, 1f), (VergeKind.Harebell, 1f), (VergeKind.Yarrow, 1.5f), (VergeKind.RedCampion, 1f) },
                 Shrubs = new[] { (VergeKind.GreyAlder, 2f), (VergeKind.Willow, 2f), (VergeKind.BirchSapling, 2f), (VergeKind.Rowan, 1f), (VergeKind.Juniper, 1.5f), (VergeKind.Raspberry, 1.5f) } },
-            new Palette { Name = "north boreal and the north (NB, north of 65.5° N)", FlowerShare = 0.55f, ShrubDensity = 0.35f, GrassTint = new Color(0.95f, 1.02f, 0.95f),
+            new Palette { Name = "north boreal and the north (NB, north of 65.5° N)", FlowerShare = 0.28f, ShrubDensity = 0.35f, GrassTint = new Color(0.95f, 1.02f, 0.95f),
                 Flowers = new[] { (VergeKind.Fireweed, 3f), (VergeKind.Lupin, 1.5f), (VergeKind.GlobeFlower, 2f), (VergeKind.Cranesbill, 2f), (VergeKind.Wolfsbane, 2f),
                     (VergeKind.Meadowsweet, 1.5f), (VergeKind.Buttercup, 1f) },
                 Shrubs = new[] { (VergeKind.BirchSapling, 3f), (VergeKind.Willow, 3f), (VergeKind.Juniper, 1.5f), (VergeKind.DwarfBirch, 1f) } },
-            new Palette { Name = "oceanic west (O3, O2)", FlowerShare = 0.55f, ShrubDensity = 0.3f, GrassTint = new Color(0.9f, 1.02f, 0.88f),
+            new Palette { Name = "oceanic west (O3, O2)", FlowerShare = 0.28f, ShrubDensity = 0.3f, GrassTint = new Color(0.9f, 1.02f, 0.88f),
                 Flowers = new[] { (VergeKind.Foxglove, 2.5f), (VergeKind.Bracken, 3f), (VergeKind.Heather, 2f), (VergeKind.LadysMantle, 1.5f), (VergeKind.RedCampion, 1.5f),
                     (VergeKind.Buttercup, 1f), (VergeKind.Lupin, 0.5f), (VergeKind.Fireweed, 1f) },
                 Shrubs = new[] { (VergeKind.Juniper, 2f), (VergeKind.Willow, 2f), (VergeKind.Rowan, 2f), (VergeKind.BogMyrtle, 1.5f), (VergeKind.BirchSapling, 1f) } },
-            new Palette { Name = "continental east (C1)", Tall = VergeKind.DryGrass, TallBand = 3.5f, GrassDensity = 0.6f, FlowerShare = 0.3f, ShrubDensity = 0.18f,
+            new Palette { Name = "continental east (C1)", Tall = VergeKind.DryGrass, TallBand = 3.5f, GrassDensity = 0.6f, FlowerShare = 0.2f, ShrubDensity = 0.18f,
                 GrassTint = new Color(1.12f, 1.04f, 0.8f),
                 Flowers = new[] { (VergeKind.Harebell, 2f), (VergeKind.Yarrow, 1.5f), (VergeKind.Fireweed, 0.6f), (VergeKind.Buttercup, 0.5f) },
                 Shrubs = new[] { (VergeKind.Juniper, 4f), (VergeKind.BirchSapling, 0.5f) } },
@@ -314,11 +317,11 @@ namespace Rally.World
         public const float FlowerScale = 0.85f;
 
         /// <summary>
-        /// Height × this per plant (2026-12-10): ±25 % on the tall grass, flowers and alpine tufts so a drift is not one height;
+        /// Height × this per plant (2026-12-10): ±25 % on the tall grass and alpine tufts, flowers × 0.65–1.25 (2026-12-26), so a drift is not one height;
         /// the mown strip and the bushes (which have their own scale) stay 1.
         /// </summary>
         public static float HeightJitter(VergeKind kind, int2 lattice)
-            => IsShrub(kind) || kind == VergeKind.Mown ? 1f : 0.75f + 0.5f * Rand(lattice, 17);
+            => IsShrub(kind) || kind == VergeKind.Mown ? 1f : FloweringWindow(kind).first > 0 ? 0.65f + 0.6f * Rand(lattice, 17) : 0.75f + 0.5f * Rand(lattice, 17);
 
         /// <summary>
         /// The sward's tussocks (2026-12-12, scenery plan Phase E): grass height × 0.72–1.28 by a 2 m noise fixed in UTM, so the
@@ -327,16 +330,17 @@ namespace Rally.World
         public static float Tussock(float2 q) => 0.72f + 0.56f * VNoise(q + 53.1f, 2f);
 
         /// <summary>
-        /// Grass blade colour × this (2026-12-12): yellow-green ↔ blue-green in 8 m patches, ±15 % per plant, about one plant in eight a
+        /// Grass blade colour × this (2026-12-12): yellow-green ↔ blue-green in 8 m patches, ±15 % per plant, about one plant in seven a (one in 25 before mid-July)
         /// straw stem (last year's grass, seed heads) and one in twelve a darker green, so the sward is not one green.
         /// </summary>
-        public static Color BladeTint(int2 lattice, float2 q)
+        public static Color BladeTint(int2 lattice, float2 q, int day = 0)
         {
             float patch = VNoise(q + 17.3f, 8f), r = Rand(lattice, 18);
             // Channels at most 1 (the tint is stored as Color32): the hue moves by taking from the other channels.
-            var c = Color.Lerp(new Color(1.0f, 0.95f, 0.66f), new Color(0.78f, 0.92f, 0.94f), math.smoothstep(0.25f, 0.75f, patch));
+            var c = Color.Lerp(new Color(1.0f, 0.94f, 0.68f), new Color(0.79f, 0.95f, 0.78f), math.smoothstep(0.25f, 0.75f, patch));
             c *= 0.85f + 0.15f * Rand(lattice, 19);
-            return r < 0.12f ? new Color(1.0f, 0.86f, 0.52f) : r < 0.2f ? new Color(0.72f, 0.84f, 0.62f) : c;   // straw stems, a darker green
+            float straw = day > 0 && day < 195 ? 0.04f : 0.14f;   // few before mid-July
+            return r < straw ? new Color(1.0f, 0.86f, 0.60f) : r < straw + 0.08f ? new Color(0.72f, 0.84f, 0.62f) : c;   // straw stems, a darker green
         }
 
         /// <summary>
@@ -345,7 +349,7 @@ namespace Rally.World
         /// <see cref="ClusterOut"/> — groups, not an even spread.
         /// </summary>
         public static float Cluster(float2 q) => 0.7f * VNoise(q + 71.9f, 2f) + 0.3f * VNoise(q + 3.3f, 1f);
-        public const float ClusterIn = 0.4f, ClusterOut = 0.68f, ClusterReach = 1.7f;
+        public const float ClusterIn = 0.5f, ClusterOut = 0.72f, ClusterReach = 1.5f;
 
         public static bool Herb(in VergeSite s, int2 lattice, float2 q, out VergeKind kind, out float scale, out Color tint)
         {
@@ -360,7 +364,7 @@ namespace Rally.World
             float r = Rand(lattice, 11);
             float size = 0.8f + 0.4f * Rand(lattice, 12);
             float shade = 0.9f + 0.2f * Rand(lattice, 13);
-            tint = pal.GrassTint * shade * BladeTint(lattice, q);
+            tint = pal.GrassTint * shade * BladeTint(lattice, q, s.Day);
             if (s.Edge < mown)
             {
                 if (r > density) return false;
@@ -380,7 +384,8 @@ namespace Rally.World
                 if (Flowering(kind, s.Day, s.Northing, s.Height))
                 {
                     scale = size * FlowerScale;
-                    tint = new Color(shade, shade, shade);
+                    float warm = 0.1f * (Rand(lattice, 20) - 0.5f);   // no two plants of a kind the same tone
+                    tint = new Color(shade * (1f + warm), shade, shade * (1f - warm));
                     return true;
                 }
                 // Out of flower: the drift is green leaves and stems among the grass (the tall grass, a little greener).
@@ -402,7 +407,7 @@ namespace Rally.World
             var g = lattice + new int2(0x2000000, 0x2000000);   // another point of the hash: independent of the herb at this index
             if (!Herb(s, g, q, out kind, out scale, out tint)) return false;
             var pal = Palettes[(int)s.Region];
-            if (kind != pal.Mown && kind != pal.Tall && kind != VergeKind.CottonGrass) { kind = pal.Tall; scale = (0.8f + 0.3f * Rand(g, 12)) * Tussock(q); tint = pal.GrassTint * (0.9f + 0.2f * Rand(g, 13)) * BladeTint(g, q); }
+            if (kind != pal.Mown && kind != pal.Tall && kind != VergeKind.CottonGrass) { kind = pal.Tall; scale = (0.8f + 0.3f * Rand(g, 12)) * Tussock(q); tint = pal.GrassTint * (0.9f + 0.2f * Rand(g, 13)) * BladeTint(g, q, s.Day); }
             return true;
         }
 

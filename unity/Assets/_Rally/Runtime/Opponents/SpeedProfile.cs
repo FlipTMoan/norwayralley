@@ -24,6 +24,11 @@ namespace Rally.Opponents
         /// <summary>Below this the line is straight.</summary>
         public const float MinKappa = 1e-4f;
 
+        /// <summary>The same two shares with everything asked of the car (<see cref="PathBuffer.Attack"/> 1).</summary>
+        public const float BrakeAttack = 0.8f, CrestAttack = 0.88f;
+        public static float BrakeUse(float attack) => math.lerp(BrakeShare, BrakeAttack, attack);
+        public static float CrestUse(float attack) => math.lerp(CrestShare, CrestAttack, attack);
+
         static readonly float[] raw = new float[PathBuffer.Capacity];
 
         /// <summary>The car's own top speed (m/s): its real one, or 96 % of the top gear's redline speed when the gearing runs out first.</summary>
@@ -72,10 +77,10 @@ namespace Rally.Opponents
                     int c0 = i - span, c1 = i + span;
                     if (c0 < lo || c1 > hi - 1) continue;
                     double r = ProfileCurvature.Radius(c0 * PathBuffer.Step, path.RoadY(c0), i * PathBuffer.Step, path.RoadY(i), c1 * PathBuffer.Step, path.RoadY(c1));
-                    if (r < 0) v = math.min(v, CrestShare * math.sqrt(CarSim.Gravity * (float)-r));
+                    if (r < 0) v = math.min(v, CrestUse(path.Attack) * math.sqrt(CarSim.Gravity * (float)-r));
                 }
                 path.VLim(i) = math.max(v, 3f);
-                path.BrakeAt(i) = BrakeShare * 21f * brk;
+                path.BrakeAt(i) = BrakeUse(path.Attack) * 21f * brk;
             }
         }
 
