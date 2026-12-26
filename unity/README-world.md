@@ -2848,7 +2848,7 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
 - **Paint**: `TrainSets.OldPaintToo` is the one switch for old and new paint side by side.
 - **Tracks** (`Roads/RailTracks`): a way of OSM that `RailLines.Carries` gets the table's height for its bed (`RibbonMesh.AreaSurfaceY`, still pulled to a road it crosses), a deck with piers over its bridges (no pier on a road)
   and a mouth at its tunnels; sidings, crossovers and dense tiles are drawn when trains use them. Other railways are as before.
-- **Level crossings** (`Roads/LevelCrossings`): put among the tile's signal plants by `PlaceSignals`; the plant is dark until a train comes. A crossing NVDB has registered keeps its own lamps.
+- **Level crossings** (`Roads/LevelCrossings`): put among the tile's signal plants by `PlaceSignals`; the plant is dark until a train comes. NVDB's own plant at 37 of the crossings is left out: it has no stop lines and no red lamp.
 - **Sound** (`Traffic/TrainPass`, `Core/TrainNoise`, through `MoreOutside` to `OutsideChoir`): heard whole with the engine off, faintly beside an idling one. The nearest point of the train sounds; loudness by distance, speed
   and length, dull from afar, the tone falls as it goes by. Electric sets are steel wheels, a Di 4 its engine and rail joints; a crossing's bell rings within 160 m until the barriers are down. To listen: `RALLY_TRAIN_WAV=<file>` with `TrainPassTests`.
 - **Budget**: within 2 % of the frame (0.3 ms of 60 frames a second); not measured yet. `GameController.TrainLimits` by DETAIL RANGE and QUALITY's step (AUTO goes down the same ladder). Far cars are 60–420 triangles, near ones

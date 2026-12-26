@@ -18,7 +18,7 @@ namespace Rally.Roads
     {
         /// <summary>Seconds before the train's front is there: the lamps begin, the barriers start down, they are down. After its end: they start up, they are up, the lamps go out.</summary>
         public const float Warn = 38f, Lower = 31f, Down = 23f, Raise = 1.5f, Up = 7.5f;
-        public const string Use = "Planovergang";
+        public const string Use = "Planovergang", NvdbUse = "Jernbane";
         /// <summary>The nearest rail's middle to the post (m, square to the track), from the carriageway's edge to the post.</summary>
         const double Back = 4.2, Beside = 0.95;
 
@@ -70,7 +70,7 @@ namespace Rally.Roads
             return c;
         }
 
-        /// <summary>A tile's roads and traffic lights are placed: its crossings, their lamps among <paramref name="plants"/>. One NVDB has registered keeps its own.</summary>
+        /// <summary>A tile's roads and traffic lights are placed: its crossings, their lamps among <paramref name="plants"/>. NVDB's own there are left out.</summary>
         public void SetTile(TileKey key, RoadGraph roads, List<TrafficPlant> plants)
         {
             RemoveTile(key);
@@ -88,9 +88,8 @@ namespace Rally.Roads
                 var at = rail.SiteAt[kv.Key];
                 if (!roads.Nearest(new Utm33(at.x, at.y), 9, RoadLayer.Ground, out var hit) || hit.Bridge || hit.Tunnel) continue;
                 var c = Plan(kv.Key, KindOn(rail.SiteKind[kv.Key], roads.KindOf(hit.Id)), kv.Value.nodes, kv.Value.track, hit.Point, hit.Tangent, hit.Half); if (c == null) continue;
-                TrafficPlant own = null; foreach (var p in plants) if (p.Kind == PlantKind.Dark && math.distance(p.Centre, at) < 45) own = p;
-                if (own == null) plants.Add(c.Plant);
-                else { own.Lines.Clear(); own.Lines.AddRange(c.Plant.Lines); c.Plant = own; }   // its lamps, but the traffic stops at these barriers (Hørsandvegen by Hamar: LEARNER drove through them)
+                // NVDB's plant there (37 of the crossings) gives way: it comes without stop lines and its heads have no red lamp to flash (Hørsandvegen by Hamar: LEARNER drove through closed barriers).
+                plants.RemoveAll(p => p.Kind == PlantKind.Dark && p.Use == NvdbUse && math.distance(p.Centre, at) < 45); plants.Add(c.Plant);
                 l.Add(c); bySite[c.Site] = c;
             }
         }
