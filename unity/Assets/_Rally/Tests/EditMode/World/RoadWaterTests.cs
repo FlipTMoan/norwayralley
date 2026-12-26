@@ -47,9 +47,9 @@ namespace Rally.Tests.Edit
             float low = Depth(1f, edge: 1f, kerbed: true, fall: 0.05f, out01: 1f), high = Depth(1f, edge: 1f, kerbed: true, fall: -0.05f, out01: 1f);
             Assert.Greater(low, high + 8f, "a banked road: by the low kerb, none by the high one");
             Assert.Less(high, 0f);
-            for (float noise = 0f; noise <= 0.85f; noise += 0.05f) Assert.Less(Depth(1f, out01: 0f, noise: math.min(noise, 0.85f)), Depth(1f, out01: 0.5f, noise: noise) - 4f, "the middle of the road drains");
+            for (float noise = 0f; noise <= 0.85f; noise += 0.05f) Assert.Less(Depth(1f, out01: 0f, noise: math.min(noise, 0.85f)), Depth(1f, out01: 0.5f, noise: noise) - 3f, "the middle of the road drains");
             Assert.Less(Depth(1f, out01: 0f, noise: 0.85f), 0f, "none on the crown");
-            Assert.Less(Depth(1f, rut: 1f, noise: 0.75f, place: 0f), Depth(1f, rut: 1f, noise: 0.75f) - 8f, "a sound stretch has far fewer than a worn one");
+            Assert.Less(Depth(1f, rut: 1f, noise: 0.75f, place: 0f), Depth(1f, rut: 1f, noise: 0.75f) - 5f, "a sound stretch has far fewer than a worn one");
         }
 
         [Test]
@@ -81,7 +81,7 @@ namespace Rally.Tests.Edit
             {
                 $"return {N(RoadWater.FullMm)} - {N(RoadWater.FullMm - RoadWater.EmptyMm)} * (1 - fill) * (1 - fill)", $"+ {N(RoadWater.RutMm)} * rut *", $"? {N(RoadWater.KerbMm)} : {N(RoadWater.EdgeMm)}) * edge",
                 $"+ {N(RoadWater.LeanMm)} * low * out01", $"* {N(RoadWater.NoiseMm)} - {N(RoadWater.GradeMm)} * smoothstep({N(RoadWater.GradeFrom)}, {N(RoadWater.GradeTo)}, abs(grade))",
-                $"- {N(RoadWater.CrownMm)} * (1 - smoothstep(0, 0.35, out01)) - {N(RoadWater.SoundMm)} * (1 - smoothstep(0.35, 0.65, place))",
+                $"- {N(RoadWater.CrownMm)} * (1 - smoothstep(0, 0.35, out01)) - {N(RoadWater.SoundMm)} * (1 - smoothstep(0.25, 0.6, place))",
             }) StringAssert.Contains(part, body);
         }
     }

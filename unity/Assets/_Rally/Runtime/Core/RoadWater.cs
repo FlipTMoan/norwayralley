@@ -18,7 +18,7 @@ namespace Rally.Core
         public const float RutMm = 7f, KerbMm = 7f, EdgeMm = 3f, LeanMm = 3f, NoiseMm = 36f, FullMm = -9.5f, EmptyMm = -25.5f;
         /// <summary>mm: how much higher the middle of the road stands (a real road's crown; the drawn one is flat across), and how much better a sound stretch
         /// drains than a worn one (a noise over some 55 m: most roads have only a few puddles, some many).</summary>
-        public const float CrownMm = 5f, SoundMm = 9f;
+        public const float CrownMm = 4f, SoundMm = 6f;
         /// <summary>Water runs off along the road from a grade of 1 %; on 4 % and steeper none stands.</summary>
         public const float GradeFrom = 0.01f, GradeTo = 0.04f, GradeMm = 16f;
 
@@ -52,7 +52,7 @@ namespace Rally.Core
             return LevelMm(fill) + RutMm * rut * (1f - 0.5f * math.smoothstep(0.02f, 0.06f, math.abs(fall)))
                  + (kerbed ? KerbMm : EdgeMm) * edge * math.saturate(low + 1f) + LeanMm * low * out01
                  + (noise - 0.5f) * NoiseMm - GradeMm * math.smoothstep(GradeFrom, GradeTo, math.abs(grade))
-                 - CrownMm * (1f - math.smoothstep(0f, 0.35f, out01)) - SoundMm * (1f - math.smoothstep(0.35f, 0.65f, place));
+                 - CrownMm * (1f - math.smoothstep(0f, 0.35f, out01)) - SoundMm * (1f - math.smoothstep(0.25f, 0.6f, place));
         }
     }
 }

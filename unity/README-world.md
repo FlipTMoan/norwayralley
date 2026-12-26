@@ -966,7 +966,7 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
 ### Road shine and puddles (2026-12-26, `tasks/plan_20261226_natural_look.md` R)
 Rally/Road up to then was plain Lambert when dry (no shine at all) and one "wet" value in the rain. Method after furka.alexmichael.net and Strada (looked at, no code or
 textures taken). `_RoadLook.x` (`GameController.RoadLook`, link `&roadlook=0`) switches back to the old look.
-- **Dry**: a roughness per surface (bare aggregate 0.86, wheel tracks 0.82, oil line 0.68, newer patches 0.76, paint 0.68, bitumen seals 0.42, setts 0.66, gravel 0.95), a GGX
+- **Dry**: a roughness per surface (bare aggregate 0.86, wheel tracks 0.80, oil line 0.68, newer patches 0.76, paint 0.68, bitumen seals 0.42, setts 0.66, gravel 0.95), a GGX
   sun highlight (`SunSpec`, F0 0.04; at 0.8 near the CIE road tables' glare at 1° for old asphalt) and the sky by its angle (`SkySpec`, Karis' fit of the split-sum
   table, on the ambient probe). The albedo is unchanged (mean 0.080 linear).
 - **Film**: the wetness of before (`_RoadWeather.x`) still darkens; the film's roughness is 0.24–0.4, its sky the lakes' (`SkyMirror.hlsl`, shared with Rally/Water), and on PCs
@@ -974,8 +974,8 @@ textures taken). `_RoadLook.x` (`GameController.RoadLook`, link `&roadlook=0`) s
   straight edges across the road). A winter road (salted, icy) mirrors the sky only, so its classes read as before.
 - **Puddles**: `Core/RoadWater` — `Fill` by the weather (steady rain fills them in minutes, drizzle partly, 40 min to dry, held in frost, `_RoadWater.x`), `DepthMm` = the water's level over the
   hollows: ruts 7 mm, a kerb's gutter 7 mm, an open edge 3 mm, a noise of 4.3, 1.4 and 0.3 m, the lean of a banked road from the mesh normal (the low side gets the water; roads are
-  otherwise flat across), none in the middle of the road (5 mm: a real road's crown), less from 1 % of grade and none at 4 %, and a noise over 55 m makes a worn stretch
-  with many and a sound one with few (9 mm). The shader's `PuddleMm` is its twin (`RoadWaterTests` compares the numbers). The level sinks, so a puddle dries
+  otherwise flat across), none in the middle of the road (4 mm: a real road's crown; not on gravel), less from 1 % of grade and none at 4 %, and a noise over 55 m makes a worn stretch
+  with many and a sound one with few (6 mm). The shader's `PuddleMm` is its twin (`RoadWaterTests` compares the numbers). The level sinks, so a puddle dries
   from its edge; the road stays damp round it. Open water is level, mirrors the sky, clouds and land (the lakes' `Mirror` march on PCs), with rings of raindrops within 24 m and
   a duller mirror beyond. Gravel: brown. Frost (`_RoadWater.z`): grey ice. A thaw fills them to half. None in tunnels (`inside`), on snow, on the shoulder.
 - **Street lamps** in the wet road at night: `LightLayer.UpdateWetLamps` gives the 8 nearest ahead of the camera (`_WetLamps`); a highlight each (`LampShine`), PCs only.

@@ -242,7 +242,7 @@ Shader "Rally/Road"
                 float low = clamp(fall / 0.03, -1, 1);
                 return -9.5 - 16 * (1 - fill) * (1 - fill) + 7 * rut * (1 - 0.5 * smoothstep(0.02, 0.06, abs(fall)))
                      + (kerb > 0.5 ? 7 : 3) * edge * saturate(low + 1) + 3 * low * out01 + (noise - 0.5) * 36 - 16 * smoothstep(0.01, 0.04, abs(grade))
-                     - 5 * (1 - smoothstep(0, 0.35, out01)) - 9 * (1 - smoothstep(0.35, 0.65, place));
+                     - 4 * (1 - smoothstep(0, 0.35, out01)) - 6 * (1 - smoothstep(0.25, 0.6, place));
             }
 
             // Rings of the raindrops (slopes, world xz): two layers of cells, in each a drop now and then and a ring widening from it.
@@ -437,7 +437,7 @@ Shader "Rally/Road"
                     albedo = lerp(albedo, albedo * 0.55, ravel);
                     macroH = -0.006 * ravel - 0.003 * track;
                     // Bare aggregate is rough; tyres polish it in the wheel tracks, and binder, bitumen seals and paint are smoother still.
-                    float roughA = lerp(lerp(lerp(0.86, 0.82, track), 0.68, oil * 0.6), 0.76, inPatch * (1 - track));
+                    float roughA = lerp(lerp(lerp(0.86, 0.80, track), 0.68, oil * 0.6), 0.76, inPatch * (1 - track));
                     roughA = lerp(roughA, 0.42, Band(pd, 0.05) * inPatch * 0.8 * near);
                     // Age of this 40 m stretch of the way (seeded on its S): old asphalt greyer and cracked, new asphalt dark and whole.
                     float age = saturate(Hash12(float2(floor(along / 40), round(i.halfW * 4) + 0.5)) * 1.35 - 0.2);
@@ -587,7 +587,7 @@ Shader "Rally/Road"
                     float rut = plain || setts ? 0 : 1 - smoothstep(0.08, 0.6, abs(trackX + (n1 - 0.5) * 0.35));
                     float edge = 1 - smoothstep(0.1, 0.7, i.halfW - side);
                     if (InMouth(i, 0) > 0.5) edge = 0;
-                    float mm = PuddleMm(fill, rut, edge, kerbed ? 1 : 0, fall, jn ? 1 : side / i.halfW, grade, pudN, VNoise(wxz / 55 + 71.3)) + 10 * saturate(hole * 2) - 3 * (tex.a - 0.5) * near;
+                    float mm = PuddleMm(fill, rut, edge, kerbed ? 1 : 0, fall, jn ? 1 : gravel ? max(side / i.halfW, 0.35) : side / i.halfW, grade, pudN, gravel ? 1 : VNoise(wxz / 55 + 71.3))   /* gravel: no crown left, always worn */ + 10 * saturate(hole * 2) - 3 * (tex.a - 0.5) * near;
                     float dryLand = open * onCarriage * (1 - snowy);
                     pool = smoothstep(0, 1, mm) * dryLand;
                     wet = max(wet, smoothstep(-6, -1, mm) * dryLand);
@@ -637,7 +637,7 @@ Shader "Rally/Road"
                         [branch] if (mirror && summer > 0) { float4 land = FilmLand(i.positionWS, rl, light, ambient); env = lerp(env, env * (1 - land.a) + land.rgb, wet * summer); }
                     }
                     float aoS = lerp(ao, 1, 0.7 * wet);
-                    color += open2 * (SkySpec(saturate(dot(ns, V)), rw) * aoS * (env - albedo * SampleSH(n)) + sun * aoS * lerp(0.6, 1, wet) * SunSpec(ns, V, L, rw, 0.04));   // (0.6: the stones of a dry road shade each other)
+                    color += open2 * (SkySpec(saturate(dot(ns, V)), rw) * aoS * (env - albedo * SampleSH(n)) + sun * aoS * lerp(lerp(1, 0.6, smoothstep(0.1, 0.45, L.y)), 1, wet) * SunSpec(ns, V, L, rw, 0.04));   // (0.6 under a high sun: a dry road keeps its dark wheel tracks)
                     [branch] if (mirror && wet > 0.05 && _WetLampCount > 0.5) color += open2 * wet * LampShine(i.positionWS, ns, V, rw);
                     [branch] if (pool > 0.004)
                     {
