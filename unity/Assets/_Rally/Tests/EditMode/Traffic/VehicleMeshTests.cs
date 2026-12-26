@@ -32,6 +32,44 @@ namespace Rally.Tests.Traffic
             Assert.AreSame(VehicleSheet.Cars[7], VehicleSheet.Pick(VehicleSheet.Cars, 0.9999f));
         }
 
+        /// <summary>Ten paints in their shares (owner 2026-12-26), the same car always the same one, and no pattern along a row of cars.</summary>
+        [Test]
+        public void TheTenPaintsComeInTheirSharesAndWithoutAPattern()
+        {
+            var cs = VehicleSheet.Colours; var car = VehicleSheet.Cars[0];
+            Assert.AreEqual(10, cs.Length);
+            const int N = 40000;
+            var n = new int[cs.Length]; int same = 0, was = -1;
+            var tones = new System.Collections.Generic.HashSet<float>();
+            for (ulong seed = 1; seed <= N; seed++)
+            {
+                int k = VehicleSheet.ColourOf(VehicleSheet.Draw(seed, 2));
+                n[k]++; if (k == was) same++; was = k;
+                var p = VehicleSheet.Paint(car, seed);
+                Assert.AreEqual(p, VehicleSheet.Paint(car, seed));
+                if (k == 0) { tones.Add(p.x); Assert.Less(p.x, 0.03f, "black stays black"); }
+                if (k == 1) Assert.Greater(p.x, 0.6f, "white stays white");
+            }
+            float byChance = 0;
+            for (int i = 0; i < cs.Length; i++) { Assert.AreEqual(cs[i].share, n[i] / (float)N, 0.01f, "paint " + i); byChance += cs[i].share * cs[i].share; }
+            Assert.AreEqual(byChance, same / (float)N, 0.01f, "two neighbours alike as often as chance has it");
+            Assert.Greater(tones.Count, 1000, "two black cars are not the same black");
+            // Streets of 30 cars whose seeds follow each other, as a row's do: never a run of five, and at least five paints.
+            for (ulong street = 0; street < 200; street++)
+            {
+                int run = 0, longest = 0, last = -1, kinds = 0;
+                for (ulong i = 0; i < 30; i++)
+                {
+                    int k = VehicleSheet.ColourOf(VehicleSheet.Draw(street * 1000 + i, 2));
+                    run = k == last ? run + 1 : 1; last = k; longest = System.Math.Max(longest, run); kinds |= 1 << k;
+                }
+                Assert.Less(longest, 6, "street " + street); Assert.GreaterOrEqual(Unity.Mathematics.math.countbits(kinds), 5, "street " + street);
+            }
+            int white = 0;
+            for (ulong seed = 1; seed <= 4000; seed++) if (VehicleSheet.Paint(VehicleSheet.Vans[1], seed).x > 0.6f) white++;
+            Assert.AreEqual(0.75f + 0.25f * 0.19f, white / 4000f, 0.03f, "vans mostly white");
+        }
+
         static VehicleMesh.Builder Level(VehicleType t, int level) => level == 3 ? VehicleMesh.BuildFar(t) : VehicleMesh.Build(t, level);
 
         [Test]

@@ -427,19 +427,11 @@ namespace Rally.Traffic
             var group = van ? VehicleSheet.Vans : VehicleSheet.Cars;
             var type = VehicleSheet.Pick(group, r.NextFloat());
             int ti = System.Array.IndexOf(VehicleSheet.All, type);
-            float4 paint;
-            if (type.WhiteShare > 0 && r.NextFloat() < type.WhiteShare) paint = new float4(0.93f, 0.93f, 0.92f, 1);
-            else
-            {
-                float u = r.NextFloat(); var cs = VehicleSheet.Colours; var col = cs[cs.Length - 1];
-                foreach (var cc in cs) { if (u < cc.share) { col = cc; break; } u -= cc.share; }
-                paint = new float4(col.r, col.g, col.b, 1);
-            }
             float limit = Net.KmhOf(l) / 3.6f;
             float v0 = math.min(limit, Net.Profile(l)[math.min((int)(s / TrafficNet.ProfileStep), Net.Profile(l).Length - 1)]);
             Cars[slot] = new TrafficCar
             {
-                Alive = true, Id = nextId++, Lane = pick, Next = -1, Prev = -1, S = s, V = v0 * 0.9f, Type = (byte)ti, Paint = paint,
+                Alive = true, Id = nextId++, Lane = pick, Next = -1, Prev = -1, S = s, V = v0 * 0.9f, Type = (byte)ti, Paint = VehicleSheet.Paint(type, seed),
                 Factor = r.Range(0.95f, 1.08f), Headway = 2f + r.Range(-0.3f, 0.3f), Seed = seed, Plate = VehicleSheet.Plate(r.NextFloat() < type.ElShare, (uint)r.NextU64()),
                 Link = l.Link, LaneNo = l.Lane,
             };
