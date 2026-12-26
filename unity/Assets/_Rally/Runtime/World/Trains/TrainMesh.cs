@@ -21,7 +21,7 @@ namespace Rally.World
 
         static Color32 C(int r, int g, int b) => new Color32((byte)r, (byte)g, (byte)b, 40);
         static readonly Color32 Band = new Color32(16, 18, 20, 220), Glass = new Color32(26, 31, 36, 255), Under = new Color32(38, 38, 38, 0), Wheel = new Color32(58, 52, 47, 0), Gang = new Color32(28, 28, 30, 0),
-            Gear = new Color32(120, 122, 124, 0), White = C(228, 230, 230), HeadLens = new Color32(235, 235, 225, 200), TailLens = new Color32(130, 8, 8, 200);
+            Gear = new Color32(74, 77, 80, 0), White = C(228, 230, 230), HeadLens = new Color32(235, 235, 225, 200), TailLens = new Color32(130, 8, 8, 200);
 
         /// <summary>One livery: the body by rows (skirt, below the windows, the window band, above it), the roof, the front, the doors.</summary>
         struct Look { public Color32 Skirt, Lower, Band, Upper, Roof, Nose, Door, Plough; public bool OwnWindows; }

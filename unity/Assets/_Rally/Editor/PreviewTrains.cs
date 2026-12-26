@@ -16,7 +16,7 @@ namespace Rally.Editor
     /// <c>-previewTrains "NAME|LAT,LON|LINE|FRONT|ALONG,SIDE,UP|ALONG,UP[|WAITS];…"</c> (with PreviewShots.Run -previewLive, <c>&amp;trains=on</c> in the query): the next train
     /// of a line (<c>*</c>: any; <c>F6!</c>: the one of that line that runs the other way) past the track nearest to a place, held where its front is FRONT m past it; the camera
     /// ALONG m further the train's way, SIDE m to its right, UP m over the rails, looking at a point ALONG m on and UP over the rails. WAITS of 0.6 s for the ground (20).
-    /// <c>-previewTrainSurvey</c>: over the loaded tiles, every 10 m of the trains' tracks: the height a train stands at against the drawn track and the ground, and houses in the way.
+    /// <c>-previewTrainSurvey</c>: within 2 km of the start, every 10 m of the trains' tracks: the height a train stands at against the drawn track and the ground, and houses in the way.
     /// </summary>
     public static partial class PreviewShots
     {
@@ -30,7 +30,10 @@ namespace Rally.Editor
                     double[] V(string s) => Array.ConvertAll(s.Split(','), x => double.Parse(x, inv));
                     var ll = V(f[1]); var cam3 = V(f[4]); var look = V(f[5]); double front = double.Parse(f[3], inv); var clock = game.Trains.Clock; var u = Proj.ToUtm(new LatLon(ll[0], ll[1]));
                     bool back = f[2].EndsWith("!"); string line = f[2].TrimEnd('!'); if (line == "*") line = null;
-                    if (!clock.NextPast(new double2(u.E, u.N), 600, game.TrainTime(), out var when, out var what, line, back)) { Debug.Log($"PreviewShots: trains: {f[0]}: no {f[2]} within 600 m"); continue; }
+                    DateTime when = default; string what = null; bool found = false;
+                    // the line may use the next track: a few metres to each side are tried
+                    for (int k = 0; k <= 40 && !found; k++) for (int q = 0; q < 2 && !found; q++) { int o = (k * 3) * (q == 0 ? 1 : -1); found = clock.NextPast(new double2(u.E + o, u.N + o * 0.3), 600, game.TrainTime(), out when, out what, line, back) || clock.NextPast(new double2(u.E, u.N + o), 600, game.TrainTime(), out when, out what, line, back); }
+                    if (!found) { Debug.Log($"PreviewShots: trains: {f[0]}: no {f[2]} within 600 m"); continue; }
                     // the train whose middle is at the place at that moment; held where its front is
                     var near = new List<TrainNow>(); clock.Near(when, new double2(u.E, u.N), 900, near); if (near.Count == 0) continue;
                     TrainNow n = default; foreach (var x in near) if (n.Run == null || what.StartsWith(clock.Table.Lines[x.Run.Pattern.Line].Code + " ") && (n.Distance > x.Distance || !what.StartsWith(clock.Table.Lines[n.Run.Pattern.Line].Code + " "))) n = x;
@@ -63,7 +66,7 @@ namespace Rally.Editor
                         int link = leg.State[i] >> 1; if (!legs.Add(link)) continue;
                         for (float s = 5; s < rail.Links[link].Length; s += 10)
                         {
-                            var c = rail.At(link, s, out _); var w0 = FloatingOrigin.ToWorldXZ(new Utm33(c.x, c.y)); if (!world.IsLoaded(w0) || t.RailsAt(c) == null) continue;
+                            var c = rail.At(link, s, out _); var w0 = FloatingOrigin.ToWorldXZ(new Utm33(c.x, c.y)); if (math.length(w0) > 2000f || !world.IsLoaded(w0) || t.RailsAt(c) == null) continue;   // (the start is the scene's origin; far tiles may still be on their way)
                             byte kind = rail.KindAt(link, s); if (kind == RailLines.Tunnel) continue;
                             float along = (leg.State[i] & 1) != 0 ? leg.At[i] + s : leg.At[i + 1] - s; var at = t.Track(leg, along, out float y, out _, out _); var xz = FloatingOrigin.ToWorldXZ(new Utm33(at.x, at.y));
                             float drawn = kind == RailLines.Bridge ? rail.Height(link, s) + RailTracks.Top : RailMesh.SurfaceY(t.Roads, at), ground = world.CarvedHeightAt(new Utm33(at.x, at.y)); n++;

@@ -104,7 +104,7 @@ namespace Rally.Roads
                 float y = surfaceY(p, out street); if (!trains) return y;
                 float deck = RailTracks.BedTop(p, 4, out byte kind);
                 if (kind == RailLines.Bridge) { street = false; return deck; }
-                return kind == RailLines.Tunnel ? float.NaN : y;
+                return kind == RailLines.Tunnel ? float.NaN : float.IsNaN(y) ? deck : y;   // at a tile's edge the next tile's bed may not be there yet: its height is known
             }
             foreach (var w in rails)
             {

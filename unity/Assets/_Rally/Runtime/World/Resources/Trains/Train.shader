@@ -65,7 +65,7 @@ Shader "Rally/Train"
             float h = saturate(dot(n, normalize(light.direction + view))), h8 = h * h; h8 *= h8; h8 *= h8;
             color += sun * i.color.a * h8 * h8 * h8 * 0.10;
         }
-        color += i.normalWS.w * float3(1.0, 0.83, 0.58) * 1.1;
+        color += i.normalWS.w * float3(1.0, 0.83, 0.58) * 0.42;   // as bright as a house's window
         color += (i.positionWS.w > 0 ? float3(1.0, 0.97, 0.88) : float3(-1.0, -0.05, -0.03)) * i.positionWS.w;
         return half4(color * i.fog.a + i.fog.rgb, 1);
     }
