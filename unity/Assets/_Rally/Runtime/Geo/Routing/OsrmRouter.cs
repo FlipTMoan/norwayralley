@@ -148,10 +148,10 @@ namespace Rally.Geo
             var data = Json.ParseObject(text);
             string prof = ProfileName(profile);
             if (data.Str("code") == "NoSegment")
-                throw new RouteException($"No {prof} road within {SnapRadius / 1000} km of a picked point. Move the pin nearer a mapped road/trail, or route by off-road.");
+                throw new RouteException($"No {prof} road within {SnapRadius / 1000} km of a picked point. Move the pin nearer a mapped road/trail, or route by off-road.", true);
             var routes = data.Arr("routes");
             if (data.Str("code") != "Ok" || routes == null || routes.Count == 0)
-                throw new RouteException(data.Str("message") ?? "OSRM found no route between those coordinates.");
+                throw new RouteException(data.Str("message") ?? "OSRM found no route between those coordinates.", true);
 
             var route = (Dictionary<string, object>)routes[0];
             var waypoints = data.Arr("waypoints");
@@ -165,13 +165,13 @@ namespace Rally.Geo
             // trailhead or road stub. Preikestolen's hiking paths do this a lot.
             double straight = Haversine(a, b);
             if (distance < 25 || (straight > 80 && distance < straight * 0.35))
-                throw new RouteException($"OSRM snapped both points to the same road or trail ({Math.Round(distance)} m route for a {Math.Round(straight)} m gap).{snapText} Pick points on a mapped road/trail, or route by off-road.");
+                throw new RouteException($"OSRM snapped both points to the same road or trail ({Math.Round(distance)} m route for a {Math.Round(straight)} m gap).{snapText} Pick points on a mapped road/trail, or route by off-road.", true);
             // The pins are snapped within SnapRadius before the request and the request carries the
             // radius; this only catches an unlimited end (a segment joint) that wandered off.
             if ((!double.IsNaN(snappedA) && snappedA > SnapRadius) || (!double.IsNaN(snappedB) && snappedB > SnapRadius))
             {
                 double worst = Math.Max(double.IsNaN(snappedA) ? 0 : snappedA, double.IsNaN(snappedB) ? 0 : snappedB);
-                throw new RouteException($"OSRM snapped a point {Math.Round(worst)} m away from where you picked, too far to make a fair stage.{snapText} Pick points nearer to a mapped road/trail, or route by off-road.");
+                throw new RouteException($"OSRM snapped a point {Math.Round(worst)} m away from where you picked, too far to make a fair stage.{snapText} Pick points nearer to a mapped road/trail, or route by off-road.", true);
             }
 
             var result = new RouteResult { DistanceM = distance, DurationS = route.Num("duration", 0), Profile = profile, SnappedA = snappedA, SnappedB = snappedB, SnapText = snapText };

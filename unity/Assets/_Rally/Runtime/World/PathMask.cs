@@ -5,7 +5,7 @@ using Unity.Mathematics;
 namespace Rally.World
 {
     /// <summary>
-    /// Where a coarse tile's drawn footpaths, cycle paths and railway beds lie, a bit per 2 m cell: no tree grows there (26 Dec 2026). The carve mask keeps the trees off
+    /// Where a coarse tile's drawn footpaths, cycle paths, railway beds and bridge decks lie, a bit per 2 m cell: no tree grows there (26 Dec 2026). The carve mask keeps the trees off
     /// the roads, but its 8 m cells miss a strip 2 to 3 m wide, and a cycle path in a wood looked like a road with trees in the middle of it. Read by ScatterJob and Scatter.compute (OnPath).
     /// </summary>
     public static class PathMask
@@ -17,6 +17,19 @@ namespace Rally.World
         public const int N = 1024, Words = N * N / 32;   // a coarse tile's 2048 m
         /// <summary>Clear ground (m) beside the path: a trunk and the cell's own size.</summary>
         public const float Beside = 1.5f;
+
+        /// <summary>Clear ground (m) beside a bridge deck: a crown's half width, for a tree under a low bridge has its crown at the car's height.</summary>
+        public const float BesideDeck = 4f;
+
+        /// <summary>
+        /// The bridge decks among a tile's carve segments as lines to keep clear. A road on the ground clears 12 m to each side on the carve mask; a deck claims its own width only, and the mask's 8 m
+        /// cells missed a narrow one: a tree stood in the middle of a 4.5 m wide bridge (owner 26 Dec 2026, 59.91375, 11.13015).
+        /// </summary>
+        public static void AddDecks(List<CarveSegment> segments, List<Line> into)
+        {
+            foreach (var s in segments)
+                if ((s.Flags & CarveSegment.DeckOnly) != 0) into.Add(new Line { Points = new List<float2> { s.A, s.B }, Width = 2f * (s.HalfWidth + BesideDeck + 0.71f * Cell - Beside) });   // half a cell's diagonal: a tree anywhere in a cell counts by the cell's centre
+        }
 
         public static void Fill(NativeArray<uint> bits, List<Line> lines)
         {
