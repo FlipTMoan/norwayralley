@@ -242,7 +242,7 @@ namespace Rally.Gameplay
         /// <summary>HOST, JOIN: no room gets the device's place.</summary>
         bool RoomRefusedByGps()
         {
-            if (gpsOn) Say("STOP FOLLOWING YOUR GPS FIRST", 5f);
+            if (gpsOn) { const string no = "STOP FOLLOWING YOUR GPS FIRST"; Say(no, 5f); ShowRoom(no); }   // in the TEAM popup too: it covers the status line
             return gpsOn;
         }
 
