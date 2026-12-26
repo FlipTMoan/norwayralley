@@ -1652,7 +1652,9 @@ namespace Rally.Roads
                 for (int i = 1; i < w.Nodes.Count; i++) len += math.distance(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i - 1].E, w.Nodes[i - 1].N));
                 foreach (var (k, p, to) in new[] { (ka, a, kb), (kb, b, ka) })
                 {
-                    double y = BridgeTable.EndY(new double2(p.E, p.N)); if (!double.IsNaN(y)) from[k] = y;
+                    double y = BridgeTable.EndY(new double2(p.E, p.N));
+                    if (double.IsNaN(y) && Bridges.IsBridgeTag(w.Tags)) { var o = k == ka ? b : a; if (!double.IsNaN(BridgeTable.InsideY(new double2(o.E, o.N), 1.5f))) y = BridgeTable.EndBeside(new double2(p.E, p.N)); }   // a fork of the deck
+                    if (!double.IsNaN(y)) from[k] = y;
                     if (len >= ApproachReach) continue;
                     if (!ends.TryGetValue(k, out var l)) ends[k] = l = new List<(long, double)>(2);
                     l.Add((to, len));

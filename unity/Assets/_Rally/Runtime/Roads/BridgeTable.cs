@@ -214,6 +214,21 @@ namespace Rally.Roads
             return double.NaN;
         }
 
+        /// <summary>The surveyed height at a large bridge's end for a node beside it: the other carriageway of a deck that forks just before the end (Breviksbrua, Loftesnesbrui: 5 and 7 m to the side), else NaN.</summary>
+        public static double EndBeside(double2 p)
+        {
+            var l = On ? Near(p) : null;
+            if (l != null)
+                foreach (var b in l)
+                {
+                    if ((b.Form & 256) != 0) continue;
+                    float s = b.Station(p, out float off); if (off > b.Half + b.Sep / 2 + 6) continue;
+                    if ((b.Form & 512) == 0 && math.abs(s) < 4) return b.RoadY(0);
+                    if ((b.Form & 1024) == 0 && math.abs(s - b.Length) < 4) return b.RoadY(b.Length);
+                }
+            return double.NaN;
+        }
+
         /// <summary>The surveyed road height at a node inside a large bridge (a split of its deck there), over <paramref name="margin"/> m from its ends, else NaN.</summary>
         public static double InsideY(double2 p, float margin = 20)
         {
