@@ -112,6 +112,16 @@ Shader "Rally/Tree"
     float Hash21(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
     float3 RotY(float3 v, float s, float c) { return float3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
 
+    float _NatureLess;   // Core/NatureLook: under 2 the crowns' light of 2026-12-26
+
+    // A leaf card seen edge-on is a line of leaves no crown has: it loses its leaves as it turns away (colour and depth alike, not the shadow).
+    float EdgeOn(Varyings i)
+    {
+        float3 card = cross(ddy(i.positionWS), ddx(i.positionWS)), V = _WorldSpaceCameraPos - i.positionWS;
+        float facing = abs(dot(card, V)) / max(length(card) * length(V), 1e-9);
+        return _NatureLess > 1.5 || _Billboard > 0.5 || i.color.b < 0.5 ? 1 : lerp(0.25, 1, smoothstep(0.06, 0.34, facing));
+    }
+
     // The impostor's frame for this pixel: the nearer of its two frames, or the other one for a dithered share of the
     // pixels by the second frame's weight (a different dither from the LOD fade's). Card and bark uv otherwise.
     float2 PickUV(Varyings i)
@@ -365,7 +375,9 @@ Shader "Rally/Tree"
         float3 n; float leaf;
         float fp = max(length(ddx(i.uv)), length(ddy(i.uv))) * 512;   // texels per pixel (before any clip)
         float2 uv = PickUV(i);
+        float edge = EdgeOn(i);
         float4 tex = Surface(i, uv, front, n, leaf);
+        tex.a *= edge;
         RallyLodClip(i.positionCS.xy, i.fade.xy);
         float bare = SeasonCut(i, uv, tex.a, tex.rgb, fp);   // 1: a bare twig
         float part = LeafPart(i, tex.rgb) * (1 - bare);
@@ -411,6 +423,14 @@ Shader "Rally/Tree"
         float diffuse = leaf > 0.5 ? saturate(ndl * 0.6 + 0.4) : saturate(ndl);
         float back = leaf * pow(saturate(dot(V, -light.direction)), 3) * _Translucency * (0.5 + 0.5 * ao);
         float shadow = light.shadowAttenuation;
+        UNITY_BRANCH if (_NatureLess < 1.5)
+        {
+            // The crown's inside in its own shade (vertex AO; the impostors have it baked in), and light through the leaves apart from the light on
+            // them: yellow-green, on the side away from the sun and strongest towards it; needles let little through.
+            ao = _Billboard > 0.5 ? ao : lerp(0.42, 1.04, smoothstep(0.35, 1, ao));
+            back = leaf * (0.75 * pow(saturate(dot(V, -light.direction)), 3) + 0.2 * saturate(-ndl)) * (0.4 + 0.6 * ao) * (_Deciduous > 0.5 ? 1.5 : 0.5);
+            through = tex.rgb * lerp(float3(1.45, 1.25, 0.35), 1, season) * (1 - bare);
+        }
         // A crown shadows itself in the shadow map, but light still scatters through the needles: foliage keeps part
         // of the sun in its own shadow, and the light seen through a backlit crown is only half blocked by it.
         float leafShadow = leaf > 0.5 ? lerp(0.3, 1, shadow) : shadow;
@@ -433,7 +453,7 @@ Shader "Rally/Tree"
         return o;
     }
     // Depth and shadow: the colour pass's cuts (LOD dither, the same impostor frame, alpha with the mip scale, bare leaves, twigs).
-    half4 ClipFrag(Varyings i) : SV_Target
+    void Cut(Varyings i, float edge)
     {
         float2 dx = ddx(i.uv), dy = ddy(i.uv);
         float fp = max(length(dx), length(dy)) * 512;
@@ -442,9 +462,10 @@ Shader "Rally/Tree"
         float a = _Billboard > 0.5 ? RallyMipAlpha(imp.a, dx, dy, _ImpostorMap_TexelSize.zw)
                 : i.color.b > 0.5 ? RallyMipAlpha(SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, i.uv, dx, dy).a, dx, dy, _BaseMap_TexelSize.zw) : 1;
         RallyLodClip(i.positionCS.xy, i.fade.xy);
-        SeasonCut(i, uv, a, imp.rgb, fp);
-        return 0;
+        SeasonCut(i, uv, a * edge, imp.rgb, fp);
     }
+    half4 ClipFrag(Varyings i) : SV_Target { Cut(i, 1); return 0; }          // shadow
+    half4 DepthFrag(Varyings i) : SV_Target { Cut(i, EdgeOn(i)); return 0; }
     ENDHLSL
 
     // Compute-class GPUs (WebGPU, D3D, Vulkan, Metal, GL core): indirect draw from Scatter.compute's visible list.
@@ -496,7 +517,7 @@ Shader "Rally/Tree"
             #pragma target 4.5
             #pragma exclude_renderers gles3
             #pragma vertex Vert
-            #pragma fragment ClipFrag
+            #pragma fragment DepthFrag
             #pragma multi_compile _ _RALLY_INDIRECT
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
@@ -547,7 +568,7 @@ Shader "Rally/Tree"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex Vert
-            #pragma fragment ClipFrag
+            #pragma fragment DepthFrag
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             ENDHLSL
