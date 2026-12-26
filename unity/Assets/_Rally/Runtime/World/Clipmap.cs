@@ -84,7 +84,8 @@ namespace Rally.World
         /// <summary>&amp;morph=0, edge or full in the address; null: by the device.</summary>
         public static MorphMode? Asked;
         public static MorphMode? AskedBy(string query) => query == null ? null : query.Contains("morph=0") ? MorphMode.Off : query.Contains("morph=edge") ? MorphMode.Rims : query.Contains("morph=full") ? MorphMode.Full : (MorphMode?)null;
-        public static MorphMode RingsFor(bool near) => Asked ?? (near ? MorphMode.Off : MorphMode.Full);
+        /// <summary>Off on phones, and on a PC from the ladder's <see cref="Rally.Core.QualityFeature.WaterMirror"/> step down (it cost 6 of 50 ms on a GTX 1060, 2026-12-26).</summary>
+        public static MorphMode RingsFor(bool near, int step = 0) => Asked ?? (near || !Rally.Core.QualityLadder.IsOn(Rally.Core.QualityFeature.WaterMirror, step) ? MorphMode.Off : MorphMode.Full);
 
         /// <param name="levels">7 levels × 64 cells × 2 m: the outermost ring reaches 4096 m, the load radius.</param>
         public Clipmap(Material terrainMaterial, int levels = 7, int cells = 64, float baseCell = 2f)

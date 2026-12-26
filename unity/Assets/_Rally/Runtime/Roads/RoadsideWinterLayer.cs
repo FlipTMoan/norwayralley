@@ -188,6 +188,31 @@ namespace Rally.Roads
             if (best != null) Build(best, bestPoles, false);
         }
 
+        readonly PoleBend bend = new PoleBend();
+        readonly Vector4[] bends = new Vector4[PoleBend.Max];
+        static readonly int BendId = Shader.PropertyToID("_PoleBend"), BendCountId = Shader.PropertyToID("_PoleBends");
+        int bendsSent = -1;
+
+        /// <summary>Once a frame: the poles under the cars go down, those they have left swing back (<see cref="PoleBend"/>).</summary>
+        public void Bend(PoleBend.Body body, float dt)
+        {
+            if (poleSeason)
+            {
+                var at = new Utm33(body.At.x, body.At.y); double reach = body.HalfLength + body.HalfWidth;
+                foreach (var t in tiles.Values)
+                {
+                    if (!t.PoleP.Built || t.Key.RectDistance(at) > reach) continue;
+                    foreach (var p in t.Poles) if (math.abs(p.P.x - at.E) < reach && math.abs(p.P.y - at.N) < reach) bend.Touch(body, p.P);
+                }
+            }
+            bend.Step(dt);
+            int n = bend.Poles.Count;
+            if (n == 0 && bendsSent == 0) return;
+            for (int i = 0; i < n; i++) { var p = bend.Poles[i]; var w = FloatingOrigin.ToWorldXZ(new Utm33(p.Foot.x, p.Foot.y)); bends[i] = new Vector4(w.x, w.y, p.Angle, p.Dir); }
+            Shader.SetGlobalVectorArray(BendId, bends); Shader.SetGlobalInt(BendCountId, n);
+            bendsSent = n;
+        }
+
         /// <summary>Whether a tile within <paramref name="radius"/> m of <paramref name="at"/> still lacks poles or banks it should have.</summary>
         public bool Lacks(Utm33 at, double radius)
         {

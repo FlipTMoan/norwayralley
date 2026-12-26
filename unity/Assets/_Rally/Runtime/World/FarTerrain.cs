@@ -287,7 +287,8 @@ namespace Rally.World
             Shader.SetGlobalTexture(HeightsId, heights);
             Shader.SetGlobalVector(MapId, new Vector4(w0.x, w0.y, Texel(b0.x), Texel(b0.y)));
             Shader.SetGlobalVector(BoundsId, new Vector4(w0.x, w0.y, w1.x, w1.y));
-            Shader.SetGlobalVector(LinesId, new Vector4(0f, 0f, (1f - Refraction) / (2f * EarthRadius), Spacing));
+            Shader.SetGlobalVector(LinesId, new Vector4(LandcoverSplat.TreeLine(latitude) + treeLineOffset, 0f,   // the near ground's mountain tone reads the tree line too (LeafSeason.hlsl RallyAlpine)
+                (1f - Refraction) / (2f * EarthRadius), Spacing));
             Shader.SetGlobalFloat(EdgeBandId, EdgeBand);
             if (terrain != null)
             {

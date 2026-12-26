@@ -48,11 +48,25 @@ namespace Rally.Gameplay
             RallyLog.Info($"learner: {LearnerGuide.Name(learner)} ({(OnStartScreen ? "start screen" : "while driving")})");
         }
 
+        /// <summary>
+        /// The car's guide gets both its questions here, for every new car and every switch: where a car may drive, and whether the road goes on. The second was only set by the switch, so a game
+        /// started with LEARNER on (everybody's) drove without the rule that keeps the speed at the roadside (26 Dec 2026).
+        /// </summary>
+        void GuideCar()
+        {
+            car.Learner = learner ? learnerProbe ??= LearnerProbe : null;
+            car.Guide.Road = LearnerRoad;
+            car.Guide.MayLeave = LearnerMayLeave;
+        }
+
+        /// <summary>Off the road at walking pace, to turn round: not into water, not over an edge (a bridge without a railing, a quay), not into the closed lane at roadworks.</summary>
+        bool LearnerMayLeave(float2 xz) => !InClosedLane(xz) && world.WaterAt(xz).Depth < 0.3f && math.abs(world.HeightAt(xz) - car.State.Pos.y) < 2.5f;
+
         /// <summary>The flow, the car (a new one too: SpawnCar) and the HUD follow the setting.</summary>
         void ApplyLearner()
         {
             flow.Learner = learner;
-            if (car != null) car.Learner = learner ? learnerProbe ??= LearnerProbe : null;
+            if (car != null) GuideCar();
             if (Hud == null) return;
             Hud.SetLearner(learner);
             RefreshSettings();
@@ -62,7 +76,57 @@ namespace Rally.Gameplay
         LearnerGround LearnerProbe(float2 xz)
         {
             if (world == null || !TileReady(TileKey.At(TileKind.Coarse, FloatingOrigin.ToUtm(xz)))) return LearnerGround.Unknown;
-            return world.CarMayDrive(xz) && !InClosedLane(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
+            // A deck counts for an asker at most 1 m under it: on a bridge that climbs 4 % its own deck 25 m ahead did not, and the guide saw the road end there
+            // (Fetsund bru, 26 Dec 2026). The question is asked from as high as a road can have climbed on the way (a deck crossing over it stays out of reach).
+            float was = world.ReferenceY;
+            if (float.IsNaN(was) || car == null) return MayDrive(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
+            world.ReferenceY = was + LearnerClimb * math.min(30f, math.distance(xz, car.State.Pos.xz));
+            try { return MayDrive(xz) ? LearnerGround.Drivable : LearnerGround.Blocked; }
+            finally { world.ReferenceY = was; }
+        }
+
+        /// <summary>The steepest climb the look-ahead follows up a deck (rise over run).</summary>
+        const float LearnerClimb = 0.09f;
+        bool MayDrive(float2 xz) => world.CarMayDrive(xz) && !InClosedLane(xz);
+
+        /// <summary>The road a car may use at a point: the street itself, not the pedestrian street or busway beside it.</summary>
+        bool CarRoadUnder(float2 xz, double limit, out RoadHit h)
+        {
+            if (!world.RoadUnder(xz, limit, out h)) return false;
+            if (roads.CarWay(h.Id) || h.Bridge || h.Tunnel) return true;
+            return !roads.NearestCarRoad(FloatingOrigin.ToUtm(xz), limit, RoadLayer.Ground, out var c) || Take(c, out h);
+            static bool Take(in RoadHit c, out RoadHit h) { h = c; return true; }
+        }
+
+        /// <summary><see cref="LearnerGuide.Road"/>: the road at the car, followed 24 m on in steps of 6 m; a road across its way (a roundabout, a T) to the side it leans to.</summary>
+        bool LearnerRoad(float2 at, float2 vel, out float2 along, out float2 toMiddle)
+        {
+            along = toMiddle = 0f;
+            if (world == null || roads == null) return false;
+            float was = world.ReferenceY;
+            try { return FollowRoad(at, vel, ref along, ref toMiddle); }
+            finally { world.ReferenceY = was; }
+        }
+
+        bool FollowRoad(float2 at, float2 vel, ref float2 along, ref float2 toMiddle)
+        {
+            if (!CarRoadUnder(at, 14, out var h)) return false;
+            var u = FloatingOrigin.ToUtm(at);
+            var t = (float2)h.Tangent; var v = math.normalizesafe(vel);
+            if (math.dot(t, v) < 0f) t = -t;
+            along = t; toMiddle = (float2)(h.Point - new double2(u.E, u.N));
+            var p = at + toMiddle;
+            for (int k = 0; k < 4; k++)
+            {
+                p += t * 6f;
+                if (!float.IsNaN(world.ReferenceY)) world.ReferenceY = h.RoadY + 1.5f;   // at the road's own height, up or down a bridge
+                if (!CarRoadUnder(p, 8, out var g) || g.Distance > g.Flat || !MayDrive(p)) return false;   // (a slip road's line ends beside the road it joins)
+                var w = (float2)g.Tangent; if (math.dot(w, t) < 0f) w = -w;
+                if (math.dot(w, t) < 0.2f) return false;
+                if (g.Distance < 2.5) { var q = FloatingOrigin.ToUtm(p); p += (float2)(g.Point - new double2(q.E, q.N)); }
+                t = w; h = g;
+            }
+            return true;
         }
 
         /// <summary>The side of the road under a wheel, for its dust and snow (Vehicle/CarPowder): past the carriageway, out to a little beyond the shoulder.</summary>
@@ -126,7 +190,7 @@ namespace Rally.Gameplay
             for (int i = 0; i < 4; i++)
                 if (world.CarMayDrive(LearnerGuide.Wheel(new LearnerCar { FrontAxle = car.Spec.FrontAxle, RearAxle = car.Spec.FrontAxle - car.Spec.Wheelbase, HalfTrack = car.Spec.Track * 0.5f }, s.Pos.xz, s.Yaw, i))) on++;
             var g = car.Guide;
-            RallyLog.Info(FormattableString.Invariant($"learnerlog: {(learner ? "ON" : "OFF")} t {flow.StageTime:0.00} speed {s.SpeedKmh:0} km/h steer {car.LastInput.Steer:0.00} surface {SurfaceName(s, false)} onroad {(s.OnRoad ? 1 : 0)} wheels on car surface {on}/4 {road} armed {(g.Armed ? 1 : 0)} pull {g.Bias:0.00} holds {g.Holds} penalty {flow.PenaltyTime:0.0} damage {car.Damage * 100f:0.0}%") + WorksDebug());
+            RallyLog.Info(FormattableString.Invariant($"learnerlog: {(learner ? "ON" : "OFF")} t {flow.StageTime:0.00} speed {s.SpeedKmh:0} km/h steer {car.LastInput.Steer:0.00} surface {SurfaceName(s, false)} onroad {(s.OnRoad ? 1 : 0)} wheels on car surface {on}/4 {road} armed {(g.Armed ? 1 : 0)} pull {g.Bias:0.00} holds {g.Holds} {(g.Out ? "OUT " : "")}goes on {(g.Road == null ? "NOT WIRED" : g.Road(s.Pos.xz, s.Vel, out _, out _) ? "1" : "0")} penalty {flow.PenaltyTime:0.0} damage {car.Damage * 100f:0.0}%") + WorksDebug());
         }
     }
 }

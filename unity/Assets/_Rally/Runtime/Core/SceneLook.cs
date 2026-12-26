@@ -31,6 +31,8 @@ namespace Rally.Core
         /// <summary>The two parts of <see cref="PostExposure"/> (stops): the night rule (as before 2026-12-14) and the day adaptation
         /// under cloud and in twilight (SceneLook.DayAdaptation).</summary>
         public float NightExposure, DayAdapt;
+        /// <summary>Stops the whole picture is lifted by day on top of <see cref="PostExposure"/> (SceneLook.DayLift), and how much of it the sky is spared.</summary>
+        public float DayLift, SkyHold;
         /// <summary>The scene's key light (sun on a typical surface plus the sky's ambient, luminance), which the day adaptation meters.</summary>
         public float KeyLight;
         /// <summary>Dipped headlights are always on (Norwegian law); their beams only show when it is dark enough.</summary>
@@ -132,6 +134,11 @@ namespace Rally.Core
         public const float AdaptDeadband = 0.15f;
         /// <summary>The key light's weights: the sun's share (a typical surface's cosine and its shadows) and the ambient's.</summary>
         const float KeySun = 1.6f;
+        /// <summary>
+        /// A camera's exposure for land by day, stops (2026-12-26, tasks/report_20261226_natural_colours.md): against photos of the same materials in the same light, grass,
+        /// asphalt and heath were 15–25 L too dark while the sky was right, so the sky and the haze are held back by <see cref="SkyHeld"/> of it. Fades out by civil dusk; over snow a third is left (as a camera meters it).
+        /// </summary>
+        public const float DayLift = 0.6f, SkyHeld = 0.75f;
 
         static readonly Color NightFog = new Color(0.030f, 0.038f, 0.062f);
         static readonly Color TwilightWarm = new Color(0.95f, 0.58f, 0.36f);
@@ -230,6 +237,8 @@ namespace Rally.Core
             s.PostExposure = Mathf.Max(s.NightExposure, s.DayAdapt);
             // The sky is taken down against the night's lift only: under cloud and in twilight it brightens with the land, as a camera sees it.
             s.SkyDim = 0.5f * s.NightExposure;
+            s.DayLift = DayLift * Smooth(-6f, 6f, el);
+            s.SkyHold = SkyHeld * s.DayLift;
             s.HeadlightBeams = s.ExposureEv < BeamsBelowEv;
             // Northern lights (Aurora.For: already faded by darkness and cloud): a little green light from the sky.
             s.Aurora = aurora >= 0f ? Mathf.Min(aurora, 1f) : 0f;   // NaN → 0

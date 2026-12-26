@@ -134,6 +134,7 @@ namespace Rally.World
         {
             Shader.SetGlobalFloat(NoMirrorId, Rally.Core.QualityLadder.IsOn(Rally.Core.QualityFeature.WaterMirror) ? 0f : 1f);
             Shader.SetGlobalFloat(SnowLiteId, Rally.Core.QualityLadder.SnowLite(Rally.Core.QualityLadder.Current));
+            Rally.Core.NatureLook.Apply();
             if (!ssaoLooked)
             {
                 ssaoLooked = true;

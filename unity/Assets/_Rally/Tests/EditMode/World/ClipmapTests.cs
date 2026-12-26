@@ -110,7 +110,7 @@ namespace Rally.Tests.World
         {
             var was = Clipmap.Asked;
             Clipmap.Asked = Clipmap.AskedBy("?drive=60,10");
-            Assert.AreEqual(Clipmap.MorphMode.Off, Clipmap.RingsFor(near: true)); Assert.AreEqual(Clipmap.MorphMode.Full, Clipmap.RingsFor(near: false));
+            Assert.AreEqual(Clipmap.MorphMode.Off, Clipmap.RingsFor(near: true)); Assert.AreEqual(Clipmap.MorphMode.Full, Clipmap.RingsFor(near: false)); Assert.AreEqual(Clipmap.MorphMode.Off, Clipmap.RingsFor(false, (int)Rally.Core.QualityFeature.WaterMirror + 1), "a slow PC");
             Clipmap.Asked = Clipmap.AskedBy("?morph=full"); Assert.AreEqual(Clipmap.MorphMode.Full, Clipmap.RingsFor(near: true));
             Clipmap.Asked = Clipmap.AskedBy("?morph=0"); Assert.AreEqual(Clipmap.MorphMode.Off, Clipmap.RingsFor(near: false));
             Clipmap.Asked = was;

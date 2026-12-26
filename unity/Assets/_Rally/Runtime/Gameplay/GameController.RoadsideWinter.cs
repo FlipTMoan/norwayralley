@@ -173,6 +173,11 @@ namespace Rally.Gameplay
             Shader.SetGlobalVector(RoadLookId, new Vector4(RoadLook ? 1f : 0f, !nearDetail && QualityLadder.IsOn(QualityFeature.WaterMirror) ? 1f : 0f, 0f, 0f));
             UpdateGrit(carPos);   // GameController.RoadGrit.cs
             if (!roadsideWaits) roadside?.Update(FloatingOrigin.ToUtm(carPos));
+            if (car != null && roadside != null)
+            {
+                ref var cs = ref car.State; var cu = FloatingOrigin.ToUtm(cs.Pos.xz); var size = car.Spec.BodySize;
+                roadside.Bend(new PoleBend.Body { At = new double2(cu.E, cu.N), Yaw = cs.Yaw, HalfLength = size.z * 0.5f + 0.1f, HalfWidth = size.x * 0.5f + 0.05f, Way = cs.VF >= -0.2f ? 1f : -1f }, Time.deltaTime);
+            }
             SetPoleBeam();
         }
 
