@@ -255,8 +255,9 @@ namespace Rally.Tests.Edit.World
             Assert.AreEqual(0f, RoadsideWinter.Thaw(0f, 0f, 12f), 1e-4, "summer");
             Assert.Greater(RoadsideWinter.Thaw(1f, 1f, 4f), 0.9f, "above freezing on a snowy road");
             Assert.Less(RoadsideWinter.Thaw(0.6f, 0f, -8f), 0.5f, "a hard frost holds the melt");
-            Assert.AreEqual(0.7f, RoadsideWinter.WetFromQuery("?drive=61,10&wet=0.7").Value, 1e-5);
-            Assert.AreEqual(1f, RoadsideWinter.WetFromQuery("wet=3").Value, 1e-5);
+            Assert.AreEqual((0.7f, 0.7f), RoadsideWinter.WetFromQuery("?drive=61,10&wet=0.7").Value);
+            Assert.AreEqual((0.5f, 0.25f), RoadsideWinter.WetFromQuery("?wet=0.5,0.25&t=noon").Value, "after the rain: a half dry film, puddles left");
+            Assert.AreEqual(1f, RoadsideWinter.WetFromQuery("wet=3").Value.film, 1e-5);
             Assert.IsNull(RoadsideWinter.WetFromQuery("?drive=61,10"));
         }
 

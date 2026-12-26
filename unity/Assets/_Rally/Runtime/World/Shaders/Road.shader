@@ -138,7 +138,11 @@ Shader "Rally/Road"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "AdditionalLights.hlsl"
             #include "SnowSeason.hlsl"
+            #include "SkyClouds.hlsl"
+            #include "AtmosphereCommon.hlsl"
+            #include "SkyMirror.hlsl"
 
+            float4 _RoadLook;      // GameController.RoadsideWinter: x 1 = the look of 2026-12-26 (roughness, sun highlight, sky and land in the wet), 0 the plain one (&roadlook=0); y 1 = the sky's own table and the land (PCs; off with QUALITY's water reflection)
             float4 _RoadWinter;    // RoadsideWinter.RoadShaderParams: the road's snow window (x + y·h capped at z), w = 1 on the oceanic coast
             float _RoadDebug;      // the link's &roaddbg=N (GameController.RoadsideWinter): 1 no stones, 2 no wear / cracks, 3 no winter / wet, 4 show onCarriage (R), junction (G), wheel track (B), 5 show the code / 512 (R), half width / 8 (G), frac(along / 40) (B), 6 ignore the winter bits, 7 show frac(u·4), frac(half·4), lane / 4, 8 albedo only, 9 no stones and no crazing, 10 _Gravel / plain / setts, 11 the detail texture, 12 frac(world xz / 2)
             float4 _RoadWeather;   // x rain wetness, y fresh snow, z thaw, w 1 south of 65° N (DkA / DkB roads salted) (GameController.RoadsideWinter)
@@ -208,6 +212,27 @@ Shader "Rally/Road"
                 return l2 > 1e-20 ? b * rsqrt(l2) : n;                 // degenerate or NaN derivatives (D3D/ANGLE): keep the plain normal
             }
 
+            // The sun's highlight on a rough surface (GGX, height-correlated Smith, Schlick; F0 0.04, water 0.02), per unit of light.color as the
+            // Lambert term is (URP leaves out 1/π). Old asphalt at a roughness of 0.8 comes out near the CIE's road tables: ~2 × the mean
+            // towards a high sun, and the well-known glare towards a low one.
+            float SunSpec(float3 n, float3 V, float3 L, float rough, float f0)
+            {
+                float3 h = SafeNormalize(L + V);
+                float a = rough * rough, a2 = a * a;
+                float nl = saturate(dot(n, L)), nv = max(dot(n, V), 0.01), nh = saturate(dot(n, h)), vh = saturate(dot(V, h));
+                float d = nh * nh * (a2 - 1) + 1;
+                float vis = 0.5 / (nl * sqrt(nv * nv * (1 - a2) + a2) + nv * sqrt(nl * nl * (1 - a2) + a2) + 1e-4);
+                return min(a2 / max(d * d, 1e-6) * vis * (f0 + (1 - f0) * pow(1 - vh, 5)) * nl, 24);
+            }
+
+            // How much of the sky a rough surface sends back at a view angle (Karis' fit of the split-sum table, 2014; F0 0.04).
+            float SkySpec(float nv, float rough)
+            {
+                float4 r = rough * float4(-1, -0.0275, -0.572, 0.022) + float4(1, 0.0425, 1.04, -0.04);
+                float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+                return 0.04 * (-1.04 * a + r.z) + 1.04 * a + r.w;
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 // The ragged edge is clipped at the end: the derivatives below (fwidth, BumpFromHeight) need every pixel of the 2×2
@@ -263,6 +288,7 @@ Shader "Rally/Road"
                 float3 albedo = tex.rgb;
                 float strength;
                 float macroH = 0;                                       // metres, for the derivative bump
+                float rough = 0.95;                                     // GGX roughness (gravel, setts' joints, the verge)
 
                 if (gravel)
                 {
@@ -319,6 +345,9 @@ Shader "Rally/Road"
                     albedo = lerp(albedo, float3(0.035, 0.035, 0.038), Band(pd, 0.05) * inPatch * 0.8 * near);   // sealed seam
                     albedo = lerp(albedo, albedo * 0.55, ravel);
                     macroH = -0.006 * ravel - 0.003 * track;
+                    // Bare aggregate is rough; tyres polish it in the wheel tracks, and binder, bitumen seals and paint are smoother still.
+                    float roughA = lerp(lerp(lerp(0.86, 0.72, track), 0.68, oil * 0.6), 0.76, inPatch * (1 - track));
+                    roughA = lerp(roughA, 0.42, Band(pd, 0.05) * inPatch * 0.8 * near);
                     // Age of this 40 m stretch of the way (seeded on its S): old asphalt greyer and cracked, new asphalt dark and whole.
                     float age = saturate(Hash12(float2(floor(along / 40), round(i.halfW * 4) + 0.5)) * 1.35 - 0.2);
                     if (!plain && !setts && abs(_RoadDebug - 2) > 0.5)
@@ -349,6 +378,7 @@ Shader "Rally/Road"
                             }
                             float seen = 1 - saturate((dist - (seal ? 40 : 12)) / (seal ? 120 : 50));
                             albedo = lerp(albedo, seal ? float3(0.03, 0.03, 0.035) : albedo * 0.35, crack * seen);
+                            roughA = lerp(roughA, seal ? 0.42 : 1, crack * seen);
                             macroH -= 0.004 * crack * (seal ? 0 : 1);
                         }
                     }
@@ -365,6 +395,7 @@ Shader "Rally/Road"
                         stone = lerp(stone, stone * tex.rgb / max(dot(tex.rgb, 0.333), 0.05), 0.5);
                         albedo = lerp(stone, float3(0.17, 0.16, 0.15), sJoint);
                         macroH = -0.005 * sJoint;
+                        roughA = lerp(0.66, 0.95, sJoint);
                     }
                     if (!plain && (TwoLane(i.halfW) || jn && fmod(markCode, 4) > 0.5))   // markings on two-lane asphalt; a junction's give-way / stop line also on one lane
                     {
@@ -403,6 +434,7 @@ Shader "Rally/Road"
                         if (unmarked) { centre = 0; edgeLine = 0; }   // a residential street: the give-way or stop line from the signs only
                         albedo = lerp(albedo, float3(0.80, 0.62, 0.12), centre * fade);
                         albedo = lerp(albedo, float3(0.78, 0.78, 0.76), saturate(edgeLine + white) * fade);
+                        roughA = lerp(roughA, 0.68, saturate(centre + edgeLine + white) * fade);   // worn paint with glass beads: smoother than bare stone, but the yellow must not drown in a low sun
                     }
                     // Gravel shoulder beyond the asphalt: the gravel slice, dusty, grass toward the verge.
                     float4 g; float2 gs;
@@ -425,6 +457,7 @@ Shader "Rally/Road"
                     albedo = lerp(shoulderC, albedo, onAsphalt);
                     slope = lerp(gs, slope, onAsphalt);
                     strength = lerp(1.0, lerp(0.7, 0.45, track), onAsphalt);
+                    rough = lerp(kerbed ? 0.85 : 0.95, roughA, onAsphalt);
                 }
                 // Winter: packed snow or ice on the carriageway, a snow fringe at its edges, polished darker tracks (on gravel the gravel
                 // shows through), the shoulders white as the ground beside them, slushy toward the road in a thaw.
@@ -473,6 +506,17 @@ Shader "Rally/Road"
                 #endif
                 ao *= lerp(0.75, 1, saturate(tex.a * 1.6));               // crevices between the stones
                 float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS));
+                [branch] if (_RoadLook.x > 0.5)
+                {
+                    // The shine of the dry road: the sun and the sky (skirts and snow none; the tarmac's own share taken from the diffuse).
+                    float3 V = normalize(_WorldSpaceCameraPos - i.positionWS);
+                    // Seen flat the stones hide the dips between them: the highlight takes the road's own normal more, the further away.
+                    float3 ns = normalize(lerp(normalize(i.normalWS), n, 0.6));
+                    float dry = (1 - snowy) * (1 - skirt) * (1 - i.inside);
+                    float F = SkySpec(saturate(dot(ns, V)), rough) * ao;
+                    color += dry * (F * (SampleSH(normalize(lerp(reflect(-V, ns), ns, rough * rough))) - albedo * SampleSH(n))
+                                    + light.color * light.shadowAttenuation * ao * SunSpec(ns, V, light.direction, rough, 0.04));
+                }
                 if (wet > 0.01)
                 {
                     // Water fills the texture: a smoother normal, a Fresnel reflection of the sky (the ambient probe mirrored) and the sun's glint.

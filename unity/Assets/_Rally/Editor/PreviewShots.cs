@@ -82,6 +82,7 @@ namespace Rally.Editor
             natureShots = Array.IndexOf(args, "-previewViews") >= 0 || Array.IndexOf(args, "-previewSnaps") >= 0;   // Editor/PreviewNature.cs
             worksShots = Array.IndexOf(args, "-previewWorks") >= 0;   // PreviewWorks.cs: the roadworks site of &works=N, surveyed and shot
             timesSpec = Arg(args, "-previewTimes");   // PreviewTime.cs
+            roadLookSpec = Arg(args, "-previewRoadLook");   // PreviewRoadLook.cs
             carAtSpec = Arg(args, "-previewCarAt");
             stageSpec = Arg(args, "-previewStage");
             seams = Array.IndexOf(args, "-previewSeams") >= 0;
@@ -525,6 +526,7 @@ namespace Rally.Editor
             if (worksShots) { WorksPlan(rig); return; }   // -previewWorks (PreviewWorks.cs)
             if (stageSpec != null) { StageShots(rig); game.StartEngine(); return; }
             if (timesSpec != null) { TimeShots(rig, c, fwd); return; }
+            if (roadLookSpec != null) { RoadLookShots(rig); return; }
             if (scenerySpec != null) { SceneryShots(rig, c, fwd, hillDir); return; }
             if (damageShots) { DamageShots(); return; }
             if (allSurvey) { AllStep2(); Finish(0); return; }   // -previewAll (PreviewAll.cs)
@@ -1161,8 +1163,8 @@ namespace Rally.Editor
             else if (name == "01_chase") { cam.targetTexture = null; return; }   // first frame: let the rig settle into the target
             var prev = RenderTexture.active;
             RenderTexture.active = rt;
-            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
-            tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
             tex.Apply();
             RenderTexture.active = prev;
             cam.targetTexture = null;
