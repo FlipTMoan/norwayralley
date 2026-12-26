@@ -69,7 +69,7 @@ namespace Rally.Core
         {
             switch (f)
             {
-                case QualityFeature.WaterMirror: return "water reflection";
+                case QualityFeature.WaterMirror: return "water reflection, smooth landscape rings";
                 case QualityFeature.SnowDetail: return "snow detail (glints, soft light, puddles)";
                 case QualityFeature.Ssao: return "ambient occlusion";
                 case QualityFeature.Smaa: return "SMAA (FXAA instead)";

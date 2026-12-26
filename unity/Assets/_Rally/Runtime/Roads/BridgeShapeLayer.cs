@@ -19,7 +19,7 @@ namespace Rally.Roads
     {
         public const float FarRadius = 9000f, NearRadius = 1800f, SolidRadius = 400f, Slack = 250f;
 
-        struct Station { public float S, Top, Half; public float2 P; }
+        struct Station { public float S, Top, Half, Aside; public float2 P; }
         sealed class Item
         {
             public BridgeSpec Spec; public GameObject Go; public bool Near, Built;
@@ -98,7 +98,7 @@ namespace Rally.Roads
             for (int i = 0; i < pts.Count; i++)
             {
                 float s = b.Station(pts[i], out float off); if (s < -2 || s > b.Length + 2) continue;
-                into.Add(new Station { S = s, P = (float2)(pts[i] - b.Origin), Top = RoadConstants.DeckTop(roadY(i)), Half = b.Sep > 0 ? off + half : half });
+                into.Add(new Station { S = s, P = (float2)(pts[i] - b.Origin), Top = RoadConstants.DeckTop(roadY(i)), Half = b.Sep > 0 ? off + half : half, Aside = off });
             }
         }
 
@@ -125,11 +125,11 @@ namespace Rally.Roads
         static DeckAt DeckOf(BridgeSpec b, List<Station> all)
         {
             all.Sort((a, c) => a.S.CompareTo(c.S));
-            // A slip road's deck that joins near the end runs along the axis too, on its way down: the samples nearest the survey are the bridge's.
+            // A slip road's deck that joins near the end runs along the axis too, on its way down: the samples nearest the survey, and nearest the axis, are the bridge's (Osterøybrua: the slip road starts on the deck, level with it).
             if ((b.Form & 256) == 0)
             {
                 var own = all.ToArray(); float Off(Station x) => math.abs(x.Top - RoadConstants.DeckTop(b.RoadY(x.S)));
-                all = all.FindAll(x => { int at = Array.FindIndex(own, q => q.S >= x.S - 5.5f); for (int i = at; i < own.Length && own[i].S < x.S + 5.5f; i++) if (Off(own[i]) < Off(x) - 1) return false; return true; });
+                all = all.FindAll(x => { int at = Array.FindIndex(own, q => q.S >= x.S - 5.5f); for (int i = at; i < own.Length && own[i].S < x.S + 5.5f; i++) if (Off(own[i]) < Off(x) - 1 || b.Sep == 0 && own[i].Aside < x.Aside - 3) return false; return true; });
             }
             var keep = new List<Station>();
             foreach (var x in all)   // neighbouring tiles both hold the runs near their border; two carriageways: their mean

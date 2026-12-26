@@ -74,6 +74,7 @@ namespace Rally.Opponents
             S = reached = s;
             stuck = 0f;
             Path.Reset(s);
+            Path.LevelNear(s);
             Driver.Clear();
             LastUtm = new double2(double.NaN, double.NaN);   // a placement crosses no stop line
             if (!float.IsNaN(side)) Driver.Extra = side - Path.At(s).Offset;
@@ -97,9 +98,10 @@ namespace Rally.Opponents
         {
             Seconds += dt;
             wreckStill = Dnf && Speed < 0.5f ? wreckStill + dt : 0f;
+            Path.Advance(S);
+            Path.LevelNear(S);   // before a change of model: it is put on the road at that height
             if (physics && !Physics && ground != null && ground.IsLoaded(Path.At(S).Line)) { ToPhysics(ground); Handovers++; }
             else if (!physics && Physics) { ToKinematic(); Handovers++; }
-            Path.Advance(S);
             if (!frozen) Driver.Blend(Path, S, dt);
             if (Physics) StepPhysics(dt, ground, route, frozen);
             else StepKinematic(dt, ground, frozen);

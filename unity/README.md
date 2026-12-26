@@ -292,7 +292,7 @@ legacy-js reads too; the rest follows in this order (`&` between them):
   as `link: ignored w=sunnyish`; what a link set is logged as `link: car volvo240, manual gearbox, … (for this visit, not
   saved)`. Other keys (`gl=`, `bench`, `probe`, `log=`, `opp=`, `loadview` (the 3D view keeps drawing behind the start picture while the first stage loads: an A/B switch), `moose`, `muskox`, `reindeer`, `bear`, `wolf`, `sheep`, `lynx`, `fox`, `rudolph`, `xmas=` …) are left alone. `&xmas=1` shows the Christmas
   lights (window candles and stars, lit garden spruces; README-world "Christmas lights") whatever the date, `&xmas=0` hides them.
-  `&works=N` sets a roadworks site N m ahead, `&works=0` none (see "Roadworks"). `&mode=race&opp=N&skill=easy|normal|hard` races N AI cars on a stage (see "AI opponents"). `&planes=0` hides the planes in the sky (`live`: see Weather). `&fireworks=0` hides the New Year fireworks, `&fireworks=N` fires N times as many (Fireworks, see Weather). `&trout=0` hides the trout (README-world "Trout"). `&birds=0` hides the birds, `&birds=N` shows N times as many (Birds). `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
+  `&works=N` sets a roadworks site N m ahead, `&works=0` none (see "Roadworks"). `&mode=race&opp=N&skill=easy|normal|hard` races N AI cars on a stage (see "AI opponents"). `&planes=0` hides the planes in the sky (`live`: see Weather). `&fireworks=0` hides the New Year fireworks, `&fireworks=N` fires N times as many (Fireworks, see Weather). `&trout=0` hides the trout (README-world "Trout"). `&naturelook=0` draws grass and trees in the light before 26 December 2026, to compare (README-world "Natural colours"). `&birds=0` hides the birds, `&birds=N` shows N times as many (Birds). `&flag=1` flies the Norwegian flag on the house flagpoles whatever the date and hour, `&flag=0` leaves them bare, `&poles=0`
   hides the poles (README-world "Flagpoles and flag days").
 - **Address bar**: checked once a second and replaced (`history.replaceState`) only when the stage or a setting changed —
   never with the car's position, so driving does not touch it. A start without a link (where you are, or Oslo) writes the
@@ -1757,6 +1757,12 @@ run by `Vehicle/CarController` around `CarSim.Step` (static `LearnerInput` / `Le
   clears (the bent arcs, straight on, full lock either way) the car brakes gently from ~22 km/h (forwards only). In the last ~0.35 s before a wheel reaches the edge, the speed toward it is taken away and a car
   pointing into the edge is turned along it (60°/s, down to 8°); a wheel that would still cross stops at the edge and the car slides
   on along it. Only speed is ever taken away: no bounce, no launch. Under 1.5 m/s there is no pull, the kerb still holds.
+- **The roadside never takes the speed** (2026-12-26): while the road goes on ahead (`LearnerGuide.Road`, wired to `GameController.LearnerRoad`: followed 24 m on in steps of 6 m, at the road's own height, streets for
+  cars only) its edge, a railing, a wall or a house beside it turns the car along the road at the speed it had (`LearnerGuide.GoesOn`, `CarController.LearnerWall`); posts and signs are passed through. Only a real end
+  of the road brakes. Into a roundabout or a T the car goes on round at 40 km/h.
+- **Off the road at walking pace** (2026-12-26, owner: "for turning car around etc"): under `LearnerGuide.TurnSpeed` (5 km/h), or under 10 km/h and more than 37° across the road or past its end, no pull, cushion or kerb;
+  a wheel that leaves sets `LearnerGuide.Out`: at most 5 km/h until all four wheels are on a road. `MayLeave` (`GameController.LearnerMayLeave`) keeps the wheels out of water over 0.3 m, off drops over 2.5 m and out of a
+  closed lane. A car half on the road that wants to drive on along it is moved in. Against a wall at that pace the car is led along the road only after 1.5 s.
 - **Arming**: once a wheel stands on known drivable ground and none on blocked ground. Every placement (start, `&at=`, R, RECOVER, a
   new stage) disarms it, so a car started in a field or on a footpath is left alone until it reaches a road (TO ROAD puts it on the
   nearest road).

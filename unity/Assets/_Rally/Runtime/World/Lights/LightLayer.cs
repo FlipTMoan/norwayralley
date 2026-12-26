@@ -128,6 +128,7 @@ namespace Rally.World
         public void Update(Utm33 car, float3 carWorld)
         {
             UpdateGlow(SceneState.Current, Time.unscaledDeltaTime);
+            UpdateWetLamps();
             TileLights next = null; double nearest = double.PositiveInfinity;
             foreach (var t in tiles.Values)
             {
@@ -138,6 +139,47 @@ namespace Rally.World
             if (next != null) Build(next, false);
             else PoolsUpdate(car, false);
             if (Time.realtimeSinceStartup >= nextColliderUpdate) RefreshColliders(carWorld);
+        }
+
+        /// <summary>Lamps a wet road mirrors (Rally/Road LampShine): the nearest to a point this far ahead of the camera, within this radius of it (m).</summary>
+        public const int WetLamps = 8;
+        const float WetAhead = 55f, WetRadius = 95f;
+        static readonly int WetLampsId = Shader.PropertyToID("_WetLamps"), WetLampCountId = Shader.PropertyToID("_WetLampCount");
+        readonly Vector4[] wetLamps = new Vector4[WetLamps];
+        readonly List<(double d, LightPost post)> wetNear = new List<(double, LightPost)>();
+        float nextWetLamps;
+
+        /// <summary>Five times a second at night: the lit lamps ahead for the wet road, fading out with distance so none pops.</summary>
+        void UpdateWetLamps()
+        {
+            if (Time.unscaledTime < nextWetLamps) return;
+            nextWetLamps = Time.unscaledTime + 0.2f;
+            var cam = glow > 0f ? Camera.main : null;
+            if (cam == null) { Shader.SetGlobalFloat(WetLampCountId, 0f); return; }
+            float2 fwd = math.normalizesafe(((float3)cam.transform.forward).xz);
+            var at = FloatingOrigin.ToUtm(((float3)cam.transform.position).xz + fwd * WetAhead);
+            wetNear.Clear();
+            foreach (var t in tiles.Values)
+            {
+                if (t.Go == null || t.Key.RectDistance(at) > WetRadius) continue;
+                foreach (var p in t.Posts)
+                {
+                    double d = math.distance(new double2(p.Position.E, p.Position.N), new double2(at.E, at.N));
+                    if (d < WetRadius) wetNear.Add((d, p));
+                }
+            }
+            wetNear.Sort((a, b) => a.d.CompareTo(b.d));
+            int n = math.min(wetNear.Count, WetLamps);
+            double reach = wetNear.Count > WetLamps ? wetNear[WetLamps].d : WetRadius;
+            for (int i = 0; i < n; i++)
+            {
+                var (d, p) = wetNear[i];
+                var head = new double2(p.Position.E, p.Position.N) + math.normalizesafe(new double2(p.ToRoad.x, p.ToRoad.y)) * (p.Arm + LightMesh.HeadLength / 2);
+                var w = FloatingOrigin.ToWorldXZ(new Utm33(head.x, head.y));
+                wetLamps[i] = new Vector4(w.x, ground(p.Position) + p.Height, w.y, LampSwitch.Mast(glow, LampSwitch.MastAt(p.Position.E, p.Position.N)) * math.saturate((float)(reach - d) / 15f));
+            }
+            Shader.SetGlobalVectorArray(WetLampsId, wetLamps);
+            Shader.SetGlobalFloat(WetLampCountId, n);
         }
 
         /// <summary>
