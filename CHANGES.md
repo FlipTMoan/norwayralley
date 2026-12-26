@@ -6,6 +6,7 @@ _Updated 2026-12-26 (Unity: no scraps of river on the rock; waterfalls and strea
 
 - Two pale triangles stood out of the cliff by Vøringsfossen: the map's river area laps up the gorge's wall there. Steep river water is now drawn only where water runs into it from above, everywhere; and a named fall
   replaces all the steep river water joined to its bed, up to 90 m away (Langfossen, Stigfossen and Kjosfossen had strips of it beside the fall).
+- Dark squares of flat river lay over the falls' ledges (Vøringsfossen): gone; the pools at the foot stay.
 
 ## 2026-12-26 — Unity: the snow melts earlier in the hills
 

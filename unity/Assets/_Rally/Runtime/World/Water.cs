@@ -940,6 +940,8 @@ namespace Rally.World
                 for (int i = 0; i < (lake.SurfW - 1) * per; i++)
                 {
                     if (steep ? !falling[j / per * (lake.SurfW - 1) + i / per] : SteepCell(lake, i, j)) continue;
+                    // A named fall's bed (World/Nature) with more than 3 m of drop in it: no flat square of river over the falling water (Vøringsfossen's ledge). The pool at its foot stays.
+                    if (!steep && bodies.Falls.Count > 0 && Drop(lake, i, j) > 3f && WaterBodies.InFall(bodies.Falls, lake.SurfLo + new float2(i + 0.5f, j + 0.5f) * SlopeStep, SlopeStep * 0.6f)) continue;
                     if (row == null) row = Clipper.RectClip(new RectD(lake.SurfLo.x, y0, lake.SurfLo.x + (lake.SurfW - 1) * SlopeStep, y0 + step), path);
                     if (row.Count == 0) break;
                     double x0 = lake.SurfLo.x + i * step;
@@ -970,11 +972,12 @@ namespace Rally.World
         /// A <see cref="SlopeStep"/> cell of a sloped river falling more than 24°: no surface but falling water (Låtefossen's river area lay over its falls as
         /// green plates, metres over the rock, 2026-12-25). Drawn with the streams, on the ground and white.
         /// </summary>
-        static bool SteepCell(WaterBodies.Lake lake, int i, int j)
+        static bool SteepCell(WaterBodies.Lake lake, int i, int j) => Drop(lake, i, j) > 0.45f * SlopeStep;
+        static float Drop(WaterBodies.Lake lake, int i, int j)
         {
             int k = j * lake.SurfW + i;
             float a = lake.Surface[k], b = lake.Surface[k + 1], c = lake.Surface[k + lake.SurfW], d = lake.Surface[k + lake.SurfW + 1];
-            return math.max(math.max(a, b), math.max(c, d)) - math.min(math.min(a, b), math.min(c, d)) > 0.45f * SlopeStep;
+            return math.max(math.max(a, b), math.max(c, d)) - math.min(math.min(a, b), math.min(c, d));
         }
 
         /// <summary>
