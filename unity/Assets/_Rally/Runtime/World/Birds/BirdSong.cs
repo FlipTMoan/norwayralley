@@ -142,7 +142,7 @@ namespace Rally.World
             return season * first * (t.Local.Hour < 12 ? 1f - math.smoothstep(8f, 20f, t.SunDeg) : 0.8f * (1f - math.smoothstep(6f, 14f, t.SunDeg)));
         }
         /// <summary>In the full chorus a bird sings this much more often, and this many more sing from the leaves (BirdLayer.Song).</summary>
-        public const float ChorusRate = 1.7f, ChorusMore = 2.5f;
+        public const float ChorusRate = 1.7f, ChorusMore = 6f;
 
         /// <summary>
         /// Whether a planned group may be heard now. By the sun, not the clock: small birds are not seen from 23 to 4 (BirdRules.Activity), but that is when the thrushes begin in May. The woodcock has hours of its own.
