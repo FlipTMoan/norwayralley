@@ -110,8 +110,8 @@ namespace Rally.World
             var p = Rail.At(link, along, out var d); facing = with ? d : -d; return p;
         }
 
-        /// <summary>When the next train passes the timetable's track nearest to a place (within <paramref name="reach"/> m): the test link.</summary>
-        public bool NextPast(double2 place, double reach, DateTime now, out DateTime when, out string what)
+        /// <summary>When the next train passes the timetable's track nearest to a place (within <paramref name="reach"/> m), of a <paramref name="line"/> if asked, against the table's points with <paramref name="back"/>: the test link, pictures.</summary>
+        public bool NextPast(double2 place, double reach, DateTime now, out DateTime when, out string what, string line = null, bool back = false)
         {
             when = DateTime.MaxValue; what = null;
             if (!Rail.Nearest(place, default, reach, out int link, out float along, out _)) return false;
@@ -119,10 +119,11 @@ namespace Rally.World
             {
                 var date = now.Date.AddDays(day);
                 foreach (var r in Day(TrainTable.DayBit(date)))
+                    if (line == null || Table.Lines[r.Pattern.Line].Code == line)
                     foreach (var leg in r.Pattern.Legs)
                         for (int i = 0; i < leg.State.Length; i++)
                         {
-                            if (leg.State[i] >> 1 != link) continue;
+                            if (leg.State[i] >> 1 != link || back && (leg.State[i] & 1) != 0) continue;
                             double s = (leg.State[i] & 1) != 0 ? leg.At[i] + along : leg.At[i + 1] - along; int l = Array.IndexOf(r.Pattern.Legs, leg), n = leg.First + leg.StopS.Length - 1;
                             if (s <= leg.StopS[0] || s >= leg.StopS[leg.StopS.Length - 1]) continue;
                             double a = r.Pattern.Leave[leg.First], b = r.Pattern.Arrive[n]; float half = r.Consist.Length * 0.5f;
