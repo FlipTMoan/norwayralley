@@ -205,6 +205,15 @@ namespace Rally.Tests.Edit
             Assert.IsFalse(SignalCycle.MustStop(c.Plant, 0, 0)); c.Plant.Flashing = true; Assert.IsTrue(SignalCycle.MustStop(c.Plant, 0, 0));
         }
 
+        [Test]
+        public void LearnerStopsBeforeTheLineAndNotBehindIt()
+        {
+            var c = LevelCrossings.Plan(7, 3, new List<double2> { new double2(0, 0) }, new double2(0, 1), default, new double2(1, 0), 3f); var line = c.Plant.Lines[0]; var east = new double2(1, 0);
+            double x = line.Point.x - 180; float v = 25f; for (int i = 0; i < 6000 && v > 0.05f; i++) { float cap = LevelCrossings.Cap(c.Plant.Lines, new double2(x, -1.5), east); if (v > cap) v = math.max(cap, v - 2.5f * 0.02f); x += v * 0.02; }
+            Assert.That(x, Is.InRange(line.Point.x - 4.5, line.Point.x - 2), "its front before the line"); Assert.AreEqual(float.PositiveInfinity, LevelCrossings.Cap(c.Plant.Lines, new double2(0, -1.5), east), "on the track: drive on");
+            Assert.AreEqual(float.PositiveInfinity, LevelCrossings.Cap(c.Plant.Lines, new double2(-60, 40), east), "another road"); Assert.AreEqual(float.PositiveInfinity, LevelCrossings.Cap(c.Plant.Lines, new double2(-60, 1.5), -east), "driving away");
+        }
+
         /// <summary>Every train that passes a crossing closes it in good time and not long before, over a weekday for some patterns.</summary>
         [Test]
         public void EveryTrainClosesItsCrossings()

@@ -146,21 +146,12 @@ namespace Rally.Gameplay
             }
         }
 
-        /// <summary>LEARNER brakes for a closed crossing: the most speed (m/s) from which 2.2 m/s² (CarSim.GovernorDecel) stops the car at the line ahead; infinite with none.</summary>
+        /// <summary>LEARNER brakes for a closed crossing (<see cref="LevelCrossings.Cap"/>); infinite with none ahead.</summary>
         float CrossingCap()
         {
             if (!learner || crossings == null || car == null) return float.PositiveInfinity;
-            ref var s = ref car.State; var u = FloatingOrigin.ToUtm(s.Pos); var at = new double2(u.E, u.N); var fwd = (double2)CarSim.Forward(s.Yaw); float cap = float.PositiveInfinity;
-            foreach (var c in crossings.All)
-            {
-                if (!c.Flash || math.distancesq(c.At, at) > 200 * 200) continue;
-                foreach (var l in c.Plant.Lines)
-                {
-                    double ahead = math.dot(l.Point - at, l.Dir) - 2.5, aside = math.abs((at.x - l.Point.x) * l.Dir.y - (at.y - l.Point.y) * l.Dir.x);
-                    if (math.dot(fwd, l.Dir) < 0.6 || ahead < -1.5 || aside > l.Half + ahead * 0.35) continue;   // (the road may bend towards it)
-                    cap = math.min(cap, math.sqrt((float)math.max(0, ahead - 0.5) * 4.4f));
-                }
-            }
+            var u = FloatingOrigin.ToUtm(car.State.Pos); var at = new double2(u.E, u.N); float cap = float.PositiveInfinity;
+            foreach (var c in crossings.All) if (c.Flash && math.distancesq(c.At, at) < 200 * 200) cap = math.min(cap, LevelCrossings.Cap(c.Plant.Lines, at, (double2)CarSim.Forward(car.State.Yaw)));
             return cap;
         }
 

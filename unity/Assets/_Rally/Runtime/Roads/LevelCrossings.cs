@@ -109,6 +109,20 @@ namespace Rally.Roads
             float up = math.saturate((-seconds - Raise) / (Up - Raise)); return (1f - up, up < 1f);
         }
 
+        /// <summary>The most speed (m/s) from which an easy 2.2 m/s² (CarSim.GovernorDecel) stops a car, its middle at <paramref name="at"/>, before the stop line ahead of it; infinite
+        /// with none ahead, or past it already. Pure.</summary>
+        public static float Cap(List<StopLine> lines, double2 at, double2 fwd)
+        {
+            float cap = float.PositiveInfinity;
+            foreach (var l in lines)
+            {
+                double ahead = math.dot(l.Point - at, l.Dir) - 2.5, aside = math.abs((at.x - l.Point.x) * l.Dir.y - (at.y - l.Point.y) * l.Dir.x);
+                if (math.dot(fwd, l.Dir) < 0.6 || ahead < -1.5 || aside > l.Half + math.max(0, ahead) * 0.35) continue;   // (the road may bend towards it)
+                cap = math.min(cap, math.sqrt((float)math.max(0, ahead - 0.5) * 4.4f));
+            }
+            return cap;
+        }
+
         /// <summary>Sets every crossing by the trains around, and draws the barriers within <paramref name="draw"/> m of the eye.</summary>
         public void Update(List<TrainNow> trains, float3 eye, float draw)
         {
