@@ -236,6 +236,48 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.Greater(kept / n, 0.92f, "the share of the speed kept");
         }
 
+        /// <summary>A gentle bend to the right (radius <paramref name="r"/> m from z = 0) whose left edge steps in by <paramref name="step"/> m every 60 m and back out 30 m on.</summary>
+        static Func<float2, bool> SteppedBend(float r, float step) => p =>
+        {
+            float o = p.y < 0f ? p.x : r - math.distance(p, new float2(r, 0f)), way = p.y < 0f ? p.y : r * math.atan2(p.y, r - p.x);
+            return o <= Edge && o >= -(Edge - (way - 60f * math.floor(way / 60f) < 30f ? step : 0f));
+        };
+
+        /// <summary>
+        /// 26 Dec 2026, by Digernestunnelen: with no steering at 174 km/h into a gentle bend the car lost 127 km/h in a third of a second where a cycle path
+        /// begins beside the road (the edge steps in), and then dragged along the edge to 9 km/h at full throttle.
+        /// </summary>
+        [Test]
+        public void AnEdgeThatStepsInOnABendTakesLittleSpeed([Values(60, 30, 12)] int fps)
+        {
+            var log = new System.Text.StringBuilder(); bool ok = true;
+            foreach (float r in new[] { 400f, 900f }) foreach (float step in new[] { 0f, 0.25f, 0.6f }) foreach (float kmh in new[] { 60f, 110f, 170f })
+            {
+                var d = Drive(true, 1f / fps, SteppedBend(r, step), new float2(0f, -1500f), kmh, (t, s) => 0f, 1500f / (kmh / 3.6f) + 14f);
+                bool good = d.MinKmh > 0.7f * kmh && d.EndKmh > 0.8f * kmh; ok &= good;
+                log.AppendLine($"{fps} fps, radius {r}, step {step}, {kmh} km/h: least {d.MinKmh:0}, end {d.EndKmh:0}, holds {d.Holds}, off {d.FramesOff}{(good ? "" : "  <<<")}");
+            }
+            Assert.IsTrue(ok, log.ToString());
+        }
+
+        /// <summary>
+        /// Round a bend without steering at 170 km/h along an edge with notches (0.8 m long, up to 1 m deep) and steps: in 26 of 72 such runs a frame took over a fifth
+        /// of the speed, once nearly all of it (the look-ahead tested every 1.2 m and stepped over a notch; then no bend cleared it). Now the car is eased past it.
+        /// </summary>
+        [Test]
+        public void NotchesAtHighSpeedArePassed()
+        {
+            int runs = 0, bad = 0;
+            foreach (int fps in new[] { 30, 12 }) foreach (float notch in new[] { 0.4f, 0.8f }) for (int seed = 1; seed <= 4; seed++) foreach (float r in new[] { 500f, -500f, 1200f })
+            {
+                var rough = Rough(seed, 0.3f, notch, false); float R = math.abs(r), sg = math.sign(r), prev = 0f, least = 1f;
+                Func<float2, bool> on = p => { p.x *= sg; float o = p.y < 0f ? p.x : R - math.distance(p, new float2(R, 0f)), way = p.y < 0f ? p.y : R * math.atan2(p.y, R - p.x); return rough(new float2(o * sg, way)); };
+                Drive(true, 1f / fps, on, new float2(0f, -1500f), 170f, (t, s) => { if (prev > 0f && s.SpeedKmh > 0f) least = math.min(least, s.SpeedKmh / prev); prev = s.SpeedKmh; return 0f; }, 44f);
+                runs++; if (least < 0.8f) bad++;
+            }
+            Assert.LessOrEqual(bad, 1, $"runs of {runs} with a frame that took over a fifth of the speed");
+        }
+
         [Test]
         public void ReversingStaysOnTheRoad()
         {
