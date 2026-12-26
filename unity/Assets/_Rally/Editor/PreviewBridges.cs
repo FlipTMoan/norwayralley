@@ -200,7 +200,7 @@ namespace Rally.Editor
                 ground.Hold(under); var said = new string[2]; bool whole = true; var gaps = new float[2]; var some = new int[2];
                 for (int pass = 0; pass < 2 && whole; pass++)
                 {
-                    if (deckSet) Bridges.LiftOverLand = pass == 0; else BridgePiers.On = pass == 1;
+                    if (deckSet) Bridges.LiftOverLand = Bridges.LevelToTheEnd = pass == 0; else BridgePiers.On = pass == 1;
                     RoadNetwork net = null;
                     for (var build = RoadNetwork.BuildSteps(r, data, ground.HeightAt, new WaterProbe(null, ground.HeightAt).Wet, x => net = x, 50); build.MoveNext();) yield return null;
                     var at = new List<float> { 0 }; float seen = 0;
@@ -221,7 +221,7 @@ namespace Rally.Editor
                     if (seen < length - 3) { whole = false; break; }   // not all of it in this region
                     at.Sort(); at.Add(length); some[pass] = at.Count - 2; for (int i = 1; i < at.Count; i++) gaps[pass] = math.max(gaps[pass], at[i] - at[i - 1]); said[pass] = deckSet ? said[pass] : string.Join(",", at.GetRange(1, at.Count - 2).ConvertAll(x => x.ToString("0", iv)));
                 }
-                BridgePiers.On = true; if (deckSet) Bridges.LiftOverLand = false; if (!whole) { left++; continue; }
+                BridgePiers.On = true; if (deckSet) Bridges.LiftOverLand = Bridges.LevelToTheEnd = false; if (!whole) { left++; continue; }
                 n++; for (int pass = 0; pass < 2; pass++) { count[pass] += some[pass]; if (gaps[pass] < 0.9f * span - 2.5f) bad[pass]++; }   // (piers stand on samples 5 m apart)
                 sb.AppendLine(FormattableString.Invariant($"{way} {length:0} m, longest span {span:0} m: before [{said[0]}], now [{said[1]}]{(gaps[1] < 0.9f * span - 2.5f ? "  PIER IN THE LONGEST SPAN" : "")}"));
                 if (n % 20 == 0) Debug.Log($"PreviewShots pierset: {n} done, {bad[0]} before, {bad[1]} now");

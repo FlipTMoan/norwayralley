@@ -99,6 +99,8 @@ namespace Rally.Roads
         }
         /// <summary>Ramp length per metre of headroom lift (<see cref="KeepHeadroom"/>).</summary>
         public const double HeadroomRun = 40;
+        /// <summary>A/B switch for previews: true holds a falling deck level from a road under it to its lower end, as before 2026-12-26 (<see cref="KeepHeadroom"/>).</summary>
+        public static bool LevelToTheEnd;
 
         /// <summary>True when OSM tags make a way a bridge (<c>bridge=yes|viaduct|…</c>, not <c>no</c> / <c>culvert</c>, not a tunnel).</summary>
         public static bool IsBridgeTag(Dictionary<string, string> tags)
@@ -368,7 +370,7 @@ namespace Rally.Roads
                     double off = math.abs(s[i] - sc) - reach;
                     double wgt = off <= 0 ? 1 : off < ramp ? Smoothstep(1 - off / ramp) : 0;
                     // Ramped back to the deck's own height: ramped to the height at the crossing, a deck that falls stood level from there to its lower end (Fetsund bru, 11 m too high).
-                    if (wgt > 0) top[i] = math.max(top[i], math.lerp(h[i], at + need, wgt));
+                    if (LevelToTheEnd) top[i] = math.max(top[i], at + need * wgt); else if (wgt > 0) top[i] = math.max(top[i], math.lerp(h[i], at + need, wgt));
                 }
             }
             for (int i = 0; i < n; i++) h[i] = math.max(h[i], top[i]);
