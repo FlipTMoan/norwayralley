@@ -241,6 +241,13 @@ namespace Rally.Tests.Edit
             var c = LevelCrossings.Plan(7, 3, new List<double2> { new double2(0, 0) }, new double2(0, 1), default, new double2(1, 0), 3f); var line = c.Plant.Lines[0]; var east = new double2(1, 0);
             double x = line.Point.x - 180; float v = 25f; for (int i = 0; i < 6000 && v > 0.05f; i++) { float cap = LevelCrossings.Cap(c.Plant.Lines, new double2(x, -1.5), east); if (v > cap) v = math.max(cap, v - 2.5f * 0.02f); x += v * 0.02; }
             Assert.That(x, Is.InRange(line.Point.x - 4.5, line.Point.x - 2), "its front before the line"); Assert.AreEqual(float.PositiveInfinity, LevelCrossings.Cap(c.Plant.Lines, new double2(0, -1.5), east), "on the track: drive on");
+            // a fast car (170 km/h, seen 400 m off) and one 50 m off at 75 km/h (44 m of braking) when the barriers are down: both stop with LEARNER's brakes
+            foreach (var (from, fast) in new[] { (400.0, 47f), (50.0, 21f) })
+            {
+                x = line.Point.x - from; v = fast; for (int i = 0; i < 9000 && v > 0.05f; i++) { float cap = LevelCrossings.Cap(c.Plant.Lines, new double2(x, -1.5), east); if (v > cap) v = math.max(cap, v - LevelCrossings.Brake * 0.02f); x += v * 0.02; }
+                Assert.Less(x, line.Point.x - 1.5, "stops from " + fast);
+            }
+            Assert.AreEqual(float.PositiveInfinity, LevelCrossings.Cap(c.Plant.Lines, line.Point - east * 20, east, 22f), "20 m off at 80 km/h when the lamps begin: it drives on"); Assert.Less(LevelCrossings.Cap(c.Plant.Lines, line.Point - east * 60, east, 22f), 20f);
             Assert.AreEqual(float.PositiveInfinity, LevelCrossings.Cap(c.Plant.Lines, new double2(-60, 40), east), "another road"); Assert.AreEqual(float.PositiveInfinity, LevelCrossings.Cap(c.Plant.Lines, new double2(-60, 1.5), -east), "driving away");
         }
 

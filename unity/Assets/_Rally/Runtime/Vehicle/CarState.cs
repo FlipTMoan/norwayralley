@@ -36,6 +36,8 @@ namespace Rally.Vehicle
         /// above it the car is eased down at <see cref="CarSim.GovernorDecel"/>. No damage, no penalty.
         /// </summary>
         public float Governor;
+        /// <summary>How hard it is slowed over that speed (m/s²) where there is more to it than loading: LEARNER before a closed level crossing; 0: <see cref="CarSim.GovernorDecel"/>.</summary>
+        public float GovernorPull;
         public float WaterSurface;
         /// <summary>Entry splash strength this frame (0 = none).</summary>
         public float Splash;

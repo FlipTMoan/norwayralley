@@ -90,7 +90,7 @@ namespace Rally.Roads
                 var c = Plan(kv.Key, KindOn(rail.SiteKind[kv.Key], roads.KindOf(hit.Id)), kv.Value.nodes, kv.Value.track, hit.Point, hit.Tangent, hit.Half); if (c == null) continue;
                 TrafficPlant own = null; foreach (var p in plants) if (p.Kind == PlantKind.Dark && math.distance(p.Centre, at) < 45) own = p;
                 if (own == null) plants.Add(c.Plant);
-                else { foreach (var q in own.Lines) RallyLog.Info(FormattableString.Invariant($"DBGX site {c.Site}: line {math.dot(q.Point - at, c.Road):0.0} along {math.dot(q.Point - at, new double2(c.Road.y, -c.Road.x)):0.0} aside, dir {math.dot(q.Dir, c.Road):0.00} half {q.Half:0.0}; ours {math.dot(c.Plant.Lines[0].Point - at, c.Road):0.0} {math.dot(c.Plant.Lines[1].Point - at, c.Road):0.0} use {own.Use}")); own.Lines.Clear(); own.Lines.AddRange(c.Plant.Lines); c.Plant = own; }   // its lamps, but the traffic stops at these barriers (Hørsandvegen by Hamar: LEARNER drove through them)
+                else { own.Lines.Clear(); own.Lines.AddRange(c.Plant.Lines); c.Plant = own; }   // its lamps, but the traffic stops at these barriers (Hørsandvegen by Hamar: LEARNER drove through them)
                 l.Add(c); bySite[c.Site] = c;
             }
         }
@@ -110,15 +110,19 @@ namespace Rally.Roads
             float up = math.saturate((-seconds - Raise) / (Up - Raise)); return (1f - up, up < 1f);
         }
 
-        /// <summary>The most speed (m/s) from which an easy 2.2 m/s² (CarSim.GovernorDecel) stops a car, its middle at <paramref name="at"/>, before the stop line ahead of it; infinite
-        /// with none ahead, or past it already. Pure.</summary>
-        public static float Cap(List<StopLine> lines, double2 at, double2 fwd)
+        /// <summary>LEARNER's brakes before a closed crossing for a car that is too fast for the easy stop (m/s²).</summary>
+        public const float Brake = 5f;
+
+        /// <summary>The most speed (m/s) from which an easy 2.2 m/s² stops a car, its middle at <paramref name="at"/>, before the stop line ahead of it (a faster one brakes with <see cref="Brake"/>);
+        /// infinite with none ahead, or past it already. <paramref name="speed"/>: the lamps have only begun to flash, and a car that fast and that near drives on; 0: it must stop. Pure.</summary>
+        public static float Cap(List<StopLine> lines, double2 at, double2 fwd, float speed = 0f)
         {
             float cap = float.PositiveInfinity;
             foreach (var l in lines)
             {
                 double ahead = math.dot(l.Point - at, l.Dir) - 2.5, aside = math.abs((at.x - l.Point.x) * l.Dir.y - (at.y - l.Point.y) * l.Dir.x);
                 if (math.dot(fwd, l.Dir) < 0.6 || ahead < -1.5 || aside > l.Half + math.max(0, ahead) * 0.35) continue;   // (the road may bend towards it)
+                if (speed * speed > 2f * Brake * math.max(0, ahead) + 1f) continue;
                 cap = math.min(cap, math.sqrt((float)math.max(0, ahead - 0.5) * 4.4f));
             }
             return cap;

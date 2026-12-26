@@ -22,7 +22,7 @@ namespace Rally.Gameplay
     public sealed partial class GameController
     {
         TrainView trains; LevelCrossings crossings;
-        bool trainsRead, trainsOn; float trainsAsked = float.NaN; TimeSpan trainsShift;
+        bool trainsRead, trainsOn, crossingSeen; float trainsAsked = float.NaN; TimeSpan trainsShift;
         int trainsLogged = -1, trainTouched = -1; float trainTouchedAt = -9f;
         /// <summary>A train weighs so much against a car that only the car moves (kg).</summary>
         const float TrainMass = 200_000f;
@@ -138,7 +138,10 @@ namespace Rally.Gameplay
         {
             if (!learner || crossings == null || car == null) return float.PositiveInfinity;
             var u = FloatingOrigin.ToUtm(car.State.Pos); var at = new double2(u.E, u.N); float cap = float.PositiveInfinity;
-            foreach (var c in crossings.All) if (c.Flash && math.distancesq(c.At, at) < 200 * 200) cap = math.min(cap, LevelCrossings.Cap(c.Plant.Lines, at, (double2)CarSim.Forward(car.State.Yaw)));
+            foreach (var c in crossings.All)
+                if (c.Flash && math.distancesq(c.At, at) < 450 * 450) cap = math.min(cap, LevelCrossings.Cap(c.Plant.Lines, at, (double2)CarSim.Forward(car.State.Yaw), c.Closed > 0f ? 0f : car.State.Speed));
+            if (float.IsPositiveInfinity(cap)) crossingSeen = false;
+            else if (!crossingSeen && car.State.Speed > cap) { crossingSeen = true; RallyLog.Info(FormattableString.Invariant($"trains: LEARNER brakes for a closed level crossing, {car.State.Speed * 3.6f:0} km/h now")); }
             return cap;
         }
 

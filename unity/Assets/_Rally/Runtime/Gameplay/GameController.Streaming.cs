@@ -188,7 +188,8 @@ namespace Rally.Gameplay
             s.Governor = cap < top ? math.max(cap, 0.01f) : 0f;
             bool limiting = s.Governor > 0f && StreamGovernor.Limiting(cap, s.Speed, top);
             float crossing = CrossingCap();   // GameController.Trains.cs: LEARNER stops at a closed level crossing
-            if (crossing < top && (s.Governor == 0f || crossing < s.Governor)) s.Governor = math.max(crossing, 0.01f);
+            bool barrier = crossing < top && (s.Governor == 0f || crossing < s.Governor); s.GovernorPull = barrier ? Roads.LevelCrossings.Brake : 0f;
+            if (barrier) s.Governor = math.max(crossing, 0.01f);
             if (limiting)
             {
                 capClear = 0f;
