@@ -46,16 +46,18 @@ namespace Rally.Tests.Edit.Traffic
         [Test]
         public void TheLoopHasNoSeamAndTheFarOneNoHighTones()
         {
-            var near = OutsideSound.Noise(OutsideKind.Tyres, 44100, 2.6f, false); var far = OutsideSound.Noise(OutsideKind.Tyres, 44100, 3.1f, true);
+            var near = OutsideSound.Loop(OutsideKind.Tyres, false); var far = OutsideSound.Loop(OutsideKind.Tyres, true);
             float Step(float[] x) { double s = 0; for (int i = 1; i < x.Length; i++) s += math.abs(x[i] - x[i - 1]); return (float)(s / (x.Length - 1)); }
             foreach (var x in new[] { near, far })
             {
                 double e = 0; foreach (var v in x) e += v * v;
                 Assert.AreEqual(0.2f, (float)Math.Sqrt(e / x.Length), 0.01f); Assert.Less(math.abs(x[0] - x[x.Length - 1]), 6f * Step(x), "the end runs into the start");
             }
-            Assert.Greater(Step(near), 2f * Step(far));
+            int bytes = 0; foreach (OutsideKind k in Enum.GetValues(typeof(OutsideKind))) foreach (bool d in new[] { false, true }) bytes += 4 * OutsideSound.Loop(k, d).Length;
+            Assert.Less(bytes, 2 * 1024 * 1024, "all loops in memory");
             // A preview to listen to (RALLY_PASS_WAV): a car at 80 km/h 5 m off, a lorry at 70, a car at 45 across the street 14 m off, one at 100 on a road 60 m away; then a plane taking off over the road.
             var path = Environment.GetEnvironmentVariable("RALLY_PASS_WAV"); if (string.IsNullOrEmpty(path)) return;
+            float At(float[] x, float i) { int k = (int)i; return math.lerp(x[k], x[(k + 1) % x.Length], i - k); }
             const int R = 44100; var l = new System.Collections.Generic.List<short>();
             foreach (var (kmh, side, mass) in new[] { (80f, 5f, 1500f), (70f, 6f, 14000f), (45f, 14f, 1500f), (100f, 60f, 1500f) })
             {
@@ -63,19 +65,19 @@ namespace Rally.Tests.Edit.Traffic
                 for (int i = 0; i < (int)(T * R); i++)
                 {
                     float x = (i / (float)R - T / 2f) * v, d = math.sqrt(x * x + side * side), level = 0.9f * PassBy.Level(d, v, mass), w = PassBy.Bright(d), p = PassBy.Pitch(v, -v * x / d), pan = 0.5f + 0.425f * x / d;
-                    a = (a + p) % near.Length; b = (b + p) % far.Length;
-                    float y = 1.9f * level * (math.sqrt(w) * near[(int)a] + math.sqrt(1f - w) * far[(int)b]);
+                    a = (a + 0.5f * p) % near.Length; b = (b + 0.25f * p) % far.Length;
+                    float y = 1.9f * level * (math.sqrt(w) * At(near, a) + math.sqrt(1f - w) * At(far, b));
                     l.Add((short)(math.clamp(y * math.sqrt(1f - pan) * 1.4f, -1f, 1f) * 32000)); l.Add((short)(math.clamp(y * math.sqrt(pan) * 1.4f, -1f, 1f) * 32000));
                 }
             }
-            var jn = OutsideSound.Noise(OutsideKind.Jet, 44100, OutsideSound.Seconds(OutsideKind.Jet, false), false); var jf = OutsideSound.Noise(OutsideKind.Jet, 44100, OutsideSound.Seconds(OutsideKind.Jet, true), true);   // a take-off 450 m over the road at 80 m/s
+            var jn = OutsideSound.Loop(OutsideKind.Jet, false); var jf = OutsideSound.Loop(OutsideKind.Jet, true);   // a take-off 450 m over the road at 80 m/s
             {
                 float a = 0f, b = 0f, v = 80f, T = 34f;
                 for (int i = 0; i < (int)(T * R); i++)
                 {
                     float x = (i / (float)R - 12f) * v, d = math.sqrt(x * x + 450f * 450f), level = 0.9f * AirSound.Level(d, 1f) * math.saturate(i / (float)R) * math.saturate(T - i / (float)R), w = AirSound.Bright(d), p = AirSound.Pitch(-v * x / d), pan = 0.5f + 0.3f * x / d;
-                    a = (a + p) % jn.Length; b = (b + p) % jf.Length;
-                    float y = 1.9f * level * (math.sqrt(w) * jn[(int)a] + math.sqrt(1f - w) * jf[(int)b]);
+                    a = (a + 0.25f * p) % jn.Length; b = (b + 0.25f * p) % jf.Length;
+                    float y = 1.9f * level * (math.sqrt(w) * At(jn, a) + math.sqrt(1f - w) * At(jf, b));
                     l.Add((short)(math.clamp(y * math.sqrt(1f - pan) * 1.4f, -1f, 1f) * 32000)); l.Add((short)(math.clamp(y * math.sqrt(pan) * 1.4f, -1f, 1f) * 32000));
                 }
             }

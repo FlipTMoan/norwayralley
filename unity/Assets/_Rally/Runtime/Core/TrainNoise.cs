@@ -10,6 +10,9 @@ namespace Rally.Core
     /// </summary>
     public static class TrainNoise
     {
+        /// <summary>The loops' lengths (s), short for the memory's sake: whole bogies' swells, three joints, two strokes of the bell (one from afar).</summary>
+        public static float Seconds(OutsideKind kind, bool far) => kind == OutsideKind.Bell ? (far ? 0.625f : 1.25f) : kind == OutsideKind.Diesel ? 2.7f : far ? 3.25f : 3.6f;
+
         public static float[] Samples(OutsideKind kind, int rate, float seconds, bool far, uint seed)
         {
             int n = (int)(rate * seconds), fade = rate / 3; var y = new float[n + fade]; var rng = new Unity.Mathematics.Random(seed + 977u * (uint)kind);

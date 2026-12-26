@@ -21,7 +21,7 @@ namespace Rally.Tests.Edit.Traffic
             Assert.Greater(TrainPass.Pitch(35f, 35f), 1.15f * TrainPass.Pitch(35f, -35f)); Assert.AreEqual(1f, TrainPass.Bright(10f)); Assert.AreEqual(0f, TrainPass.Bright(500f)); Assert.Less(TrainPass.Bell(8f), 0.25f); Assert.AreEqual(0f, TrainPass.Bell(200f));
         }
 
-        static float[] Loop(OutsideKind k, bool far) => OutsideSound.Noise(k, 44100, OutsideSound.Seconds(k, far), far, far ? 12u : 11u);
+        static float[] Loop(OutsideKind k, bool far) => OutsideSound.Loop(k, far);
 
         [Test]
         public void TheLoopsHaveNoSeamAndTheFarOnesFewHighTones()
@@ -42,6 +42,7 @@ namespace Rally.Tests.Edit.Traffic
         /// <summary>To listen to: a local train at 80 km/h 15 m off, a fast one at 200 km/h 40 m off, the night train at 90 km/h 600 m off, a diesel train through a station at 40 km/h 6 m off; a second of quiet between.</summary>
         static void Preview(string path)
         {
+            float At(float[] x, float i) { int k = (int)i; return math.lerp(x[k], x[(k + 1) % x.Length], i - k); }
             const int R = 44100; var l = new List<short>(); var loops = new Dictionary<(OutsideKind, bool), float[]>(); float[] Of(OutsideKind k, bool far) { if (!loops.TryGetValue((k, far), out var x)) loops[(k, far)] = x = Loop(k, far); return x; }
             foreach (var (kmh, side, length, diesel, T) in new[] { (80f, 15f, 86f, false, 16f), (200f, 40f, 108f, false, 14f), (90f, 600f, 196f, false, 20f), (40f, 6f, 147f, true, 30f) })
             {
@@ -50,7 +51,7 @@ namespace Rally.Tests.Edit.Traffic
                 {
                     float t = i / (float)R, mid = (t - T / 2f) * v, x = mid - math.clamp(mid, -length / 2f, length / 2f), d = math.sqrt(x * x + side * side), level = 0.9f * TrainPass.Level(d, v, length, diesel) * math.saturate(t * 2f) * math.saturate((T - t) * 2f),
                         w = TrainPass.Bright(d), p = TrainPass.Pitch(v, -v * x / d), pan = 0.5f + 0.425f * x / d;
-                    a = (a + p) % near.Length; b = (b + p) % far.Length; float y = 1.9f * level * (math.sqrt(w) * near[(int)a] + math.sqrt(1f - w) * far[(int)b]);
+                    a = (a + 0.5f * p) % near.Length; b = (b + 0.25f * p) % far.Length; float y = 1.9f * level * (math.sqrt(w) * At(near, a) + math.sqrt(1f - w) * At(far, b));
                     l.Add((short)(math.clamp(y * math.sqrt(1f - pan) * 1.4f, -1f, 1f) * 32000)); l.Add((short)(math.clamp(y * math.sqrt(pan) * 1.4f, -1f, 1f) * 32000));
                 }
                 for (int i = 0; i < 2 * R; i++) l.Add(0);
