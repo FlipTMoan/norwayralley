@@ -270,6 +270,28 @@ namespace Rally.Tests.Edit
             var near = new List<TrainNow>(); Clock.Near(when, at, 1500, near); Assert.Greater(near.Count, 0); Assert.Less(near[0].Distance, 60);
         }
 
+        [Test]
+        public void TheIndexFindsTheNearestTrack()
+        {
+            var rail = Clock.Rail; var rnd = new Unity.Mathematics.Random(5); int found = 0;
+            for (int n = 0; n < 150; n++)
+            {
+                int link = rnd.NextInt(rail.Links.Length); var p = rail.At(link, rnd.NextFloat(rail.Links[link].Length), out var d) + rnd.NextDouble2(-60, 60); double best = 40;
+                for (int i = 0; i < rail.Links.Length; i++)
+                {
+                    if (math.any(p < rail.Links[i].Lo - 40) || math.any(p > rail.Links[i].Hi + 40)) continue;
+                    for (int k = 0; k + 1 < rail.Links[i].Count; k++)
+                    {
+                        double2 a = rail.PointOf(i, k, out _), v = rail.PointOf(i, k + 1, out _) - a; double l2 = math.lengthsq(v); if (l2 < 1e-9) continue;
+                        best = math.min(best, math.distance(p, a + v * math.saturate(math.dot(p - a, v) / l2)));
+                    }
+                }
+                bool any = rail.Nearest(p, default, 40, out int on, out float s, out double off); Assert.AreEqual(best < 40, any); if (!any) continue;
+                found++; Assert.AreEqual(best, off, 1e-6); Assert.AreEqual(off, math.distance(rail.At(on, s, out _), p), 0.02);
+            }
+            Assert.Greater(found, 60);
+        }
+
         // ---- the drawn track (needs Unity: meshes) --------------------------------------------------------------------------------------
 
         /// <summary>On bumpy ground the bed of a train's track lies at the table's even height, its rails on it; over a bridge it has a deck with rails at that height.</summary>

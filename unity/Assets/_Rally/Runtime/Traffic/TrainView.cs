@@ -89,7 +89,7 @@ namespace Rally.Traffic
             Boxes.Clear(); made = 0;
             var u = FloatingOrigin.ToUtm(eye); var here = new double2(u.E, u.N);
             bool look = Time.unscaledTime >= nextSearch || math.abs((local - was).TotalSeconds) > 5 || math.distance(here, searchedAt) > 200;
-            if (look) { Clock.Near(local, here, SearchM, Around); searchedAt = here; nextSearch = Time.unscaledTime + 0.5f; }
+            if (look) { Clock.Near(local, here, SearchM, Around); Trim(); searchedAt = here; nextSearch = Time.unscaledTime + 0.5f; }
             else
                 for (int i = 0; i < Around.Count; i++)
                 {
@@ -109,6 +109,20 @@ namespace Rally.Traffic
                 Place(slot, Now[i], i, eye);
             }
         }
+
+        const int KeptMeshes = 24;
+        /// <summary>Memory: with no train drawn for a while no car's mesh and no track's heights are kept; on a busy line at most <see cref="KeptMeshes"/> meshes that no car wears.</summary>
+        void Trim()
+        {
+            if (Now.Count > 0) idle = Time.unscaledTime;
+            bool all = Time.unscaledTime - idle > 30f; if (all) nodes.Clear();
+            if (meshes.Count == 0 || !all && meshes.Count <= KeptMeshes) return;
+            worn.Clear();
+            foreach (var s in slots) foreach (var c in s.Cars) { if (s.Run != null && c.Key != null) worn.Add(c.Key); else if (c.Key != null) { c.Key = null; c.Filter.sharedMesh = null; } }
+            gone.Clear(); foreach (var k in meshes.Keys) if (!worn.Contains(k)) gone.Add(k);
+            foreach (var k in gone) { UnityEngine.Object.Destroy(meshes[k]); meshes.Remove(k); }
+        }
+        readonly HashSet<string> worn = new HashSet<string>(); readonly List<string> gone = new List<string>(); float idle;
 
         void Place(Slot slot, in TrainNow n, int index, float3 eye)
         {

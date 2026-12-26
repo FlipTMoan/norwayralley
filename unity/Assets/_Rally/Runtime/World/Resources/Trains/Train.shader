@@ -39,7 +39,7 @@ Shader "Rally/Train"
         float far = 1 + min(distance(p, _WorldSpaceCameraPos) * 0.03, 5);
         if (ch > 2.5 && ch < 3.5) e = 3.0 * saturate(end) * far; else if (ch > 3.5 && ch < 4.5) e = -1.4 * saturate(-end) * far;
         o.positionWS = float4(p, e);
-        o.normalWS = float4(n, ch > 0.5 && ch < 1.5 ? _Ends.z * smoothstep(0.15, 0.6, _SceneDark) : 0);
+        o.normalWS = float4(n, ch > 0.5 && ch < 1.5 ? _Ends.z * smoothstep(0.15, 0.6, _SceneDark) * lerp(0.35, 1, saturate((v.positionOS.y - 2.08) / 0.84)) : 0);   // brighter towards the ceiling lamps
         float3 c = SRGBToLinear(v.color.rgb);
         c = lerp(c, float3(0.13, 0.115, 0.09), _Ends.w * smoothstep(1.6, 0.2, v.positionOS.y));
         o.color = float4(c, v.color.a);
@@ -65,7 +65,7 @@ Shader "Rally/Train"
             float h = saturate(dot(n, normalize(light.direction + view))), h8 = h * h; h8 *= h8; h8 *= h8;
             color += sun * i.color.a * h8 * h8 * h8 * 0.10;
         }
-        color += i.normalWS.w * float3(1.0, 0.83, 0.58) * 0.42;   // as bright as a house's window
+        color += i.normalWS.w * float3(1.0, 0.74, 0.44) * 0.3;   // about a house's window
         color += (i.positionWS.w > 0 ? float3(1.0, 0.97, 0.88) : float3(-1.0, -0.05, -0.03)) * i.positionWS.w;
         return half4(color * i.fog.a + i.fog.rgb, 1);
     }

@@ -47,6 +47,7 @@ namespace Rally.World
                 var a = Resources.Load<TextAsset>("Trains/Lines"); var t = Resources.Load<TextAsset>("Trains/Timetable");
                 if (a == null || t == null) return null;
                 data = new RailLines(a.bytes, t.bytes);
+                Resources.UnloadAsset(a); Resources.UnloadAsset(t);   // read: the files need not stay in memory
                 return data;
             }
         }
@@ -154,53 +155,66 @@ namespace Rally.World
 
         // ---- which of the tracks near a place: links by 256 m cells -------------------------------------------------------------------
 
-        const double Cell = 256;
-        Dictionary<long, List<int>> cells;   // point index of a segment's first end (its link: LinkOf)
-        int[] linkOf;
-        static long Key(int x, int y) => ((long)x << 32) ^ (uint)y;
+        const double Cell = 256; const int Off = 1 << 14;
+        // Packed (0.3 MB; a list for every cell took 2.9): the cells in order, where each one's runs begin, and the runs: the first segment's first point * 64 + how many more follow.
+        uint[] cells; int[] runAt; int[] runs;
+        static uint Key(int x, int y) => (uint)(x + Off) << 16 | (uint)(y + Off);
 
         void Index()
         {
-            cells = new Dictionary<long, List<int>>(LongKeys.Comparer); linkOf = new int[pe.Length];
-            for (int i = 0; i < Links.Length; i++)
-                for (int k = 0; k < Links[i].Count; k++)
+            var all = new List<ulong>(90000);
+            foreach (var l in Links)
+                for (int a = l.First; a + 1 < l.First + l.Count; a++)
                 {
-                    int a = Links[i].First + k; linkOf[a] = i;
-                    if (k + 1 == Links[i].Count) break;
                     // every cell within 2 m of the segment, by the boxes of pieces of it (a cell it only cuts a corner of counts too)
                     double2 p = Point(a), q = Point(a + 1); int n = (int)(math.distance(p, q) / 64) + 1;
                     for (int j = 0; j < n; j++)
                     {
                         double2 c = math.lerp(p, q, (double)j / n), f = math.lerp(p, q, (j + 1.0) / n), lo = math.min(c, f) - 2, hi = math.max(c, f) + 2;
                         for (int x = (int)math.floor(lo.x / Cell); x <= (int)math.floor(hi.x / Cell); x++)
-                            for (int y = (int)math.floor(lo.y / Cell); y <= (int)math.floor(hi.y / Cell); y++)
-                            {
-                                long key = Key(x, y); if (!cells.TryGetValue(key, out var l)) cells[key] = l = new List<int>(8);
-                                if (l.Count == 0 || l[l.Count - 1] != a) l.Add(a);
-                            }
+                            for (int y = (int)math.floor(lo.y / Cell); y <= (int)math.floor(hi.y / Cell); y++) all.Add((ulong)Key(x, y) << 32 | (uint)a);
                     }
                 }
+            all.Sort();
+            var keys = new List<uint>(20000); var at = new List<int>(20000); var run = new List<int>(30000); int was = -9;
+            foreach (ulong v in all)
+            {
+                uint key = (uint)(v >> 32); int a = (int)(uint)v;
+                if (keys.Count == 0 || keys[keys.Count - 1] != key) { keys.Add(key); at.Add(run.Count); was = -9; }
+                if (a == was) continue;
+                if (a == was + 1 && (run[run.Count - 1] & 63) < 63) run[run.Count - 1]++; else run.Add(a << 6);
+                was = a;
+            }
+            at.Add(run.Count); runAt = at.ToArray(); runs = run.ToArray(); cells = keys.ToArray();
+        }
+
+        int LinkOf(int point)
+        {
+            int lo = 0, hi = Links.Length;
+            while (hi - lo > 1) { int m = (lo + hi) >> 1; if (Links[m].First <= point) lo = m; else hi = m; }
+            return lo;
         }
 
         /// <summary>The nearest track within <paramref name="reach"/> m that runs along <paramref name="dir"/> (either way; zero: any).</summary>
         public bool Nearest(double2 p, double2 dir, double reach, out int link, out float s, out double off)
         {
             if (cells == null) Index();
-            link = -1; s = 0; off = reach;
+            int best = -1; s = 0; off = reach;
             int x0 = (int)math.floor((p.x - reach) / Cell), x1 = (int)math.floor((p.x + reach) / Cell), y0 = (int)math.floor((p.y - reach) / Cell), y1 = (int)math.floor((p.y + reach) / Cell);
             for (int x = x0; x <= x1; x++)
                 for (int y = y0; y <= y1; y++)
                 {
-                    if (!cells.TryGetValue(Key(x, y), out var l)) continue;
-                    foreach (int i in l)
+                    int c = Array.BinarySearch(cells, Key(x, y)); if (c < 0) continue;
+                    for (int k = runAt[c]; k < runAt[c + 1]; k++) for (int i = runs[k] >> 6, end = i + (runs[k] & 63); i <= end; i++)
                     {
                         double2 a = Point(i), d = Point(i + 1) - a; double l2 = math.lengthsq(d); if (l2 < 1e-9) continue;
                         double t = math.saturate(math.dot(p - a, d) / l2), o = math.distance(p, a + d * t);
                         if (o >= off || math.lengthsq(dir) > 0.5 && math.abs(math.dot(d, dir)) < 0.94 * math.sqrt(l2)) continue;
-                        off = o; link = linkOf[i]; s = ps[i] + (float)(t * math.sqrt(l2));
+                        off = o; best = i; s = ps[i] + (float)(t * math.sqrt(l2));
                     }
                 }
-            return link >= 0;
+            link = best < 0 ? -1 : LinkOf(best);
+            return best >= 0;
         }
 
         /// <summary>Do trains of the timetable run on this OSM track? (most of its length, or 45 m of it, lies on a link of the table)</summary>
