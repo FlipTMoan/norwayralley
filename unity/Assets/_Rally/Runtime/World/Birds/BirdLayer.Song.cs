@@ -48,7 +48,8 @@ namespace Rally.World
             placed.Clear();
             foreach (var cell in cells.Values) foreach (var g in cell.Groups) placed.Add(g.G.Species);
             var here = FloatingOrigin.ToUtm(ear);
-            float more = math.lerp(1f / BirdSong.ChorusMore, 1f, BirdSong.Chorus(lastTime));
+            // In the chorus of April and May every wood and garden is full: all the cell's own species sing, not only those one sees near by (a farm road at dawn on 5 May had two birds in hearing).
+            float chorus = BirdSong.Chorus(lastTime), more = math.lerp(1f / BirdSong.ChorusMore, 1f, chorus);
             long cx = CellOf(here.E, BirdRules.Cell), cy = CellOf(here.N, BirdRules.Cell);
             for (int j = -2; j <= 2; j++)
                 for (int i = -2; i <= 2; i++)
@@ -59,7 +60,7 @@ namespace Rally.World
                     {
                         if (BirdRules.Unit(BirdRules.Hash(g.Seed, 29)) >= more) continue;   // all of them in the dawn chorus only
                         var v = BirdSong.Voice(g.Species);
-                        if (v.Range <= 0f || v.Range > UnseenM || (g.Mode != BirdMode.Perched && g.Mode != BirdMode.Ground) || !placed.Contains(g.Species) || !BirdSong.Awake(v.Hours, g, lastTime)) continue;
+                        if (v.Range <= 0f || v.Range > UnseenM || (g.Mode != BirdMode.Perched && g.Mode != BirdMode.Ground) || !(placed.Contains(g.Species) || (chorus > 0.3f && v.From > 0)) || !BirdSong.Awake(v.Hours, g, lastTime)) continue;
                         var p = new Utm33((cell.Cx + (double)g.U) * BirdRules.Cell, (cell.Cy + (double)g.V) * BirdRules.Cell);
                         float d = (float)math.distance(new double2(p.E, p.N), new double2(here.E, here.N)), y = d < v.Range ? world.Natural(p) : float.NaN;
                         if (float.IsNaN(y) || world.Wet(p)) continue;

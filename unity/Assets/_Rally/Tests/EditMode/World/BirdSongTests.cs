@@ -262,6 +262,14 @@ namespace Rally.Tests.World
             }
             Debug.Log($"birds in hearing where town and wood meet: May {all / 12f:0.0}, January {winter / 12f:0.0}");
             Assert.That(all / 12f, Is.InRange(5f, 60f)); Assert.Less(winter, all);
+            int dawn = 0, light = 0, noon = 0, july = 0;
+            for (int d = 0; d < 8; d++)
+            {
+                dawn += Heard(new BirdTime(new DateTime(2026, 5, 3 + d, 5, 20, 0), 2f)); light += Heard(new BirdTime(new DateTime(2026, 5, 3 + d, 4, 10, 0), -3f));
+                noon += Heard(new BirdTime(new DateTime(2026, 5, 3 + d, 13, 0, 0), 45f)); july += Heard(new BirdTime(new DateTime(2026, 7, 20 + d, 5, 20, 0), 2f));
+            }
+            Debug.Log($"in hearing: first light {light / 8f:0.0}, sunrise {dawn / 8f:0.0}, noon {noon / 8f:0.0}, a July sunrise {july / 8f:0.0}");
+            Assert.Greater(dawn / 8f, 15f, "the chorus of May (owner 26 Dec 2026: quite intense)"); Assert.Greater(dawn, 2 * noon); Assert.Greater(light / 8f, 4f, "the thrushes and robins before the sun"); Assert.Greater(dawn, july);
 
             int Heard(BirdTime time)
             {
@@ -271,7 +279,7 @@ namespace Rally.Tests.World
                     var here = new Utm33(1000, 700); var ear = new float3(0f, 12f, 0f); var singers = new List<BirdLayer.Singer>();
                     layer.SetDate(time.Local); layer.Update(here, 1000, here, 0f, false); layer.Draw(ear, 1000, time, null, false);
                     layer.Singers(ear, singers);
-                    foreach (var s in singers) Assert.Greater(layer.Stats.Groups[(int)s.Species], 0, $"{s.Species} is placed near by");
+                    if (BirdSong.Chorus(time) <= 0.3f) foreach (var s in singers) Assert.Greater(layer.Stats.Groups[(int)s.Species], 0, $"{s.Species} is placed near by");
                     return singers.Count;
                 }
                 finally { layer.Dispose(); }
