@@ -1166,6 +1166,7 @@ namespace Rally.Editor
             var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
             tex.Apply();
+            if (roadLookSpec != null) RenderBlackAgain(tex);
             RenderTexture.active = prev;
             cam.targetTexture = null;
             string path = Path.Combine(outDir, (live ? "live_" : "fake_") + (noCompute ? "gl2_" : "") + name + ".png");

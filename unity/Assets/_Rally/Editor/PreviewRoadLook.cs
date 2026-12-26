@@ -12,7 +12,8 @@ namespace Rally.Editor
     /// <c>-previewRoadLook "NAME=TIME,WEATHER,FILM,PUDDLES[:POSE,POSE];…"</c> with <c>-previewPoses</c> (PreviewShots.Run -previewLive): every pose (or the ones
     /// named) in each condition, twice at the same moment: Rally/Road's plain look (NAME_POSE_before, GameController.RoadLook off) and the look of
     /// 2026-12-26 (NAME_POSE_after). TIME as the TIME menu (2026-07-10T13:00), WEATHER as &amp;w=, FILM and PUDDLES 0..1 (GameController.WetHeld).
-    /// 1600 × 900. The car is out of the picture.
+    /// 1600 × 900. The car is out of the picture. With <c>-previewRoadLookBench</c> each pair is also timed: whole frames of both looks by turns, waited for on
+    /// the GPU (the medians in the log, "roadlook bench"); only worth something while nothing else uses the graphics card.
     /// </summary>
     public static partial class PreviewShots
     {
@@ -54,8 +55,50 @@ namespace Rally.Editor
                     first = false;
                     shots.Enqueue(($"{cond}_{part[0]}_before", () => Aim(false)));
                     shots.Enqueue(($"{cond}_{part[0]}_after", () => Aim(true)));
+                    if (Array.IndexOf(Environment.GetCommandLineArgs(), "-previewRoadLookBench") >= 0)
+                        shots.Enqueue(("skip", () => { Aim(true); TimeBothLooks($"{cond}_{part[0]}"); }));
                 }
             }
+        }
+
+        /// <summary>A picture that came out black: drawn again at once, and the log says whether that was enough.</summary>
+        static void RenderBlackAgain(Texture2D tex)
+        {
+            bool Black() { foreach (var c in tex.GetPixels32()) if (c.r + c.g + c.b > 0) return false; return true; }
+            for (int k = 0; k < 3 && Black(); k++)
+            {
+                cam.targetTexture = rt;
+                cam.Render();
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+                tex.Apply();
+                Debug.Log($"roadlook: a black picture drawn again ({k + 1}): {(Black() ? "black still" : "fine")}, look {GameController.RoadLook}");
+            }
+        }
+
+        static void TimeBothLooks(string name)
+        {
+            const int Pairs = 40, Frames = 4;
+            var one = new Texture2D(1, 1, TextureFormat.RGB24, false);
+            var ms = new[] { new System.Collections.Generic.List<double>(), new System.Collections.Generic.List<double>() };
+            var look = Shader.GetGlobalVector("_RoadLook");
+            var was = RenderTexture.active;
+            cam.targetTexture = rt;
+            for (int k = 0; k < 2 * Pairs + 4; k++)
+            {
+                int on = (k & 3) == 1 || (k & 3) == 2 ? 1 : 0;   // old, new, new, old
+                Shader.SetGlobalVector("_RoadLook", new Vector4(on, look.y, 0, 0));
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                for (int f = 0; f < Frames; f++) cam.Render();
+                RenderTexture.active = rt;
+                one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);   // waits until the card has drawn them
+                if (k >= 4) ms[on].Add(w.Elapsed.TotalMilliseconds / Frames);
+            }
+            RenderTexture.active = was;
+            UnityEngine.Object.DestroyImmediate(one);
+            foreach (var l in ms) l.Sort();
+            double a = ms[0][Pairs / 2], b = ms[1][Pairs / 2];
+            Debug.Log(FormattableString.Invariant($"roadlook bench: {name} before {a:0.00} ms after {b:0.00} ms ({(b / a - 1) * 100:+0.0;-0.0} %)"));
         }
 
         static float2 PoseAt(string latLon, out float up)

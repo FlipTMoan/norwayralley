@@ -1,5 +1,5 @@
 // What a mirror on the ground shows along a ray: the scene's sky, its broken clouds and the land (a march over the drawn ground, the coarse heightmap with
-// its woods and the far terrain). Moved here from Water.shader unchanged (2026-12-26): Rally/Water and the puddles of Rally/Road mirror the same world.
+// its woods and the far terrain). Moved here from Water.shader (2026-12-26, for the water unchanged): Rally/Water and the puddles of Rally/Road mirror the same world.
 // Include after Core, Lighting, TerrainGround, SnowSeason, SkyClouds and AtmosphereCommon.
 #ifndef RALLY_SKY_MIRROR
 #define RALLY_SKY_MIRROR
@@ -17,6 +17,18 @@ float ValueNoise(float2 p)
     return lerp(lerp(HashCell(c), HashCell(c + float2(1, 0)), f.x), lerp(HashCell(c + float2(0, 1)), HashCell(c + 1), f.x), f.y);
 }
 
+// Crown cover 0..1 between the 16 m texels of a loaded coarse tile. The cover texture is sampled by the nearest texel (it holds codes beside the crowns), so a wood
+// was a block with straight sides in a puddle; read by hand (a sampler of another texture is ignored on WebGL 2).
+float SoftCrown(int slice, float2 local)
+{
+    float2 x = local / _CoarseWindow.z * _AtlasParams.w - 0.5, c = floor(x), f = x - c;
+    int2 a = (int2)clamp(c, 0, _AtlasParams.w - 1), b = (int2)clamp(c + 1, 0, _AtlasParams.w - 1);
+    float4 g = float4(LOAD_TEXTURE2D_ARRAY_LOD(_CoverAtlas, a, slice, 0).g, LOAD_TEXTURE2D_ARRAY_LOD(_CoverAtlas, int2(b.x, a.y), slice, 0).g,
+                      LOAD_TEXTURE2D_ARRAY_LOD(_CoverAtlas, int2(a.x, b.y), slice, 0).g, LOAD_TEXTURE2D_ARRAY_LOD(_CoverAtlas, b, slice, 0).g);
+    f = f * f * (3 - 2 * f);
+    return lerp(lerp(g.x, g.y, f.x), lerp(g.z, g.w, f.x), f.y);
+}
+
 // The same with the wood on it for a ray at height y: a shore's trees mirror too (2026-12-23: a still lake showed bare ground and sky where
 // its spruces should stand on their heads). The crown cover is read only where the ray is within a tree's height of the ground.
 float CoarseCanopy(float2 wxz, float y, float level, out float crown)
@@ -26,10 +38,21 @@ float CoarseCanopy(float2 wxz, float y, float level, out float crown)
     int s = CoarseTile(wxz, local);
     if (s < 0) { float f; return FarDrawn(wxz, f) ? f : -1e5; }   // the mountains past the loaded tiles (the far terrain)
     float h = SAMPLE_TEXTURE2D_ARRAY_LOD(_HeightsCoarse, sampler_HeightsCoarse, TileUV(local, _AtlasParams.y), s, 0).r;
-    [branch] if (h > level + 0.3 && y < h + 16)
+    #ifdef RALLY_SOFT_TOPS
+    float from = level - 3;   // (the wood grows in with the ground's height: beginning at one it stood as a wall in a puddle)
+    #else
+    float from = level + 0.3;
+    #endif
+    [branch] if (h > from && y < h + 16)
     {
+        #ifdef RALLY_SOFT_TOPS
+        crown = smoothstep(0.08, 0.45, SoftCrown(s, local));
+        crown *= smoothstep(0, 6, h - from);
+        h += crown * (6 + 9 * ValueNoise(wxz / 4));
+        #else
         crown = smoothstep(0.08, 0.35, SAMPLE_TEXTURE2D_ARRAY_LOD(_CoverAtlas, sampler_CoverAtlas, local / _CoarseWindow.z, s, 0).g);
         h += crown * (6 + 9 * HashCell(floor(wxz / 4)));   // tops of 6 to 15 m, 4 m apart
+        #endif
     }
     return h;
 }
