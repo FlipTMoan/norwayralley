@@ -28,6 +28,8 @@ Not published yet.
 - Owner: "The humm from passing cars should be heard when engine is off", "Make sure trains, close planes and waterfalls make sound when engine is off". Cars that pass hum by their speed and weight, from their own side,
   brighter close by, the tone falling as they go; planes near by roar at take-off and rumble high up, and the sound comes from where the plane was when it left it. Waterfalls are louder with the engine off. All of it faintly
   over an idling engine, not while driving. At most six things at once, three on phones.
+- The cars have the tone colour of two real recordings (Pingel and ahill86, freesound.org, CC0), made in the game, so nothing is downloaded. All loops together take less than 2 MB, made at the first stop and let go 20 s after
+  you drive on.
 
 ## 2026-12-26 — Unity: no route between two points: free drive instead of a standstill
 
