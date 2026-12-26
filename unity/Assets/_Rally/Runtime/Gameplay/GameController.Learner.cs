@@ -84,13 +84,35 @@ namespace Rally.Gameplay
             return FormattableString.Invariant($"learner {(g.Armed ? "armed" : "waiting for a road")}   pull {g.Bias:0.00}   brake {g.Brake:0.00}   clear ahead {g.Free:0.0} m   kerb holds {g.Holds} (last {g.LastHold:0.00} m)\n");
         }
 
+        float speedBefore, nextLostLog;
+
+        /// <summary><c>&amp;learnerlog</c>: where a frame takes a quarter of the car's speed or more, a map of where it may drive round it (its heading up; 16 m ahead, 6 m to each side, 0.5 m a letter: # not, C the car).</summary>
+        void LogSpeedLost()
+        {
+            ref var s = ref car.State;
+            float kmh = s.SpeedKmh, had = speedBefore; speedBefore = kmh;
+            if (had < 30f || kmh > 0.75f * had || Time.unscaledTime < nextLostLog) return;
+            nextLostLog = Time.unscaledTime + 1f;
+            var u = FloatingOrigin.ToUtm(s.Pos);
+            var f = new float2(math.sin(s.Yaw), math.cos(s.Yaw)); var r = new float2(f.y, -f.x);
+            var map = new System.Text.StringBuilder();
+            for (float z = 16f; z >= -4f; z -= 0.5f)
+            {
+                map.Append('\n');
+                for (float x = -6f; x <= 6f; x += 0.5f) map.Append(math.abs(x) < 0.8f && math.abs(z) < 2f ? 'C' : LearnerProbe(s.Pos.xz + f * z + r * x) == LearnerGround.Blocked ? '#' : '.');
+            }
+            RallyLog.Info(FormattableString.Invariant($"learnerlog: speed lost {had:0} -> {kmh:0} km/h in {Time.deltaTime * 1000f:0} ms at E {u.E:0.0} N {u.N:0.0} yaw {math.degrees(s.Yaw):0.0} way {math.degrees(math.atan2(s.Vel.x, s.Vel.y)):0.0} steer {car.LastInput.Steer:0.00} kerb holds {car.Guide.Holds}{map}"));
+        }
+
         /// <summary>
         /// <c>&amp;learnerlog</c> (browser checks, learner on or off): four times a second while racing, the car's offset from the nearest
         /// road's centre line against its edge (half width + shoulder), the surface, how many wheels stand where a car may drive, the guide.
         /// </summary>
         void LogLearner()
         {
-            if (!learnerLog || car == null || flow.Phase != Phase.Racing || Time.unscaledTime < nextLearnerLog) return;
+            if (!learnerLog || car == null || flow.Phase != Phase.Racing) return;
+            LogSpeedLost();
+            if (Time.unscaledTime < nextLearnerLog) return;
             nextLearnerLog = Time.unscaledTime + 0.25f;
             ref var s = ref car.State;
             var u = FloatingOrigin.ToUtm(s.Pos);

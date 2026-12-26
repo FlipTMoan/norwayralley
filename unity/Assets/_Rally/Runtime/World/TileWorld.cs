@@ -90,6 +90,8 @@ namespace Rally.World
         /// full-tile scatters into one frame. Queued, the repeats collapse into one and the work is spread out.
         /// </summary>
         readonly List<TerrainTile> scatterQueue = new List<TerrainTile>();
+        /// <summary>The drawn footpaths, cycle paths and railway beds of a coarse tile, tile-local (GameController): no trees there.</summary>
+        public Func<TileKey, List<PathMask.Line>> PathsOf;
         public int ScatterPending => scatterQueue.Count;
         /// <summary>
         /// Tiles to carve again because new roads or pads reach them (<see cref="QueueRecarveWithin"/>): a coarse overlay used
@@ -1079,7 +1081,7 @@ namespace Rally.World
             scatterQueue.RemoveAt(best);
             var given = Vegetation?.MakeRoom(tile, focus);
             if (given != null) scatterQueue.Add(given);
-            if (Tiles.TryGetValue(tile.Key, out var live) && live == tile) Vegetation?.ScatterTile(tile, CemeteryTrees(tile));   // + the cemetery trees (TileWorld.Cemeteries.cs)
+            if (Tiles.TryGetValue(tile.Key, out var live) && live == tile) Vegetation?.ScatterTile(tile, CemeteryTrees(tile), PathsOf?.Invoke(tile.Key));   // + the cemetery trees (TileWorld.Cemeteries.cs)
         }
 
         /// <summary>Queue every ready tile overlapping the box for a carve (<see cref="recarveQueue"/>).</summary>

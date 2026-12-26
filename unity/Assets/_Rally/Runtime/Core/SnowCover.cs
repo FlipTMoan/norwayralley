@@ -21,7 +21,7 @@ namespace Rally.Core
         /// <summary>Half-length of the ground's snow season in days (the 0.5-cover point from the centre); spring: after mid-February
         /// (<see cref="WinterRoads.SpringDays"/> earlier, except where the mountain cap holds).</summary>
         public static float HalfDays(double lat, float height, bool coastal, bool spring = false)
-            => math.min((Base(lat, coastal) + 0.09f * math.max(0f, height)) * WinterRoads.RoadShare - (spring ? WinterRoads.SpringDays(lat) : 0f),
+            => math.min((Base(lat, coastal) + WinterRoads.HeightDays(spring) * math.max(0f, height)) * WinterRoads.RoadShare - (spring ? WinterRoads.SpringDays(lat) : 0f),
                         GroundMaxHalfDays * WinterRoads.RoadShare);
 
         /// <summary>The leafless window's extra days past the snow's: autumn <see cref="LeafFallDays"/>; spring <see cref="LeafOutDays"/>
@@ -54,7 +54,7 @@ namespace Rally.Core
             int d = WinterRoads.DaysFromCentre(date);
             float e = WinterRoads.EdgeDays, k = 0.5f / e, share = WinterRoads.RoadShare, ad = math.abs(d);
             float spring = d > 0 ? WinterRoads.SpringDays(lat) : 0f;
-            return new float4((share * Base(lat, coastal) - spring - ad + e) * k, share * 0.09f * k,
+            return new float4((share * Base(lat, coastal) - spring - ad + e) * k, share * WinterRoads.HeightDays(d > 0) * k,
                               (share * GroundMaxHalfDays - ad + e) * k, LeafExtra(d, lat) * k);
         }
 
