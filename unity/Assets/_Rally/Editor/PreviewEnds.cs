@@ -47,7 +47,7 @@ namespace Rally.Editor
             const double cell = 16;
             var near = new Dictionary<(int, int), List<int>>();
             for (int i = 0; i < ends.Count; i++) { var k = ((int)math.floor(ends[i].at.x / cell), (int)math.floor(ends[i].at.y / cell)); if (!near.TryGetValue(k, out var l)) near[k] = l = new List<int>(); l.Add(i); }
-            var gapAt = new float[ends.Count];
+            var gapAt = new float[ends.Count]; var edgeAt = new string[ends.Count];
             long verts = 0, tris = 0, edges = 0; int side = 0; float sideWorst = 0;
             var sides = new List<(float gap, double2 p, string tag)>();
             // The drawn roads as probes: their triangles by 4 m squares (colliders of a town's meshes take a quarter of an hour to make).
@@ -122,7 +122,9 @@ namespace Rally.Editor
                     int best = -1; double bd = double.MaxValue; int cx = (int)math.floor(up.x / cell), cy = (int)math.floor(up.y / cell);
                     for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++)
                         if (near.TryGetValue((cx + dx, cy + dy), out var l)) foreach (int i in l) { double d = math.distance(ends[i].at, up); if (d < RoadConstants.FlatHalf(ends[i].half) + 0.7 && d < bd) { bd = d; best = i; } }
-                    if (best >= 0) gapAt[best] = math.max(gapAt[best], gap);
+                    string Tag(int i) => uv3.Count > 0 ? uv3[i].y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "";
+                    string Along(Vector3 w) { var d = ((float3)w).xz - FloatingOrigin.ToWorldXZ(new Utm33(ends[best].at.x, ends[best].at.y)); var e2 = (float2)ends[best].outward; return FormattableString.Invariant($"({math.dot(d, e2):0.00} out {Cross(e2, d):0.00} left {w.y - world.CarvedHeightAt(FloatingOrigin.ToUtm(((float3)w).xz)):0.00} up)"); }
+                    if (best >= 0) { if (gap > gapAt[best]) { gapAt[best] = gap; edgeAt[best] = $"{Along(pa)} {Along(pb)} third {Along(pc)} tags {Tag(e.a)} {Tag(e.b)} {Tag(e.c)}"; } }
                     else { side++; sideWorst = math.max(sideWorst, gap); sides.Add((gap, up, uv3.Count > 0 ? uv3[e.a].y.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : "")); }
                 }
             }
@@ -132,7 +134,7 @@ namespace Rally.Editor
             var sb = new StringBuilder();
             sb.Append(FormattableString.Invariant($"ends: {ends.Count} ({blind} blind), open over 2 cm: {open} ({openBlind} blind); open edges elsewhere (sides, junctions, car parks, paths): {side} of {edges}, worst {sideWorst:0.00} m; ribbons {verts} vertices {tris} triangles; closed {(RibbonMesh.CloseEnds ? "yes" : "no")}\n"));
             foreach (int i in Enumerable.Range(0, ends.Count).Where(i => gapAt[i] > 0.02f).OrderByDescending(i => gapAt[i]).Take(60))
-                sb.Append(FormattableString.Invariant($"  end {gapAt[i]:0.00} m at {LL(ends[i].at)} way {ends[i].way} {(world.Roads as RoadGraph)?.KindOf(ends[i].way)} half {ends[i].half:0.0} {(ends[i].round ? "blind" : "cut")}\n"));
+                sb.Append(FormattableString.Invariant($"  end {gapAt[i]:0.00} m at {LL(ends[i].at)} way {ends[i].way} {(world.Roads as RoadGraph)?.KindOf(ends[i].way)} half {ends[i].half:0.0} {(ends[i].round ? "blind" : "cut")} edge {edgeAt[i]}\n"));
             foreach (var s in sides.OrderByDescending(s => s.gap).Take(40)) sb.Append(FormattableString.Invariant($"  edge {s.gap:0.00} m at {LL(s.p)} tag {s.tag}\n"));
             File.WriteAllText(Path.Combine(outDir, "ends.txt"), sb.ToString());
             Debug.Log(FormattableString.Invariant($"PreviewShots survey {watch.Elapsed.TotalSeconds:0} s"));
