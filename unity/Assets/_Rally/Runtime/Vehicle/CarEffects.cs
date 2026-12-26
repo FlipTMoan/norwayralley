@@ -6,9 +6,9 @@ namespace Rally.Vehicle
     /// <summary>
     /// The car's particle and light effects, driven from <see cref="CarState"/> (the port of car.js
     /// updateDust / emitSplash / emitSpray on URP particle systems): dust or tyre smoke, water spray and the
-    /// entry splash, an exhaust pop on upshifts, skid marks, brake lights and headlights after dark.
+    /// entry splash, an exhaust pop on upshifts, skid marks and the headlights' light after dark (the lamps themselves: <see cref="CarLamps"/>).
     /// Prefab slots: Dust / Spray / Exhaust particle systems (world-space simulation), two rear TrailRenderers
-    /// for skid marks, the brake-light renderer (emissive material), two headlight spot lights (made here when the prefab
+    /// for skid marks, two headlight spot lights (made here when the prefab
     /// has none: dipped beams, always on by Norwegian law, whose light only shows when <see cref="SceneState"/> says it is dark).
     /// The Dust and Spray slots are empty in the car prefabs: the wheels' snow powder and gravel dust come from
     /// <see cref="CarPowder"/> (added here at runtime), mud, stones, tyre smoke and water from <see cref="CarMud"/>.
@@ -18,7 +18,6 @@ namespace Rally.Vehicle
     {
         public ParticleSystem Dust, Spray, Exhaust;
         public TrailRenderer SkidRearLeft, SkidRearRight;
-        public Renderer BrakeLights;
         public Light HeadlightL, HeadlightR;
         public CarDamageVisual DamageVisual;
         CarExhaust exhaust;
@@ -30,15 +29,14 @@ namespace Rally.Vehicle
         public static bool HighBeamAllowed = true;
         HeadlightRule.Beam beam = HeadlightRule.Beam.Off;
 
-        static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
+        /// <summary>The beam that shows now.</summary>
+        public HeadlightRule.Beam Beam => beam;
+
         CarController car;
-        MaterialPropertyBlock block;
-        bool brakeLit;
 
         void Awake()
         {
             car = GetComponent<CarController>();
-            block = new MaterialPropertyBlock();
             car.Shifted += OnShifted;
             car.Collided += OnCollided;
             if (DamageVisual == null) DamageVisual = GetComponent<CarDamageVisual>();
@@ -108,15 +106,6 @@ namespace Rally.Vehicle
             bool skid = s.Grounded && (Mathf.Abs(s.VR) > SkidSlip || (s.HandbrakeOn && speed > 3f));
             if (SkidRearLeft != null) SkidRearLeft.emitting = skid;
             if (SkidRearRight != null) SkidRearRight.emitting = skid;
-
-            bool braking = car.LastInput.Brake > 0.1f && !car.Frozen;
-            if (BrakeLights != null && braking != brakeLit)
-            {
-                brakeLit = braking;
-                BrakeLights.GetPropertyBlock(block);
-                block.SetColor(EmissionId, braking ? new Color(1f, 0.15f, 0.1f) * 4f : Color.black);
-                BrakeLights.SetPropertyBlock(block);
-            }
 
             var want = HeadlightRule.For(SceneState.Current.ExposureEv, HighBeamAllowed);
             if (!SceneState.Current.HeadlightBeams) want = HeadlightRule.Beam.Off;

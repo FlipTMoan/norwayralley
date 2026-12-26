@@ -1627,6 +1627,7 @@ namespace Rally.Gameplay
             car.LevelAt = xz => StartSnap.Level(roads, FloatingOrigin.ToUtm(xz));   // a street over a tube: the street (GameController.StartHere.cs)   // Place: a car started on a car road is never moved off one (GameController.StartHere.cs)
             car.OnWaterEnter += p => world.Wake?.Add(new float2(p.x, p.z), 1f);
             tunnelShade = new TunnelShade(car.gameObject);
+            FitCarLamps();   // GameController.CarLamps.cs
         }
 
         // One steering wheel for every car the player picks; what it learnt is kept in localStorage (shared with the JS game).
@@ -1664,7 +1665,7 @@ namespace Rally.Gameplay
         {
             WireCamera();
             if (Sky != null && Sky.Sun != null) RenderSettings.sun = Sky.Sun;
-            if (Ghosts != null) Ghosts.ToWorld = WireToWorld;
+            if (Ghosts != null) { Ghosts.ToWorld = WireToWorld; Ghosts.Placed = FriendCarLamps; }   // GameController.CarLamps.cs
             if (actors == null) actors = new ActorManager(RoadAt);
             actors.Spawned += OnActorSpawned;
             actors.Retired += OnActorRetired;
@@ -1903,6 +1904,7 @@ namespace Rally.Gameplay
             world.Update(StreamFocus(carPos), velocity, MainCamera, dt);
             FrameProbe.Stop("world.update", tWorld);
             if (car != null) tunnelShade?.Update(world, carPos);
+            UpdateCarLamps(dt);   // GameController.CarLamps.cs: head, tail, brake and reversing lamps of the player's and the opponents' cars
             UpdateRoadworks(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Roadworks.cs
             long tSigns = FrameProbe.Start();
             signs?.Update(FloatingOrigin.ToUtm(carPos), carPos);
@@ -3243,7 +3245,7 @@ namespace Rally.Gameplay
             trafficAsked = false;
             DisposeRoadworks();   // GameController.Roadworks.cs: before the layers its signs and lights stand in
             if (car != null) Destroy(car.gameObject);
-            car = null; audio = null; tunnelShade = null;
+            car = null; audio = null; tunnelShade = null; carLamps = null; carEffects = null;
             signs?.Dispose(); signs = null;
             lights?.Dispose(); lights = null;
             DisposeSpeedCameras();   // GameController.SpeedCameras.cs

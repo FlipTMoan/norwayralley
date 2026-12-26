@@ -644,7 +644,7 @@ namespace Rally.Gameplay
             n = race.Cars.Length;
             oppWatch = new RedLightWatch[n];
             for (int i = 0; i < n; i++) oppWatch[i] = new RedLightWatch();
-            oppViews = new GameObject[n]; oppPivots = new Transform[n][]; oppSpins = new Transform[n][]; oppPhysics = new bool[n]; oppShadow = new bool[n]; oppRenderers = new Renderer[n][]; oppOffLogged = new float[n]; oppOffNext = new float[n];
+            oppViews = new GameObject[n]; oppPivots = new Transform[n][]; oppSpins = new Transform[n][]; oppPhysics = new bool[n]; oppShadow = new bool[n]; oppRenderers = new Renderer[n][]; oppOffLogged = new float[n]; oppOffNext = new float[n]; oppLamps = new CarLamps[n];
             var names = new List<string>(n);
             for (int i = 0; i < n; i++)
             {
@@ -669,6 +669,7 @@ namespace Rally.Gameplay
                 oppViews[i] = OpponentView(PrefabOf(pick), new Color(who.Paint.x, who.Paint.y, who.Paint.z), i + 1, out oppPivots[i], out oppSpins[i]);
                 oppRenderers[i] = Array.FindAll(oppViews[i].GetComponentsInChildren<Renderer>(true), r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off);
                 oppShadow[i] = true;
+                oppLamps[i] = CarLamps.Fit(oppViews[i], kinds[pick], "the opponents' cars");   // GameController.CarLamps.cs
                 names.Add($"{i + 1} {who.Name} ({Garage.Info(kinds[pick]).Id})");
             }
             oppPlacedResets = -1;
@@ -717,7 +718,7 @@ namespace Rally.Gameplay
                 }
             if (race != null && Hud != null) for (int i = 0; i < race.Cars.Length; i++) Hud.ShowTag(i, null, 0f, 0f);
             raceRoad = null; raceRoadOf = null; playerPath = null; playerS = 0f;
-            race = null; oppViews = null; oppMs.Clear();
+            race = null; oppViews = null; oppLamps = null; oppMs.Clear();
             if (!keepTable) Hud?.ShowRace(null, null);
         }
 
