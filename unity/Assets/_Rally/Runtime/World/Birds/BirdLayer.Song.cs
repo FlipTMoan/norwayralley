@@ -48,14 +48,16 @@ namespace Rally.World
             placed.Clear();
             foreach (var cell in cells.Values) foreach (var g in cell.Groups) placed.Add(g.G.Species);
             var here = FloatingOrigin.ToUtm(ear);
+            float more = math.lerp(1f / BirdSong.ChorusMore, 1f, BirdSong.Chorus(lastTime));
             long cx = CellOf(here.E, BirdRules.Cell), cy = CellOf(here.N, BirdRules.Cell);
             for (int j = -2; j <= 2; j++)
                 for (int i = -2; i <= 2; i++)
                 {
                     if (!cells.TryGetValue(Key(cx + i, cy + j), out var cell)) continue;
-                    if (cell.Unseen == null) BirdRules.PlanCell(cell.Cx + (1L << 20), cell.Cy, cell.Site, date, UnseenShare * math.min(1f, Density), cell.Unseen = new List<BirdGroup>());   // seeds of their own
+                    if (cell.Unseen == null) BirdRules.PlanCell(cell.Cx + (1L << 20), cell.Cy, cell.Site, date, UnseenShare * BirdSong.ChorusMore * math.min(1f, Density), cell.Unseen = new List<BirdGroup>());   // seeds of their own
                     foreach (var g in cell.Unseen)
                     {
+                        if (BirdRules.Unit(BirdRules.Hash(g.Seed, 29)) >= more) continue;   // all of them in the dawn chorus only
                         var v = BirdSong.Voice(g.Species);
                         if (v.Range <= 0f || v.Range > UnseenM || (g.Mode != BirdMode.Perched && g.Mode != BirdMode.Ground) || !placed.Contains(g.Species) || !BirdSong.Awake(v.Hours, g, lastTime)) continue;
                         var p = new Utm33((cell.Cx + (double)g.U) * BirdRules.Cell, (cell.Cy + (double)g.V) * BirdRules.Cell);
