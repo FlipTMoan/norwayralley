@@ -415,6 +415,8 @@ Owner: "Add a tracking mode where game uses GPS to place car at the right spot i
   In a slip road the first seconds look like the motorway: the car takes the wrong one for up to some seconds and slides over.
 - **On real roads** (the bundle's own map, made-up positions 5-15 m off, 9 drives each; outside Unity): 2 km through Trondheim with a stop, and 6.6 km at 80 km/h through Sløverfjordtunnelen in Lofoten (3.3 km without a signal). Once under
   way the car was never more than 8 m off the driven line, the tunnel's far end was reached 45-50 m wrong at most (95 %), and only the first position was a jump.
+- **In the web build** (headless Chrome with set positions, WebGL 2): the Trondheim drive at desktop size, within 5 m of the driven lane 99.5 % of the time, 2.3 m off lengthwise on average; the tunnel at 393x852 with an iPhone's user agent, always within 5 m, at most
+  52 m wrong lengthwise at the tunnel's far end (positions 5 m off, made up). A leap of 0.9 km went dark for some seconds, one of 600 km loaded anew.
 - **Weak spots**: a start while the real car *stands*: a position 10-30 m off can put the car on a side road beside, until the real one moves (half the drives, the 20 s they stood). Which way a standing car faces is
   told by the compass where the browser gives one unasked (iPhone: only after motion was allowed for tilt steering), else it is a guess until it moves. Which lane of several it is in cannot be told: the right one is drawn.
 - **Not tried in a real car yet.**

@@ -11,7 +11,7 @@ Not published yet. Not tried in a real car yet.
   Cameras and looking round work; there are no crashes, fines, animals or clock. **STOP FOLLOWING** gives you the wheel where you are.
 - In a tunnel the car goes on without GPS and catches up outside. After a ferry or a long gap the picture goes dark while the new place loads.
 - The position stays on the device: not in links, the log or a friends' room (both refuse while it follows). The browser asks you first. The screen stays awake.
-- Tried with made-up drives (right road 92-100 % of the time with positions 5-15 m off, slip roads worst; table in unity/README.md) and in Chrome with set positions.
+- Tried with made-up drives (right road 92-100 % of the time with positions 5-15 m off, slip roads worst; table in unity/README.md), and in Chrome with set positions: through Trondheim and through a 3.3 km tunnel in Lofoten.
 
 ## 2026-12-26 — Unity: LEARNER lets you off the road at walking pace, to turn round
 
