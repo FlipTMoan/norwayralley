@@ -15,7 +15,8 @@ namespace Rally.Roads
     /// level crossing the rails run on flush across the road surface, which goes on unbroken (the bed is cut away there). Heights from
     /// <see cref="SurfaceY"/>: the graded ribbon, the junction polygon, the area or the bed, never the streamed fine terrain. One flat-shaded,
     /// vertex-coloured mesh per tile (the house material, as the bridges), each tile drawing the stretches whose middle lies in its own bounds.
-    /// Bridges, tunnels, yards, sidings and spurs are left out (as their beds).
+    /// Bridges, tunnels, yards, sidings and spurs are left out (as their beds), but not of a track trains run on (<see cref="RailTracks"/>): its bridges get a deck,
+    /// its tunnels a mouth, its sidings at a platform are drawn.
     /// </summary>
     public static class RailMesh
     {
@@ -78,7 +79,7 @@ namespace Rally.Roads
         /// The tile's tracks (metres from <paramref name="origin"/>, heights absolute), or null when none lies on a drawn surface in
         /// <paramref name="own"/>. <paramref name="metres"/>: track drawn.
         /// </summary>
-        public static Mesh Build(List<RoadWay> rails, Utm33 origin, Bounds25833 own, SurfaceFn surfaceY, out float metres)
+        public static Mesh Build(List<RoadWay> rails, Utm33 origin, Bounds25833 own, SurfaceFn surfaceY, out float metres, Func<double2, float> ground = null, Func<double2, bool> clear = null)
         {
             metres = 0;
             if (rails == null || rails.Count == 0) return null;
@@ -96,9 +97,20 @@ namespace Rally.Roads
                     }
             bool sleepers = trackHere <= SleeperMaxMetres;
             var pts = new List<double2>();
+            bool trains = false;
+            // the drawn surface, and on a train's bridge its deck
+            float At(double2 p, out bool street)
+            {
+                float y = surfaceY(p, out street); if (!trains) return y;
+                float deck = RailTracks.BedTop(p, 4, out byte kind);
+                if (kind == RailLines.Bridge) { street = false; return deck; }
+                return kind == RailLines.Tunnel ? float.NaN : y;
+            }
             foreach (var w in rails)
             {
-                if (w.Nodes == null || w.Nodes.Count < 2 || !Drawn(w)) continue;
+                if (w.Nodes == null || w.Nodes.Count < 2) continue;
+                trains = RailTracks.Carries(w);
+                if (!trains && !Drawn(w)) continue;
                 float gauge = GaugeOf(w);
                 pts.Clear();
                 pts.Add(new double2(w.Nodes[0].E, w.Nodes[0].N));
@@ -108,6 +120,7 @@ namespace Rally.Roads
                     int n = math.max(1, (int)math.ceil(math.distance(a, c) / Step));
                     for (int k = 1; k <= n; k++) pts.Add(math.lerp(a, c, (double)k / n));
                 }
+                if (trains) Decks(b, o, own, pts, ground, clear);
                 float prevY = float.NaN; bool prevStreet = false;
                 double along = 0;   // metres along the drawn stretches (the sleepers keep their spacing)
                 for (int i = 0; i + 1 < pts.Count; i++)
@@ -117,7 +130,7 @@ namespace Rally.Roads
                     // Only this tile's stretches are sampled (a railway way runs on for kilometres through the neighbours' tiles).
                     if (!RibbonMesh.Owns(own, mid)) { prevY = float.NaN; continue; }
                     bool sa = prevStreet, sc;
-                    float ya = float.IsNaN(prevY) ? surfaceY(a, out sa) : prevY, yc = surfaceY(c, out sc);
+                    float ya = float.IsNaN(prevY) ? At(a, out sa) : prevY, yc = At(c, out sc);
                     prevY = yc; prevStreet = sc;
                     if (float.IsNaN(ya) || float.IsNaN(yc)) continue;
                     double2 t = math.normalizesafe(c - a); if (math.lengthsq(t) < 0.5) continue;
@@ -154,7 +167,28 @@ namespace Rally.Roads
                     along += len;
                 }
             }
+            RailTracks.Mouths(b, o, own);
             return b.V.Count == 0 ? null : BridgeMesh.ToMesh(b, null, "Tracks");
+        }
+
+        /// <summary>The decks of a train's way (its points at most <see cref="Step"/> m apart) in this tile, in pieces of about 6 m.</summary>
+        static void Decks(BridgeMesh.Buf b, double2 o, Bounds25833 own, List<double2> pts, Func<double2, float> ground, Func<double2, bool> clear)
+        {
+            for (int i = 0; i + 1 < pts.Count; i++)
+            {
+                RailTracks.BedTop((pts[i] + pts[i + 1]) * 0.5, 4, out byte kind); if (kind != RailLines.Bridge) continue;
+                int e = i + 1; double len = math.distance(pts[i], pts[e]);
+                while (e + 1 < pts.Count) { RailTracks.BedTop((pts[e] + pts[e + 1]) * 0.5, 4, out kind); if (kind != RailLines.Bridge) break; len += math.distance(pts[e], pts[e + 1]); e++; }
+                double at = 0;
+                for (int k = i; k < e;)
+                {
+                    int m = k; double d = 0; while (m < e && d < 6) { d += math.distance(pts[m], pts[m + 1]); m++; }
+                    if (RibbonMesh.Owns(own, (pts[k] + pts[m]) * 0.5))
+                        RailTracks.Deck(b, o, pts[k], pts[m], RailTracks.BedTop(pts[k], 4, out _), RailTracks.BedTop(pts[m], 4, out _), (float)at, (float)len, ground, clear);
+                    at += d; k = m;
+                }
+                i = e - 1;
+            }
         }
 
         /// <summary>A flat strip between the offsets <paramref name="from"/> and <paramref name="to"/> along the normal, from a to c, facing up.</summary>
