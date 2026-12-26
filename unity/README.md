@@ -1709,6 +1709,9 @@ run by `Vehicle/CarController` around `CarSim.Step` (static `LearnerInput` / `Le
   clears (the bent arcs, straight on, full lock either way) the car brakes gently from ~22 km/h (forwards only). In the last ~0.35 s before a wheel reaches the edge, the speed toward it is taken away and a car
   pointing into the edge is turned along it (60°/s, down to 8°); a wheel that would still cross stops at the edge and the car slides
   on along it. Only speed is ever taken away: no bounce, no launch. Under 1.5 m/s there is no pull, the kerb still holds.
+- **The roadside never takes the speed** (2026-12-26): while the road goes on ahead (`LearnerGuide.Road`, wired to `GameController.LearnerRoad`: followed 24 m on in steps of 6 m, at the road's own height, streets for
+  cars only) its edge, a railing, a wall or a house beside it turns the car along the road at the speed it had (`LearnerGuide.GoesOn`, `CarController.LearnerWall`); posts and signs are passed through. Only a real end
+  of the road brakes. Into a roundabout or a T the car goes on round at 40 km/h.
 - **Arming**: once a wheel stands on known drivable ground and none on blocked ground. Every placement (start, `&at=`, R, RECOVER, a
   new stage) disarms it, so a car started in a field or on a footpath is left alone until it reaches a road (TO ROAD puts it on the
   nearest road).

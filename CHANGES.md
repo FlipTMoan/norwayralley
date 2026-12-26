@@ -12,6 +12,8 @@ _Updated 2026-12-26 (Unity: natural colours of grass, trees and heath; Unity: HA
   moves it in, at the speed it had; before, a notch, a step or a corner facing the car could take most of it, and a wheel held at the edge dragged. Only a real end of the road still brakes the car.
   Railings, walls and houses beside the road turn the car along it too, and lamp posts and signs are driven through (LEARNER only): on Fetsund bru the railing took a car from 78 to 3 km/h, and a post at the
   roundabout before it stopped it for good. Straight into a roundabout or a T the car goes on round at 40 km/h.
+- On a bridge that climbs, LEARNER took the deck ahead for the end of the road once it lay more than a metre higher than the car, and braked (Fetsund bru, 87 to 62 km/h). It now looks ahead at the road's
+  own height. Beside a pedestrian street it follows the street for cars.
 - Owner: "The snow sticks should not stop the car wen driven into, the should bend down and pop back up when car has passed". The poles were never solid (it was LEARNER's edge beside them); they stood
   stiff through the car. Now they fold down in the car's direction and swing back up behind it (`PoleBend`).
 
@@ -154,6 +156,9 @@ Not published yet. Not driven yet.
 - To compare, in the address: `&morph=0` as before, `&morph=edge` only the edges, `&morph=full` all of it.
 - Calculated by the same survey from the game's own heights: on 500 m of Rv13 by Låtefossen the ground ahead jumped more than 0.5 m in 72 of 500 one-metre steps (up to 12.9 m), now in none (at most 0.2 m a metre). By calculation none in seven other valleys either; at Vøringsfossen the
   ground still moves up to 0.6 m for each metre driven, but evenly, not in one frame.
+
+- 26 Dec: this smoothing costs about 6 ms a frame on a GTX 1060 at Senja, so phones leave it out, and slow PCs do from the step of the AUTO quality ladder that turns off the water's reflection. There the hills ahead can
+  still jump as before.
 
 ## 2026-12-25 — Unity: 25 bird sites
 
