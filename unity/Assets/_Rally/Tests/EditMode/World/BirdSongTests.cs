@@ -259,6 +259,9 @@ namespace Rally.Tests.World
                     Assert.IsTrue(Resources.Load<TextAsset>($"Birdsong/{BirdSong.SoundOf(s)}_song") != null || Resources.Load<TextAsset>($"Birdsong/{BirdSong.SoundOf(s)}_call") != null, $"{s} has a sound");
         }
 
+        /// <summary>The made-up world with one house in twenty-five: a village by a wood (as it is: 230 houses in a bird's square, a dense town).</summary>
+        static BirdTests.TestWorld Village() { var w = new BirdTests.TestWorld(); int k = 0; w.Houses.RemoveAll(_ => k++ % 25 != 12); return w; }
+
         /// <summary>The birds one sees are too few to fill a May morning (BirdLayer.Song): their fellows in the leaves sing too, of the same species only.</summary>
         [Test]
         public void AMayMorningIsFullOfSong()
@@ -278,11 +281,13 @@ namespace Rally.Tests.World
                 noon += Heard(new BirdTime(new DateTime(2026, 5, 3 + d, 13, 0, 0), 45f)); july += Heard(new BirdTime(new DateTime(2026, 7, 20 + d, 5, 20, 0), 2f));
             }
             Debug.Log($"in hearing: first light {light / 8f:0.0}, sunrise {dawn / 8f:0.0}, noon {noon / 8f:0.0}, a July sunrise {july / 8f:0.0}");
+            int among = 0; for (int d = 0; d < 8; d++) among += Heard(new BirdTime(new DateTime(2026, 5, 3 + d, 5, 20, 0), 2f), true);
+            Debug.Log($"in hearing at sunrise: a village {dawn / 8f:0.0}, a dense town {among / 8f:0.0}"); Assert.Less(among, 0.4f * dawn, "owner 26 Dec 2026: much less common where houses are dense");
             Assert.Greater(dawn / 8f, 15f, "the chorus of May (owner 26 Dec 2026: quite intense)"); Assert.Greater(dawn, 2 * noon); Assert.Greater(light / 8f, 4f, "the thrushes and robins before the sun"); Assert.Greater(dawn, july);
 
-            int Heard(BirdTime time)
+            int Heard(BirdTime time, bool town = false)
             {
-                var layer = new BirdLayer(new BirdTests.TestWorld());
+                var layer = new BirdLayer(town ? new BirdTests.TestWorld() : Village());
                 try
                 {
                     var here = new Utm33(1000, 700); var ear = new float3(0f, 12f, 0f); var singers = new List<BirdLayer.Singer>();
@@ -299,7 +304,7 @@ namespace Rally.Tests.World
         public void TheBirdsNearAreHeardAndFadeWhenDriving()
         {
             FloatingOrigin.Set(new Utm33(600, 640));
-            var world = new BirdTests.TestWorld();
+            var world = Village();
             var layer = new BirdLayer(world) { Density = 20f };
             var choir = new BirdChoir();
             var asked = new HashSet<string>();
