@@ -35,9 +35,11 @@ namespace Rally.Editor
             RibbonMesh.EndsRecord = new List<(long, double2, double2, float, bool)>();
         }
 
+        static float Cross(float2 a, float2 b) => a.x * b.y - a.y * b.x;
+
         static void EndReport(CameraRig rig)
         {
-            TyreColliders();   // PreviewTyres.cs: the drawn roads as probes
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             var ends = new List<(long way, double2 at, double2 outward, float half, bool round)>();
             var seen = new HashSet<(long, long, long)>();
             foreach (var e in RibbonMesh.EndsRecord) if (seen.Add((e.way, (long)math.round(e.at.x * 10), (long)math.round(e.at.y * 10)))) ends.Add(e);   // a tile built twice
@@ -48,6 +50,36 @@ namespace Rally.Editor
             var gapAt = new float[ends.Count];
             long verts = 0, tris = 0, edges = 0; int side = 0; float sideWorst = 0;
             var sides = new List<(float gap, double2 p, string tag)>();
+            // The drawn roads as probes: their triangles by 4 m squares (colliders of a town's meshes take a quarter of an hour to make).
+            var tops = new List<(float3 a, float3 b, float3 c)>(); var square = new Dictionary<(int, int), List<int>>();
+            foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+            {
+                if (!mf.name.StartsWith("Ribbon") || mf.sharedMesh == null) continue;
+                var m = mf.sharedMesh; var v = m.vertices; float3 o = mf.transform.position; var t = m.triangles;
+                for (int i = 0; i < t.Length; i += 3)
+                {
+                    float3 a = (float3)v[t[i]] + o, b = (float3)v[t[i + 1]] + o, c = (float3)v[t[i + 2]] + o;
+                    float2 lo = math.min(a.xz, math.min(b.xz, c.xz)), hi = math.max(a.xz, math.max(b.xz, c.xz));
+                    if (math.lengthsq(a.xz) > (EndSurveyM + 50) * (EndSurveyM + 50) || math.abs(Cross(b.xz - a.xz, c.xz - a.xz)) < 1e-6f) continue;
+                    int n = tops.Count; tops.Add((a, b, c));
+                    for (int x = (int)math.floor(lo.x / 4); x <= (int)math.floor(hi.x / 4); x++) for (int y = (int)math.floor(lo.y / 4); y <= (int)math.floor(hi.y / 4); y++)
+                    { if (!square.TryGetValue((x, y), out var l)) square[(x, y)] = l = new List<int>(); l.Add(n); }
+                }
+            }
+            bool Drawn(float2 q, float top, float below)
+            {
+                if (!square.TryGetValue(((int)math.floor(q.x / 4), (int)math.floor(q.y / 4)), out var l)) return false;
+                foreach (int i in l)
+                {
+                    var (a, b, c) = tops[i]; float area = Cross(b.xz - a.xz, c.xz - a.xz);
+                    float wb = Cross(q - a.xz, c.xz - a.xz) / area, wc = Cross(b.xz - a.xz, q - a.xz) / area;
+                    if (wb < 0 || wc < 0 || wb + wc > 1) continue;
+                    float y = a.y + wb * (b.y - a.y) + wc * (c.y - a.y);
+                    if (y <= top && y >= below) return true;
+                }
+                return false;
+            }
+            Debug.Log(FormattableString.Invariant($"PreviewShots {tops.Count} road triangles sorted after {watch.Elapsed.TotalSeconds:0} s"));
             foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
             {
                 if (!mf.name.StartsWith("Ribbon") || mf.sharedMesh == null) continue;
@@ -82,8 +114,7 @@ namespace Rally.Editor
                         var p = Vector3.Lerp(pa, pb, f); var q = ((float3)p).xz + outw * 0.05f;
                         float ground = world.CarvedHeightAt(FloatingOrigin.ToUtm(q)), g = p.y - ground;
                         if (g <= 0.02f || g <= gap) continue;
-                        // Another surface goes on there (at most 5 cm lower). Not DrawnRoadY: a hit's barycentric coordinates copy the whole mesh, a quarter of an hour in a town.
-                        if (Physics.Raycast(new Vector3(q.x, p.y + 0.3f, q.y), Vector3.down, 0.35f, 1 << TyreLayer, QueryTriggerInteraction.Collide)) continue;
+                        if (Drawn(q, p.y + 0.3f, p.y - 0.05f)) continue;   // another surface goes on there (at most 5 cm lower)
                         gap = g; at = q; y = p.y;
                     }
                     if (gap <= 0) continue;
@@ -104,6 +135,7 @@ namespace Rally.Editor
                 sb.Append(FormattableString.Invariant($"  end {gapAt[i]:0.00} m at {LL(ends[i].at)} way {ends[i].way} {(world.Roads as RoadGraph)?.KindOf(ends[i].way)} half {ends[i].half:0.0} {(ends[i].round ? "blind" : "cut")}\n"));
             foreach (var s in sides.OrderByDescending(s => s.gap).Take(40)) sb.Append(FormattableString.Invariant($"  edge {s.gap:0.00} m at {LL(s.p)} tag {s.tag}\n"));
             File.WriteAllText(Path.Combine(outDir, "ends.txt"), sb.ToString());
+            Debug.Log(FormattableString.Invariant($"PreviewShots survey {watch.Elapsed.TotalSeconds:0} s"));
             Debug.Log("PreviewShots " + sb.ToString().Split('\n')[0]);
 
             // The pictures: the ground 8 m past the end against the end's own height says how steep it is there.
