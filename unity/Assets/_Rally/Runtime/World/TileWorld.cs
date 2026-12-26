@@ -682,7 +682,6 @@ namespace Rally.World
             tile.TreeLine = LandcoverSplat.TreeLine(latitude) + (Style != null ? Style.TreeLineOffset : 0);
             tile.SnowLine = LandcoverSplat.SnowLine(latitude) + (Style != null ? Style.SnowLineOffset : 0);
             var centre = tile.Key.Origin + new double2(tile.Key.SizeM / 2, tile.Key.SizeM / 2);
-            tile.Broadleaf = TreeVariety.BroadleafShareAt(centre, latitude);
             Bioclimate.At(centre, out var zone, out var section);
             tile.Kinds = TreeKinds.Table(zone, section, latitude, centre.E, tile.TreeLine, Vegetation != null && Vegetation.SixTrees);
         }

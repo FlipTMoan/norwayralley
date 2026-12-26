@@ -361,16 +361,15 @@ namespace Rally.Editor
             Vector3 Axis(float y) => new Vector3(Mathf.Sin(y * 0.37f) * 0.05f, y, Mathf.Cos(y * 0.29f) * 0.05f);
             if (lod == 2)
             {
-                // Skirts: tiers of six hanging cards, the cone's silhouette in ~150 triangles.
-                for (float y = crownBase + 1.2f; y < H - 1.5f; y += 2.9f)
+                // Skirts of steep hanging cards, each tier over the next one's root: the cone's outline without gaps (2026-12-26: flat tiers were a coat rack with sky between).
+                for (float y = crownBase + 0.9f; y < H - 1.2f; y += Mathf.Lerp(1.9f, 1.2f, y / H))
                 {
-                    float t = (y - crownBase) / (H - crownBase), L = 0.6f + 3.4f * (1 - t);
-                    for (int k = 0; k < 6; k++)
+                    float t = (y - crownBase) / (H - crownBase), L = 0.55f + 3.3f * (1 - t);
+                    int n = t < 0.5f ? 6 : 4;
+                    for (int k = 0; k < n; k++)
                     {
-                        float az = k * Mathf.PI / 3 + y * 1.3f;
-                        var dir = (Horizontal(az) + Vector3.down * 0.45f).normalized;
-                        var side = Vector3.Cross(Vector3.up, Horizontal(az)).normalized;
-                        mb.Card(Axis(y + 0.8f), dir, side, L * 1.25f, 2.6f, 1, -0.35f, CellSpruce(k & 1), p => SpruceNormal(p, H), 0.75f, 0.5f);
+                        var h = Horizontal(k * Mathf.PI * 2 / n + y * 1.9f);
+                        mb.Card(Axis(y + 0.35f * L + 0.3f), (h * 0.95f + Vector3.down).normalized, Vector3.Cross(Vector3.up, h).normalized, L * 1.35f + 0.3f, 1.3f + L * 0.75f, 0, 0, CellSpruce(k & 1), p => SpruceNormal(p, H), 0.75f, 0.5f);
                     }
                 }
                 mb.Card(Axis(H - 2.6f), Vector3.up, Vector3.right, 2.8f, 1.4f, 0, 0, CellSpruce(0), p => SpruceNormal(p, H), 1f, 0.4f);
@@ -380,17 +379,17 @@ namespace Rally.Editor
             float spacing = lod == 0 ? 0.8f : 1.45f;
             int perWhorl = lod == 0 ? 5 : 4;
             float az0 = 0;
-            for (float y = crownBase; y < H - 1.0f; y += spacing * R(r, 0.85f, 1.15f))
+            for (float y = crownBase; y < H - 1.0f; y += spacing * R(r, 0.85f, 1.15f) * Mathf.Lerp(1.15f, lod == 0 ? 0.5f : 0.55f, y / H))   // closer whorls up the thin top, or it is a stack of discs (2026-12-26)
             {
                 float t = (y - crownBase) / (H - crownBase);
-                int n = perWhorl + (lod == 0 && r.NextDouble() < 0.4 ? 1 : 0);
+                int n = perWhorl - (t > 0.45f ? 1 : 0) + (lod == 0 && r.NextDouble() < 0.4 ? 1 : 0);
                 az0 += Golden;
                 for (int k = 0; k < n; k++)
                 {
                     if (r.NextDouble() < 0.07 && t < 0.8f) continue;                     // a missing branch: irregular silhouette
                     float az = az0 + k * Mathf.PI * 2 / n + R(r, -0.3f, 0.3f);
-                    float L = (0.45f + 3.7f * Mathf.Pow(1 - t, 0.95f)) * R(r, 0.8f, 1.2f);
-                    float elev = Mathf.Lerp(-28f, 22f, t * t) + R(r, -8, 8);
+                    float L = (0.45f + 3.7f * Mathf.Pow(1 - t, 0.95f)) * R(r, 0.8f, 1.2f + 0.2f * t);
+                    float elev = Mathf.Lerp(-28f, 22f, t * t) + R(r, -8, 8) * (1 + t);
                     var h = Horizontal(az);
                     var dir = (h * Mathf.Cos(elev * Mathf.Deg2Rad) + Vector3.up * Mathf.Sin(elev * Mathf.Deg2Rad)).normalized;
                     var side = Vector3.Cross(Vector3.up, h).normalized;
@@ -399,7 +398,7 @@ namespace Rally.Editor
                         mb.Tube(new List<Vector3> { start, start + dir * L * 0.5f, start + dir * L * 0.85f + Vector3.down * 0.05f * L }, new List<float> { 0.03f + 0.012f * L, 0.02f, 0.008f }, 3,
                             _ => 0.6f, _ => 0.45f, _ => 0.2f + 0.4f * t);
                     float bend = Mathf.Lerp(-0.22f, -0.05f, t);                               // fronds droop, more at the bottom
-                    float sizeK = lod == 0 ? 1f : 1.3f;
+                    float sizeK = lod == 0 ? 1f + 0.35f * t : 1.3f + 0.5f * t;
                     float ao = 0.5f + 0.5f * t;
                     // Flat frond (seen from above and from the side as a dark layer) and the hanging curtain under it.
                     var flatSide = Turn(R(r, -15, 15), dir) * side;

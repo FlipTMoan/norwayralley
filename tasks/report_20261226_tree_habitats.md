@@ -14,10 +14,14 @@ The ranges are the sources'. The shares inside a range are ESTIMATES (no count w
 | Grey alder | River banks, flood plains, unstable slopes; the whole country but the warmest woods of Sørlandet and the far north of Finnmark; to 1100 m; drops its leaves green | snl.no/gråor, nibio.no (Or, Oreskog); mn.uio.no |
 | Oak | Oslofjord to Nordmøre along the coast (Smøla), inland to Ringsaker; needs about 12.6 °C June to September, so south and west slopes; a belt of oak woods from Grimstad towards Rogaland below 150 m; brown in autumn | snl.no/eik, nibio.no (Eik), snl.no/Den_nemorale_løvskogssonen |
 | Ash | The coast north to Sogn og Fjordane, scattered to Trøndelag; inland to Mjøsa and Randsfjorden; ash dieback in the whole range since 2008 | nibio.no (Ask) |
-| Maple | Wild from Lista to the Swedish border, north to Alvdal and Fåberg; spreading in the west; red to yellow in autumn. Planted further north: from general knowledge, no source found yet | nibio.no (Lønn), snl.no/spisslønn |
+| Maple | Wild from Lista to the Swedish border, north to Alvdal and Fåberg; spreading in the west; red to yellow in autumn. Planted further north: see below | nibio.no (Lønn), snl.no/spisslønn |
 | Spruce | Østlandet, Trøndelag and Helgeland; Voss in the west, planted elsewhere there; very few north of the Arctic Circle. WHERE it stands is SR16's; the rule only changes its form | nibio.no (Gran), snl.no/gran |
 | Pine | All counties; its limit about 1000 m in the east, 400-500 m in the west, 300-400 m in the north. WHERE it stands is SR16's | snl.no/furu |
 
-From general knowledge, to be checked: the narrow mountain form of spruce, the twisted pines on the outer coast, less aspen on wet ground, more rowan by houses.
+Checked by a second round of searches (summaries again):
+- Low pines on the outer west coast: "often poor, small-grown and sparse" there, richer in valleys and on slopes (Miljødirektoratet report M750 on coastal pine woods). That they are twisted: general knowledge.
+- Maple by houses: planted, and gone wild in places, in the west and round Trondheim, common in avenues (snl.no/spisslønn). North of that the tree of gardens is sycamore (platanlønn), gone wild
+  north to Troms (Statsforvalteren's fact sheets); in the game the maple stands for both, by houses to about 67-68 degrees north.
+From general knowledge still, NO source found: the narrow mountain form of spruce, less aspen on wet ground, more rowan by houses.
 Not yet in: black alder (coast to Trøndelag, seldom over 300 m), hazel (to 500-600 m, coast to Steigen), elm (to Beiarn), lime, beech, bird cherry, sitka, larch: groups 2 to 4.
 Maps: `TreeHabitat` on the climate grid with real heights, one per kind (plantkinds-runs/map/maps.jpg).

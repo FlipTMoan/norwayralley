@@ -41,9 +41,7 @@ namespace Rally.World
     {
         public int Res, N, Capacity;
         public float CellM, CoverCell, Density, TreeLine, SnowLine, Scale;
-        /// <summary>The tile's broadleaf share (TreeVariety.BroadleafShare, from its bioclimatic zone; 0 = birch only, as before 2026-12-12).</summary>
-        public float Broadleaf;
-        /// <summary>The tile's kinds (<see cref="TreeKinds.Table"/>). May be left out: then the six trees of before, with <see cref="Broadleaf"/>.</summary>
+        /// <summary>The tile's kinds (<see cref="TreeKinds.Table"/>). May be left out: then only the map's spruce, pine and birch.</summary>
         [ReadOnly, Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction] public NativeArray<float> Kinds;
         /// <summary>
         /// The mountain shrub belt's density factor (ShrubBelt.Share of the VEGETATION level × the tile's belt scale from LandcoverSplat.Budget;
@@ -253,7 +251,7 @@ namespace Rally.World
                         if (proto == VegetationSetSO.Birch && scrub > 0f && hcode > 0 && top < ForestCover.BushyTop) proto = VegetationSetSO.MountainBirch;   // birch scrub
                         if (edge < VegetationQuality.Fringe && proto <= 1 && Rand((uint)i, (uint)j, 0x8000u + k) < 0.3f) proto = 2;   // a birch fringe on the road edge
                         float tallest = 99f; bool groups = false;
-                        if (!Kinds.IsCreated) { proto = TreeVariety.Broadleaf(proto, cls, Broadleaf, Rand((uint)i, (uint)j, 0x9000u + k)); groups = proto == VegetationSetSO.Birch; }   // aspen, alder, rowan; garden trees
+                        if (!Kinds.IsCreated) groups = proto == VegetationSetSO.Birch;
                         else if (proto <= VegetationSetSO.Birch)
                         {
                             // The tree's kind by climate, height, slope and ground (TreeKinds; Scatter.compute twin); a rowan here and there under conifers.

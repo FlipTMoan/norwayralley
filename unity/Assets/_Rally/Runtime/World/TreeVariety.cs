@@ -81,52 +81,7 @@ namespace Rally.World
         /// <summary>A tree's age for the pine form: −0.4 (young: a lower, taller crown) … 1 (old: the bare stem and flat top).</summary>
         public static float Age(float hash) => math.lerp(-0.4f, 1f, hash);
 
-        /// <summary>
-        /// Share of deciduous stands that are broadleaf (aspen, grey alder, rowan) rather than birch, by bioclimatic zone:
-        /// boreonemoral 45 %, south boreal 35 %, middle boreal 22 %, north boreal 10 %, none above the forest (low alpine and up,
-        /// where birch is the only tree). Not mapped (sea, Sweden): from the latitude, as the zones run.
-        /// </summary>
-        public static float BroadleafShare(BioZone zone, double latitude)
-        {
-            switch (zone)
-            {
-                case BioZone.BN: return 0.45f;
-                case BioZone.SB: return 0.35f;
-                case BioZone.MB: return 0.22f;
-                case BioZone.NB: return 0.10f;
-                case BioZone.LA: case BioZone.MA: case BioZone.HA: return 0f;
-                default: return math.clamp(0.45f - 0.04f * (float)(latitude - 59.0), 0.05f, 0.45f);
-            }
-        }
-
-        /// <summary>The tile's broadleaf share at its centre (TileWorld.SetClimate).</summary>
-        public static float BroadleafShareAt(Utm33 p, double latitude)
-        {
-            Bioclimate.At(p, out var zone, out _);
-            return BroadleafShare(zone, latitude);
-        }
-
-        /// <summary>Garden trees in residential land: broadleaf at least this share of the deciduous ones (maple, lime, rowan, cherry).</summary>
-        public const float ResidentialBroadleaf = 0.7f;
-        /// <summary>Rowan under conifers: this × the tile's share of the conifers become a broadleaf (rowan) tree.</summary>
-        public const float Understorey = 0.12f;
         /// <summary>Birches gather toward a clump centre in their 16 m cell by this share of the way (groups of 2–4), less under a closed crown (× 1 − 0.6 crown: a dense wood has no gaps between its groups).</summary>
         public const float BirchClump = 0.7f;
-
-        /// <summary>
-        /// The broadleaf rule after <see cref="ScatterJob.Prototype"/> (Scatter.compute has the same lines): a birch in a deciduous
-        /// or mixed stand becomes broadleaf with the tile's <paramref name="share"/> (residential: at least
-        /// <see cref="ResidentialBroadleaf"/>), a spruce or pine with <see cref="Understorey"/> × share. Mountain birch, shrubs and
-        /// bog pines stay. <paramref name="r"/> is the tree's own 0..1 draw.
-        /// </summary>
-        public static int Broadleaf(int proto, uint cls, float share, float r)
-        {
-            if (share <= 0f) return proto;
-            if (proto == VegetationSetSO.Birch)
-                return r < (cls == LandcoverSplat.Residential ? math.max(share, ResidentialBroadleaf) : share) ? VegetationSetSO.Broadleaf : proto;
-            if ((proto == VegetationSetSO.Spruce || proto == VegetationSetSO.Pine) && cls != LandcoverSplat.Wetland)
-                return r < share * Understorey ? VegetationSetSO.Broadleaf : proto;
-            return proto;
-        }
     }
 }

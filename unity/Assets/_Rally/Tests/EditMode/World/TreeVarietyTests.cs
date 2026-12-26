@@ -43,6 +43,10 @@ namespace Rally.Tests.World
         [TestCase(VegetationSetSO.MountainBirch, 6f)]
         [TestCase(VegetationSetSO.Shrub, 1.4f)]
         [TestCase(VegetationSetSO.Broadleaf, 12f)]
+        [TestCase(VegetationSetSO.SilverBirch, 18.9f)]
+        [TestCase(VegetationSetSO.Oak, 17.7f)]
+        [TestCase(VegetationSetSO.Ash, 20.7f)]
+        [TestCase(VegetationSetSO.Maple, 17.8f)]
         public void EveryShapeFitsTheCullBoxes(int prototype, float meshHeight)
         {
             float top = meshHeight * TreeVariety.MaxHeightFactor(prototype);
@@ -51,30 +55,6 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void BroadleafFollowsTheBioclimaticZones()
-        {
-            float bn = TreeVariety.BroadleafShare(BioZone.BN, 59), sb = TreeVariety.BroadleafShare(BioZone.SB, 61), mb = TreeVariety.BroadleafShare(BioZone.MB, 63);
-            float nb = TreeVariety.BroadleafShare(BioZone.NB, 68), la = TreeVariety.BroadleafShare(BioZone.LA, 62);
-            Assert.Greater(bn, sb); Assert.Greater(sb, mb); Assert.Greater(mb, nb); Assert.Greater(nb, 0f);
-            Assert.AreEqual(0f, la, "above the forest: birch only");
-            Assert.Greater(TreeVariety.BroadleafShare(BioZone.None, 59), TreeVariety.BroadleafShare(BioZone.None, 69), "unmapped: from the latitude");
-            Assert.Greater(TreeVariety.Shapes.Length, VegetationSetSO.Broadleaf, "a shape for every prototype");
-            Assert.AreEqual(VegetationSetSO.SpeciesCount, TreeVariety.Shapes.Length);
-        }
-
-        [Test]
-        public void TheBroadleafRuleLeavesMountainBirchShrubsAndBogPinesAlone()
-        {
-            const uint forest = LandcoverSplat.Forest, bog = LandcoverSplat.Wetland, home = LandcoverSplat.Residential;
-            Assert.AreEqual(VegetationSetSO.Broadleaf, TreeVariety.Broadleaf(VegetationSetSO.Birch, forest, 0.4f, 0.39f));
-            Assert.AreEqual(VegetationSetSO.Birch, TreeVariety.Broadleaf(VegetationSetSO.Birch, forest, 0.4f, 0.41f));
-            Assert.AreEqual(VegetationSetSO.Broadleaf, TreeVariety.Broadleaf(VegetationSetSO.Birch, home, 0.1f, 0.6f), "gardens: mostly broadleaf");
-            Assert.AreEqual(VegetationSetSO.Broadleaf, TreeVariety.Broadleaf(VegetationSetSO.Spruce, forest, 0.4f, 0.01f), "a rowan under the spruces");
-            Assert.AreEqual(VegetationSetSO.Spruce, TreeVariety.Broadleaf(VegetationSetSO.Spruce, forest, 0.4f, 0.1f));
-            Assert.AreEqual(VegetationSetSO.Pine, TreeVariety.Broadleaf(VegetationSetSO.Pine, bog, 0.4f, 0f), "bog pines stay");
-            Assert.AreEqual(VegetationSetSO.MountainBirch, TreeVariety.Broadleaf(VegetationSetSO.MountainBirch, forest, 0.4f, 0f));
-            Assert.AreEqual(VegetationSetSO.Shrub, TreeVariety.Broadleaf(VegetationSetSO.Shrub, forest, 0.4f, 0f));
-            Assert.AreEqual(VegetationSetSO.Birch, TreeVariety.Broadleaf(VegetationSetSO.Birch, home, 0f, 0f), "no share: as before");
-        }
+        public void EveryPrototypeHasAShape() => Assert.AreEqual(VegetationSetSO.SpeciesCount, TreeVariety.Shapes.Length);
     }
 }

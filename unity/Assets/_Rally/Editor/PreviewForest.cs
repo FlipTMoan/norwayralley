@@ -16,7 +16,7 @@ namespace Rally.Editor
     /// <c>-previewForest</c> (tasks/plan_20261223_scenery_refresh.md; editor only, measuring; run with <c>-previewNoCompute</c>, the CPU
     /// scatter): once the world has settled, the coarse tiles within one of the car's are scattered again with ScatterJob as the game
     /// does, and written to DIR/forest_I_J.bin for bake/forest_survey.py, which compares the drawn crowns with the forest map and with
-    /// Kartverket's surface model. Little endian: int32 I, J, N, Res, Count; float32 CellM, TreeLine, SnowLine, Broadleaf, 0, 1,
+    /// Kartverket's surface model. Little endian: int32 I, J, N, Res, Count; float32 CellM, TreeLine, SnowLine, 0, 0, 1,
     /// BeltScale, Density, Scale; uint32 Seed; heights N×N float32; mask N×N byte; cover Res×Res RGBA; Count TreeInstances
     /// (32 bytes); buildings and streams per cell, Res×Res byte each. DIR/forest.txt: a line per tile, and each prototype's crown area seen from above, width and triangles per LOD.
     /// </summary>
@@ -75,7 +75,7 @@ namespace Rally.Editor
                 using (var w = new BinaryWriter(File.Create(Path.Combine(outDir, $"forest_{k.I}_{k.J}.bin"))))
                 {
                     w.Write(k.I); w.Write(k.J); w.Write(t.Atlas.N); w.Write(res); w.Write(c[0]);
-                    w.Write(k.CellM); w.Write(t.TreeLine); w.Write(t.SnowLine); w.Write(t.Broadleaf); w.Write(0f); w.Write(1f); w.Write(t.BeltScale); w.Write(veg.Density); w.Write(veg.Scale);
+                    w.Write(k.CellM); w.Write(t.TreeLine); w.Write(t.SnowLine); w.Write(0f); w.Write(0f); w.Write(1f); w.Write(t.BeltScale); w.Write(veg.Density); w.Write(veg.Scale);
                     w.Write(seed);
                     w.Write(t.Grid.Heights.Reinterpret<byte>(4).ToArray()); w.Write(t.Mask.ToArray()); w.Write(t.Cover.Reinterpret<byte>(4).ToArray());
                     w.Write(o.GetSubArray(0, c[0]).Reinterpret<byte>(TreeInstance.Stride).ToArray());
