@@ -95,7 +95,7 @@ Shader "Rally/TerrainFar"
             #pragma fragment Frag
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "../../Shaders/SnowSeason.hlsl"
+            #include "../../Shaders/LeafSeason.hlsl"
 
             float Hash12(float2 p) { float3 p3 = frac(p.xyx * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return frac((p3.x + p3.y) * p3.z); }
             float VNoise(float2 p)
@@ -121,11 +121,13 @@ Shader "Rally/TerrainFar"
                 // Below the tree line the forest canopy as the near terrain draws it past its trees (TerrainClipmap crownFar):
                 // spruce / pine dark blue-green, the birch belt lighter towards the line; above it olive heath with pale lichen,
                 // rock on steep faces and on the highest ground.
-                float3 conifer = float3(0.026, 0.046, 0.025), birch = float3(0.043, 0.080, 0.045);   // Sentinel-2 calibrated 2026-12-14 (was 0.035,0.060,0.030 / 0.085,0.115,0.045)
+                float3 conifer = float3(0.034, 0.044, 0.019), birch = float3(0.060, 0.077, 0.026);   // Sentinel-2 brightness (2026-12-14), its bands turned into sRGB (2026-12-26, Editor/GroundTextures Gain)
+                birch = lerp(birch, float3(0.20, 0.13, 0.02), _LeafSeason.z * RallyLeafColour(y, (n2 - 0.5) * 0.4));   // the birch belt turns with the trees
                 float belt = smoothstep(tree - 300, tree - 30, y + (n1 - 0.5) * 160);
                 float3 forest = lerp(conifer, birch, belt) * (0.8 + 0.4 * n2);
                 float open = smoothstep(tree - 40, tree + 80, y + (n1 - 0.5) * 180);
-                float3 heath = lerp(float3(0.096, 0.096, 0.059), float3(0.140, 0.141, 0.119), n2) * (0.9 + 0.2 * n3);
+                float3 heath = lerp(float3(0.100, 0.094, 0.051), float3(0.144, 0.138, 0.093), n2) * (0.9 + 0.2 * n3);
+                heath = lerp(heath, dot(heath, float3(0.3, 0.59, 0.11)) * RALLY_HEATH_AUTUMN, RallyHeathAutumn(y));
                 float3 rock = float3(0.134, 0.130, 0.109) * (0.8 + 0.4 * n1);   // heath and rock: Sentinel-2 calibrated 2026-12-14 (were 0.15..0.22 / 0.19)
                 float3 albedo = lerp(forest, heath, open);
                 float rockW = saturate(saturate((slope - 0.22) * 4) + open * saturate((y - tree - 450 + (n3 - 0.5) * 300) / 500) * 0.7);

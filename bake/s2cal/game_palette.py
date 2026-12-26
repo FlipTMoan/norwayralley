@@ -17,9 +17,9 @@ LAYERS = ["grass", "conifer_floor", "birch_floor", "field", "rock", "heath", "bo
 
 FAR = {   # TerrainFar.shader, Sentinel-2 calibrated 2026-12-14 (report §4); before: conifer 0.035,0.060,0.030, birch
           # 0.085,0.115,0.045, heath mid 0.185,0.185,0.1275, rock 0.19,0.19,0.18
-    "far_conifer": (0.026, 0.046, 0.025),
-    "far_birch": (0.043, 0.080, 0.045),
-    "far_heath": (0.118, 0.1185, 0.089),   # mid of lerp((0.096,0.096,0.059),(0.140,0.141,0.119), n2)
+    "far_conifer": (0.034, 0.044, 0.019),   # hue 2026-12-26: the bands converted to sRGB (tasks/report_20261226_natural_colours.md)
+    "far_birch": (0.060, 0.077, 0.026),
+    "far_heath": (0.122, 0.116, 0.072),   # mid of lerp((0.100,0.094,0.051),(0.144,0.138,0.093), n2)
     "far_rock": (0.134, 0.130, 0.109),
     "far_ice": (0.72, 0.80, 0.87),
     "far_snow": (0.80, 0.82, 0.86),

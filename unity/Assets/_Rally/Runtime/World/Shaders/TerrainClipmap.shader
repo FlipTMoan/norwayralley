@@ -338,6 +338,8 @@ Shader "Rally/TerrainClipmap"
                 [unroll] for (int Ls = 1; Ls < 9; Ls++) w[Ls] = Ls == 7 ? max(w[7], seasonSnow) : w[Ls] * (1 - seasonSnow);
                 float others = w[1] + w[2] + w[3] + w[4] + w[5] + w[6] + w[7] + w[8];
                 w[0] = saturate(1 - others);
+                float alpine = w[0] * RallyAlpine(i.positionWS.y, _FarLines.x, VergeNoise(sq + 57.1, 64)) * (1 - mask);
+                w[5] += alpine; w[0] -= alpine;
 
                 // Height blend: each layer's albedo alpha is its height (stones stand out of the moss, grass out of the
                 // soil), so transitions follow the texture instead of a soft cross-fade.
@@ -371,7 +373,9 @@ Shader "Rally/TerrainClipmap"
                     if (bb > 0.05)
                     {
                         float tiling = _Tiling * LayerScale[L2];
-                        tn += UnpackNormal(SAMPLE_TEXTURE2D_ARRAY_GRAD(_Normals, sampler_Normals, wxz / tiling, L2, dpx.xz / tiling, dpy.xz / tiling)) * bb;
+                        float3 ln = UnpackNormal(SAMPLE_TEXTURE2D_ARRAY_GRAD(_Normals, sampler_Normals, wxz / tiling, L2, dpx.xz / tiling, dpy.xz / tiling));
+                        if (L2 == 0 || L2 == 3 || L2 == 5) ln.xy *= 0.5;   // a sward is soft: at full strength it read as scales or a carpet (2026-12-26)
+                        tn += ln * bb;
                     }
                 }
                 albedo /= max(bSum, 1e-4);
@@ -382,10 +386,14 @@ Shader "Rally/TerrainClipmap"
                 float ph = Hash12(plot + 7.1);
                 float2 dir = ph < 0.5 ? float2(1, 0) : float2(0, 1);
                 float furrow = 0.94 + 0.06 * sin(dot(wxz, dir) * 6.2832 / 3.2);
-                float3 crop = lerp(float3(1.02, 1.0, 0.86), float3(0.86, 1.04, 0.88), Hash12(plot + 2.3));
+                float3 crop = lerp(float3(1.12, 1.02, 0.86), float3(0.82, 1.0, 0.92), Hash12(plot + 2.3)) * (0.9 + 0.25 * Hash12(plot + 5.9));
                 float fieldW = b[3] > 0 ? max(b[3] - bMax + 0.25, 0) / max(bSum, 1e-4) : 0;
                 albedo *= lerp(1, crop * furrow, fieldW);
                 albedo = lerp(albedo, dot(albedo, float3(0.3, 0.59, 0.11)) * float3(1.32, 1.04, 0.55), dormant * saturate(w[0] + w[3] + w[5]) * (0.55 + 0.35 * snowWet));   // season: dead straw / olive-brown grass (2026-12-12: was × 1.08 / 0.92 / 0.66, still green), most beside the melting snow
+                // Late summer: grass drier and yellower; autumn: heath and bog rust and straw (LeafSeason.hlsl).
+                float late = RallyLateSummer(i.positionWS.y) * (1 - dormant);
+                albedo *= lerp(1, lerp(float3(1, 1, 1), float3(1.08, 1.0, 0.92), late) * RallyFreshGrass(i.positionWS.y), saturate(w[0] + w[3]) * (1 - dormant));
+                albedo = lerp(albedo, dot(albedo, float3(0.3, 0.59, 0.11)) * RALLY_HEATH_AUTUMN, RallyHeathAutumn(i.positionWS.y) * (1 - dormant) * saturate(w[5] + w[6]));
                 // Thaw (2026-12-12): ground beside the melting snow is wet and dark; on flat grass and fields small meltwater
                 // puddles (2.7 m / 0.9 m noise, close range) that mirror the sky (in the lighting below).
                 float thaw = snowWet * (1 - seasonSnow);
@@ -443,9 +451,9 @@ Shader "Rally/TerrainClipmap"
                     float conifer = s0.r / max(s0.r + s0.g, 1e-3);
                     float stand = VNoise(wxz / 23 + 3.1) * 0.6 + VNoise(wxz / 7.3) * 0.4;
                     // Birch canopy through the leaf season (LeafSeason.hlsl, as the trees): autumn gold, then bare grey-brown twigs.
-                    float3 birch = lerp(float3(0.043, 0.080, 0.045), float3(0.20, 0.13, 0.02), _LeafSeason.z * RallyLeafColour(i.positionWS.y, (stand - 0.5) * 0.4));
+                    float3 birch = lerp(float3(0.060, 0.077, 0.026), float3(0.20, 0.13, 0.02), _LeafSeason.z * RallyLeafColour(i.positionWS.y, (stand - 0.5) * 0.4));
                     birch = lerp(birch, float3(0.09, 0.075, 0.07), RallyLeafBare(i.positionWS.y, (stand - 0.5) * 0.4));
-                    float3 canopy = lerp(birch, float3(0.026, 0.046, 0.025), conifer) * (0.75 + 0.5 * stand) * (0.9 + 0.2 * m1);
+                    float3 canopy = lerp(birch, float3(0.034, 0.044, 0.019), conifer) * (0.75 + 0.5 * stand) * (0.9 + 0.2 * m1);
                     albedo = lerp(albedo, canopy, crownFar * 0.9);
                 }
                 // Season: past the trees' 900 m draw distance a snowy forest still reads dark (crowns over the snow: spruce and
@@ -458,7 +466,7 @@ Shader "Rally/TerrainClipmap"
                 // noise, because the mask has 8 m texels and a hard, contrasting band showed them as steps.
                 float verge = saturate(mask + (VNoise(wxz / 3.1) - 0.5) * 0.45);
                 // (2026-12-10, trees_verge_realism phase 3: grass-green, not soil, under the verge's grass field; was × 0.82/0.76/0.62 + earth)
-                albedo = lerp(albedo, albedo * float3(0.88, 0.94, 0.7) + float3(0.02, 0.03, 0.005), smoothstep(0.1, 0.6, verge) * 0.35 * (1 - seasonSnow));
+                albedo = lerp(albedo, albedo * float3(0.95, 0.97, 0.90) + float3(0.012, 0.014, 0.004), smoothstep(0.1, 0.6, verge) * 0.35 * (1 - seasonSnow));
                 albedo = lerp(albedo, float3(0.40, 0.38, 0.33) * (0.9 + 0.2 * nTile), smoothstep(0.65, 1.0, verge) * 0.3 * (1 - seasonSnow));   // (season: snow on the verge, all white under a full cover) 0.6 before the verge plants: a gravel band 2 m wider than the shoulder
                 // Far verge drifts (VergeLayer): past the 3D plants the verge terrace takes the region's flower colours in the
                 // same drift noise (VergeRules.Drift / PatchPick, UTM-anchored), so lupin or cow-parsley drifts still read.
@@ -478,9 +486,9 @@ Shader "Rally/TerrainClipmap"
                 {
                     float moist = 0.6 * VergeNoise(sq + 31.3, 64) + 0.4 * VergeNoise(sq + 7.9, 32);
                     float wetP = smoothstep(0.54, 0.7, moist), dryP = smoothstep(0.44, 0.28, moist), sedge = saturate(w[6] * 2.5);
-                    float3 tone = lerp(float3(1, 1, 1), float3(0.74, 0.98, 0.66) * 0.82, wetP);
-                    tone = lerp(tone, float3(1.22, 1.06, 0.62), dryP * (1 - dormant) * 0.85);
-                    tone = lerp(tone, float3(1.06, 0.88, 0.58), sedge * 0.7);
+                    float3 tone = lerp(float3(1, 1, 1), float3(0.86, 0.98, 0.86) * 0.84, wetP);
+                    tone = lerp(tone, float3(1.18, 1.06, 0.84), dryP * (1 - dormant) * (0.6 + 0.4 * late));
+                    tone = lerp(tone, float3(1.08, 0.93, 0.76), sedge * 0.7);
                     float near = 1 - smoothstep(60, 140, dist);
                     float stonePatch = smoothstep(0.74, 0.82, VergeNoise(sq + 211.7, 16)) * (1 - wetP);
                     float stones = 0;
@@ -508,10 +516,13 @@ Shader "Rally/TerrainClipmap"
                 ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS)).indirectAmbientOcclusion;   // URP's guarded read: 1 when no SSAO ran (raw texture was black then)
                 #endif
                 float3 addLight = RallyAdditionalLights(i.positionWS, n, i.positionCS);
+                float3 V = normalize(_WorldSpaceCameraPos - i.positionWS);
+                float sward = saturate(w[0] + w[3] + (w[1] + w[2] + w[5] + w[6]) * 0.6) * (1 - saturate((slope - 0.35) * 4)) * (1 - rockW) * (1 - _RetroFlat);
+                ndl = lerp(ndl, RallySwardSun(dot(n, light.direction)), sward);
+                albedo *= lerp(1, RallySwardGraze(V.y), sward);
                 float3 color = albedo * (light.color * ndl * light.shadowAttenuation + ambient * ao * i.sky + addLight);
                 // Snow (season, snow line, glaciers) in its own light (SnowSeason.hlsl RallySnowLight): soft, blue in shade, glints.
                 float snowLit = (b[7] > 0 ? max(b[7] - bMax + 0.25, 0) / max(bSum, 1e-4) : 0) * (1 - farForest * saturate(s0.r + s0.g));
-                float3 V = normalize(_WorldSpaceCameraPos - i.positionWS);
                 UNITY_BRANCH if (snowLit > 0.01)
                     color = lerp(color, RallySnowLight(albedo, n, V, light.direction, light.color, light.shadowAttenuation, ambient * ao * i.sky, sq, dist) + albedo * addLight, snowLit);
                 // Meltwater puddles: dark water, the sky and the sun mirrored (Schlick).

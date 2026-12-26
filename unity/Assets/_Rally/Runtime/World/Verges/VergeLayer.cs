@@ -201,7 +201,8 @@ namespace Rally.World
             c.Go = null; c.Renderer = null;
         }
 
-        static readonly int SnowLineId = Shader.PropertyToID("_VergeSnowLine"), OriginId = Shader.PropertyToID("_VergeOrigin"), FlowersId = Shader.PropertyToID("_VergeFlowers"), ShareId = Shader.PropertyToID("_VergeShare");
+        static readonly int SnowLineId = Shader.PropertyToID("_VergeSnowLine"), OriginId = Shader.PropertyToID("_VergeOrigin"), FlowersId = Shader.PropertyToID("_VergeFlowers"), ShareId = Shader.PropertyToID("_VergeShare"), FreshId = Shader.PropertyToID("_GrassFresh");
+        float fresh = -1f;
         readonly Vector4[] flowerColours = new Vector4[3];
 
         /// <summary>
@@ -216,6 +217,10 @@ namespace Rally.World
             float h = source.Ground(focus), treeLine = source.TreeLine(focus);
             Bioclimate.At(focus, out var zone, out var section);
             var region = VergeRules.RegionFor(zone, section, h, treeLine, focus.N);
+            // How fresh the summer grass is (LeafSeason.hlsl RallyFreshGrass): green on the coast and in the north, drier inland; it follows the place over some 20 s.
+            float want = region == VergeRegion.Oceanic ? 1f : region == VergeRegion.North ? 0.8f : region == VergeRegion.Continental ? 0f : 0.4f;
+            fresh = fresh < 0f ? want : Mathf.MoveTowards(fresh, want, 0.05f);
+            Shader.SetGlobalFloat(FreshId, fresh);
             var pal = VergeRules.Palettes[(int)region];
             var list = new List<(VergeKind kind, float weight)>(pal.Flowers);
             list.Sort((a, b) => b.weight.CompareTo(a.weight));

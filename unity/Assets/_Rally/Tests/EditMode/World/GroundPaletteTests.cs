@@ -5,10 +5,10 @@ using UnityEngine;
 namespace Rally.Tests.World
 {
     /// <summary>
-    /// Freezes the ground palette calibrated against Sentinel-2 (tasks/report_20261214_sentinel2_calibration.md §4, approved
-    /// 2026-12-14): the mean linear albedo of the calibrated ground texture layers (GroundAlbedo.png, made by
-    /// Editor/GroundTextures.cs) within 10 % per channel, and the far-terrain colours as written in the shaders. Change these
-    /// only with a new calibration (bake/s2cal). Contains modified Copernicus Sentinel data 2023–2025.
+    /// Freezes the ground palette: the mean linear albedo of the ground texture layers (GroundAlbedo.png, made by Editor/GroundTextures.cs) within
+    /// 10 % per channel, and the far-terrain colours as written in the shaders. Brightness from the Sentinel-2 calibration (tasks/report_20261214_sentinel2_calibration.md
+    /// §4), hue from its bands converted to sRGB and from ground photos (tasks/report_20261226_natural_colours.md; until 2026-12-26 the raw bands: grey-teal).
+    /// Change these only with a new measurement. Contains modified Copernicus Sentinel data 2023–2025.
     /// </summary>
     public class GroundPaletteTests
     {
@@ -17,14 +17,16 @@ namespace Rally.Tests.World
 
         static readonly (int layer, string name, Vector3 target)[] Near =
         {
-            (0, "grass", new Vector3(0.058f, 0.089f, 0.040f)),
-            (3, "field", new Vector3(0.079f, 0.113f, 0.059f)),
+            (0, "grass", new Vector3(0.0717f, 0.0864f, 0.0259f)),
+            (1, "conifer floor", new Vector3(0.0708f, 0.0746f, 0.0224f)),
+            (2, "birch floor", new Vector3(0.0800f, 0.0930f, 0.0270f)),
+            (3, "field", new Vector3(0.0843f, 0.1139f, 0.0330f)),
             (4, "rock", new Vector3(0.134f, 0.131f, 0.110f)),
-            (6, "bog", new Vector3(0.077f, 0.078f, 0.053f)),
+            (6, "bog", new Vector3(0.0886f, 0.0757f, 0.0417f)),
         };
 
         [Test]
-        public void GroundLayersHaveTheirSentinel2MeanAlbedo()
+        public void GroundLayersHaveTheirMeasuredMeanAlbedo()
         {
             var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             try
@@ -45,19 +47,37 @@ namespace Rally.Tests.World
                     for (int k = 0; k < 3; k++)
                         if (Mathf.Abs(mean[k] / target[k] - 1) > 0.10f) report += $" {name}[{k}] {mean[k]:F4} vs {target[k]:F4};";
                 }
-                if (report != "") Assert.Fail("layer means off the Sentinel-2 targets:" + report);
+                if (report != "") Assert.Fail("layer means off the measured targets:" + report);
             }
             finally { Object.DestroyImmediate(tex); }
         }
 
-        [TestCase("Runtime/World/Resources/Far/TerrainFar.shader", "float3 conifer = float3(0.026, 0.046, 0.025), birch = float3(0.043, 0.080, 0.045);")]
-        [TestCase("Runtime/World/Resources/Far/TerrainFar.shader", "float3 heath = lerp(float3(0.096, 0.096, 0.059), float3(0.140, 0.141, 0.119), n2)")]
+        [TestCase("Runtime/World/Resources/Far/TerrainFar.shader", "float3 conifer = float3(0.034, 0.044, 0.019), birch = float3(0.060, 0.077, 0.026);")]
+        [TestCase("Runtime/World/Resources/Far/TerrainFar.shader", "float3 heath = lerp(float3(0.100, 0.094, 0.051), float3(0.144, 0.138, 0.093), n2)")]
         [TestCase("Runtime/World/Resources/Far/TerrainFar.shader", "float3 rock = float3(0.134, 0.130, 0.109)")]
-        [TestCase("Runtime/World/Shaders/TerrainClipmap.shader", "float3 birch = lerp(float3(0.043, 0.080, 0.045),")]
-        [TestCase("Runtime/World/Shaders/TerrainClipmap.shader", "float3 canopy = lerp(birch, float3(0.026, 0.046, 0.025), conifer)")]
+        [TestCase("Runtime/World/Shaders/TerrainClipmap.shader", "float3 birch = lerp(float3(0.060, 0.077, 0.026),")]
+        [TestCase("Runtime/World/Shaders/TerrainClipmap.shader", "float3 canopy = lerp(birch, float3(0.034, 0.044, 0.019), conifer)")]
         public void FarColoursAreTheCalibratedOnes(string file, string line)
         {
             StringAssert.Contains(line, File.ReadAllText(Dir + file), file);
+        }
+
+        /// <summary>Summer grass and leaves are yellow-green, not blue-green: red 0.7–1.0 and blue 0.2–0.45 of the green, on the ground, in the verge and in Rally/Verge's own table.</summary>
+        [Test]
+        public void GrassIsYellowGreenOnTheGroundAndInTheVerge()
+        {
+            foreach (var (layer, name, t) in Near)
+                if (layer < 4) { Assert.That(t.x / t.y, Is.InRange(0.7f, 1f), name); Assert.That(t.z / t.y, Is.InRange(0.2f, 0.45f), name); }
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                Assert.IsTrue(ImageConversion.LoadImage(tex, File.ReadAllBytes(Dir + "Runtime/World/Resources/Verge/VergeAtlas.png")));
+                int n = tex.width / 8;
+                Color sum = default;   // the tall grass, cell 1 (row 0 is the top)
+                foreach (var c in tex.GetPixels(n, tex.height - n, n, n)) if (c.a > 0.5f) sum += c.linear;
+                Assert.That(sum.r / sum.g, Is.InRange(0.7f, 1f), "tall grass, red"); Assert.That(sum.b / sum.g, Is.InRange(0.2f, 0.45f), "tall grass, blue");
+            }
+            finally { Object.DestroyImmediate(tex); }
         }
     }
 }

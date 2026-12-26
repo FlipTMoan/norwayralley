@@ -93,13 +93,23 @@ namespace Rally.World
         NativeArray<int> bucketCounts, cullTiles;
         NativeArray<float4> cullPlanes, cullLod;
         static readonly int OffsetId = Shader.PropertyToID("_InstanceOffset"), BillboardId = Shader.PropertyToID("_Billboard"), SnowLineId = Shader.PropertyToID("_TreeSnowLine"),
-            DeciduousId = Shader.PropertyToID("_Deciduous"), LodFadeId = Shader.PropertyToID("_LodFade"), AutumnId = Shader.PropertyToID("_AutumnColor"),
+            DeciduousId = Shader.PropertyToID("_Deciduous"), LodFadeId = Shader.PropertyToID("_LodFade"), AutumnId = Shader.PropertyToID("_AutumnColor"), LeafGainId = Shader.PropertyToID("_LeafGain"),
             ShapeAId = Shader.PropertyToID("_TreeShape"), ShapeBId = Shader.PropertyToID("_TreeShape2"), ShapeCId = Shader.PropertyToID("_TreeShape3");
         /// <summary>Autumn colours (Rally/Tree _AutumnColor, LeafSeason): birch and mountain birch golden yellow, the heath shrubs
         /// (dwarf birch, bilberry) red-orange.</summary>
         static readonly Color BirchAutumn = new Color(0.85f, 0.70f, 0.12f), ShrubAutumn = new Color(0.66f, 0.27f, 0.12f);
         /// <summary>Broadleaf autumn: aspen gold-orange (Rally/Tree turns a per-tree share of it red: aspen and rowan, TreeVariety AutumnRed).</summary>
         static readonly Color BroadleafAutumn = new Color(0.88f, 0.52f, 0.08f);
+
+        /// <summary>
+        /// Linear gain on the leaves and needles, near trees and impostors alike (Rally/Tree _LeafGain), by species: the painted foliage had hue 128–158° and
+        /// up to twice the chroma of trees in photos (birch 111–118°, spruce about 125–135°). About the same brightness, other hue (2026-12-26).
+        /// </summary>
+        static readonly Vector4[] LeafGain =
+        {
+            new Vector4(1.61f, 0.93f, 0.84f), new Vector4(1.20f, 0.90f, 1.02f), new Vector4(1.17f, 0.86f, 1.50f),   // spruce, pine, birch
+            new Vector4(1.17f, 0.86f, 1.50f), new Vector4(1.60f, 0.85f, 2.8f), new Vector4(1.22f, 0.86f, 1.75f),   // mountain birch, shrub, broadleaf
+        };
 
         /// <param name="phoneBudget">DETAIL RANGE NEAR at the start: the phone's tree budget and store.</param>
         public VegetationRenderer(VegetationSetSO set, ComputeShader scatterShader, TileAtlas coarseAtlas, TreeIndex treeIndex, bool phoneBudget = false)
@@ -125,6 +135,7 @@ namespace Rally.World
                 int species = b / VegetationSetSO.Lods;   // bare in winter (Core/SnowCover, SnowSeason.hlsl); spruce and pine keep their needles
                 materials[b].SetFloat(DeciduousId, species == VegetationSetSO.Birch || species == VegetationSetSO.MountainBirch || species == VegetationSetSO.Shrub || species == VegetationSetSO.Broadleaf ? 1 : 0);
                 materials[b].SetColor(AutumnId, species == VegetationSetSO.Shrub ? ShrubAutumn : species == VegetationSetSO.Broadleaf ? BroadleafAutumn : BirchAutumn);
+                materials[b].SetVector(LeafGainId, LeafGain[species]);
                 var shape = TreeVariety.Shapes[species];   // every tree its own shape (TreeVariety, Tree.shader TreeShape)
                 materials[b].SetVector(ShapeAId, shape.A); materials[b].SetVector(ShapeBId, shape.B); materials[b].SetVector(ShapeCId, shape.C);
                 materials[b].enableInstancing = true;   // the fallback draws with RenderMeshInstanced

@@ -49,6 +49,7 @@ Shader "Rally/Tree"
         _Billboard ("Billboard 0/1", Float) = 0
         _Deciduous ("Bare in winter 0/1 (VegetationRenderer: birch, mountain birch, shrub)", Float) = 0
         _AutumnColor ("Autumn leaf colour (VegetationRenderer)", Color) = (0.78, 0.6, 0.16, 1)
+        _LeafGain ("Leaf colour gain, linear (VegetationRenderer)", Vector) = (1, 1, 1, 0)
         _TreeShape ("Shape: height var, width var, one-sided, droop m (TreeVariety)", Vector) = (0, 0, 0, 0)
         _TreeShape2 ("Shape: lean, crown base, stem stretch, crown flatten (TreeVariety)", Vector) = (0, 0, 0, 0)
         _TreeShape3 ("Shape: airy leaf share, autumn red share, small-tree spread, far width (TreeVariety)", Vector) = (0, 0, 0, 0)
@@ -82,7 +83,7 @@ Shader "Rally/Tree"
     TEXTURE2D(_ImpostorNormal); SAMPLER(sampler_ImpostorNormal);
     CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST, _Color, _BarkColor, _SnowColor, _TranslucencyColor, _ImpostorFrames, _AutumnColor, _BaseMap_TexelSize, _ImpostorMap_TexelSize;
-    float4 _TreeShape, _TreeShape2, _TreeShape3;
+    float4 _TreeShape, _TreeShape2, _TreeShape3, _LeafGain;
     float _Cutoff, _TintVariation, _Translucency, _TreeHeight, _Wind, _WindSpeed, _Flutter, _Billboard, _Deciduous;
     CBUFFER_END
 
@@ -368,6 +369,7 @@ Shader "Rally/Tree"
         RallyLodClip(i.positionCS.xy, i.fade.xy);
         float bare = SeasonCut(i, uv, tex.a, tex.rgb, fp);   // 1: a bare twig
         float part = LeafPart(i, tex.rgb) * (1 - bare);
+        tex.rgb *= lerp(1, _LeafGain.rgb, part);
         // Per-instance variation: hue (yellower ↔ bluer green) and brightness, mostly on the foliage; a stand shade on top
         // (the same over a few hundred metres: a slope of older, darker spruce, a paler birch stand), then the crown's core
         // darker and a little bluer (vertex AO).
