@@ -61,7 +61,14 @@ namespace Rally.World
         public int Budget => VegetationQuality.ForestBudget(VegetationQuality.Current, phone);
         public bool Gpu => gpu;
         public const int MaxVisible = 8192;      // per (species, LOD) bucket per frame
-        public const int Buckets = VegetationSetSO.SpeciesCount * VegetationSetSO.Lods;
+        /// <summary>Room of a bucket of the kinds after the first six: each is a smaller share of a wood.</summary>
+        public const int KindVisible = 2048;
+        const int FirstBuckets = VegetationSetSO.FirstKinds * VegetationSetSO.Lods;
+        /// <summary>Species drawn: all, or on phones the first six (TreeKinds.PhoneProto), and their buckets (species × LOD).</summary>
+        readonly int Species, Buckets;
+        /// <summary>The device draws only the first six trees: TileWorld makes the tiles' kinds (TerrainTile.Kinds) with the nearest of them.</summary>
+        public bool SixTrees => Species <= VegetationSetSO.FirstKinds;
+        static int Base(int b) => b < FirstBuckets ? b * MaxVisible : FirstBuckets * MaxVisible + (b - FirstBuckets) * KindVisible;
         public float Density = 1f, Scale = 1f, DrawDistance = 900f;
         /// <summary>Instances submitted last frame (CPU path; the GPU path culls on the GPU and reports −1).</summary>
         public int Drawn { get; private set; } = -1;
@@ -74,9 +81,11 @@ namespace Rally.World
         readonly int slots, kScatter, kClear, kCull, kArgs, kAppend = -1, kCopy;
         readonly TerrainTile[] bySlot;
         readonly GraphicsBuffer instances, counts, tileOrigins, visible, drawCounts, args;
-        readonly Material[] materials = new Material[Buckets];
+        readonly Material[] materials;
         readonly Material firstMaterial;
-        readonly MaterialPropertyBlock[] props = new MaterialPropertyBlock[Buckets];
+        readonly MaterialPropertyBlock[] props;
+        NativeArray<float> kinds;
+        GraphicsBuffer kindBuffer;
         readonly Plane[] planes = new Plane[6];
         readonly Vector4[] planeVecs = new Vector4[6];
         readonly Vector4[] protoLod = new Vector4[VegetationSetSO.SpeciesCount];
@@ -94,7 +103,7 @@ namespace Rally.World
         NativeArray<int> bucketCounts, cullTiles;
         NativeArray<float4> cullPlanes, cullLod;
         static readonly int OffsetId = Shader.PropertyToID("_InstanceOffset"), BillboardId = Shader.PropertyToID("_Billboard"), SnowLineId = Shader.PropertyToID("_TreeSnowLine"),
-            DeciduousId = Shader.PropertyToID("_Deciduous"), LodFadeId = Shader.PropertyToID("_LodFade"), AutumnId = Shader.PropertyToID("_AutumnColor"), LeafGainId = Shader.PropertyToID("_LeafGain"),
+            DeciduousId = Shader.PropertyToID("_Deciduous"), LodFadeId = Shader.PropertyToID("_LodFade"), AutumnId = Shader.PropertyToID("_AutumnColor"), LeafGainId = Shader.PropertyToID("_LeafGain"), EarlyId = Shader.PropertyToID("_Early"), LeafCellsId = Shader.PropertyToID("_LeafCells"), BerriesId = Shader.PropertyToID("_Berries"),
             ShapeAId = Shader.PropertyToID("_TreeShape"), ShapeBId = Shader.PropertyToID("_TreeShape2"), ShapeCId = Shader.PropertyToID("_TreeShape3");
         /// <summary>Autumn colours (Rally/Tree _AutumnColor, LeafSeason): birch and mountain birch golden yellow, the heath shrubs
         /// (dwarf birch, bilberry) red-orange.</summary>
@@ -110,6 +119,18 @@ namespace Rally.World
         {
             new Vector4(1.61f, 0.93f, 0.84f), new Vector4(1.20f, 0.90f, 1.02f), new Vector4(1.17f, 0.86f, 1.50f),   // spruce, pine, birch
             new Vector4(1.17f, 0.86f, 1.50f), new Vector4(1.60f, 0.85f, 2.8f), new Vector4(1.22f, 0.86f, 1.75f),   // mountain birch, shrub, broadleaf
+            Vector4.one, Vector4.one, Vector4.one, Vector4.one, Vector4.one, Vector4.one, Vector4.one, Vector4.one,   // the kinds are painted in the measured greens (Editor/TreeKindTextures)
+            new Vector4(1.55f, 0.90f, 0.95f), new Vector4(1.20f, 0.90f, 1.02f),   // mountain spruce, twisted pine
+        };
+
+        /// <summary>
+        /// The kinds' autumn, silver birch to maple: the colour, and how much earlier (+) or later (−) than the birch it comes, in months. Aspen gold (some red, TreeVariety), rowan red
+        /// and early, willow dull yellow and late, grey alder drops its leaves green, oak late and brown, ash early and pale, maple orange-yellow.
+        /// </summary>
+        static readonly (Color colour, float early)[] KindAutumn =
+        {
+            (new Color(0.88f, 0.72f, 0.14f), 0f), (new Color(0.92f, 0.68f, 0.08f), 0.05f), (new Color(0.80f, 0.30f, 0.10f), 0.3f), (new Color(0.66f, 0.62f, 0.22f), -0.15f),
+            (new Color(0.36f, 0.42f, 0.16f), -0.1f), (new Color(0.62f, 0.42f, 0.18f), -0.6f), (new Color(0.66f, 0.66f, 0.24f), 0.2f), (new Color(0.94f, 0.58f, 0.10f), 0.05f),
         };
 
         /// <param name="phoneBudget">DETAIL RANGE NEAR at the start: the phone's tree budget and store.</param>
@@ -117,6 +138,10 @@ namespace Rally.World
         {
             this.set = set; cs = scatterShader; atlas = coarseAtlas; index = treeIndex;
             slots = Tiles; phone = phoneBudget;
+            Species = phone || set.Prototypes == null || set.Prototypes.Length < VegetationSetSO.SpeciesCount ? VegetationSetSO.FirstKinds : VegetationSetSO.SpeciesCount;
+            Buckets = Species * VegetationSetSO.Lods;
+            materials = new Material[Buckets]; props = new MaterialPropertyBlock[Buckets];
+            kinds = new NativeArray<float>(TreeKinds.Length, Allocator.Persistent);
             bySlot = new TerrainTile[slots];
             gpu = GpuCaps.Compute && cs != null;
             Capacity = VegetationQuality.Room(phone);
@@ -134,9 +159,13 @@ namespace Rally.World
                 if (firstMaterial == null) firstMaterial = materials[b];
                 materials[b].SetFloat(BillboardId, billboard ? 1 : 0);
                 int species = b / VegetationSetSO.Lods;   // bare in winter (Core/SnowCover, SnowSeason.hlsl); spruce and pine keep their needles
-                materials[b].SetFloat(DeciduousId, species == VegetationSetSO.Birch || species == VegetationSetSO.MountainBirch || species == VegetationSetSO.Shrub || species == VegetationSetSO.Broadleaf ? 1 : 0);
-                materials[b].SetColor(AutumnId, species == VegetationSetSO.Shrub ? ShrubAutumn : species == VegetationSetSO.Broadleaf ? BroadleafAutumn : BirchAutumn);
+                materials[b].SetFloat(DeciduousId, species == VegetationSetSO.Birch || species == VegetationSetSO.MountainBirch || species == VegetationSetSO.Shrub || species >= VegetationSetSO.Broadleaf && species <= VegetationSetSO.Maple ? 1 : 0);
+                materials[b].SetColor(AutumnId, species == VegetationSetSO.Shrub ? ShrubAutumn : species == VegetationSetSO.Broadleaf ? BroadleafAutumn : species >= VegetationSetSO.FirstKinds && species <= VegetationSetSO.Maple ? KindAutumn[species - VegetationSetSO.FirstKinds].colour : BirchAutumn);
                 materials[b].SetVector(LeafGainId, LeafGain[species]);
+                bool kind = species >= VegetationSetSO.FirstKinds && species <= VegetationSetSO.Maple;
+                materials[b].SetFloat(EarlyId, kind ? KindAutumn[species - VegetationSetSO.FirstKinds].early : 0f);
+                materials[b].SetVector(LeafCellsId, kind && !billboard ? new Vector4(2, 4, 0, 0) : new Vector4(1, 2, 0, 0));   // the leaf atlas's columns and rows (Tree.shader TwigCover)
+                materials[b].SetFloat(BerriesId, species == VegetationSetSO.Rowan ? 1f : 0f);
                 var shape = TreeVariety.Shapes[species];   // every tree its own shape (TreeVariety, Tree.shader TreeShape)
                 materials[b].SetVector(ShapeAId, shape.A); materials[b].SetVector(ShapeBId, shape.B); materials[b].SetVector(ShapeCId, shape.C);
                 materials[b].enableInstancing = true;   // the fallback draws with RenderMeshInstanced
@@ -149,7 +178,7 @@ namespace Rally.World
                 tileOrigins = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots, 16);
                 instances = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots * Capacity, TreeInstance.Stride);
                 counts = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots, 4);
-                visible = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Buckets * MaxVisible, TreeInstance.Stride);
+                visible = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Base(Buckets), TreeInstance.Stride);
                 drawCounts = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Buckets, 4);
                 args = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments | GraphicsBuffer.Target.Structured, Buckets, GraphicsBuffer.IndirectDrawIndexedArgs.size);
                 var a = new GraphicsBuffer.IndirectDrawIndexedArgs[Buckets];
@@ -170,11 +199,11 @@ namespace Rally.World
                 cpuBlocks = new NativeArray<TreeBlock>(slots * TreeBlock.PerTile, Allocator.Persistent);
                 cpuCounts = new NativeArray<int>(slots, Allocator.Persistent);
                 jobCount = new NativeArray<int>(1, Allocator.Persistent);
-                matrices = new NativeArray<Matrix4x4>(Buckets * MaxVisible, Allocator.Persistent);
+                matrices = new NativeArray<Matrix4x4>(Base(Buckets), Allocator.Persistent);
                 bucketCounts = new NativeArray<int>(Buckets, Allocator.Persistent);
                 cullTiles = new NativeArray<int>(slots, Allocator.Persistent);
                 cullPlanes = new NativeArray<float4>(6, Allocator.Persistent);
-                cullLod = new NativeArray<float4>(VegetationSetSO.SpeciesCount, Allocator.Persistent);
+                cullLod = new NativeArray<float4>(Species, Allocator.Persistent);
             }
         }
 
@@ -201,6 +230,8 @@ namespace Rally.World
             bySlot[slot] = tile; plantedAt[slot] = Time.realtimeSinceStartup;
             uint seed = ScatterJob.Hash3(new uint3((uint)tile.Key.I, (uint)tile.Key.J, 7u));
             int res = atlas.SplatRes;
+            if (gpu) kindBuffer ??= new GraphicsBuffer(GraphicsBuffer.Target.Structured, TreeKinds.Length, 4);
+            if (gpu) kindBuffer.SetData(tile.Kinds, 0, 0, TreeKinds.Length); else NativeArray<float>.Copy(tile.Kinds, kinds, TreeKinds.Length);
             bool masked = paths != null && paths.Count > 0;
             if (!pathBits.IsCreated) pathBits = new NativeArray<uint>(PathMask.Words, Allocator.Persistent);
             if (masked) PathMask.Fill(pathBits, paths);
@@ -219,9 +250,9 @@ namespace Rally.World
                 cs.SetFloat("_CellM", tile.Key.CellM); cs.SetFloat("_CoverCell", tile.Key.SizeM / res);
                 cs.SetFloat("_Density", Density); cs.SetFloat("_Scale", Scale);
                 cs.SetFloat("_TreeLine", tile.TreeLine); cs.SetFloat("_SnowLine", tile.SnowLine);
-                cs.SetFloat("_Broadleaf", tile.Broadleaf);
                 cs.SetFloat("_Belt", ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale);
                 cs.SetInt("_Seed", unchecked((int)seed));
+                cs.SetBuffer(kScatter, "_Kinds", kindBuffer);
                 cs.Dispatch(kScatter, (res + 7) / 8, (res + 7) / 8, 1);
                 if (extra != null && extra.Count > 0 && kAppend >= 0)
                 {
@@ -261,7 +292,7 @@ namespace Rally.World
                 {
                     Res = res, N = atlas.N, Capacity = Capacity, CellM = tile.Key.CellM, CoverCell = tile.Key.SizeM / res,
                     Density = Density, TreeLine = tile.TreeLine, SnowLine = tile.SnowLine, Scale = Scale, Seed = seed,
-                    Broadleaf = tile.Broadleaf, Belt = ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale,
+                    Broadleaf = tile.Broadleaf, Kinds = kinds, Belt = ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale,
                     Cover = tile.Cover, Heights = tile.Grid.Heights, Mask = tile.Mask,
                     Out = cpuInstances.GetSubArray(slot * Capacity, Capacity), Count = jobCount,
                     Paths = masked ? pathBits : default, Extra = extraCpu, ExtraCount = extraCount, Blocks = cpuBlocks.GetSubArray(slot * TreeBlock.PerTile, TreeBlock.PerTile),
@@ -285,7 +316,7 @@ namespace Rally.World
             cpuInstances = more;
         }
 
-        static readonly string[] SpeciesNames = { "spruce", "pine", "birch", "mountain birch", "shrub", "broadleaf" };
+        static readonly string[] SpeciesNames = { "spruce", "pine", "birch", "mountain birch", "shrub", "broadleaf", "silver birch", "aspen", "rowan", "goat willow", "grey alder", "oak", "ash", "maple", "mountain spruce", "twisted pine" };
         static readonly int[] speciesCount = new int[VegetationSetSO.SpeciesCount];
 
         /// <summary>"spruce n, pine n, birch n, mountain birch n, shrub n, broadleaf n" for the per-tile overlay log line.</summary>
@@ -294,7 +325,7 @@ namespace Rally.World
             System.Array.Clear(speciesCount, 0, speciesCount.Length);
             for (int i = 0; i < n; i++) { uint s = trees[i].Species; if (s < speciesCount.Length) speciesCount[s]++; }
             var sb = new System.Text.StringBuilder();
-            for (int s = 0; s < speciesCount.Length; s++) sb.Append(s == 0 ? "" : ", ").Append(SpeciesNames[s]).Append(' ').Append(speciesCount[s]);
+            for (int s = 0; s < speciesCount.Length; s++) if (s < VegetationSetSO.FirstKinds || speciesCount[s] > 0) sb.Append(s == 0 ? "" : ", ").Append(SpeciesNames[s]).Append(' ').Append(speciesCount[s]);
             return sb.ToString();
         }
 
@@ -342,24 +373,24 @@ namespace Rally.World
                 for (int p = 0; p < 6; p++) planeVecs[p] = new Vector4(planes[p].normal.x, planes[p].normal.y, planes[p].normal.z, planes[p].distance);
                 cs.SetVectorArray("_FrustumPlanes", planeVecs);
                 cs.SetVector("_CameraPos", cam.transform.position);
-                for (int sp = 0; sp < VegetationSetSO.SpeciesCount; sp++) protoLod[sp] = set.LodFor(sp, DrawDistance);
+                for (int sp = 0; sp < Species; sp++) protoLod[sp] = set.LodFor(sp, DrawDistance);
                 cs.SetVectorArray("_ProtoLod", protoLod);
                 SetLodFade();
-                cs.SetInt("_Capacity", Capacity); cs.SetInt("_Slots", slots); cs.SetInt("_MaxVisible", MaxVisible);
+                cs.SetInt("_Capacity", Capacity); cs.SetInt("_Slots", slots); cs.SetInt("_MaxVisible", MaxVisible); cs.SetInt("_KindVisible", KindVisible); cs.SetInt("_Buckets", Buckets);
                 cs.SetBuffer(kClear, "_DrawCounts", drawCounts);
-                cs.Dispatch(kClear, 1, 1, 1);
+                cs.Dispatch(kClear, (Buckets + 31) / 32, 1, 1);
                 cs.SetBuffer(kCull, "_Instances", instances); cs.SetBuffer(kCull, "_Counts", counts); cs.SetBuffer(kCull, "_TileOrigins", tileOrigins);
                 cs.SetBuffer(kCull, "_Visible", visible); cs.SetBuffer(kCull, "_DrawCounts", drawCounts);
                 cs.Dispatch(kCull, (slots * Capacity + 63) / 64, 1, 1);
                 cs.SetBuffer(kArgs, "_DrawCounts", drawCounts); cs.SetBuffer(kArgs, "_Args", args);
-                cs.Dispatch(kArgs, 1, 1, 1);
+                cs.Dispatch(kArgs, (Buckets + 31) / 32, 1, 1);
                 Rally.Core.FrameProbe.Stop(".gpu.veg.cull", t0);
                 for (int b = 0; b < Buckets; b++)
                 {
                     var mesh = MeshFor(b);
                     if (mesh == null || materials[b] == null) continue;
                     int lod = b % VegetationSetSO.Lods;
-                    props[b].SetInt(OffsetId, b * MaxVisible);
+                    props[b].SetInt(OffsetId, Base(b));
                     rp.material = materials[b];
                     rp.matProps = props[b];
                     rp.shadowCastingMode = lod <= 1 || set.FarShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -372,7 +403,7 @@ namespace Rally.World
                 // rest: LOD + frustum, binned per (species, LOD) bucket, then one instanced draw per bucket. Tint and
                 // snow come from the shader (position hash, _TreeSnowLine).
                 var camPos = (float3)cam.transform.position;
-                for (int sp = 0; sp < VegetationSetSO.SpeciesCount; sp++) { protoLod[sp] = set.LodFor(sp, DrawDistance); cullLod[sp] = protoLod[sp]; }
+                for (int sp = 0; sp < Species; sp++) { protoLod[sp] = set.LodFor(sp, DrawDistance); cullLod[sp] = protoLod[sp]; }
                 SetLodFade();
                 for (int p = 0; p < 6; p++) cullPlanes[p] = new float4((float3)planes[p].normal, planes[p].distance);
                 float snowLine = 0, nearest = float.MaxValue;
@@ -392,7 +423,7 @@ namespace Rally.World
                 if (!cpuInstances.IsCreated) return;   // no tile's trees yet
                 new TreeCullJob
                 {
-                    Capacity = Capacity, MaxVisible = MaxVisible, Lods = VegetationSetSO.Lods, TileCount = tileCount, CamPos = camPos,
+                    Capacity = Capacity, MaxVisible = MaxVisible, KindVisible = KindVisible, Lods = VegetationSetSO.Lods, TileCount = tileCount, CamPos = camPos,
                     Instances = cpuInstances, Blocks = cpuBlocks, Origins = originsCpu, Tiles = cullTiles, Planes = cullPlanes, ProtoLod = cullLod,
                     BucketCounts = bucketCounts, Matrices = matrices,
                 }.Run();
@@ -408,7 +439,7 @@ namespace Rally.World
                     rp.material = materials[b];
                     rp.matProps = props[b];
                     rp.shadowCastingMode = b % VegetationSetSO.Lods <= 1 || set.FarShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
-                    Graphics.RenderMeshInstanced(rp, mesh, 0, matrices.GetSubArray(b * MaxVisible, n), n);
+                    Graphics.RenderMeshInstanced(rp, mesh, 0, matrices.GetSubArray(Base(b), n), n);
                 }
             }
         }
@@ -439,7 +470,7 @@ namespace Rally.World
 
         public void Dispose()
         {
-            originsCpu.Dispose(); zero.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); tileCopy?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose(); pathBuffer?.Dispose(); if (pathBits.IsCreated) pathBits.Dispose();
+            originsCpu.Dispose(); zero.Dispose(); kinds.Dispose(); kindBuffer?.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); tileCopy?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose(); pathBuffer?.Dispose(); if (pathBits.IsCreated) pathBits.Dispose();
             instances?.Dispose(); counts?.Dispose(); visible?.Dispose(); drawCounts?.Dispose(); args?.Dispose();
             if (cpuInstances.IsCreated) cpuInstances.Dispose();
             if (cpuCounts.IsCreated) { cpuBlocks.Dispose(); cpuCounts.Dispose(); jobCount.Dispose(); matrices.Dispose(); bucketCounts.Dispose(); cullTiles.Dispose(); cullPlanes.Dispose(); cullLod.Dispose(); }

@@ -35,6 +35,7 @@ namespace Rally.Editor
             public Vector4 Lods;                 // LOD0 → 1, 1 → 2, 2 → impostor, max distance
             public Color Foliage = Color.white, Bark = Color.white, Translucency;
             public Func<int, MeshBuilder> Build;
+            public int Detail = 1;               // the impostor's frames divided by this (the kinds': half size)
             public string Textures;              // whose textures (mountain birch reuses birch; the shrub has its own leaves on birch bark)
         }
 
@@ -74,44 +75,46 @@ namespace Rally.Editor
             foreach (var name in new[] { "spruce", "pine", "birch", "broadleaf" }) textures[name] = Textures(name, dir, force);
             var (shrubLeaf, shrubLeafN) = Foliage("shrub", dir, force);
             textures["shrub"] = (shrubLeaf, shrubLeafN, textures["birch"].bark, textures["birch"].barkN);
-            if (set.Prototypes == null || set.Prototypes.Length != VegetationSetSO.SpeciesCount) set.Prototypes = new VegetationSetSO.Prototype[VegetationSetSO.SpeciesCount];
-            bool canBake = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && Shader.Find("Hidden/Rally/TreeBake") != null;
-            for (int i = 0; i < specs.Length; i++)
-            {
-                var sp = specs[i];
-                var p = set.Prototypes[i] ?? (set.Prototypes[i] = new VegetationSetSO.Prototype());
-                p.Name = sp.Name; p.Height = sp.Height; p.TrunkRadius = sp.TrunkRadius; p.LodDistances = sp.Lods;
-                var tx = textures[sp.Textures];
-                p.Material = TreeMaterial($"{dir}/{sp.File}.mat", sp, tx, false, null, null);
-                p.Lods = new Mesh[3];
-                var info = new List<string>();
-                Mesh bakeMesh = null;
-                for (int l = 0; l < 3; l++)
-                {
-                    var mb = sp.Build(l);
-                    mb.CrownAo(0.4f);
-                    if (l == 0) bakeMesh = mb.ToMesh(sp.File + "_bake");   // a fresh mesh for the bake: the saved asset is updated by
-                                                                            // CopySerialized, which the GPU copy did not pick up (2026-12-10)
-                    p.Lods[l] = SaveMesh($"{dir}/{sp.File}_lod{l}.asset", mb.ToMesh(sp.File + "_lod" + l));
-                    info.Add($"LOD{l} {mb.Triangles} tris");
-                }
-                if (canBake)
-                {
-                    var (alb, nrm, w) = BakeImpostor(bakeMesh, p.Material, sp, dir);
-                    p.Billboard = SaveMesh($"{dir}/{sp.File}_impostor.asset", Quad(w, w * FrameH / FrameW, sp.File + "_impostor", bakeMesh.bounds.max.y * 1.04f));
-                    p.BillboardMaterial = TreeMaterial($"{dir}/{sp.File}_billboard.mat", sp, tx, true, alb, nrm);
-                    info.Add("impostor baked");
-                }
-                else
-                {
-                    p.Billboard = SaveMesh($"{dir}/{sp.File}_impostor.asset", CrossedQuads(sp).ToMesh(sp.File + "_impostor"));
-                    p.BillboardMaterial = p.Material;
-                    info.Add("impostor: crossed quads (no graphics device to bake)");
-                }
-                UnityEngine.Object.DestroyImmediate(bakeMesh);
-                Debug.Log($"TreeBuilder: {sp.Name}: {string.Join(", ", info)}");
-            }
+            if (set.Prototypes == null || set.Prototypes.Length != VegetationSetSO.SpeciesCount) Array.Resize(ref set.Prototypes, VegetationSetSO.SpeciesCount);
+            for (int i = 0; i < specs.Length; i++) MakePrototype(set, i, specs[i], textures[specs[i].Textures], dir);
+            Kinds(set, dir);
             EditorUtility.SetDirty(set);
+        }
+
+        /// <summary>One species into the set: its meshes, materials and impostor.</summary>
+        static void MakePrototype(VegetationSetSO set, int i, Spec sp, (Texture2D leaf, Texture2D leafN, Texture2D bark, Texture2D barkN) tx, string dir)
+        {
+            bool canBake = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && Shader.Find("Hidden/Rally/TreeBake") != null;
+            var p = set.Prototypes[i] ?? (set.Prototypes[i] = new VegetationSetSO.Prototype());
+            p.Name = sp.Name; p.Height = sp.Height; p.TrunkRadius = sp.TrunkRadius; p.LodDistances = sp.Lods;
+            p.Material = TreeMaterial($"{dir}/{sp.File}.mat", sp, tx, false, null, null);
+            p.Lods = new Mesh[3];
+            var info = new List<string>();
+            Mesh bakeMesh = null;
+            for (int l = 0; l < 3; l++)
+            {
+                var mb = sp.Build(l);
+                mb.CrownAo(0.4f);
+                if (l == 0) bakeMesh = mb.ToMesh(sp.File + "_bake");   // a fresh mesh for the bake: the saved asset is updated by
+                                                                        // CopySerialized, which the GPU copy did not pick up (2026-12-10)
+                p.Lods[l] = SaveMesh($"{dir}/{sp.File}_lod{l}.asset", mb.ToMesh(sp.File + "_lod" + l));
+                info.Add($"LOD{l} {mb.Triangles} tris");
+            }
+            if (canBake)
+            {
+                var (alb, nrm, w) = BakeImpostor(bakeMesh, p.Material, sp, dir);
+                p.Billboard = SaveMesh($"{dir}/{sp.File}_impostor.asset", Quad(w, w * FrameH / FrameW, sp.File + "_impostor", bakeMesh.bounds.max.y * 1.04f));
+                p.BillboardMaterial = TreeMaterial($"{dir}/{sp.File}_billboard.mat", sp, tx, true, alb, nrm);
+                info.Add("impostor baked");
+            }
+            else
+            {
+                p.Billboard = SaveMesh($"{dir}/{sp.File}_impostor.asset", CrossedQuads(sp).ToMesh(sp.File + "_impostor"));
+                p.BillboardMaterial = p.Material;
+                info.Add("impostor: crossed quads (no graphics device to bake)");
+            }
+            UnityEngine.Object.DestroyImmediate(bakeMesh);
+            Debug.Log($"TreeBuilder: {sp.Name}: {string.Join(", ", info)}");
         }
 
         // ---- materials and assets ---------------------------------------------------------------------------------
@@ -206,6 +209,7 @@ namespace Rally.Editor
 
         static (Texture2D albedo, Texture2D normals, float width) BakeImpostor(Mesh mesh, Material treeMat, Spec sp, string dir)
         {
+            int FrameW = TreeBuilder.FrameW / sp.Detail, FrameH = TreeBuilder.FrameH / sp.Detail;
             var b = mesh.bounds;
             float radius = Mathf.Max(Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x)), Mathf.Max(Mathf.Abs(b.min.z), Mathf.Abs(b.max.z)));
             float height = b.max.y;
@@ -284,6 +288,14 @@ namespace Rally.Editor
             }
             var (leafTex, leafNTex) = Foliage(species, dir, true);
             var bark = BarkTextures.Make(species, out var barkH);
+            var barkN = BarkNormals(barkH);
+            return (leafTex, leafNTex,
+                    ProcTex.SavePng(bp, bark, Tex, Tex, imp => ProcTex.Colour(imp, Tex)),
+                    ProcTex.SavePng(bnp, barkN, Tex, Tex, imp => ProcTex.Normal(imp, Tex)));
+        }
+
+        static Color[] BarkNormals(float[] barkH)
+        {
             var barkN = new Color[Tex * Tex];
             for (int half = 0; half < 2; half++)   // each half tiles on its own
             {
@@ -292,9 +304,7 @@ namespace Rally.Editor
                 var n = ProcTex.NormalsFromHeight(h, 256, Tex, 4f);
                 for (int y = 0; y < Tex; y++) for (int x = 0; x < 256; x++) barkN[y * Tex + half * 256 + x] = n[y * 256 + x];
             }
-            return (leafTex, leafNTex,
-                    ProcTex.SavePng(bp, bark, Tex, Tex, imp => ProcTex.Colour(imp, Tex)),
-                    ProcTex.SavePng(bnp, barkN, Tex, Tex, imp => ProcTex.Normal(imp, Tex)));
+            return barkN;
         }
 
         /// <summary>The foliage atlas and its normal map; the shrub's is the birch sprays as they were before 2026-11-20 (same seed).</summary>

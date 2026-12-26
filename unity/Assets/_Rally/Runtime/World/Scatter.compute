@@ -20,21 +20,21 @@
 #define MAX_PER_CELL 24      // ForestCover.MaxPerCell
 #define EDGE_DIRS 12
 #define FRINGE 16.0          // VegetationQuality.Fringe
-#define NEAR_FLAG 10         // LandcoverSplat.NearFlag: the road corridor of the shrub belt, in the class channel
+#define KINDS 14            // TreeKinds.Kinds
+#define KIND_SHARES 6048    // TreeKinds.Shares: 3 woods x 3 grounds x 3 slopes x 16 bands x 14 kinds
+#define NEAR_FLAG 8         // LandcoverSplat.NearFlag: the road corridor of the shrub belt, in the class channel
 #define MAX_SLOPE 0.62       // ScatterJob.MaxSlope / MaxForestSlope
 #define MAX_FOREST_SLOPE 1.1
-#define LOD_BUCKETS 24      // 6 species x 4 LODs (VegetationSetSO.SpeciesCount)
-#define SPECIES 6
-#define BROADLEAF 5         // VegetationSetSO.Broadleaf
+#define FIRST_BUCKETS 24    // the first six species x 4 LODs (VegetationSetSO.FirstKinds): _MaxVisible places each, the later kinds _KindVisible
+#define SPECIES 16          // VegetationSetSO.SpeciesCount
 // The prototypes' heights at scale 1 (Editor/TreeBuilder Spec.Height): spruce, pine, birch, mountain birch, shrub, broadleaf.
-float ProtoHeight(int p) { return p == 0 ? 22.0 : p == 1 ? 19.0 : p == 2 ? 15.0 : p == 3 ? 6.0 : p == 4 ? 1.4 : 12.0; }
+static const float PROTO_HEIGHT[SPECIES] = { 22.0, 19.0, 15.0, 6.0, 1.4, 12.0, 18.0, 17.0, 9.0, 7.0, 12.0, 16.0, 20.0, 17.0, 14.0, 6.0 };   // ScatterJob.ProtoHeight
+float ProtoHeight(int p) { return PROTO_HEIGHT[p]; }
 // A tree's height as a share of its stand's top height, for a random 0-1 (ScatterJob.InStand twin)
 float InStand(float u) { return 0.3 + u * (1.42 - 0.37 * u); }
 // ScatterJob.StandScale: a prototype's scale for a stand's top height; ForestCover.MountainTop: mountain birch's where the map has none.
-float StandScale(int p, float top) { return p == 3 ? clamp(top, 1.5, 8.0) / ProtoHeight(3) : (p == 0 ? 1.0 : 0.83) * clamp(top / ProtoHeight(p), 0.15, 1.8); }
+float StandScale(int p, float top) { return p == 3 ? clamp(top, 1.5, 8.0) / ProtoHeight(3) : (p == 0 || p == 14 ? 1.0 : 0.83) * clamp(top / ProtoHeight(p), 0.15, 1.8); }
 float MountainTop(float below) { return lerp(2.5, 7.0, saturate(below / 250.0)); }
-#define RESIDENTIAL_BROADLEAF 0.7   // TreeVariety.ResidentialBroadleaf
-#define UNDERSTOREY 0.12    // TreeVariety.Understorey
 #define BIRCH_CLUMP 0.7     // TreeVariety.BirchClump
 #define CLASS_STEP 25.0     // LandcoverSplat.ClassStep: cover class x 25 in the B channel
 // ShrubBelt (the mountain shrub belt): band under / over the tree line and its taper (m), plants per m², clump share and radius,
@@ -70,14 +70,18 @@ SamplerState sampler_linear_clamp;
 RWStructuredBuffer<TreeInstance> _Instances;   // slots x capacity
 RWStructuredBuffer<uint> _Counts;              // per slot
 StructuredBuffer<float4> _TileOrigins;         // per slot: world xz of the tile's south-west corner (zw unused)
-RWStructuredBuffer<TreeInstance> _Visible;     // LOD_BUCKETS x maxVisible
-RWStructuredBuffer<uint> _DrawCounts;          // LOD_BUCKETS
-RWStructuredBuffer<uint> _Args;                // LOD_BUCKETS x 5 (IndirectDrawIndexedArgs), [1] = instanceCount
+RWStructuredBuffer<TreeInstance> _Visible;     // the buckets one after the other (Base)
+RWStructuredBuffer<uint> _DrawCounts;          // per bucket
+RWStructuredBuffer<uint> _Args;                // per bucket x 5 (IndirectDrawIndexedArgs), [1] = instanceCount
 float4 _FrustumPlanes[6];
 float3 _CameraPos;
 float4 _ProtoLod[SPECIES];         // per prototype: x,y,z LOD switch distances, w draw distance (VegetationSetSO.LodFor)
+int _KindVisible, _Buckets;   // room of a later kind's bucket; buckets drawn (species x LODs)
+StructuredBuffer<float> _Kinds;                // TreeKinds.Table: the tile's shares of the kinds, then each kind's prototype and greatest height
+uint Room(uint b) { return b < FIRST_BUCKETS ? (uint)_MaxVisible : (uint)_KindVisible; }
+uint Base(uint b) { return b < FIRST_BUCKETS ? b * (uint)_MaxVisible : FIRST_BUCKETS * (uint)_MaxVisible + (b - FIRST_BUCKETS) * (uint)_KindVisible; }
 int _Slot, _Slice, _Capacity, _Slots, _MaxVisible, _Res, _N;   // _Slot: the tile's place in the tree store, _Slice: in the atlas
-float _CellM, _CoverCell, _Density, _TreeLine, _SnowLine, _Scale, _Broadleaf;   // _Broadleaf: the tile's TreeVariety.BroadleafShare
+float _CellM, _CoverCell, _Density, _TreeLine, _SnowLine, _Scale;
 float _Belt;   // ShrubBelt.Share of the VEGETATION level x the tile's belt scale (0 = none)
 uint _Seed;
 StructuredBuffer<float4> _Extra;          // AppendTrees: tile-local x, z, scale, prototype (Cemeteries' avenues)
@@ -137,19 +141,6 @@ int Prototype(uint species, uint cls, float h, float r, bool mapped)
     return none ? -1 : proto;
 }
 
-// TreeVariety.Broadleaf, line for line: a birch becomes broadleaf with the tile's share (residential at least 0.7), a spruce or
-// pine (not on a bog) with 0.12 × the share (rowan under conifers).
-int Broadleaf(int proto, uint cls, float r)
-{
-    int result = proto;
-    if (_Broadleaf > 0)
-    {
-        if (proto == 2) result = r < (cls == 9 ? max(_Broadleaf, RESIDENTIAL_BROADLEAF) : _Broadleaf) ? BROADLEAF : proto;
-        else if (proto <= 1 && cls != 5) result = r < _Broadleaf * UNDERSTOREY ? BROADLEAF : proto;
-    }
-    return result;
-}
-
 // ShrubBelt.Weight: 0..1 of the belt's density at height h (0 outside the belt and under the snow). One exit (see Prototype).
 float BeltWeight(float h)
 {
@@ -204,7 +195,9 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
     uint species = rb >> 6, hcode = rb & 63;                   // LandcoverSplat: R = species × 64 + canopy height code (0.75 m)
     float crown = cover.g;
     uint cls = (uint)round(cover.b * 255.0 / CLASS_STEP);
-    if (_Belt > 0 && (uint)round(cover.b * 255.0) % (uint)CLASS_STEP == NEAR_FLAG) ScatterBelt(id.xy, cls);
+    uint flags = (uint)round(cover.b * 255.0) % (uint)CLASS_STEP;   // LandcoverSplat.NearFlag 8, MoistFlag 4
+    bool moist = (flags & 4u) != 0;
+    if (_Belt > 0 && flags >= NEAR_FLAG) ScatterBelt(id.xy, cls);
     if (crown <= 0) return;
     float expected = cover.a * cover.a * MAX_PER_CELL * _Density;   // cover.a: LandcoverSplat.Budget (ForestCover.Trees)
     bool fringe = (cls == 1 || cls == 0) && AtRoad((float2(id.xy) + 0.5) * _CoverCell);   // forest / open land
@@ -226,10 +219,27 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
         float scrub = species == 3 ? saturate((600.0 - (_TreeLine - h)) / 300.0) : 0, top = hcode * 0.75 * (1 - 0.3 * scrub);   // ForestCover.Scrub, Top
         if (proto == 2 && scrub > 0 && hcode > 0 && top < 6.5) proto = 3;                                                       // birch scrub (BushyTop)
         if (fringe && proto <= 1 && Rand(id.x, id.y, 0x8000u + k) < 0.3) proto = 2;   // a birch fringe on the road edge
-        proto = Broadleaf(proto, cls, Rand(id.x, id.y, 0x9000u + k));            // aspen, alder, rowan; garden trees
-        if (proto == 2)
+        // The tree's kind by climate, height, slope and ground (TreeKinds; ScatterJob twin); a rowan here and there under conifers.
+        float tallest = 99; bool groups = false;
+        if (proto <= 2)
         {
-            // Birches in groups: drawn toward a clump centre in the cell (unless that lands on a road or a slope). ScatterJob twin.
+            float u = Rand(id.x, id.y, 0x9000u + k), rise = hz / 4.0;
+            int ground = cls == 9 ? 2 : moist ? 1 : 0, slope = rise < -0.13 ? 0 : rise > 0.13 ? 2 : 1, band = clamp((int)floor((_TreeLine - h + 100.0) / 80.0), 0, 15);
+            int row = (((proto * 3 + ground) * 3 + slope) * 16 + band) * KINDS, kind = -1;
+            if (cls == 5) kind = 3;                                               // a bog's pines are the twisted ones
+            else if (proto < 2 && u < 0.03) kind = 8;
+            else if (_Kinds[row + KINDS - 1] > 0)
+            {
+                kind = KINDS - 1;
+                for (int q = KINDS - 2; q >= 0; q--) if (u < _Kinds[row + q]) kind = q;
+            }
+            groups = kind == 4 || kind == 5 || kind == 7 || kind == 10;           // TreeKinds.Groups
+            if (kind >= 0) { proto = (int)round(_Kinds[KIND_SHARES + kind]); tallest = _Kinds[KIND_SHARES + KINDS + kind]; }
+            if (kind == 3) scaleMul = 1;
+        }
+        if (groups)
+        {
+            // Birches, aspens and alders in groups: drawn toward a clump centre in the cell (unless that lands on a road or a slope). ScatterJob twin.
             float2 centre = (float2(id.xy) + 0.2 + 0.6 * float2(Rand(id.x, id.y, 0xA000u), Rand(id.x, id.y, 0xA001u))) * _CoverCell;
             float2 g = lerp(local, centre, clump);
             float hg = HeightAt(g);
@@ -238,7 +248,7 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
         float scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) * (0.85 + crown * 0.25) * scaleMul * _Scale;
         // The height of the wood (DOM or SR16, LandcoverSplat; mountain birch without one: by the tree line), each tree spread round it; shrubs as before.
         if (proto != 4 && (hcode > 0 || proto == 3))
-            scale = InStand(Rand(id.x, id.y, 4 + k * 4)) * StandScale(proto, hcode > 0 ? top : MountainTop(_TreeLine - h)) * scaleMul * _Scale;
+            scale = InStand(Rand(id.x, id.y, 4 + k * 4)) * StandScale(proto, hcode > 0 ? min(top, tallest) : MountainTop(_TreeLine - h)) * scaleMul * _Scale;
         uint idx;
         InterlockedAdd(_Counts[_Slot], 1, idx);
         if (idx >= (uint)_Capacity) return;
@@ -288,7 +298,7 @@ void CopyTile(uint3 id : SV_DispatchThreadID)
 }
 
 [numthreads(32, 1, 1)]
-void ClearCounts(uint3 id : SV_DispatchThreadID) { if (id.x < LOD_BUCKETS) _DrawCounts[id.x] = 0; }
+void ClearCounts(uint3 id : SV_DispatchThreadID) { if (id.x < (uint)_Buckets) _DrawCounts[id.x] = 0; }
 
 [numthreads(64, 1, 1)]
 void Cull(uint3 id : SV_DispatchThreadID)
@@ -309,19 +319,19 @@ void Cull(uint3 id : SV_DispatchThreadID)
     t.pos = world;
     uint idx;
     InterlockedAdd(_DrawCounts[bucket], 1, idx);
-    if (idx < (uint)_MaxVisible) _Visible[bucket * _MaxVisible + idx] = t;
+    if (idx < Room(bucket)) _Visible[Base(bucket) + idx] = t;
     // TreeLod.InFadeBand: in the last 10 % (>= 8 m) before the switch the next LOD draws the tree too; Tree.shader dithers the two.
     float edge = lod == 0 ? ld.x : lod == 1 ? ld.y : ld.z;
     if (lod < 3 && d >= edge - max(8.0, 0.1 * edge))
     {
         InterlockedAdd(_DrawCounts[bucket + 1], 1, idx);
-        if (idx < (uint)_MaxVisible) _Visible[(bucket + 1) * _MaxVisible + idx] = t;
+        if (idx < Room(bucket + 1)) _Visible[Base(bucket + 1) + idx] = t;
     }
 }
 
 [numthreads(32, 1, 1)]
 void WriteArgs(uint3 id : SV_DispatchThreadID)
 {
-    if (id.x >= LOD_BUCKETS) return;
-    _Args[id.x * 5 + 1] = min(_DrawCounts[id.x], (uint)_MaxVisible);
+    if (id.x >= (uint)_Buckets) return;
+    _Args[id.x * 5 + 1] = min(_DrawCounts[id.x], Room(id.x));
 }

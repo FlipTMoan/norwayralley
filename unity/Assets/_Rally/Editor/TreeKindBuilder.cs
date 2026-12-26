@@ -20,6 +20,49 @@ namespace Rally.Editor
             return new Quaternion(axis.x, axis.y, axis.z, Mathf.Cos(a));
         }
 
+        /// <summary>
+        /// Only the kinds after the first six (meshes, materials, impostors, their leaf atlas and bark) into the vegetation set:
+        /// <c>-executeMethod Rally.Editor.TreeBuilder.RebuildKinds</c> with a display (the impostor bake needs a graphics device).
+        /// </summary>
+        [UnityEditor.MenuItem("Rally/Rebuild Tree Kinds Only")]
+        public static void RebuildKinds()
+        {
+            var set = UnityEditor.AssetDatabase.LoadAssetAtPath<Rally.World.VegetationSetSO>("Assets/_Rally/Settings/VegetationSet.asset");
+            Kinds(set, "Assets/_Rally/Settings/Trees");
+            UnityEditor.AssetDatabase.SaveAssets();
+        }
+
+        static void Kinds(Rally.World.VegetationSetSO set, string dir)
+        {
+            if (set.Prototypes.Length != Rally.World.VegetationSetSO.SpeciesCount) Array.Resize(ref set.Prototypes, Rally.World.VegetationSetSO.SpeciesCount);
+            var leaf = new Canvas(KindLeaves.Size, KindLeaves.Size);
+            KindLeaves.Paint(leaf);
+            var leafN = ProcTex.NormalsFromHeight(leaf.Height, leaf.W, leaf.H, 3f, wrap: false);
+            ProcTex.Dilate(leaf.Px, leaf.W, leaf.H, 8);
+            var leaves = ProcTex.SavePng($"{dir}/kinds_foliage.png", leaf.Px, leaf.W, leaf.H, imp => ProcTex.Colour(imp, KindLeaves.Size, cutout: true, clamp: true));
+            var leavesN = ProcTex.SavePng($"{dir}/kinds_foliage_n.png", leafN, leaf.W, leaf.H, imp => ProcTex.Normal(imp, KindLeaves.Size / 2, clamp: true));
+            var bark = KindLeaves.Bark(out var height);
+            var old = (ProcTex.SavePng($"{dir}/oldtree_bark.png", bark, Tex, Tex, imp => ProcTex.Colour(imp, Tex)), ProcTex.SavePng($"{dir}/oldtree_bark_n.png", BarkNormals(height), Tex, Tex, imp => ProcTex.Normal(imp, Tex)));
+            var birch = Textures("birch", dir, false); var broad = Textures("broadleaf", dir, false); var spruce = Textures("spruce", dir, false); var pine = Textures("pine", dir, false);
+            // The bark's tint, silver birch to maple; the first five on the birch's or the smooth broadleaf bark, the big old trees on their own.
+            var tint = new[] { Color.white, new Color(0.95f, 1f, 0.86f), new Color(0.90f, 0.86f, 0.80f), new Color(0.80f, 0.80f, 0.72f), new Color(0.85f, 0.88f, 0.85f), Color.white, Color.white, new Color(0.95f, 0.90f, 0.85f) };
+            for (int i = 0; i < Forms.Length; i++)
+            {
+                var f = Forms[i];
+                var b = i == 0 ? (birch.Item3, birch.Item4) : i < 5 ? (broad.Item3, broad.Item4) : old;
+                MakePrototype(set, Rally.World.VegetationSetSO.FirstKinds + i, new Spec
+                {
+                    Name = f.Name, File = "kind_" + f.Name.Replace(' ', '_'), Height = f.H, TrunkRadius = f.Foot, Lods = f.H > 10f ? new Vector4(60, 150, 320, 900) : new Vector4(45, 110, 240, 700),
+                    Bark = tint[i], Translucency = new Color(0.55f, 0.7f, 0.2f), Build = l => Leafy(f, l), Detail = 2,
+                }, (leaves, leavesN, b.Item1, b.Item2), dir);
+            }
+            MakePrototype(set, Rally.World.VegetationSetSO.SpireSpruce, new Spec { Name = "mountain spruce", File = "kind_mountain_spruce", Height = 14f, TrunkRadius = 0.17f, Lods = new Vector4(60, 150, 320, 1000),
+                Translucency = new Color(0.35f, 0.45f, 0.15f), Build = SpireSpruce, Detail = 2 }, spruce, dir);
+            MakePrototype(set, Rally.World.VegetationSetSO.GnarledPine, new Spec { Name = "twisted pine", File = "kind_twisted_pine", Height = 6f, TrunkRadius = 0.17f, Lods = new Vector4(45, 110, 240, 700),
+                Translucency = new Color(0.45f, 0.55f, 0.2f), Build = GnarledPine, Detail = 2 }, pine, dir);
+            UnityEditor.EditorUtility.SetDirty(set);
+        }
+
         /// <summary>A broadleaf tree's build, in metres at scale 1.</summary>
         public struct Form
         {

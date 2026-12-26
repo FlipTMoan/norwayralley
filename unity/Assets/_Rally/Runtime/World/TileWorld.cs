@@ -681,7 +681,10 @@ namespace Rally.World
             tile.Latitude = latitude;
             tile.TreeLine = LandcoverSplat.TreeLine(latitude) + (Style != null ? Style.TreeLineOffset : 0);
             tile.SnowLine = LandcoverSplat.SnowLine(latitude) + (Style != null ? Style.SnowLineOffset : 0);
-            tile.Broadleaf = TreeVariety.BroadleafShareAt(tile.Key.Origin + new double2(tile.Key.SizeM / 2, tile.Key.SizeM / 2), latitude);
+            var centre = tile.Key.Origin + new double2(tile.Key.SizeM / 2, tile.Key.SizeM / 2);
+            tile.Broadleaf = TreeVariety.BroadleafShareAt(centre, latitude);
+            Bioclimate.At(centre, out var zone, out var section);
+            tile.Kinds = TreeKinds.Table(zone, section, latitude, centre.E, tile.TreeLine, Vegetation != null && Vegetation.SixTrees);
         }
 
         /// <summary>The tile's ground is in (built or restored): ready for the scheduler, in the clipmap tables from this frame on.</summary>
@@ -849,7 +852,7 @@ namespace Rally.World
             float cell = tile.Key.SizeM / SplatRes;
             float scale = LandcoverSplat.Budget(cover, SplatRes, road, k => tile.TreeLine - tile.Grid.SampleCells((k % SplatRes + 0.5f) * cell / tile.Grid.CellM, (k / SplatRes + 0.5f) * cell / tile.Grid.CellM),
                 Vegetation?.Budget ?? VegetationQuality.ForestBudget(VegetationQuality.Current, false), Vegetation != null ? Vegetation.Density : 1f,
-                Vegetation?.Capacity ?? VegetationQuality.Room(false), ShrubBeltCells(tile), out float beltScale);
+                Vegetation?.Capacity ?? VegetationQuality.Room(false), ShrubBeltCells(tile), out float beltScale, tile.Kinds);
             tile.BeltScale = beltScale;
             if (beltScale < 1f) RallyLog.Info($"overlay: {key} shrub belt thinned to {beltScale:P0} (the room the forest leaves in the store)");
             return scale;

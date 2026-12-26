@@ -26,6 +26,8 @@ namespace Rally.World
         public float TreeLine, SnowLine;
         /// <summary>Share of deciduous stands that are broadleaf (aspen, grey alder, rowan) here: TreeVariety.BroadleafShare of the tile's bioclimatic zone.</summary>
         public float Broadleaf;
+        /// <summary>The shares of the tree kinds here (TreeKinds.Table).</summary>
+        public float[] Kinds;
         /// <summary>The mountain shrub belt's scale (LandcoverSplat.Budget: what the forest leaves of the store; 1 = full).</summary>
         public float BeltScale = 1f;
         public bool HasHeights, CpuInSync = true;

@@ -17,7 +17,7 @@ namespace Rally.World
         public const int MaxPerCell = 24;
 
         /// <summary>The ground a prototype's crown covers seen from above at scale 1 (m²), by VegetationSetSO index: PreviewShots -previewForest measures the meshes.</summary>
-        public static readonly float[] CrownArea = { 36.3f, 55.5f, 43.3f, 27.7f, 2.1f, 70.5f };
+        public static readonly float[] CrownArea = { 36.3f, 55.5f, 43.3f, 27.7f, 2.1f, 70.5f, 29.9f, 29.7f, 19.1f, 28.4f, 24.1f, 150.8f, 63.2f, 93.6f, 8.3f, 13.4f };
 
         /// <summary>
         /// The share of the ground under crowns over 2.5 m in Kartverket's 1 m surface model for a crown value of the forest map, over 710
@@ -55,7 +55,8 @@ namespace Rally.World
         public static float MountainTop(float belowTreeLine) => math.lerp(2.5f, 7f, math.saturate(belowTreeLine / 250f));
 
         /// <summary>Trees in a full 16 m cell for its forest: 0 without crown.</summary>
-        public static float PerCell(int species, float crown, int cls, int hcode, float belowTreeLine)
+        /// <param name="kinds">The tile's kinds (<see cref="TreeKinds.Table"/>): an oak wood has fewer trees under the same crowns, a wood of narrow mountain spruces more; null = the first six trees.</param>
+        public static float PerCell(int species, float crown, int cls, int hcode, float belowTreeLine, float[] kinds = null, int ground = 0)
         {
             if (crown <= 0f) return 0f;
             float area, scrub = Scrub(species, belowTreeLine), cover = math.lerp(Cover(math.min(crown, 1f)), math.min(crown, 0.9f), scrub);
@@ -64,7 +65,10 @@ namespace Rally.World
             {
                 int own = species == LandcoverSplat.SpeciesPine ? VegetationSetSO.Pine : species == LandcoverSplat.SpeciesDeciduous ? VegetationSetSO.Birch : VegetationSetSO.Spruce;
                 float top = Top(hcode, scrub), share = cls == LandcoverSplat.Wetland ? 0f : scrub > 0f && hcode > 0 && top < BushyTop ? 1f : MountainShare(species, belowTreeLine);
-                area = (1f - share) * (hcode > 0 ? Area(own, top) : CrownArea[own] * (cls == LandcoverSplat.Wetland ? 0.6f : 1f)) + share * Area(VegetationSetSO.MountainBirch, hcode > 0 ? top : MountainTop(belowTreeLine));
+                bool twisted = kinds != null && cls == LandcoverSplat.Wetland;
+                if (twisted) own = VegetationSetSO.GnarledPine;
+                float mean = kinds != null && !twisted ? TreeKinds.MeanCrown(kinds, own, ground, belowTreeLine) : 1f;
+                area = (1f - share) * mean * (hcode > 0 ? Area(own, top) : CrownArea[own] * (cls == LandcoverSplat.Wetland && !twisted ? 0.6f : 1f)) + share * Area(VegetationSetSO.MountainBirch, hcode > 0 ? top : MountainTop(belowTreeLine));
             }
             // Birches stand in groups (TreeVariety.BirchClump), so in a dense wood their crowns overlap more than at random.
             if (species == LandcoverSplat.SpeciesDeciduous && scrub < 0.5f) area *= 1f - 0.35f * crown;

@@ -1,0 +1,75 @@
+using NUnit.Framework;
+using Rally.Geo;
+using Rally.World;
+using Unity.Mathematics;
+
+namespace Rally.Tests.World
+{
+    /// <summary>The scatter's table of tree kinds (World/TreeKinds): the same shares as TreeHabitat, a tree for every row, phones with the nearest of the six at the same places, and as much crown over the ground as the map has.</summary>
+    public class TreeKindsTests
+    {
+        const float TreeLine = 1000f;
+        static float[] Table(bool phone = false, BioZone zone = BioZone.BN, BioSection section = BioSection.O2, double lat = 58.4, double east = 130000)
+            => TreeKinds.Table(zone, section, lat, east, TreeLine, phone);
+        static float Share(float[] t, int row, TreeKind k) => t[row + (int)k] - (k == 0 ? 0f : t[row + (int)k - 1]);
+
+        [Test]
+        public void EveryRowHasTreesAndItsSharesAddUp()
+        {
+            var t = Table();
+            for (int wood = 0; wood < 3; wood++) for (int ground = 0; ground < 3; ground++) for (int b = 0; b < TreeKinds.Bands; b++)
+            {
+                int row = TreeKinds.Row(wood, ground, 0f, TreeKinds.BandTop + (b + 0.5f) * TreeKinds.BandM);
+                Assert.AreEqual(1f, t[row + TreeKinds.Kinds - 1], 1e-4f, $"wood {wood} ground {ground} band {b}");
+                for (int k = 1; k < TreeKinds.Kinds; k++) Assert.GreaterOrEqual(t[row + k], t[row + k - 1]);
+            }
+        }
+
+        [Test]
+        public void TheRowIsThePlace()
+        {
+            var t = Table();
+            int low = TreeKinds.Row(2, 0, 0f, 950f), bank = TreeKinds.Row(2, 1, 0f, 950f), sunny = TreeKinds.Row(2, 0, 0.4f, 950f), shady = TreeKinds.Row(2, 0, -0.4f, 950f);
+            Assert.Greater(Share(t, low, TreeKind.Oak), 0.2f, "oak by Grimstad");
+            Assert.Greater(Share(t, bank, TreeKind.GreyAlder), Share(t, low, TreeKind.GreyAlder) * 3f, "alder on the bank");
+            Assert.Greater(Share(t, sunny, TreeKind.Aspen), Share(t, shady, TreeKind.Aspen), "aspen in the sun: the ground rises to the north");
+            Assert.AreEqual(0f, Share(t, TreeKinds.Row(2, 0, 0f, 50f), TreeKind.Oak), 1e-6f, "none at the tree line");
+            Assert.AreEqual(TreeKinds.Row(1, 0, 0f, -100f), TreeKinds.Row(1, 0, 0f, -500f), "clamped above"); Assert.AreEqual(TreeKinds.Row(1, 0, 0f, 1179f), TreeKinds.Row(1, 0, 0f, 5000f), "and below");
+        }
+
+        [Test]
+        public void PhonesHaveTheSameTreesFromTheFirstSix()
+        {
+            float[] full = Table(), phone = Table(phone: true);
+            for (int k = 0; k < TreeKinds.Length; k++) if (k < TreeKinds.Shares || k >= TreeKinds.Shares + TreeKinds.Kinds) Assert.AreEqual(full[k], phone[k], "the same draw, the same heights");
+            for (int k = 0; k < TreeKinds.Kinds; k++) { Assert.Less(phone[TreeKinds.Shares + k], VegetationSetSO.FirstKinds); Assert.Less(full[TreeKinds.Shares + k], VegetationSetSO.SpeciesCount); }
+        }
+
+        [Test]
+        public void EveryPrototypeHasItsNumbers()
+        {
+            Assert.AreEqual(VegetationSetSO.SpeciesCount, ScatterJob.ProtoHeight.Length); Assert.AreEqual(VegetationSetSO.SpeciesCount, ForestCover.CrownArea.Length);
+            Assert.AreEqual(TreeKinds.Kinds, System.Enum.GetValues(typeof(TreeKind)).Length); Assert.AreEqual(TreeKinds.Kinds, TreeKinds.Proto.Length); Assert.AreEqual(TreeKinds.Kinds, TreeKinds.PhoneProto.Length);
+        }
+
+        [Test]
+        public void AWoodOfBigCrownsHasFewerTrees()
+        {
+            float Trees(float[] t, int wood) => ForestCover.PerCell(wood, 0.6f, LandcoverSplat.Forest, 17, 950f, t);
+            Assert.Less(Trees(Table(), LandcoverSplat.SpeciesDeciduous), Trees(null, LandcoverSplat.SpeciesDeciduous), "oaks among the birches");
+            var mountain = Table(zone: BioZone.NB, section: BioSection.OC, lat: 61, east: 240000);
+            Assert.Greater(ForestCover.PerCell(LandcoverSplat.SpeciesSpruce, 0.6f, LandcoverSplat.Forest, 17, 150f, mountain), ForestCover.PerCell(LandcoverSplat.SpeciesSpruce, 0.6f, LandcoverSplat.Forest, 17, 150f), "narrow spruces near the tree line");
+        }
+
+        [Test]
+        public void TheWetAndTheRoadFlagsLeaveTheClassReadable()
+        {
+            for (int cls = 0; cls <= LandcoverSplat.Glacier; cls++) foreach (int flag in new[] { 0, LandcoverSplat.MoistFlag, LandcoverSplat.NearFlag, LandcoverSplat.MoistFlag + LandcoverSplat.NearFlag })
+            {
+                if (cls == LandcoverSplat.Glacier && flag > 0) continue;
+                var c = new UnityEngine.Color32(0, 0, (byte)(cls * LandcoverSplat.ClassStep + flag), 0);
+                Assert.AreEqual(cls, LandcoverSplat.Decode(c).cls); Assert.AreEqual((flag & LandcoverSplat.MoistFlag) != 0, LandcoverSplat.Moist(c)); Assert.AreEqual(flag >= LandcoverSplat.NearFlag, LandcoverSplat.Near(c));
+            }
+        }
+    }
+}

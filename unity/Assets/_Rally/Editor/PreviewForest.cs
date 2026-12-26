@@ -63,11 +63,12 @@ namespace Rally.Editor
                 int res = t.Atlas.SplatRes, cap = veg.Capacity;
                 uint seed = ScatterJob.Hash3(new uint3((uint)k.I, (uint)k.J, 7u));
                 var o = new NativeArray<TreeInstance>(cap, Allocator.TempJob); var c = new NativeArray<int>(1, Allocator.TempJob); var extra = new NativeArray<float4>(1, Allocator.TempJob);
+                var kinds = new NativeArray<float>(t.Kinds, Allocator.TempJob);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 new ScatterJob
                 {
                     Res = res, N = t.Atlas.N, Capacity = cap, CellM = k.CellM, CoverCell = k.SizeM / res, Density = veg.Density, TreeLine = t.TreeLine, SnowLine = t.SnowLine,
-                    Scale = veg.Scale, Seed = seed, Broadleaf = t.Broadleaf, Belt = ShrubBelt.Share(VegetationQuality.Current) * t.BeltScale,
+                    Scale = veg.Scale, Seed = seed, Kinds = kinds, Belt = ShrubBelt.Share(VegetationQuality.Current) * t.BeltScale,
                     Cover = t.Cover, Heights = t.Grid.Heights, Mask = t.Mask, Out = o, Count = c, Extra = extra, ExtraCount = 0,
                 }.Execute();
                 sb.AppendLine(FormattableString.Invariant($"tile {k}: {c[0]} trees ({VegetationRenderer.SpeciesCounts(o, c[0])}), tree line {t.TreeLine:0}, belt {t.BeltScale:0.00}, {sw.Elapsed.TotalMilliseconds:0.0} ms"));
@@ -95,7 +96,7 @@ namespace Rally.Editor
                     }
                     w.Write(houses); w.Write(streams);
                 }
-                o.Dispose(); c.Dispose(); extra.Dispose();
+                o.Dispose(); c.Dispose(); extra.Dispose(); kinds.Dispose();
             }
             File.WriteAllText(Path.Combine(outDir, "forest.txt"), sb.ToString());
             Debug.Log("PreviewShots forest:\n" + sb);

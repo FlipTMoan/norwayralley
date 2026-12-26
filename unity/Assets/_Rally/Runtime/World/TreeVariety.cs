@@ -48,6 +48,16 @@ namespace Rally.World
             new Shape { HeightVar = 0.22f, WidthVar = 0.3f, OneSided = 0.35f, Droop = 0.2f, Lean = 0.08f, Airy = 0.2f, Spread = 0.5f, Far = 0.7f },                             // mountain birch
             new Shape { HeightVar = 0.25f, WidthVar = 0.3f, OneSided = 0.2f },                                                                       // shrub
             new Shape { HeightVar = 0.15f, WidthVar = 0.3f, OneSided = 0.3f, Droop = 0.25f, Lean = 0.03f, Airy = 0.1f, AutumnRed = 0.85f, Spread = 0.2f, Far = 0.6f },          // broadleaf
+            new Shape { HeightVar = 0.14f, WidthVar = 0.22f, OneSided = 0.25f, Droop = 0.5f, Lean = 0.04f, Airy = 0.12f, Spread = 0.3f, Far = 0.6f },                           // silver birch
+            new Shape { HeightVar = 0.14f, WidthVar = 0.2f, OneSided = 0.2f, Lean = 0.03f, Airy = 0.1f, AutumnRed = 0.35f, Spread = 0.25f, Far = 0.6f },                        // aspen
+            new Shape { HeightVar = 0.2f, WidthVar = 0.28f, OneSided = 0.35f, Droop = 0.15f, Lean = 0.06f, Airy = 0.1f, AutumnRed = 0.9f, Spread = 0.3f, Far = 0.5f },          // rowan
+            new Shape { HeightVar = 0.22f, WidthVar = 0.3f, OneSided = 0.4f, Lean = 0.06f, Airy = 0.12f, Spread = 0.3f, Far = 0.5f },                                           // goat willow
+            new Shape { HeightVar = 0.16f, WidthVar = 0.25f, OneSided = 0.25f, Lean = 0.05f, Airy = 0.05f, Spread = 0.35f, Far = 0.6f },                                        // grey alder
+            new Shape { HeightVar = 0.12f, WidthVar = 0.25f, OneSided = 0.35f, Lean = 0.02f, Airy = 0.05f, Spread = 0.15f, Far = 0.3f },                                        // oak
+            new Shape { HeightVar = 0.14f, WidthVar = 0.2f, OneSided = 0.3f, Lean = 0.02f, Airy = 0.25f, Spread = 0.25f, Far = 0.5f },                                          // ash
+            new Shape { HeightVar = 0.14f, WidthVar = 0.22f, OneSided = 0.2f, Lean = 0.02f, Airy = 0.05f, AutumnRed = 0.3f, Spread = 0.2f, Far = 0.4f },                        // maple
+            new Shape { HeightVar = 0.2f, WidthVar = 0.25f, OneSided = 0.2f, Droop = 0.15f, Lean = 0.02f, Spread = 0.3f, Far = 0.7f },                                          // mountain spruce
+            new Shape { HeightVar = 0.25f, WidthVar = 0.3f, OneSided = 0.3f, Lean = 0.12f, Spread = 0.2f, Far = 0.4f },                                                         // twisted pine
         };
 
         /// <summary>Tallest a tree of a prototype gets over its mesh height × scale (the cull boxes must hold it).</summary>

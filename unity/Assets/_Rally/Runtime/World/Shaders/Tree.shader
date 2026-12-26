@@ -50,6 +50,9 @@ Shader "Rally/Tree"
         _Deciduous ("Bare in winter 0/1 (VegetationRenderer: birch, mountain birch, shrub)", Float) = 0
         _AutumnColor ("Autumn leaf colour (VegetationRenderer)", Color) = (0.78, 0.6, 0.16, 1)
         _LeafGain ("Leaf colour gain, linear (VegetationRenderer)", Vector) = (1, 1, 1, 0)
+        _LeafCells ("Leaf atlas columns, rows (VegetationRenderer)", Vector) = (1, 2, 0, 0)
+        _Early ("Autumn earlier than the birch's, months (VegetationRenderer)", Float) = 0
+        _Berries ("Red berries from August 0/1 (rowan)", Float) = 0
         _TreeShape ("Shape: height var, width var, one-sided, droop m (TreeVariety)", Vector) = (0, 0, 0, 0)
         _TreeShape2 ("Shape: lean, crown base, stem stretch, crown flatten (TreeVariety)", Vector) = (0, 0, 0, 0)
         _TreeShape3 ("Shape: airy leaf share, autumn red share, small-tree spread, far width (TreeVariety)", Vector) = (0, 0, 0, 0)
@@ -83,8 +86,8 @@ Shader "Rally/Tree"
     TEXTURE2D(_ImpostorNormal); SAMPLER(sampler_ImpostorNormal);
     CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST, _Color, _BarkColor, _SnowColor, _TranslucencyColor, _ImpostorFrames, _AutumnColor, _BaseMap_TexelSize, _ImpostorMap_TexelSize;
-    float4 _TreeShape, _TreeShape2, _TreeShape3, _LeafGain;
-    float _Cutoff, _TintVariation, _Translucency, _TreeHeight, _Wind, _WindSpeed, _Flutter, _Billboard, _Deciduous;
+    float4 _TreeShape, _TreeShape2, _TreeShape3, _LeafGain, _LeafCells;
+    float _Cutoff, _TintVariation, _Translucency, _TreeHeight, _Wind, _WindSpeed, _Flutter, _Billboard, _Deciduous, _Early, _Berries;
     CBUFFER_END
 
     struct Attributes
@@ -151,10 +154,10 @@ Shader "Rally/Tree"
     // twigs' density far away (the caller dithers it into a fine haze, the purple-brown of a bare birch crown).
     float TwigCover(float2 uv, float fp)
     {
-        float cell = floor(uv.y * 2);
-        float2 p = float2(uv.x * 512, (uv.y * 2 - cell - 0.5) * 256);
+        float cell = floor(uv.y * _LeafCells.y);
+        float2 p = float2(frac(uv.x * _LeafCells.x) * 512, (uv.y * _LeafCells.y - cell - 0.5) * 256);
         float ay = abs(p.y), side = p.y < 0 ? 0 : 1;
-        float twig = p.x > 3 && p.x < 508 ? LineCover(ay, lerp(2.4, 1.0, saturate(uv.x)), fp) : 0;
+        float along01 = p.x / 512, twig = p.x > 3 && p.x < 508 ? LineCover(ay, lerp(2.4, 1.0, along01), fp) : 0;
         const float cotA = 1.19, sinA = 0.643;
         float x0 = p.x - ay * cotA;                    // where a twig through this texel leaves the main twig
         float k = round((x0 - 20 - 20 * side) / 40);
@@ -165,7 +168,7 @@ Shader "Rally/Tree"
             twig = max(twig, LineCover(abs(x0 - xb) * sinA, lerp(1.5, 0.7, along / len), fp));
         // Far away many twigs share a pixel: their mean density inside the spray's outline. 15 % a card (8 % until 2026-12-23: a bare birch wood
         // was a stand of poles); half a dozen cards lie behind each other, so the crown is a haze one sees the hill through.
-        return max(twig, 0.15 * saturate((fp - 6) / 18) * (ay < 85 * (1 - 0.3 * uv.x) ? 1 : 0));
+        return max(twig, 0.15 * saturate((fp - 6) / 18) * (ay < 85 * (1 - 0.3 * along01) ? 1 : 0));
     }
 
     // Season (LeafSeason.hlsl RallyLeafOff, Core/TreeWinter): a deciduous tree loses its leaves through leaf fall (a fixed
@@ -178,10 +181,10 @@ Shader "Rally/Tree"
         float twig = 0;
         UNITY_BRANCH if (_Deciduous > 0.5)
         {
-            float bare = RallyLeafOff(i.positionWS.y, (i.tintSnow.x - 0.5) * 0.3);   // a few days earlier or later per tree
+            float bare = RallyLeafOff(i.positionWS.y, (i.tintSnow.x - 0.5) * 0.3 + _Early);   // a few days earlier or later per tree
             // Airy crowns (TreeVariety Airy, 2026-12-12): a per-tree share of the leaf clusters is missing all year, so a birch shows sky.
             float airy = _TreeShape3.x * (0.3 + 0.7 * frac(i.tintSnow.x * 5.31));
-            bool gone = LeafPart(i, impostorRgb) > 0.5 && (Hash21(floor(uv * 96)) < bare || Hash21(floor(uv * (_Billboard > 0.5 ? 96 : 14)) + 0.71) < airy);
+            bool gone = LeafPart(i, impostorRgb) > 0.5 && (Hash21(floor(uv * 96 * _LeafCells.x)) < bare || Hash21(floor(uv * (_Billboard > 0.5 ? 96 : 14 * _LeafCells.x)) + 0.71) < airy);
             if (alpha < _Cutoff || gone)
             {
                 float cover = bare <= 0 ? 0 : _Billboard > 0.5 ? (gone && alpha >= _Cutoff ? 0.32 : 0) : i.color.b > 0.5 ? TwigCover(i.uv, fp) * saturate(bare * 2) : 0;
@@ -373,7 +376,7 @@ Shader "Rally/Tree"
     half4 Frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
     {
         float3 n; float leaf;
-        float fp = max(length(ddx(i.uv)), length(ddy(i.uv))) * 512;   // texels per pixel (before any clip)
+        float fp = max(length(ddx(i.uv)), length(ddy(i.uv))) * 512 * _LeafCells.x;   // texels per pixel (before any clip)
         float2 uv = PickUV(i);
         float edge = EdgeOn(i);
         float4 tex = Surface(i, uv, front, n, leaf);
@@ -382,6 +385,10 @@ Shader "Rally/Tree"
         float bare = SeasonCut(i, uv, tex.a, tex.rgb, fp);   // 1: a bare twig
         float part = LeafPart(i, tex.rgb) * (1 - bare);
         tex.rgb *= lerp(1, _LeafGain.rgb, part);
+        // Berries (rowan): red from August, green before; the autumn colour leaves them alone.
+        float berry = _Berries > 0.5 ? saturate((tex.r / max(tex.g, 0.01) - 1.8) * 2) * part : 0;
+        tex.rgb = lerp(tex.rgb, dot(tex.rgb, 0.4) * float3(0.55, 0.75, 0.22), berry * (1 - RallyLateSummer(i.positionWS.y)));
+        part *= 1 - berry;
         // Per-instance variation: hue (yellower ↔ bluer green) and brightness, mostly on the foliage; a stand shade on top
         // (the same over a few hundred metres: a slope of older, darker spruce, a paler birch stand), then the crown's core
         // darker and a little bluer (vertex AO).
@@ -394,7 +401,7 @@ Shader "Rally/Tree"
         float season = 0;
         UNITY_BRANCH if (_Deciduous > 0.5 && _LeafSeason.w > 0)
         {
-            season = RallyLeafColour(i.positionWS.y, t * 0.3) * part;
+            season = RallyLeafColour(i.positionWS.y, t * 0.3 + _Early) * part;
             float lum = dot(albedo, float3(0.3, 0.55, 0.15));
             float3 autumnC = lerp(_AutumnColor.rgb, float3(0.70, 0.12, 0.04), _TreeShape3.y * saturate(frac(i.tintSnow.x * 3.7) * 1.6 - 0.3));   // aspen / rowan red per tree
             float3 autumn = autumnC * clamp(lum * 6, 0.3, 0.75) * (0.8 + 0.4 * i.tintSnow.x);   // _AutumnColor is linear (SetColor); leaf detail kept, never washed out
@@ -456,7 +463,7 @@ Shader "Rally/Tree"
     void Cut(Varyings i, float edge)
     {
         float2 dx = ddx(i.uv), dy = ddy(i.uv);
-        float fp = max(length(dx), length(dy)) * 512;
+        float fp = max(length(dx), length(dy)) * 512 * _LeafCells.x;
         float2 uv = PickUV(i);
         float4 imp = SAMPLE_TEXTURE2D_GRAD(_ImpostorMap, sampler_ImpostorMap, uv, dx, dy);
         float a = _Billboard > 0.5 ? RallyMipAlpha(imp.a, dx, dy, _ImpostorMap_TexelSize.zw)

@@ -67,6 +67,11 @@ namespace Rally.World
     public struct TreeCullJob : IJob
     {
         public int Capacity, MaxVisible, Lods, TileCount;
+        /// <summary>Room of the buckets of the kinds after the first six (VegetationSetSO.FirstKinds), which are each a smaller share of a wood; 0 = as the others.</summary>
+        public int KindVisible;
+        int First => VegetationSetSO.FirstKinds * Lods;
+        int Room(int b) => KindVisible > 0 && b >= First ? KindVisible : MaxVisible;
+        int Base(int b) => KindVisible > 0 && b >= First ? First * MaxVisible + (b - First) * KindVisible : b * MaxVisible;
         public float3 CamPos;
         [ReadOnly] public NativeArray<TreeInstance> Instances;   // slots × Capacity
         [ReadOnly] public NativeArray<TreeBlock> Blocks;         // slots × TreeBlock.PerTile
@@ -104,11 +109,12 @@ namespace Rally.World
                     int lod = TreeLod.Lod(d, ld);
                     int b = (int)t.Species * Lods + lod;
                     bool fade = TreeLod.InFadeBand(d, ld, lod);   // also drawn by the next LOD, dithered (Tree.shader _LodFade)
-                    if (BucketCounts[b] >= MaxVisible && (!fade || BucketCounts[b + 1] >= MaxVisible)) continue;
+                    int room = Room(b), at = Base(b);   // (b and b + 1 are the same kind)
+                    if (BucketCounts[b] >= room && (!fade || BucketCounts[b + 1] >= room)) continue;
                     if (!InFrustum(world + new float3(0, 13 * t.Scale, 0), new float3(13, 15, 13) * t.Scale)) continue;   // up to 28 m × scale: the tallest shapes, the widest far crowns (TreeVariety)
                     var m = float4x4.TRS(world, quaternion.RotateY(t.Yaw), new float3(t.Scale));
-                    if (BucketCounts[b] < MaxVisible) Matrices[b * MaxVisible + BucketCounts[b]++] = m;
-                    if (fade && BucketCounts[b + 1] < MaxVisible) Matrices[(b + 1) * MaxVisible + BucketCounts[b + 1]++] = m;
+                    if (BucketCounts[b] < room) Matrices[at + BucketCounts[b]++] = m;
+                    if (fade && BucketCounts[b + 1] < room) Matrices[at + room + BucketCounts[b + 1]++] = m;
                 }
                 }
             }
