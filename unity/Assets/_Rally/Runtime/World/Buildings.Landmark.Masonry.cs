@@ -135,9 +135,9 @@ namespace Rally.World
                 {
                     float2 a = w.Line[i], b = w.Line[i + 1], ra = Right(i), rb = Right(i + 1); float len = math.distance(a, b), ya = w.Crown[i], yb = w.Crown[i + 1];
                     if (len < 0.3f) continue;
-                    float2 fa = a + ra * (ya - w.Foot[i]) * 0.1f, fb = b + rb * (yb - w.Foot[i + 1]) * 0.1f, ba = a - ra * w.Top, bb = b - rb * w.Top;
+                    float2 fa = a + ra * (ya - w.Foot[i]) * WallLean, fb = b + rb * (yb - w.Foot[i + 1]) * WallLean, ba = a - ra * w.Top, bb = b - rb * w.Top;
                     float ga = math.min(w.Foot[i], Gl(fa)) - 1f, gb = math.min(w.Foot[i + 1], Gl(fb)) - 1f;
-                    var d = (b - a) / len; var nn = math.normalize(new float3(d.y, 0.1f, -d.x));
+                    var d = (b - a) / len; var nn = math.normalize(new float3(d.y, WallLean, -d.x));
                     B.P1 = new float4(WallCode(MasonryUse), Mortar, 0, 0); B.P2 = new half4((half)0.45f, (half)0f, (half)len, (half)(-1f));
                     float u = math.frac(math.abs(a.x * 0.37f + a.y * 0.73f)) * 16f;
                     Quad(P(fa, ga), P(fb, gb), P(b, yb), P(a, ya), new float2(u, ga), new float2(u + len, gb), new float2(u + len, yb), new float2(u, ya), nn, RoughStone);

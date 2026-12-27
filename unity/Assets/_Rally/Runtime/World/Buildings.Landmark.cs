@@ -57,15 +57,24 @@ namespace Rally.World
         /// <summary>A landmark's walls (ramparts) as a collider mesh: the LOD1 wall faces, tile-local.</summary>
         public static Mesh LandmarkWallCollider(LandmarkSpec spec, float2 anchor, Func<float2, float> ground)
         {
-            if (spec.Walls.Length == 0) return null;
+            if (!LandmarkWallFaces(spec, anchor, ground, out var pos, out var tris)) return null;
+            var m = new Mesh { name = "LandmarkWallCollider", indexFormat = pos.Length > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+            m.SetVertices(pos); m.SetTriangles(tris, 0);
+            return m;
+        }
+
+        /// <summary>The faces <see cref="LandmarkWallCollider"/> is made of; false when the landmark has no wall.</summary>
+        public static bool LandmarkWallFaces(LandmarkSpec spec, float2 anchor, Func<float2, float> ground, out Vector3[] pos, out int[] tris)
+        {
+            pos = null; tris = null;
+            if (spec.Walls.Length == 0) return false;
             var c = new LmCtx(spec, anchor, ground, null, 1);
             c.EmitWalls();
-            if (c.B.Idx.Count == 0) return null;
-            var pos = new Vector3[c.B.Verts.Count];
+            if (c.B.Idx.Count == 0) return false;
+            pos = new Vector3[c.B.Verts.Count];
             for (int i = 0; i < pos.Length; i++) pos[i] = c.B.Verts[i].Pos;
-            var m = new Mesh { name = "LandmarkWallCollider", indexFormat = pos.Length > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
-            m.SetVertices(pos); m.SetTriangles(c.B.Idx.ToArray(), 0);
-            return m;
+            tris = c.B.Idx.ToArray();
+            return true;
         }
 
         /// <summary>
@@ -106,17 +115,18 @@ namespace Rally.World
         /// <summary>
         /// Ramparts are open where a car road goes through them (Akershus, 59.90666, 10.73787: the gate road ran into an unbroken wall, 2026-12-24): a wall whose centre line crosses a road's
         /// carriageway on the ground, or a road tube that comes out of the ground there, leaves out the stretch that would stand on it (<see cref="GateClearM"/> free on either side). A road
-        /// along its foot opens nothing.
+        /// along its foot opens nothing. A measured wall (<see cref="LandmarkWall.Crown"/>) is open wherever any of its thickness would stand on a carriageway.
         /// </summary>
         public static LandmarkWall[] OpenAtRoads(LandmarkWall[] walls, double2 anchor, Func<Rally.Core.Utm33, float> ground, IRoadQuery roads)
         {
             if (roads == null || walls.Length == 0) return walls;
             var cars = roads as IDrivableRoads; var open = new List<LandmarkWall>();
             // How far inside the road's free width a point is (m; negative: outside), and whether it is on the carriageway itself.
-            float On(float2 q, out bool lane)
+            // crown: the top of a measured wall there (NaN: a bank): a bridge that comes in under it needs its gate too, a bridge over it does not.
+            float On(float2 q, float crown, out bool lane)
             {
                 var p = new Rally.Core.Utm33(anchor.x + q.x, anchor.y + q.y); float best = -99f; lane = false;
-                if (roads.Nearest(p, 12, RoadLayer.Ground, out var g) && !g.Bridge && !g.Tunnel && (cars == null || cars.CarWay(g.Id))) { best = g.Half + GateClearM - (float)g.Distance; lane = g.Distance < g.Half; }
+                if (roads.Nearest(p, 12, RoadLayer.Ground, out var g) && (!g.Bridge || g.RoadY < crown) && !g.Tunnel && (cars == null || cars.CarWay(g.Id))) { best = g.Half + GateClearM - (float)g.Distance; lane = g.Distance < g.Half; }
                 if (roads.TunnelSegmentCount > 0 && roads.Nearest(p, 12, RoadLayer.Tunnel, out var t) && (cars == null || cars.CarWay(t.Id)) && t.RoadY + Rally.Core.RoadConstants.TunnelCrown(t.Half, t.Tube) > ground(p) - 1f)
                 {
                     best = math.max(best, t.TubeHalf + Rally.Core.RoadConstants.TunnelWallThick - (float)t.Distance); lane |= t.Distance < t.Half;
@@ -130,11 +140,21 @@ namespace Rally.World
                 var at = new List<float2>(); var along = new List<float>(); var shut = new List<bool>(); var gate = new List<bool>();
                 for (int i = 0; i + 1 < w.Line.Length; i++)
                 {
-                    float2 a = w.Line[i], b = w.Line[i + 1], n = math.normalizesafe(b - a); n = new float2(n.y, -n.x) * (w.Base * 0.5f); int k = math.max(1, (int)math.ceil(math.distance(a, b) / 0.5f));
+                    float2 a = w.Line[i], b = w.Line[i + 1], n = math.normalizesafe(b - a), n2 = i + 2 < w.Line.Length ? math.normalizesafe(w.Line[i + 2] - b) : n; n = new float2(n.y, -n.x); n2 = new float2(n2.y, -n2.x); int k = math.max(1, (int)math.ceil(math.distance(a, b) / 0.5f));
                     for (int j = i == 0 ? 0 : 1; j <= k; j++)
                     {
-                        var p = math.lerp(a, b, j / (float)k); float on = On(p, out bool lane);
-                        at.Add(p); along.Add(i + j / (float)k); gate.Add(lane); shut.Add(math.max(on, math.max(On(p + n, out _), On(p - n, out _))) <= 0f);
+                        var p = math.lerp(a, b, j / (float)k); float up = w.Crown != null ? math.lerp(w.Crown[i], w.Crown[i + 1], j / (float)k) : float.NaN, on = On(p, up, out bool lane);
+                        // A sloped bank reaches Base / 2 to both sides. A measured wall goes from its leaning foot outside to the back of its crown: no part of that body on a carriageway. At a corner across both its walls.
+                        float front = w.Base * 0.5f, back = front;
+                        if (w.Crown != null) { front = WallLean * (up - math.lerp(w.Foot[i], w.Foot[i + 1], j / (float)k)); back = w.Top; }
+                        int m = w.Crown != null ? (int)math.ceil((front + back) / 0.5f) : 1;
+                        bool near = on > -math.max(front, back) - 4f;   // else no road reaches any of it (4 m: a wider road may be the nearest there)
+                        for (int q = 0; near && q < (j == k ? 2 * m + 2 : m + 1); q++)
+                        {
+                            on = math.max(on, On(p + (q > m ? n2 : n) * math.lerp(front, -back, q % (m + 1) / (float)m), up, out bool body));
+                            lane |= w.Crown != null && (body || on > GateClearM - 0.25f);
+                        }
+                        at.Add(p); along.Add(i + j / (float)k); gate.Add(lane); shut.Add(on <= 0f);
                     }
                 }
                 if (!gate.Contains(true)) { open.Add(w); continue; }
@@ -163,6 +183,9 @@ namespace Rally.World
             }
             return open.ToArray();
         }
+
+        /// <summary>A measured rampart's face leans out this much per metre of its height.</summary>
+        const float WallLean = 0.1f;
 
         /// <summary>Free width beside a carriageway in a rampart's gate (m).</summary>
         public const float GateClearM = 0.75f;
