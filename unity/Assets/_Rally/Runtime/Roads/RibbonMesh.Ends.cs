@@ -147,7 +147,7 @@ namespace Rally.Roads
         {
             float half = st.Line.Lanes.Half, shoulder = RoadConstants.ShoulderOf(half), reach = math.min(half, EndReach);
             var uv1 = EndUv1(st);
-            float v = verts[row].UV.y, layer = math.floor(verts[row].UV3.x + 1e-3f);
+            float v = verts[row].UV.y, layer = verts[row].UV3.x;
             var centre = new float3((float)(q.P.x - origin.E), q.Y + RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, half), (float)(q.P.y - origin.N));
             var n = (float2)q.N; var outward = new float2(n.y, -n.x) * (start ? -1f : 1f);
             // The row's own edges, wherever a taper or a fold has put them, so the end meets the ribbon exactly.
@@ -182,8 +182,7 @@ namespace Rally.Roads
                 // The turn's first and last foot are the side skirts' own, so nothing stands open between them.
                 V(ref verts[nv++], k == 0 ? verts[row + 5].Pos : k == EndArc ? verts[row].Pos : sh + (shut ? new float3(0, -SkirtDrop, 0) : new float3(dir.x, 0, dir.y) * math.lerp(SkirtOut, EndRamp, sin) - new float3(0, math.lerp(SkirtDrop, EndRamp / 3, sin), 0)), -shoulder - SkirtOut);
                 if (wGround == null) continue;
-                float whole = WholeEdge(sh, ref verts[ring + 2].Pos, k > 0 && k < EndArc, origin);
-                for (int j = 0; j < 3; j++) SetWhole(ref verts[ring + j], whole);
+                if (k > 0 && k < EndArc) FollowGround(sh, ref verts[ring + 2].Pos, origin);
                 verts[ring + 2].Pos.y -= 0.5f * sin;   // the ground between two of the turn's feet
             }
             var up = new float3(0, 1, 0);

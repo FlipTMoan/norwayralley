@@ -1906,11 +1906,9 @@ namespace Rally.Roads
                 if (wGround == null || i == 0 || q.Uv1.y >= 0f || q.Uv.x > jv[p.V0 + i - 1].Uv.x - SkirtOut * 0.9f || jv[p.V0 + i - 1].Uv.x > -0.05f) continue;
                 if (((int)(q.Uv1.x / 16) & RoadMarkings.DeckBit) != 0) continue;
                 ref var sh = ref verts[nv - 2];
-                wKerbed = ((int)(q.Uv1.x / 16) & RoadMarkings.KerbBit) != 0;
                 float under = wGround(new Utm33(q.P.x, q.P.y));
                 if (float.IsNaN(under) || sh.Pos.y - under > PolySkirtMost) continue;
-                float whole = WholeEdge(sh.Pos, ref vx.Pos, true, origin);
-                SetWhole(ref sh, whole); SetWhole(ref vx, whole);
+                FollowGround(sh.Pos, ref vx.Pos, origin);
             }
             var idx = p.Paved ? tarmac : gravel;
             for (int t = 0; t < p.TN; t++) idx.Add((uint)(b + jt[p.T0 + t] - p.V0));
