@@ -223,7 +223,10 @@ namespace Rally.Gameplay
                 var u = new Utm33(p.x, p.y); float carved = g.world.CarvedHeightAt(u);
                 float y = g.world.HeightAtLevel(FloatingOrigin.ToWorldXZ(u), float.IsNaN(level) ? carved : level);
                 // On a drawn road or car park its surface; else the terrain as it is drawn, up to 0.3 m under the car's ground beside a road (as PersonGround).
-                return g.roads.JunctionSurfaceAt(u, out _, out _) || g.roads.Nearest(u, 16, World.RoadLayer.Any, out var h) && h.Distance <= h.Flat ? y : math.min(y, carved);
+                if (g.roads.JunctionSurfaceAt(u, out _, out _) || g.roads.Nearest(u, 16, World.RoadLayer.Any, out var h) && h.Distance <= h.Flat) return y;
+                // The coarse ground lies 0.3 m under a road's own band beside it, until the 1 m ground is in (before a car is near): a street car is judged by the band, or it would come only then, in view.
+                if (!float.IsNaN(level) && carved < level && carved > level - 0.35f && !g.world.FineIn(u)) return level;
+                return math.min(y, carved);
             }
         }
     }
