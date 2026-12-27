@@ -361,15 +361,26 @@ namespace Rally.Roads
 
         sealed class Box<T> { public T Value; }
 
+        /// <summary>A scratch array in blocks: it grows by a block, not into an array twice as long (6 MB in one piece for a dense town tile, a third of it never
+        /// used, 2026-12-27).</summary>
+        sealed class Blocks<T> where T : struct
+        {
+            const int Bits = 12, Size = 1 << Bits;
+            readonly List<T[]> blocks = new List<T[]>();
+            public ref T this[int i] => ref blocks[i >> Bits][i & (Size - 1)];
+            /// <summary>Room for <paramref name="n"/> values.</summary>
+            public void Room(int n) { while (blocks.Count << Bits < n) blocks.Add(new T[Size]); }
+        }
+
         /// <summary>A build's scratch: swapped in for each of its steps (<see cref="BuildSteps"/>), so builds may interleave frame by frame.</summary>
         sealed class Scratch
         {
-            public JVert[] Jv; public int JvN; public int[] Jt; public int JtN; public List<Walk> Walks; public int WalkN; public Bounds25833? Own;
+            public Blocks<JVert> Jv; public int JvN; public Blocks<int> Jt; public int JtN; public List<Walk> Walks; public int WalkN; public Bounds25833? Own;
             public Dictionary<long, List<(int strip, int seg)>> Grid; public Stack<List<(int strip, int seg)>> GridPool;
             public VertexBuffer Verts; public IndexBuffer Tarmac, Gravel; public List<JunctionPatch> Surfaces; public List<Strip> WStrips;
             public static Scratch Fresh() => new Scratch
             {
-                Jv = new JVert[4096], Jt = new int[8192], Walks = new List<Walk>(), Grid = new Dictionary<long, List<(int, int)>>(LongKeys.Comparer),
+                Jv = new Blocks<JVert>(), Jt = new Blocks<int>(), Walks = new List<Walk>(), Grid = new Dictionary<long, List<(int, int)>>(LongKeys.Comparer),
                 GridPool = new Stack<List<(int, int)>>(), Verts = new VertexBuffer(), Tarmac = new IndexBuffer(), Gravel = new IndexBuffer(), Surfaces = new List<JunctionPatch>(),
             };
             public static Scratch Capture() => new Scratch

@@ -48,13 +48,15 @@ namespace Rally.Tests.World
         }
 
         /// <summary>Two one-way tubes 9 m apart (Tåsentunnelen's are 8–10 m), one room with no wall between them.</summary>
-        sealed class TwinTubes : IRoadQuery
+        sealed class TwinTubes : IRoadQuery, ITubeLevels
         {
+            readonly double apart; public TwinTubes(double apart = 9) { this.apart = apart; }
+            public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit) { hit = exclude == 1 ? Tube(p, 2, TubeN - apart) : Tube(p, 1, TubeN); return hit.Distance <= limit; }
             static RoadHit Tube(Utm33 p, long id, double n) => new RoadHit { Id = id, Distance = math.abs(p.N - n), Point = new double2(p.E, n), Tangent = new double2(1, 0), Half = 3.5f, RoadY = TubeY, Tunnel = true };
             public int Version => 0;
             public bool Nearest(Utm33 p, double limit, out RoadHit hit)
             {
-                var a = Tube(p, 1, TubeN); var b = Tube(p, 2, TubeN - 9);
+                var a = Tube(p, 1, TubeN); var b = Tube(p, 2, TubeN - apart);
                 hit = a.Distance <= b.Distance ? a : b;
                 return hit.Distance <= limit;
             }
@@ -114,18 +116,23 @@ namespace Rally.Tests.World
             Assert.AreEqual(StreetN + setback, street.Position.N, 1e-6);
         }
 
+        /// <summary>
+        /// Until 2026-12-27 this test wanted "the post in the wall stays": a tunnel's posts stood 0.4 m behind the wall's face so that no car could hit them (Tåsentunnelen, 2026-12-20), and with them every plate was in
+        /// the rock, seen by nobody. Now a plate hangs on the wall's face, over the cars' roofs, with no post: also on the wall that two tubes share, and nowhere where the two are one room.
+        /// </summary>
         [Test]
-        public void ATubesPostDoesNotStandInTheOtherTubesRoom()
+        public void ATubesPlateHangsOnTheWallThereIs()
         {
-            var roads = new TwinTubes();
-            // south of the north tube, between the two: set back into its wall, which is not there (the south tube's room)
-            var between = Plate(1, TubeN - 1.5, 121);
-            // north of the north tube: into its wall, the rock
-            var outside = Plate(2, TubeN + 1.5, 121);
-            var posts = SignPlacement.Place(new List<SignPlate> { between, outside }, roads, p => SignCatalog.For(p), Tile, out int skipped, out _);
-            Assert.AreEqual(1, posts.Count);
-            Assert.AreEqual(2, posts[0].Id, "the post in the wall stays");
-            Assert.AreEqual(1, skipped, "the post on the other tube's floor is not built");
+            var plates = new List<SignPlate> { Plate(1, TubeN - 1.5, 121), Plate(2, TubeN + 1.5, 121) };   // between the two tubes, and on the rock's side
+            var posts = SignPlacement.Place(plates, new TwinTubes(9), p => SignCatalog.For(p), Tile, out int skipped, out _);
+            Assert.AreEqual(2, posts.Count); Assert.AreEqual(0, skipped);
+            var between = posts.Find(p => p.Id == 1); var rock = posts.Find(p => p.Id == 2);
+            Assert.AreEqual(TubeN - RoadConstants.WallBetween(3.5f, 2f), between.Position.N, 1e-3, "on the wall between them");
+            Assert.AreEqual(TubeN + RoadConstants.TunnelHalf(3.5f), rock.Position.N, 1e-3, "on its own wall");
+            Assert.IsTrue(between.OnWall && rock.OnWall);
+            // 7.5 m apart their lanes nearly touch: one room, no wall to hang it on
+            posts = SignPlacement.Place(plates, new TwinTubes(7.5), p => SignCatalog.For(p), Tile, out skipped, out _);
+            Assert.AreEqual(1, posts.Count); Assert.AreEqual(2, posts[0].Id); Assert.AreEqual(1, skipped);
         }
 
         /// <summary>Over the tube's plan as <see cref="TubeUnderStreet"/> has it: the tube's floor unless a street's prop asks (as the game's PropInTunnel).</summary>

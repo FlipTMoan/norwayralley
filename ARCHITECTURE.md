@@ -480,6 +480,11 @@ texture arrays room for 48 coarse and 16 fine tiles (`NearCoarseSlices`; 96 and 
 parsed object by object (`BundleSource.NvdbEach`, `WorkBudget.SliceBytes`), the forest's CPU buffer holds only the tiles that live, meshes that are only
 drawn keep no copy in the heap, and the kerbs, tunnels, barriers and bridges of a tile are built in steps. `&memlog` logs the heap (`&memlog=parts`: what each store holds).
 
+Since 2026-12-27 a built tile holds no road network on phones (`RoadGraph.HoldBuilt` false): `KeepIdle` = `NearNetworks` (16) in all are kept, the farthest from `Focus` (a little ahead of the car) go
+first, and what is asked about a way later (`KindOf`, `WayOneway`, `TagOf`, `Kerbed`, `CarWay`) is answered from the tile's own ways (`wayOf`). A network built again is the same network. A tile's surface lines go
+once its roads are drawn (`TileOverlay.Used`), its runs are kept for the editor's survey only, `RoadGround` keeps 25 tiles, and plates that look alike share one `SignDesign`. Scratch that a tile's build grows lies in
+blocks (`RibbonMesh.Blocks`, `VertexBuffer`, `ChunkList`): the web's heap never shrinks, so one array of 6 MB counts for the rest of the visit.
+
 ### Unity streaming: tile seams and the frame budget (2026-11-20)
 
 Every tile is its own Kartverket request, so neighbours disagreed on their common edge (coarse 0.75 m on average, up to
@@ -1399,7 +1404,7 @@ do not reach the game; Esc closes the list, then the map.
 Every way to pick a stage is on one screen, in both games. Unity: the web template's overlay (`#map-overlay`,
 `window.rallyMap`) holds the Leaflet map with the START / FINISH place search and its buttons, and a side column (under
 the map below 760 px, the overlay then scrolls) with three lists under tabs (`#map-tabs`, `showTab`, since 2026-12-24): MY ROUTES with
-FRIENDS' ROUTES, the NATIONAL TOURIST ROUTES, the 50 SIGHTS and the 25 BIRD SITES (2026-12-25), with one SEARCH box.
+FRIENDS' ROUTES, the NATIONAL TOURIST ROUTES, the SIGHTS and the BIRD SITES (2026-12-25; the tabs count their lists), with one SEARCH box.
 The UI Toolkit start screen only has the CHOOSE ROUTE button (`mapBtn`); the HUD's MAP button opens the same screen.
 JS: `#mapPicker` (map.js) has the START / FINISH place search above the map (`places.js`, Kartverket stedsnavn, the
 same ranking as the Unity template) and the tourist list beside it; the start screen's `#routeBtn` and the minimap open
@@ -1433,7 +1438,7 @@ Tourist routes and sights (2026-12-24): both lists are files beside the page, so
 asked to show them. `bake/make_tourist_routes.py` cuts each NVDB 777 route into stages between its ferries and asks OSRM once through a
 point every 5 km of it; `tourist/routes.json` feeds the page, `Resources/TouristRoutes.txt` C# (`TouristStages`: id → name and ends), and
 `tourist/<id>.txt` holds a stage's line both ways. A tourist stage is still an ordinary `?route=osrm:` link: `StageLine` recognises its
-ends (`TouristStages.Between`) and reads the file (`TouristLine`) before it would ask the router. `sights.json` holds the 50 sights; DRIVE
+ends (`TouristStages.Between`) and reads the file (`TouristLine`) before it would ask the router. `sights.json` holds the sights; DRIVE
 THERE sends `{ev:'sight', name, query}` with a `?drive=…&at=…` link. While driving `UpdateSightStamps` compares the car with each sight's
 `see` point once a second (`SightStamps`) and writes localStorage `rally.sights`, which the page reads when it draws the list and pins.
 The bird sites (`birdsites.json`, stamps `rally.birdsites`) go the same way; `BirdRules.Places` knows them by the same ids and viewpoints and plans more of their own birds there.
@@ -1453,7 +1458,7 @@ flowchart LR
     subgraph LIST[lists right of the map under tabs: SEARCH, row click draws the line]
       MY[MY ROUTES rows<br/>⇄ / DRIVE / RENAME / DELETE]
       TR[NATIONAL TOURIST ROUTES rows<br/>⇄ / which stage / DRIVE]
-      SI[50 SIGHTS and 25 BIRD SITES<br/>rows and pins, DRIVE THERE]
+      SI[SIGHTS and BIRD SITES<br/>rows and pins, DRIVE THERE]
     end
   end
   SR[SavedRouteList<br/>ShowRoutes → RouteRow] -->|MapSetRoutes → rallyMap.setRoutes| MY
@@ -1756,6 +1761,8 @@ flowchart LR
   BEF --> SIM[CarSim.Step]
   SIM --> HOLD[LearnerGuide.Hold<br/>wheel stopped at the edge, slides on]
 ```
+
+The road ahead (`Core/LearnerBends`, filled by `GameController.Learner.cs`) caps the speed for bends, junctions and roundabouts through `CarState.Governor` and gives the pull its line while nobody steers.
 
 The guide is pure (`Core/LearnerGuide`, a `Func<float2, LearnerGround>` probe), so EditMode tests run it with analytic roads and,
 through `CarController`'s static `LearnerInput` / `LearnerKerb`, with the real `CarSim`. The probe asks the same ground queries as the

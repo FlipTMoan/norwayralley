@@ -123,10 +123,10 @@ namespace Rally.Roads
         /// <summary>A vertex of a junction polygon (EPSG:25833, height with the lift, UV0–2 as Rally/Road reads them).</summary>
         struct JVert { public double2 P; public float Y; public float2 Uv, Uv1, Uv2; }
 
-        static JVert[] jv = new JVert[4096]; static int jvN;
+        static Blocks<JVert> jv = new Blocks<JVert>(); static int jvN;
         /// <summary>The bounds of the tile being built: a polygon whose node it does not own is checked (both tiles cut alike) but not kept.</summary>
         static Bounds25833? planOwn;
-        static int[] jt = new int[8192]; static int jtN;
+        static Blocks<int> jt = new Blocks<int>(); static int jtN;
         /// <summary>Emit's scratch: a polygon vertex's corner in its <see cref="JunctionPatch"/> (−1: none yet).</summary>
         static int[] patchCorner = new int[4096];
 
@@ -566,13 +566,13 @@ namespace Rally.Roads
         /// <summary>A decal polygon's vertex (on a piece, <see cref="DecalLift"/> over its surface).</summary>
         static void DecalVertex(JPoly piece, double2 p, float2 uv, float2 uv1, float2 uv2)
         {
-            if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
+            jv.Room(jvN + 1);
             jv[jvN++] = new JVert { P = p, Y = PieceY(piece, p) + DecalLift, Uv = uv, Uv1 = uv1, Uv2 = uv2 };
         }
 
         static void DecalTri(int a, int b, int c)   // counter-clockwise in (E, N), written clockwise (Unity's front face)
         {
-            if (jtN + 3 > jt.Length) System.Array.Resize(ref jt, jt.Length * 2);
+            jt.Room(jtN + 3);
             jt[jtN++] = a; jt[jtN++] = c; jt[jtN++] = b;
         }
 
@@ -810,7 +810,7 @@ namespace Rally.Roads
                     double along = (g - RoadConstants.EdgeInset(node.HalfM)) / sinT;
                     var p = xe + o * along + tx * x;
                     float y = LerpY(st.Smp, a.Forward ? sxe + (float)along : sxe - (float)along) + topLift;
-                    if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
+                    jv.Room(jvN + 1);
                     jv[jvN++] = new JVert { P = p, Y = y, Uv = new float2(halfS, 0), Uv1 = uv1, Uv2 = new float2(g, x) };
                 }
             QuadGrid(poly.V0, (tx.x * o.y - tx.y * o.x) > 0);
@@ -1642,12 +1642,12 @@ namespace Rally.Roads
             var poly = new JPoly { At = at, Paved = paved, V0 = jvN, T0 = jtN };
             void V(double2 p, float y, float d, float v)
             {
-                if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
+                jv.Room(jvN + 1);
                 jv[jvN++] = new JVert { P = p, Y = y, Uv = new float2(d, v), Uv1 = uv1, Uv2 = Gw(p) };
             }
             void T(int a, int b, int c)   // counter-clockwise in (E, N): written clockwise, Unity's front face seen from above
             {
-                if (jtN + 3 > jt.Length) System.Array.Resize(ref jt, jt.Length * 2);
+                jt.Room(jtN + 3);
                 jt[jtN++] = a; jt[jtN++] = c; jt[jtN++] = b;
             }
             float dSh = -RoadConstants.ShoulderOf(half), dSk = dSh - SkirtOut;   // Rally/Road: the skirt past halfW + RALLY_SHOULDER(halfW)
@@ -1710,7 +1710,7 @@ namespace Rally.Roads
             double Cross2(int a, int b, int c) { var p = ring[a]; var q = ring[b]; var r = ring[c]; return (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); }
             // Only a reflex (or flat) vertex can lie inside an ear.
             for (int i = 0; i < n; i++) earReflex[i] = Cross2(earPrev[i], i, earNext[i]) <= 1e-9;
-            void Tri(int a, int b, int c) { if (jtN + 3 > jt.Length) System.Array.Resize(ref jt, jt.Length * 2); jt[jtN++] = ringMap[a]; jt[jtN++] = ringMap[c]; jt[jtN++] = ringMap[b]; }
+            void Tri(int a, int b, int c) { jt.Room(jtN + 3); jt[jtN++] = ringMap[a]; jt[jtN++] = ringMap[c]; jt[jtN++] = ringMap[b]; }
             int m = n, cur = 0, stall = 0;
             while (m > 3)
             {
@@ -1924,7 +1924,7 @@ namespace Rally.Roads
             int kept = 0, corners = 0;
             for (int pass = 0; pass < 2; pass++)
             {
-                if (pass == 1) { patch.Tri = new int[kept * 3]; patch.TriP = new double2[corners]; patch.TriY = new float[corners]; kept = 0; }
+                if (pass == 1) { patch.Tri = new Corners(kept * 3, corners); patch.TriP = new NearPoints(p.At, corners); patch.TriY = new float[corners]; kept = 0; }
                 for (int t = 0; t + 2 < p.TN; t += 3)
                 {
                     ref var a = ref jv[jt[p.T0 + t]]; ref var bb = ref jv[jt[p.T0 + t + 1]]; ref var c = ref jv[jt[p.T0 + t + 2]];

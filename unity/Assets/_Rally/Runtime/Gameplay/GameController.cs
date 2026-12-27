@@ -619,6 +619,7 @@ namespace Rally.Gameplay
                 if ((now & (OverlayData.Roads | OverlayData.Surfaces)) != 0 && d.Roads != null)
                 {
                     long t0 = FrameProbe.Start();
+                    roads.Focus = car != null ? StreamGovernor.AheadPoint(CarOrStart, car.State.Yaw, car.State.Speed) : startArea;
                     roads.HoldRegions(key);   // none of them trimmed by other tiles' builds before this tile is set
                     // The networks of the regions the tile touches (RoadNetwork): built once per region from the region's whole answer,
                     // fitted on the raw coarse DTM, water for the bridge rule from that DTM's sea (the same whichever tile asks first).
@@ -748,6 +749,8 @@ namespace Rally.Gameplay
                         yield return null;
                         if (!world.Tiles.ContainsKey(key)) yield break;
                     }
+                    // Both landed and both drawn: the lines are read no more (0.4 MB for an Oslo tile; the editor's surveys still read them).
+                    if (!Application.isEditor && d.Surfaces != null && (d.Pending & (OverlayData.Roads | OverlayData.Surfaces)) == 0) { d.Surfaces = TileOverlay.Used; roads.ForgetSurfaces(key); }
                     if (!d.RoadsIn) rates.TileDone();   // one more tile with its roads drawn: the work per tile (StreamRates, GameController.Streaming.cs)
                     d.RoadsIn = true;
                     // Rivers built before these roads are cut under them (implied culverts, Water.CutUnderRoads).
@@ -860,6 +863,10 @@ namespace Rally.Gameplay
             var steps = SignPlacement.PlaceSteps(plates, roads, p => SignCatalog.For(p, SignPlacement.IsZonePlate(p) ? SignPlacement.ZoneKmhAt(set.SpeedLimits, p.Position) : 0), key.Bounds, result);
             while (steps.MoveNext()) yield return null;
             var posts = result.Posts;
+            // A tunnel's speed plates name the limit the game holds there (TubeSpeedPlates).
+            var disagree = new List<string>();
+            TubeSpeedPlates.Agree(posts, set.SpeedLimits, post => roads.Nearest(post.Position, SignPlacement.SearchRadius, RoadLayer.Tunnel, out var tube) ? tube.Distance : 0, disagree);
+            if (disagree.Count > 0) RallyLog.Info($"signs: {key} {disagree.Count} speed plates in tunnels name another limit than the road has: {string.Join("; ", disagree.GetRange(0, Math.Min(3, disagree.Count)))}");
             // A barrier across each street end closed to cars (the street goes on past it for walkers): not a cut into the verge.
             int barriers = 0;
             if (overlays.TryGetValue(key, out var rd) && rd.Roads != null)
@@ -1756,6 +1763,7 @@ namespace Rally.Gameplay
             Rig?.Shift(new Vector3((float)delta.x, 0, (float)delta.y));
             actors?.Shift((float2)delta);
             otherDust?.Clear();
+            roadAhead.Clear(); nextBendLook = 0f;   // world positions: read again (GameController.Learner.cs)
             // Ghosts are placed from UTM every frame (WireToWorld), the stage line is UTM, the ribbons sit under world.Root.
         }
 
@@ -1926,7 +1934,8 @@ namespace Rally.Gameplay
             if (audio != null) audio.InTunnel = world != null && world.CameraInTube;   // CarAudio: deeper and louder in tunnels (owner 2026-12-19)
             UpdateFireworks();       // GameController.Fireworks.cs: houses, device budget and rumble for the New Year fireworks
             UpdateMiniMap();
-            UpdateSightStamps();     // GameController.SightStamps.cs: 50 SIGHTS, a stamp for one within sight
+            UpdateSightStamps();     // GameController.SightStamps.cs: SIGHTS, a stamp for one within sight
+            UpdateEspa();            // GameController.Espa.cs: a bun at Espa Bolleland
             UpdateMapCars();         // GameController.MapCars.cs: the car icons on CHOOSE ROUTE while it is open
             if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) { UpdateTimeMenu(); UpdateStartTitle(); }
             UpdateRoomSky();         // GameController.RoomSky.cs: one time and weather for everyone in a room
@@ -2988,7 +2997,7 @@ namespace Rally.Gameplay
                         break;
                     }
                     case "tourist": CloseMap(); DriveTouristRoute(e.Str("id"), e.Get("reverse") is true); break;
-                    case "sight":   // DRIVE THERE on one of the 50 sights: a spot (drive= and at=) on the road to it
+                    case "sight":   // DRIVE THERE on one of the sights: a spot (drive= and at=) on the road to it
                     {
                         string query = e.Str("query");
                         if (ShareLinks.ParseState(query).At is not ShareLinks.Spot at) break;

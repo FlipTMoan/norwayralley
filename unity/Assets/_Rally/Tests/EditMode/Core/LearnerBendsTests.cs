@@ -1,0 +1,75 @@
+using NUnit.Framework;
+using Rally.Core;
+using Unity.Mathematics;
+
+namespace Rally.Tests.Edit.Core
+{
+    /// <summary>The road ahead as LEARNER sees it (27 Dec 2026, <see cref="LearnerBends"/>): how fast it may be met, and the steering that follows it. With the car: Vehicle/LearnerCarTests.</summary>
+    public class LearnerBendsTests
+    {
+        const float Dry = 0.9f * 11.6f;
+
+        /// <summary>North for <paramref name="straight"/> steps, then a right turn of <paramref name="deg"/> spread over <paramref name="over"/> steps, then straight.</summary>
+        static LearnerBends Road(int straight, float deg, int over, int narrow = 99)
+        {
+            var b = new LearnerBends(); float2 p = 0f; float h = 0f;
+            for (int i = 0; i < LearnerBends.Points; i++)
+            {
+                b.Add(p, new float2(math.sin(h), math.cos(h)), i < narrow ? 4.5f : 2.8f);
+                if (i >= straight && i < straight + over) h += math.radians(deg) / over;
+                p += new float2(math.sin(h), math.cos(h)) * LearnerBends.Step;
+            }
+            return b;
+        }
+
+        static float Kmh(LearnerBends b, float grip = Dry, float plan = LearnerBends.Plan) => 3.6f * b.Cap(grip, plan);
+
+        [Test]
+        public void StraightsAndGentleBendsAreLeftAlone()
+        {
+            Assert.IsTrue(float.IsPositiveInfinity(Kmh(Road(5, 0f, 1)))); Assert.IsTrue(float.IsPositiveInfinity(Kmh(new LearnerBends())), "no road known");
+            Assert.Greater(Kmh(Road(3, 60f, 25)), 130f, "a country road's bend, R 143 m"); Assert.Greater(Kmh(Road(3, 20f, 20)), 210f, "a motorway's, R 340 m");
+        }
+
+        [Test]
+        public void ACornerIsSlowedForLateAndInTime()
+        {
+            float at = Kmh(Road(1, 90f, 2)), near = Kmh(Road(5, 90f, 2)), far = Kmh(Road(18, 90f, 2));
+            Assert.That(at, Is.InRange(25f, 50f), "a street corner"); Assert.Greater(near, at + 15f, "24 m before it"); Assert.Greater(far, 120f, "108 m before it nothing happens below 120 km/h");
+            Assert.Less(Kmh(Road(1, 90f, 2), 0.25f * 11.6f), at - 10f, "slower on an icy road");
+        }
+
+        [Test]
+        public void AnEndIsMetAtItsSpeed()
+        {
+            var b = new LearnerBends { End = LearnerBends.EndSpeed }; b.Add(0f, new float2(0f, 1f), 4.5f);
+            Assert.AreEqual(LearnerBends.EndSpeed, b.Cap(Dry, LearnerBends.Plan), 0.01f);
+            for (int i = 1; i < 10; i++) b.Add(new float2(0f, 6f * i), new float2(0f, 1f), 4.5f);
+            Assert.AreEqual(math.sqrt(25f + 2f * LearnerBends.Plan * 54f), b.Cap(Dry, LearnerBends.Plan), 0.01f);
+        }
+
+        static LearnerCar Car(float x, float yaw) => new LearnerCar { Pos = new float2(x, 0f), Yaw = yaw, Vel = new float2(math.sin(yaw), math.cos(yaw)) * 14f, FrontAxle = 1.25f, RearAxle = -1.2f, HalfTrack = 0.8f, LockCurvature = 0.08f };
+
+        [Test]
+        public void TheSteeringFollowsTheRoadInTheCarsOwnLane()
+        {
+            var straight = Road(5, 0f, 1);
+            foreach (float x in new[] { -2f, 0f, 2f }) { Assert.IsTrue(straight.Lead(Car(x, 0f), out float k, out _)); Assert.AreEqual(0f, k, 1e-3f, "in its lane it stays there"); }
+            Assert.IsTrue(Road(0, 90f, 8).Lead(Car(1.5f, 0f), out float right, out var way)); Assert.Greater(right, 0.01f); Assert.Greater(way.x, 0f);
+            Assert.IsTrue(Road(0, -90f, 8).Lead(Car(1.5f, 0f), out float left, out _)); Assert.Less(left, -0.01f);
+            Assert.IsTrue(straight.Lead(Car(0f, 0.3f), out float back, out _)); Assert.Less(back, 0f, "pointing off to the right: back to the left");
+            Assert.IsTrue(straight.Lead(Car(5f, 0f), out float inward, out _)); Assert.Less(inward, 0f, "past the edge: in again");
+            var narrows = Road(99, 0f, 1, 4); Assert.IsTrue(narrows.Narrows(Car(2.5f, 0f))); Assert.IsFalse(narrows.Narrows(Car(0.5f, 0f))); Assert.IsFalse(straight.Narrows(Car(2.5f, 0f)));
+            Assert.IsTrue(narrows.Lead(Car(2.5f, 0f), out float room, out _)); Assert.Less(room, 0f, "in before the road gets narrow");
+            Assert.IsFalse(new LearnerBends().Lead(Car(0f, 0f), out _, out _), "no road known");
+        }
+
+        [Test]
+        public void ItStaysOnTheRoadItReadBefore()
+        {
+            var b = Road(5, 0f, 1);
+            Assert.IsTrue(b.Beside(new float2(2f, 3f), out var at, out var along)); Assert.AreEqual(0f, at.x, 1e-3f); Assert.AreEqual(3f, at.y, 1e-3f); Assert.AreEqual(1f, along.y, 1e-3f);
+            Assert.IsFalse(b.Beside(new float2(9f, 3f), out _, out _), "the driver took another road");
+        }
+    }
+}

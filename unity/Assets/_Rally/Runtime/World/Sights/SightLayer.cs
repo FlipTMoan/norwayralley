@@ -127,6 +127,11 @@ namespace Rally.World
 
         public int TileCount => tiles.Count;
 
+        /// <summary>The tall sights at <paramref name="p"/> are drawn here, on their tile (<see cref="WindParks"/> leaves them out).</summary>
+        public bool Has(Utm33 p) => tiles.ContainsKey(TileKey.At(TileKind.Coarse, p));
+        internal Material Solid => solid;
+        internal Material Glow => glow;
+
         /// <summary>The sums over the tiles drawn now.</summary>
         public SightStats Totals()
         {
@@ -234,7 +239,7 @@ namespace Rally.World
             return true;
         }
 
-        static void Part(Transform parent, string name, Mesh mesh, Material mat, bool shadows)
+        internal static void Part(Transform parent, string name, Mesh mesh, Material mat, bool shadows)
         {
             if (mesh == null || mat == null) return;
             var go = new GameObject(name);
@@ -272,6 +277,7 @@ namespace Rally.World
                 var s = sights[i];
                 var p = s.Points[0];
                 if (!bounds.Contains(p)) continue;
+                if (Landmarks.For('w', s.Id) != null) { st.HouseSkips++; continue; }   // drawn as itself (Munks tårn stood with a mast through its roof, 2026-12-27)
                 float h = SightRules.HeightOf(s);
                 bool lit = SightRules.AviationLight(s.Kind, h);
                 if (!SightRules.ClearOfHouses(houses, p, SightRules.HouseNearM, h * SightRules.HouseDrawsShare))

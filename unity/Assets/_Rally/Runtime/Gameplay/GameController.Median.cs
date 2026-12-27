@@ -22,7 +22,7 @@ namespace Rally.Gameplay
             DropMedians(key);
             var draw = MedianBarrier.Build(lines, roads?.SurfacesFor(key), key.Origin, out var solid, out float metres, out var segments, key.Bounds);
             medianSegments[key] = segments;
-            medianLines[key] = lines;
+            if (Application.isEditor) medianLines[key] = lines;   // the survey only: every road sample of a tile, ~1.5 MB each in central Oslo (2026-12-27)
             if (draw == null) return;
             var go = new GameObject("Median " + key) { layer = RallyLayers.Buildings, isStatic = true };
             go.transform.SetParent(world.Root, false);

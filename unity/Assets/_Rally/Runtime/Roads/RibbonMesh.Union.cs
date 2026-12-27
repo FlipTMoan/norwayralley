@@ -1604,12 +1604,12 @@ namespace Rally.Roads
             var poly = new JPoly { At = c.At, Paved = paved, V0 = jvN, T0 = jtN };
             void V(double2 p, float y, float d, float v, float half, int code)
             {
-                if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
+                jv.Room(jvN + 1);
                 jv[jvN++] = new JVert { P = p, Y = y, Uv = new float2(d, v), Uv1 = new float2(half + 16 * code, -1), Uv2 = new float2(-99, 0) };
             }
             void T(int a, int b, int cc)   // counter-clockwise in (E, N): written clockwise (Unity's front face)
             {
-                if (jtN + 3 > jt.Length) System.Array.Resize(ref jt, jt.Length * 2);
+                jt.Room(jtN + 3);
                 jt[jtN++] = a; jt[jtN++] = cc; jt[jtN++] = b;
             }
             int v0 = jvN;
@@ -1935,14 +1935,14 @@ namespace Rally.Roads
                 {
                     double2 p = k == 0 ? q.RowP[2] : k == 2 ? q.RowP[3] : (q.RowP[2] + q.RowP[3]) * 0.5;
                     float y = (OnBase(p, out float yb) ? yb : math.lerp(q.RowY[2], q.RowY[3], k * 0.5f)) + DecalLift;
-                    if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
+                    jv.Room(jvN + 1);
                     jv[jvN++] = new JVert { P = p, Y = y, Uv = new float2(k * 0.5f, v), Uv1 = uv1, Uv2 = uv2 };
                 }
                 if (prev >= 0)
                     for (int k = 0; k < 2; k++)
                     {
                         // Columns in row order (2 → 3), triangles as the ribbon's quads (IndexBuffer.Quad: Unity's front face).
-                        if (jtN + 6 > jt.Length) System.Array.Resize(ref jt, jt.Length * 2);
+                        jt.Room(jtN + 6);
                         jt[jtN++] = prev + k; jt[jtN++] = prev + k + 1; jt[jtN++] = l0 + k;
                         jt[jtN++] = prev + k + 1; jt[jtN++] = l0 + k + 1; jt[jtN++] = l0 + k;
                     }
@@ -2094,7 +2094,7 @@ namespace Rally.Roads
                     foreach (var x in new[] { -xw, 0f, xw })
                     {
                         var p = xe + o * ((g - RoadConstants.EdgeInset(halfM)) / sinT) + tx * x;
-                        if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
+                        jv.Room(jvN + 1);
                         float yb = OnBase(p, out float yo) ? yo : SurfaceY(strips, c, p, out _, out _, out _);
                         jv[jvN++] = new JVert { P = p, Y = yb + DecalLift, Uv = new float2(halfS, 0), Uv1 = uv1, Uv2 = new float2(g, x) };
                     }

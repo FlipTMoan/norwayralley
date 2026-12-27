@@ -1,0 +1,39 @@
+# name lat lon [turn=metres between turns into side roads] [class=0 motorway/trunk .. 5 track] [to=heading] [winter=PackedSnow|Ice]
+oslo_karljohan 59.91410 10.73780 turn=400
+oslo_storgata 59.91450 10.75270 turn=300
+oslo_solli 59.91469 10.71805 turn=500
+oslo_vaalerenga 59.90239 10.78240 turn=600
+oslo_smestad 59.93556 10.69126 turn=700
+ring3_storo 59.94400 10.77600 class=0
+ring3_taasen 59.95327 10.75948 class=0
+festningstunnelen 59.91005 10.71795 class=0
+fetsund 59.92480 11.15380
+bergen_sentrum 60.39200 5.32400 turn=400
+bergen_nygard 60.38000 5.33100 turn=800
+trondheim_midtbyen 63.43050 10.39500 turn=400
+trondheim_sluppen 63.39900 10.40000 turn=900
+stavanger 58.97000 5.73300 turn=400
+kristiansand 58.14600 7.99500 turn=500
+drammen 59.74400 10.20400 turn=500
+aalesund 62.47220 6.15490 turn=500
+tromsoe 69.64900 18.95500 turn=400
+lillehammer 61.11500 10.46600 turn=500
+e6_lillehammer 61.14670 10.41350 class=0
+e6_gardermoen 60.14500 11.17000 class=0
+e18_vestfold 59.28500 10.36000 class=0
+trollstigen 62.45560 7.67140
+geiranger 62.12600 7.16500
+lysebotn 59.05500 6.65000
+aurlandsfjellet 60.90700 7.19500
+atlanterhavsvegen 63.01660 7.35100
+lofoten 67.93000 13.09000
+hardangerbrua 60.47322 6.83686
+laerdal 61.09900 7.48000
+hitra 63.66298 9.09120
+gravel_ringsaker 61.09930 10.50300 class=5
+gravel_finnskogen 60.60000 12.20000 class=5
+country_hamar 60.80000 11.15000 turn=1500
+winter_venabygd 61.63435 10.05274 winter=PackedSnow
+winter_dovre 62.23420 9.53010 winter=PackedSnow
+winter_oslo 59.91850 10.75500 turn=400 winter=PackedSnow
+winter_ice_lillehammer 61.11500 10.46600 turn=500 winter=Ice

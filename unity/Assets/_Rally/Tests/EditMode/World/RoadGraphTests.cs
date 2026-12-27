@@ -27,6 +27,59 @@ namespace Rally.Tests.World
             return g;
         }
 
+        /// <summary>Phones keep a few networks round the car, not those of every live tile (2026-12-27): a drive there and back gives the same roads, and what is asked
+        /// about a way is answered with its network gone.</summary>
+        [Test]
+        public void NetworksLetGoOnceATileIsBuilt_LeaveTheSameRoads()
+        {
+            int tiles = RoadNetwork.RegionTiles; RoadNetwork.RegionTiles = 1;
+            try
+            {
+                double t = TileScheduler.CoarseSize;
+                var main = new RoadWay { Id = 1 }; main.Tags["highway"] = "residential"; main.Tags["oneway"] = "yes"; main.Tags["name"] = "Storgata";
+                for (double e = 100; e < 5 * t; e += 90) main.Nodes.Add(new Utm33(e, t / 2 + 60 * math.sin(e / 400)));
+                var data = new RoadGraphData(); data.Ways.Add(main);
+                for (int k = 0; k < 5; k++) data.Ways.Add(Way(10 + k, k == 2 ? "pedestrian" : "tertiary", main.Nodes[10 + 22 * k].E, 50, t - 50));
+                RoadGraph held = new RoadGraph { KeepIdle = 0 }, few = new RoadGraph { KeepIdle = 2, HoldBuilt = false };
+                var live = new Queue<int>(); int most = 0, compared = 0;
+                foreach (int i in new[] { 0, 1, 2, 3, 4, 2, 1, 0 })
+                {
+                    var key = new TileKey(TileKind.Coarse, i, 0); few.Focus = key.Origin + new double2(t / 2, t / 2);
+                    var a = held.SetTile(key, data, p => 100f + (float)(p.E / 100)); var b = few.SetTile(key, data, p => 100f + (float)(p.E / 100));
+                    Assert.AreEqual(a.Count, b.Count);
+                    for (int l = 0; l < a.Count; l++)
+                    {
+                        Assert.AreEqual((a[l].Id, a[l].Samples.Count, a[l].Lanes.Half), (b[l].Id, b[l].Samples.Count, b[l].Lanes.Half));
+                        for (int s = 0; s < a[l].Samples.Count; s++, compared++) { Assert.IsTrue(math.all(a[l].Samples[s].P == b[l].Samples[s].P)); Assert.AreEqual(a[l].Samples[s].RoadY, b[l].Samples[s].RoadY); }
+                    }
+                    live.Enqueue(i); if (live.Count > 2) { var gone = new TileKey(TileKind.Coarse, live.Dequeue(), 0); held.RemoveTile(gone); few.RemoveTile(gone); }
+                    int n = 0; for (int r = -1; r < 7; r++) for (int j = -1; j < 2; j++) if (few.HasNetwork(new RegionKey(r, j))) n++;
+                    most = math.max(most, n);
+                    Assert.AreEqual(held.LinkNodes.Count, few.LinkNodes.Count);
+                    var drawn = new HashSet<long>(); foreach (long node in few.LinkNodes) foreach (var link in few.LinksFrom(node)) drawn.Add(link.Id);   // the ways of the live tiles
+                    foreach (var way in data.Ways)
+                        if (drawn.Contains(way.Id)) Assert.AreEqual((held.KindOf(way.Id), held.WayOneway(way.Id), held.CarWay(way.Id), held.Kerbed(way.Id), held.TagOf(way.Id, "name")),
+                            (few.KindOf(way.Id), few.WayOneway(way.Id), few.CarWay(way.Id), few.Kerbed(way.Id), few.TagOf(way.Id, "name")), $"way {way.Id} with tile {i} the last built");
+                }
+                Assert.Greater(compared, 1000); Assert.LessOrEqual(most, 2);
+            }
+            finally { RoadNetwork.RegionTiles = tiles; }
+        }
+
+        /// <summary>The corners of the paved ground in half the bytes (2026-12-27): under 0.1 mm off, and a corner shared by two pieces stays one point.</summary>
+        [Test]
+        public void NearPoints_KeepACornerSharedByTwoPiecesAsOnePoint()
+        {
+            var rnd = new Unity.Mathematics.Random(5);
+            for (int k = 0; k < 2000; k++)
+            {
+                double2 p = new double2(261615.68, 6648697.77) + new double2(rnd.NextDouble(-300, 300), rnd.NextDouble(-300, 300)), a = p + new double2(rnd.NextDouble(-400, 400), 137.123456), b = p - new double2(77.77, rnd.NextDouble(-400, 400));
+                double2 pa = NearPoints.Of(a, p)[0], pb = NearPoints.Of(b, p)[0];
+                Assert.IsTrue(math.all(pa == pb), "the same point from both pieces"); Assert.Less(math.distance(p, pa), 1e-4);
+            }
+            var many = new Corners(3, 70000); many[1] = 69999; Assert.AreEqual(69999, many[1]); Assert.AreEqual(2, Corners.Of(0, 1, 2)[2]); Assert.AreEqual(0, default(Corners).Length + default(NearPoints).Length);
+        }
+
         [Test]
         // Since 2026-12-11 (tasks/road_types_20261211.md) the highest triangle holding the point wins (the drawn top: a car park over a junction
         // piece's shoulder ring), not the first; the index must still agree with a scan of all of them.
@@ -35,7 +88,7 @@ namespace Rally.Tests.World
             var rnd = new Unity.Mathematics.Random(11);
             JunctionPatch Patch(int tris, double size)
             {
-                var p = new JunctionPatch { At = new double2(1000, 1000), Paved = true, TriP = new double2[tris * 3], TriY = new float[tris * 3], Tri = new int[tris * 3] };
+                var p = new JunctionPatch { At = new double2(1000, 1000), Paved = true, TriP = new NearPoints(new double2(1000, 1000), tris * 3), TriY = new float[tris * 3], Tri = new Corners(tris * 3, tris * 3) };
                 for (int k = 0; k < tris * 3; k++) { p.TriP[k] = new double2(1000, 1000) + (double2)rnd.NextFloat2(0, (float)size); p.TriY[k] = rnd.NextFloat(10, 20); p.Tri[k] = k; }
                 return p;
             }

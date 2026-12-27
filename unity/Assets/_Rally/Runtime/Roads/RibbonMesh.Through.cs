@@ -22,39 +22,29 @@ namespace Rally.Roads
         {
             /// <summary>One road of the junction, by pieces: the heights at its left and right edge at both ends. Where it is cut off (its own surface goes on there): the cut's ends.</summary>
             public sealed class Arm { public bool Main, HasCut; public double2 CutA, CutB; public readonly List<(double2 a, double2 b, float la, float ra, float lb, float rb, float half)> Parts = new List<(double2, double2, float, float, float, float, float)>(); }
-            public readonly List<Arm> Arms = new List<Arm>(); double reach, fade;
-            /// <summary>Two roads of the same standing share the surface as long as the one is less than this much (m) farther than the other: taking the nearer one's height alone made an edge between them.</summary>
-            const double Shared = 1.5;
-
-            /// <summary>How far outside the main road the side roads' cuts lie: from there on the surface is wholly theirs.</summary>
-            public void Measure()
-            {
-                reach = 8; foreach (var s in Arms) if (!s.Main && s.HasCut) { Blend(s.CutA, true, 0, out double x); Blend(s.CutB, true, 0, out double y); reach = math.min(reach, math.min(x, y)); }
-                reach = math.max(0.5, reach); fade = math.min(2, reach * 0.6);
-            }
+            public readonly List<Arm> Arms = new List<Arm>();
+            /// <summary>Two main roads share the surface as long as the one is less than this much (m) farther than the other: taking the nearer one's height alone made an edge between them. This near its cut (m) one has its own height.</summary>
+            const double Shared = 1.5, Fade = 2;
 
             public float Height(double2 p, float own)
             {
-                float y = Blend(p, true, own, out double beyond); double t = math.saturate(1 - beyond / reach); t = t * t * (3 - 2 * t); if (t < 1) y = math.lerp(Blend(p, false, own, out _), y, (float)t);
-                // At a cut the road that goes on there has its own height (two cuts that meet: both, by how near they are).
-                double sum = 0, all = 0, most = 0;
+                float y = own; double beyond = double.MaxValue, nearest = double.MaxValue, sum = 0, all = 0;
+                foreach (var s in Arms) if (s.Main) { On(s, p, out double d, out double off); beyond = math.min(beyond, d); nearest = math.min(nearest, d + 0.3 * off); }
                 foreach (var s in Arms)
                 {
-                    if (!s.HasCut) continue; var ab = s.CutB - s.CutA; double c = math.distance(p, s.CutA + ab * math.saturate(math.dot(p - s.CutA, ab) / math.max(1e-9, math.lengthsq(ab)))) / fade; if (c >= 1) continue;
-                    double pull = 1 - c * c * (3 - 2 * c), k = pull / ((c + 0.01) * (c + 0.01)); sum += k * On(s, p, out _, out _); all += k; most = math.max(most, pull);   // (on a cut its own road decides)
+                    if (!s.Main) continue; float h = On(s, p, out double d, out double off); double k = 1 - (d + 0.3 * off - nearest) / Shared; if (k <= 0) continue;
+                    if (s.HasCut) { double c = Cut(s, p) / Fade; if (c < 1) k *= 1 + 100 * (1 - c) * (1 - c) / (c + 0.01); }
+                    sum += k * h; all += k;
                 }
-                if (all > 0) y = math.lerp(y, (float)(sum / all), (float)most);
-                return y;
+                if (all > 0) y = (float)(sum / all);
+                // The side roads: each has its own height at its cut, the main road's at the main road's edge, evenly between.
+                double cut = double.MaxValue; sum = all = 0;
+                foreach (var s in Arms) if (!s.Main) { double c = Cut(s, p), k = 1 / ((c + 0.01) * (c + 0.01)); cut = math.min(cut, c); sum += k * On(s, p, out _, out _); all += k; }
+                if (all <= 0) return y; if (beyond == double.MaxValue) return (float)(sum / all);
+                double t = cut + beyond < 1e-6 ? 1 : cut / (cut + beyond); t = 0.5 * t + 0.5 * t * t * (3 - 2 * t); return (float)math.lerp(sum / all, y, t);
             }
 
-            /// <summary>The height of the main roads (or of the side roads) at p, at their edge where p lies outside, and how far outside the nearest p is; none: the point's own.</summary>
-            float Blend(double2 p, bool main, float own, out double beyond)
-            {
-                double best = double.MaxValue, sum = 0, w = 0; beyond = 0;
-                foreach (var s in Arms) if (s.Main == main) { On(s, p, out double d, out double off); double score = d + 0.3 * off; if (score < best) { best = score; beyond = d; } }
-                foreach (var s in Arms) if (s.Main == main) { float y = On(s, p, out double d, out double off); double k = 1 - (d + 0.3 * off - best) / Shared; if (k > 0) { sum += k * y; w += k; } }
-                return w > 0 ? (float)(sum / w) : own;
-            }
+            static double Cut(Arm s, double2 p) { var ab = s.CutB - s.CutA; return math.distance(p, s.CutA + ab * math.saturate(math.dot(p - s.CutA, ab) / math.max(1e-9, math.lengthsq(ab)))); }
 
             static float On(Arm s, double2 p, out double beyond, out double from)
             {
@@ -116,7 +106,6 @@ namespace Rally.Roads
 
         static void ShapeJunction(JPoly poly, JunctionShape shape)
         {
-            shape.Measure();
             // Rim: kerb points (with their inner point) take the shape's height, their shoulder and skirt the kerb's change; seam points their own.
             int at = poly.V0;
             for (int c = 0; c < poly.KerbP.Length; c++)
@@ -167,14 +156,14 @@ namespace Rally.Roads
                 if (worst.i == worst.j) break;
                 var two = edges[worst]; var A = jv[worst.i]; var B = jv[worst.j]; var at0 = (A.P + B.P) / 2;
                 if (math.distance(at0, jv[Third(two.a, worst)].P) < ThroughEdge / 2 || math.distance(at0, jv[Third(two.b, worst)].P) < ThroughEdge / 2) { edges[worst] = (two.a, two.b, 0, two.y); continue; }
-                if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
+                jv.Room(jvN + 1);
                 int v = jvN++; jv[v] = new JVert { P = at0, Y = two.y, Uv = (A.Uv + B.Uv) / 2, Uv1 = A.Uv1, Uv2 = (A.Uv2 + B.Uv2) / 2 }; added++; if (strip.Contains(worst.i) || strip.Contains(worst.j)) strip.Add(v);
                 foreach (int t in new[] { two.a, two.b })
                 {
                     // The triangle keeps the half at its first end, a new one takes the other; both turn as it did.
                     int e = 0; while (Key(jt[t + e], jt[t + (e + 1) % 3]) != worst) e++;
                     int p = jt[t + e], q = jt[t + (e + 1) % 3], r = jt[t + (e + 2) % 3]; Drop(t);
-                    if (jtN + 3 > jt.Length) System.Array.Resize(ref jt, jt.Length * 2);
+                    jt.Room(jtN + 3);
                     jt[t] = p; jt[t + 1] = v; jt[t + 2] = r; int u = jtN; jt[jtN++] = v; jt[jtN++] = q; jt[jtN++] = r; Put(t); Put(u); turn.Push(Key(q, r)); turn.Push(Key(r, p));
                 }
                 Turn();
