@@ -2537,7 +2537,10 @@ Log lines: `free drive: N road sectors planned ahead (… km, … animals)`, the
 - **Check pictures**: `PreviewShots -previewTimes "NAME=TIME;…"` shoots the chase view, a look ahead from the bonnet and a
   wide view at each time (TIME as the TIME field takes it), logging sun, phase, exposure and beams.
 - **Street lights** switch on at dusk and throw light pools on the road (see "Street lights", "At night").
-- Not yet (phase 1 item 4 and later phases): high beam and auto-dip, lit windows, seasons, rooms sharing the host's time.
+- **Dipping** (2026-12-27, owner: "Make them tune down lights when approaching other vehicles"): `HeadlightRule.Meets` (300 m for who comes or crosses, 200 m for who is followed, within 60° of the nose; 15 % further to let go) and `BeamDip` (down at once, up
+  after 1.2 s of empty road), one rule for the player (`CarEffects.Meeting`), the opponents, friends' cars (`GameController.CarLamps`) and the traffic (`TrafficSim.Beams`: eight vehicles a step look at the places the contact test has just worked out; dipped in
+  streets up to 50 km/h). Seen from in front: `TrafficView.DippedAt` and `CarLamps.HeadLamp` make a dipped lamp a fifth of before in the dark, as bright as before by day. Pictures: `PreviewShots -previewMeet` (a car at 200, 100, 50 and 20 m).
+- Not yet (phase 1 item 4 and later phases): lit windows, seasons, rooms sharing the host's time.
 - **Weather and clouds** (phase 2, clouds only; see README.md "Weather"): `WeatherChoice.Resolve(mode, forecast, utc, lat)` →
   `WeatherState` (cloud total and low / medium / high, fog, precipitation, temperature, wind); SkyAndTime eases it over ~2 s
   and passes it to `SceneLook.Evaluate(sun, palette, weather)`. `CloudLook.From` makes the sky's lower deck (low + 0.8 ×

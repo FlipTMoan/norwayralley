@@ -54,6 +54,26 @@ Not published yet.
   lower. Salted main roads have it at the edges only; the south-west coast has none.
 - The weather says when it snowed last; without snow in it, a rule by date and region does, the same for everybody. `&sand=0` in the address turns all of it off, `&snowed=7` holds the last snowfall seven
   days back. Tests: `RoadGritTests`.
+## 2026-12-27 — Unity: cars dip their lights for each other
+
+Not published yet.
+
+- Owner: "Meeting cars at night have far too blinding lights. Make them tune down lights when approaching other vehicles". On a dark, empty road everybody drives with high beam, and dips 300 m before meeting another car and
+  200 m behind one it comes up on; the high beam comes back a second after the road is empty. The same for you (B still turns the automatic high beam off), the traffic, the RACE opponents and friends' cars. In towns the traffic stays dipped.
+- A dipped lamp seen from in front is much weaker at night, a fifth of what it was, and weaker still from beside. The wide light bars of some traffic cars were a solid white band; they are not any more. Because your own beams dip too, a pale
+  car no longer shines white from far off.
+
+## 2026-12-26 — Unity: parked cars, and ten car colours
+
+Not published yet.
+
+- Owner: "Various cars(used for traffic) should be parked outside houses and on the side of smaller roads." The traffic's own cars and vans stand by houses, on farms, at cabins, shops and churches, on the mapped car parks, along
+  small streets and now and then where a forest track begins. Many by the homes in the evening and at night, fewer by day; the other way round at shops and works; cabins fill in weekends, at Easter and in summer.
+- They stand on the ground as it slopes, clear of the lanes, junctions, bus stops and crossings, with snow on them in winter, and are as solid as the traffic. Friends in a room see the same cars. None along a RACE, at roadworks
+  or where the snowbanks stand. TRAFFIC: OFF leaves them. Fewer and nearer on phones and slow devices.
+- Owner: "For the traffic cars change colors among the 10 most collars in norway". Ten real paints for driving and parked cars: black, white, dark grey, silver, blue, grey, red, brown, green and beige, about as often as in Norway
+  (an estimate: no full table exists), each car in a tone of its own. Vans are mostly white, as before.
+
 ## 2026-12-26 — Unity: FOLLOW MY GPS
 
 **Published 2026-12-26**: the game (release `unity-web`, build 4bd3a6a2), live 20:15 UTC, with all entries down to "no trees through bridges"; the map data is unchanged (rel11-data). Rollback: build 95afecba.

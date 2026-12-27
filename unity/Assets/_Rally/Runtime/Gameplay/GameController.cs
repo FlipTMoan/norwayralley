@@ -808,6 +808,7 @@ namespace Rally.Gameplay
                 var vb = key.Bounds;
                 verges?.Invalidate(new Bounds25833(vb.MinE - RoadGraph.TilePad, vb.MinN - RoadGraph.TilePad, vb.MaxE + RoadGraph.TilePad, vb.MaxN + RoadGraph.TilePad));
                 scenery?.Invalidate(new Bounds25833(vb.MinE - RoadGraph.TilePad, vb.MinN - RoadGraph.TilePad, vb.MaxE + RoadGraph.TilePad, vb.MaxN + RoadGraph.TilePad));
+                parked?.Invalidate(new Bounds25833(vb.MinE - RoadGraph.TilePad, vb.MinN - RoadGraph.TilePad, vb.MaxE + RoadGraph.TilePad, vb.MaxN + RoadGraph.TilePad));
                 RallyLog.Info($"overlay: {key} applied {now}: roads {(d.RoadsIn ? "carved + ribbon" : "not in yet")}, forest {(d.Cover != null ? "tinted + trees" : "not in yet")}, houses and water {(d.Features != null ? "built" : "not in yet")}, after {overlayWatch.ElapsedMilliseconds} ms");
             }
         }
@@ -1066,6 +1067,7 @@ namespace Rally.Gameplay
                 world.QueueRecarveWithin(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
                 verges?.Invalidate(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
                 scenery?.Invalidate(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
+                parked?.Invalidate(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
             }
             // The surface appears once its carve is done (the carve of a newly shown tile runs from the queue over the next
             // frames; drawn before it, the ribbon floated over the uncut ground on every embankment).
@@ -1998,6 +2000,7 @@ namespace Rally.Gameplay
             UpdateOtherDust(dt);   // GameController.RoadGrit.cs: a frame behind the traffic below
             UpdateOutsideSound(dt);   // GameController.OutsideSound.cs: what passes is heard with the engine off
             UpdateTraffic(dt);   // GameController.Traffic.cs: road traffic round the player (&traffic=low|normal; off by default for now)
+            ParkedContacts();   // GameController.ParkedCars.cs: a parked car is as solid as one that drives
             UpdateCarContact();   // GameController.CarContact.cs: friends' cars are solid, contacts push and damage
             if (!gpsOn) UpdateTrainContact();   // GameController.Trains.cs
             if (Rig != null) Rig.Shake = CameraShake(s.Grounded, s.OnRoad, s.SurfaceKind, s.Speed);

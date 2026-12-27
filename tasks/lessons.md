@@ -2637,3 +2637,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   come without stop lines and without a red lamp. Vinstra, the test place, has none and worked. Rule: where registered data replaces ours, test one place of each kind, by driving there and not only with a picture.
 - A Dictionary of Lists as a spatial index took 2.9 MB for 50,000 points, sorted arrays 0.25 MB. Rule: measure the managed size of every table that stays for the whole visit.
 - A UI Toolkit Label with a child is not measured by its text (the red cross lay on the letters), and the web build's font has no en dash. Rule: look at every new label in the web build, not only in the editor.
+## 2026-12-26 — parked cars: a survey of zeros over ground that was one flat height
+- The first survey outside Unity had "0 faults" in seven places and no cars at all in two. Its reader asked the terrain cell in metres where it wants samples, so every place had one height, and its road network was built from the first tile's ways only.
+  The two empty places gave it away. Rule: before a survey counts, print a few of its inputs (heights over 500 m, roads found of roads asked); a strange zero is a fault of the survey until shown otherwise.
+- `Utm33` has no `Equals` of its own: comparing two with it boxes, 200 bytes a frame. Compare E and N.

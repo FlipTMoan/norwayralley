@@ -32,6 +32,9 @@ namespace Rally.Traffic
         public float Dodge, DodgeTo, DodgeSlip;
         /// <summary>In contact with the player at the last step: one event per contact, not one per frame.</summary>
         public bool Touching;
+        /// <summary>High beam: on a dark, empty road (<see cref="TrafficSim.Dark"/>).</summary>
+        public bool High;
+        public Rally.Core.BeamDip Dip;
         public ulong Seed;
         public string Plate;
         // For a rebuilt net: the link and lane number.
@@ -316,7 +319,7 @@ namespace Rally.Traffic
             if (Works.Count > 0) LookAtWorks(obstacles);
             for (int i = 0; i < Capacity; i++) if (Cars[i].Alive) Drive(i, dt, obstacles);
             for (int i = 0; i < Capacity; i++) if (Cars[i].Alive) Move(i, dt);
-            if (obstacles != null && obstacles.Count > 0) Contacts(obstacles[0]);
+            if (obstacles != null && obstacles.Count > 0) { Contacts(obstacles[0]); Beams(dt, obstacles); }
         }
 
         static bool InView(double2 p, double2 player, double2 viewFwd)
@@ -427,19 +430,12 @@ namespace Rally.Traffic
             var group = van ? VehicleSheet.Vans : VehicleSheet.Cars;
             var type = VehicleSheet.Pick(group, r.NextFloat());
             int ti = System.Array.IndexOf(VehicleSheet.All, type);
-            float4 paint;
-            if (type.WhiteShare > 0 && r.NextFloat() < type.WhiteShare) paint = new float4(0.93f, 0.93f, 0.92f, 1);
-            else
-            {
-                float u = r.NextFloat(); var cs = VehicleSheet.Colours; var col = cs[cs.Length - 1];
-                foreach (var cc in cs) { if (u < cc.share) { col = cc; break; } u -= cc.share; }
-                paint = new float4(col.r, col.g, col.b, 1);
-            }
+            if (type.WhiteShare <= 0 || r.NextFloat() >= type.WhiteShare) r.NextFloat();   // the paint was drawn here until 2026-12-26 (VehicleSheet.Paint now): the rest of the draw, and so how everybody drives, stays as it was
             float limit = Net.KmhOf(l) / 3.6f;
             float v0 = math.min(limit, Net.Profile(l)[math.min((int)(s / TrafficNet.ProfileStep), Net.Profile(l).Length - 1)]);
             Cars[slot] = new TrafficCar
             {
-                Alive = true, Id = nextId++, Lane = pick, Next = -1, Prev = -1, S = s, V = v0 * 0.9f, Type = (byte)ti, Paint = paint,
+                Alive = true, Id = nextId++, Lane = pick, Next = -1, Prev = -1, S = s, V = v0 * 0.9f, Type = (byte)ti, Paint = VehicleSheet.Paint(type, seed),
                 Factor = r.Range(0.95f, 1.08f), Headway = 2f + r.Range(-0.3f, 0.3f), Seed = seed, Plate = VehicleSheet.Plate(r.NextFloat() < type.ElShare, (uint)r.NextU64()),
                 Link = l.Link, LaneNo = l.Lane,
             };
@@ -783,6 +779,39 @@ namespace Rally.Traffic
             }
         }
 
+        /// <summary>Dark enough for the high beam (HeadlightRule.HighBelowEv); set by the game.</summary>
+        public bool Dark;
+        /// <summary>Where every live vehicle is and which way it goes, from the last step (<see cref="Contacts"/>): for whoever asks about all of them without a pose each.</summary>
+        public readonly double2[] SeenAt = new double2[Capacity]; public readonly float2[] SeenWay = new float2[Capacity];
+        /// <summary>Vehicles that look for others in one step: each looks about seven times a second at 60 steps.</summary>
+        const int LookEach = 8;
+        int looking;
+
+        /// <summary>The high beams (HeadlightRule): up on a dark road out of town while nobody comes the other way or drives ahead.</summary>
+        void Beams(float dt, IReadOnlyList<TrafficObstacle> obstacles)
+        {
+            for (int n = 0; n < LookEach; n++, looking = (looking + 1) % Capacity)
+            {
+                ref var c = ref Cars[looking];
+                if (!c.Alive) continue;
+                if (!Dark || c.State != CarState.Driving || TownStreet(Net.Lanes[c.Lane].Link)) { c.High = false; continue; }
+                c.High = !c.Dip.Step(MeetsAny(SeenAt[looking], SeenWay[looking], c.Dip.Dipped, looking) || MeetsAny(obstacles, SeenAt[looking], SeenWay[looking], c.Dip.Dipped), dt * Capacity / LookEach);
+            }
+        }
+
+        static bool MeetsAny(IReadOnlyList<TrafficObstacle> obstacles, double2 p, float2 way, bool dipped)
+        {
+            for (int k = 0; k < obstacles.Count; k++) if (obstacles[k].Mass > 600f && HeadlightRule.Meets((float2)(obstacles[k].Position - p), way, (float2)obstacles[k].Forward, dipped)) return true;   // not for a moose
+            return false;
+        }
+
+        /// <summary>Whether a driver at a place, going that way, has to dip for any of the traffic (<paramref name="but"/>: himself).</summary>
+        public bool MeetsAny(double2 p, float2 way, bool dipped, int but = -1)
+        {
+            for (int j = 0; j < Capacity; j++) if (j != but && Cars[j].Alive && HeadlightRule.Meets((float2)(SeenAt[j] - p), way, SeenWay[j], dipped)) return true;
+            return false;
+        }
+
         void Contacts(TrafficObstacle player)
         {
             for (int i = 0; i < Capacity; i++)
@@ -790,6 +819,7 @@ namespace Rally.Traffic
                 ref var c = ref Cars[i];
                 if (!c.Alive) continue;
                 Pose(i, out var p, out var t, out _);
+                SeenAt[i] = p; SeenWay[i] = (float2)t;
                 if (math.distancesq(p, player.Position) > 30.0 * 30.0) { c.Touching = false; continue; }
                 var type = VehicleSheet.All[c.Type];
                 bool touching = Obb.Overlap(p, t, type.Length * 0.5f + ContactMargin, type.Width * 0.5f + ContactMargin, player.Position, player.Forward, player.HalfLength, player.HalfWidth, out var normal, out double depth);
