@@ -1236,6 +1236,8 @@ namespace Rally.World
             // overlaps it was the nearest there, closed to cars (learner mode held the car) and graded up to 0.5 m higher (the car climbed it).
             if (CarRoadWins && Roads is IDrivableRoads dr && !dr.CarWay(q.Id) && Roads is ICarRoads cr && cr.NearestCarRoad(p, limit, RoadLayer.Ground, out var c)
                 && c.Distance <= c.Half && math.abs(c.RoadY - q.RoadY) < RoadConstants.PassOver) q = c;
+            // Where a road runs over a tunnel's mouth it ranked first, 9 m up, and the road into the mouth had nothing to say: mountain across the lane (60.42679, 5.59230; 27 Dec 2026). A car on the flat of a road at its own height is on that one.
+            if (!float.IsNaN(ReferenceY) && math.abs(q.RoadY - ReferenceY) > RoadConstants.PassOver && Roads is ITubeLevels l && l.NearestAtLevel(p, limit, RoadLayer.Ground, ReferenceY, out var own) && own.Distance <= RoadConstants.FlatHalf(own.Half)) q = own;
             return true;
         }
 
@@ -1302,7 +1304,7 @@ namespace Rally.World
             // Three tubes over a point (an exit's loop under the fork it left, Kristiansand 58.15327, 7.99323: two ways of it 9 m below ranked first and second, and the car in the upper tube stood on
             // the mountain, 34 m up; 27 Dec 2026, Tools/drivescan): with neither at the asker's level, the nearest that is.
             if (!TubeRules || float.IsNaN(ReferenceY) || Roads.TunnelSegmentCount < 3 || math.abs(ReferenceY - t.RoadY) <= RoadConstants.TunnelWall || !(Roads is ITubeLevels tl)) return t;
-            return tl.NearestTubeNear(p, 16, ReferenceY, out var own) && own.Distance <= own.TubeHalf ? own : t;
+            return tl.NearestAtLevel(p, 16, RoadLayer.Tunnel, ReferenceY, out var own) && own.Distance <= own.TubeHalf ? own : t;
         }
 
         RoadHit BestOfTwo(Utm33 p, in RoadHit best)

@@ -1879,7 +1879,7 @@ namespace Rally.Roads
 
         /// <summary><see cref="ITubeLevels"/>: the nearest tunnel road that is not way <paramref name="exclude"/> (TileWorld.TubeAtLevel).</summary>
         public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit) => Nearest(p, limit, RoadLayer.Tunnel, exclude, out hit);
-        public bool NearestTubeNear(Utm33 p, double limit, float level, out RoadHit hit) => Nearest(p, limit, RoadLayer.Tunnel, 0, null, out hit, level);
+        public bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit) => Nearest(p, limit, layer, 0, null, out hit, level);
 
         /// <summary>How far (m) past its end a way still answers for a point no other road's band covers (27 Dec 2026).</summary>
         const double EndReach = 0.75;

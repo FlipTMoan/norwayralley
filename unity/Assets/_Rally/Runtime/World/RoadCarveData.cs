@@ -279,8 +279,8 @@ namespace Rally.World
     {
         /// <summary>The nearest tunnel road within <paramref name="limit"/> m that is not way <paramref name="exclude"/>.</summary>
         bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit);
-        /// <summary>The nearest tunnel road within <paramref name="limit"/> m whose road is within <see cref="RoadConstants.PassOver"/> of <paramref name="level"/>.</summary>
-        bool NearestTubeNear(Utm33 p, double limit, float level, out RoadHit hit);
+        /// <summary>The nearest road of a layer within <paramref name="limit"/> m whose height is within <see cref="RoadConstants.PassOver"/> of <paramref name="level"/>.</summary>
+        bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit);
     }
 
     public interface IDrivableRoads

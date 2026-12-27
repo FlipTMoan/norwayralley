@@ -53,7 +53,7 @@ namespace Rally.Tests.World
         {
             readonly double apart; public TwinTubes(double apart = 9) { this.apart = apart; }
             public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit) { hit = exclude == 1 ? Tube(p, 2, TubeN - apart) : Tube(p, 1, TubeN); return hit.Distance <= limit; }
-            public bool NearestTubeNear(Utm33 p, double limit, float level, out RoadHit hit) => Nearest(p, limit, out hit);
+            public bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit) => Nearest(p, limit, out hit);
             static RoadHit Tube(Utm33 p, long id, double n) => new RoadHit { Id = id, Distance = math.abs(p.N - n), Point = new double2(p.E, n), Tangent = new double2(1, 0), Half = 3.5f, RoadY = TubeY, Tunnel = true };
             public int Version => 0;
             public bool Nearest(Utm33 p, double limit, out RoadHit hit)
@@ -229,7 +229,7 @@ namespace Rally.Tests.World
                 hit = exclude == 1 ? Ramp(p) : Main(p);
                 return hit.Distance <= limit;
             }
-            public bool NearestTubeNear(Utm33 p, double limit, float level, out RoadHit hit) { hit = level > 0.5f * (MainY + RampY) ? Ramp(p) : Main(p); return hit.Distance <= limit; }
+            public bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit) { hit = level > 0.5f * (MainY + RampY) ? Ramp(p) : Main(p); return hit.Distance <= limit; }
             public bool AnyNear(Utm33 p, double limit) => Nearest(p, limit, out _);
             public int BridgeSegmentCount => 0;
             public int TunnelSegmentCount => 2;
@@ -280,7 +280,7 @@ namespace Rally.Tests.World
             public bool Nearest(Utm33 p, double limit, out RoadHit hit) => Best(limit, h => true, out hit);
             public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Best(limit, h => layer == RoadLayer.Any || layer == RoadLayer.Tunnel && h.Tunnel || layer == RoadLayer.Ground && !h.Tunnel, out hit);
             public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit) => Best(limit, h => h.Tunnel && h.Id != exclude, out hit);
-            public bool NearestTubeNear(Utm33 p, double limit, float level, out RoadHit hit) => Best(limit, h => h.Tunnel && math.abs(h.RoadY - level) <= RoadConstants.PassOver, out hit);
+            public bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit) => Best(limit, h => h.Tunnel == (layer == RoadLayer.Tunnel) && math.abs(h.RoadY - level) <= RoadConstants.PassOver, out hit);
             public bool AnyNear(Utm33 p, double limit) => Nearest(p, limit, out _);
             public int BridgeSegmentCount => 0;
             public int TunnelSegmentCount => all.Length;
@@ -313,6 +313,16 @@ namespace Rally.Tests.World
             world.ReferenceY = 37f; Assert.IsTrue(world.TunnelAt(0f, out var t), "in the tube, or on the road before it"); Assert.AreEqual(36.7f, t.Floor, 0.5f);
             world.Roads = new Hits(Road(1, 4.4, 6.75f), Road(2, 4.43, 3f), Road(3, 4.5, 6.25f, true));
             Assert.IsFalse(world.TunnelAt(0f, out _), "before the portal the road has it"); Assert.AreEqual(36.7f, world.HeightAt(0f), 0.5f);
+        }
+
+        /// <summary>27 Dec 2026 (Tools/drivescan), 60.42679, 5.59230: a road runs over a tunnel's mouth, 9 m up; a car on the road into the mouth stands on that one, a car up there on the other.</summary>
+        [Test]
+        public void ARoadOverATunnelMouthLeavesTheRoadIntoIt()
+        {
+            RoadHit Road(long id, double d, float half, float y, bool tube = false) => new RoadHit { Id = id, Distance = d, Tangent = new double2(0, 1), Half = half, RoadY = y, Tunnel = tube };
+            var world = new TileWorld(null, null) { Roads = new Hits(Road(1, 0.6, 3.3f, 58.4f), Road(2, 2.14, 3.8f, 49f), Road(3, 2.2, 3.9f, 49f, true)) };
+            world.ReferenceY = 49.3f; Assert.AreEqual(49f, world.HeightAt(0f), 0.5f, "before the mouth, under the other road"); Assert.IsFalse(world.TunnelAt(0f, out _));
+            world.ReferenceY = 58.7f; Assert.AreEqual(58.4f, world.HeightAt(0f), 0.5f, "on the road over it");
         }
 
         /// <summary>Tåsentunnelen's exit ramp beside a street tube's portal: the ramp (on the ground, half 3 m) 5 m from the tube's line (half 2.75 m), 4.5 m over its road.</summary>

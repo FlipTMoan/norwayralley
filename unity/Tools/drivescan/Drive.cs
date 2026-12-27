@@ -131,7 +131,7 @@ public class Drive
 
     [Test] public void Run()
     {
-        if (V("OVER_CHECK") != null || V("TUBES_LIST") != null) return; CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = Inv; if (V("DRIVE_LOG") != null) RallyLog.Written += Console.WriteLine;
+        if (V("OVER_CHECK") != null || V("TUBES_LIST") != null || V("SPOT") != null) return; CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = Inv; if (V("DRIVE_LOG") != null) RallyLog.Written += Console.WriteLine;
         var bundle = BundleSource.InDirectory(V("DRIVE_DATA")); double metres = double.Parse(V("DRIVE_M", "3000"), Inv); float limit = float.Parse(V("DRIVE_S", "50"), Inv); var drivers = V("DRIVE_WHO", "gas,touch,race").Split(','); var rates = V("DRIVE_FPS", "60,20").Split(',').Select(int.Parse).ToArray(); var only = V("DRIVE_ONLY");
         using var o = new StreamWriter(V("DRIVE_OUT")) { AutoFlush = true }; var shard = V("DRIVE_SHARD", "0/1").Split('/').Select(int.Parse).ToArray(); int index = 0;
         foreach (var line in File.ReadAllLines(V("DRIVE_LIST")))
@@ -182,6 +182,19 @@ public class Drive
             catch (Exception e) { o.WriteLine($"CHECK {f[0]} FAILED {(e.InnerException ?? e).ToString().Replace('\n', '|')}"); }
         }
         o.WriteLine($"CHECKED {all}, {hit} with road under a junction surface"); Console.WriteLine($"checked {all}, {hit}");
+    }
+
+    /// SPOT=lat,lon[;lat,lon...]: the roads of each layer at a point and the ground over the nearest tunnel's road for a car at its height, 8 m round, north up (t: in a tube).
+    [Test] public void Spot()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = Inv; if (V("SPOT") == null) return; var bundle = BundleSource.InDirectory(V("DRIVE_DATA"));
+        foreach (var at in V("SPOT").Split(';'))
+        {
+            var f = at.Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var u = Proj.ToUtm(new LatLon(f[0], f[1])); FloatingOrigin.Set(u); var place = new Place(bundle); TileWorld.Bare = place.Bare; place.Lines(TileKey.At(TileKind.Coarse, u)); var w = place.World; Console.WriteLine("SPOT " + at);
+            foreach (var layer in new[] { RoadLayer.Ground, RoadLayer.Deck, RoadLayer.Tunnel }) for (long not = 0; place.Roads.Nearest(u, 16, layer, not, out var h); not = h.Id) { Console.WriteLine(FormattableString.Invariant($"  {layer} {h.Id} {place.Roads.KindOf(h.Id)} d {h.Distance:0.00} half {h.Half:0.0} tube {h.TubeHalf:0.0} y {h.RoadY:0.0} dir {math.degrees(math.atan2(h.Tangent.x, h.Tangent.y)):0} along {math.dot(new double2(u.E, u.N) - h.Point, h.Tangent):0.00}")); if (not != 0) break; }
+            if (!place.Roads.Nearest(u, 16, RoadLayer.Tunnel, out var t)) continue; w.ReferenceY = t.RoadY + 0.3f;
+            for (float z = 8; z >= -8; z -= 1) { var l = ""; for (float x = -8; x <= 8; x += 1) { var c = new float2(x, z); l += FormattableString.Invariant($"{(w.TunnelAt(c, out _) ? 't' : ' ')}{w.HeightAt(c) - t.RoadY,5:0.0}"); } Console.WriteLine("  " + l); }
+        }
     }
 
     /// TUBES_LIST=regions file, TUBES_SHARD=i/n (tubes.sh): in every road tunnel of the country, along it and across its lanes, and 2.5 m past its ends: the spots where a car at the road's height would not stand on the road (27 Dec 2026).
