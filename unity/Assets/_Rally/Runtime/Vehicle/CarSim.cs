@@ -162,12 +162,22 @@ namespace Rally.Vehicle
             return spec.Torque * math.clamp(curve, 0.25f, 1f);
         }
 
-        /// <summary>terrain.js:165 gradient: central differences of the ground.</summary>
-        static float2 Gradient(IGround ground, float2 xz, float e)
+        /// <summary>terrain.js:165 gradient: central differences of the ground. <paramref name="road"/>: the car is on a road (see <see cref="Slope"/>).</summary>
+        static float2 Gradient(IGround ground, float2 xz, float e, bool road)
+            => new float2(Slope(ground, xz, new float2(e, 0f), e, road), Slope(ground, xz, new float2(0f, e), e, road));
+
+        /// <summary>
+        /// The ground's rise along <paramref name="d"/> (length <paramref name="e"/>), from the points either side. No road is steeper than 45°: on one, that says one of the two points is over an edge (a bridge
+        /// deck's side, a quay), and the gentler side alone counts. In its own lane on a bridge the car is less than 1.8 m from the deck's side, and the river 20 m under it was taken for a hillside:
+        /// it was pulled into the railing and braked at up to 10 m/s² (Fetsund bru, 27 Dec 2026).
+        /// </summary>
+        static float Slope(IGround ground, float2 xz, float2 d, float e, bool road)
         {
-            float gx = (ground.HeightAt(new float2(xz.x + e, xz.y)) - ground.HeightAt(new float2(xz.x - e, xz.y))) / (2f * e);
-            float gz = (ground.HeightAt(new float2(xz.x, xz.y + e)) - ground.HeightAt(new float2(xz.x, xz.y - e))) / (2f * e);
-            return new float2(gx, gz);
+            float up = ground.HeightAt(xz + d), down = ground.HeightAt(xz - d);
+            if (!road || math.abs(up - down) <= 2f * e) return (up - down) / (2f * e);
+            float here = ground.HeightAt(xz);
+            up -= here; down = here - down;
+            return (math.abs(up) < math.abs(down) ? up : down) / e;
         }
 
         /// <summary>
@@ -549,7 +559,7 @@ namespace Rally.Vehicle
 
                 // The slope under the car, along its axis and across it. On the road sample the carved slab
                 // itself (±1.8 m), not the hillside blend beside it (car.js:1007).
-                var g = Gradient(ground, s.Pos.xz, s.OnRoad ? 1.8f : 6f);
+                var g = Gradient(ground, s.Pos.xz, s.OnRoad ? 1.8f : 6f, s.OnRoad);
                 float gF = g.x * f.x + g.y * f.y;
                 float gR = g.x * r.x + g.y * r.y;
                 float sinF = gF / Hypot(1f, gF);

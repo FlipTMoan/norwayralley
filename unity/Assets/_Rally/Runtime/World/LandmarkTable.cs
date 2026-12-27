@@ -85,30 +85,6 @@ namespace Rally.World
             };
         }
 
-        static LandmarkSpec Akershus()
-        {
-            // OSM measures the castle from the quay below its rock (a 10 m base part); the terrain model already holds the rock, so the
-            // parts on it stand 10 m lower. The parts at the quay level (min 0) stay.
-            var ps = AkershusParts();
-            for (int i = 0; i < ps.Length; i++)
-                if (ps[i].MinH >= 9.9f) { ps[i].MinH -= 10; ps[i].H -= 10; }
-            return new LandmarkSpec
-            {
-                Name = "Akershus slott", Slug = "akershus", Type = 'r', Id = 13931023, Anchor = AkershusCentroid, Footprint = Ring(AkershusFootprint), Parts = ps,
-                Cladding = Cladding.Render, Cover = HouseStyles.RedTile,
-                Src = "OSM r13931023 (building=castle, stone) 117 × 54 + 24 building:part: wings 19–31 m and Blåtårnet/Romeriketårnet 31 m "
-                    + "with copper spires to 36 m, all over a 10 m base (dropped: the DTM holds the rock); WP no: grey stone, rendered brick "
-                    + "wings; colours refs 04–06",
-            };
-        }
-
-        static LandmarkSpec AkershusWalls() => new LandmarkSpec
-        {
-            Name = "Akershus festning", Slug = "akershus-festning", Type = 'p', Anchor = AkershusWallsAnchor,
-            Walls = Walls(AkershusWallsLines, 7f, 7f, 3f),
-            Src = "OSM barrier=city_wall lines (29, material=stone) of r12391390; height 7 m est. from refs 04–06 (no published wall height)",
-        };
-
         static LandmarkSpec Ishavskatedralen() => new LandmarkSpec
         {
             Name = "Ishavskatedralen", Slug = "ishavskatedralen", Type = 'r', Id = 21003810, Anchor = IshavskatedralenCentroid, Footprint = Ring(IshavskatedralenFootprint),
@@ -413,12 +389,33 @@ namespace Rally.World
                 + "cave_entrance / peak point in the extract",
         };
 
+        /// <summary>The shop of Espa Bolleland (World/Shops/EspaBolleland has the place, its signs and buns): white ribbed metal, a red strip along the roof's edge.</summary>
+        static LandmarkSpec Espa()
+        {
+            LandmarkPart Part(float2[] ring, float minH, float h, uint wall, byte mat) => new LandmarkPart { Roof = LandmarkRoof.Flat, MinH = minH, H = h, DirDeg = -1, Wall = wall, RoofRgb = 0xb4b7b8, Mat = mat, MaxLod = 2, Ring = ring };
+            // The strip stands 6 cm out from the walls.
+            var r = EspaBolleland.Outline; var strip = new float2[r.Length];
+            for (int i = 0; i < r.Length; i++)
+            {
+                float2 a = math.normalize(r[i] - r[(i + r.Length - 1) % r.Length]), b = math.normalize(r[(i + 1) % r.Length] - r[i]);
+                float2 na = new float2(a.y, -a.x), nb = new float2(b.y, -b.x);
+                strip[i] = r[i] + (na + nb) / (1f + math.dot(na, nb)) * 0.06f;
+            }
+            return new LandmarkSpec
+            {
+                Name = "Espa Bolleland", Slug = "espa-bolleland", Type = 'w', Id = EspaBolleland.Shop, Anchor = EspaBolleland.Anchor, Footprint = r, NoPad = true, OneBase = true,
+                Parts = new[] { Part(r, 0f, EspaBolleland.WallH, 0xf0f0ed, 2), Part(strip, EspaBolleland.StripFrom, EspaBolleland.StripTo, 0xc8202a, 0) },
+                Src = "OSM w130345758 (retail, 1 level, flat roof) 504 m2; 4.0 m walls from Kartverket's DOM - DTM (bundle osmh); white ribbed walls and the red strip from "
+                    + "pictures seen 2026-12-27 (visitnorway.com listing 271138, Hamar Arbeiderblad; looked at, not kept)",
+            };
+        }
+
         public static readonly LandmarkSpec[] All =
         {
-            Nidarosdomen(), Akershus(), AkershusWalls(), Ishavskatedralen(), Operahuset(), Holmenkollbakken(), Slottet(), Radhuset(),
+            Nidarosdomen(), Akershus(), AkershusWalls(), MunksTarn(), DetDobbelteBatteri(), Ishavskatedralen(), Operahuset(), Holmenkollbakken(), Slottet(), Radhuset(),
             Stortinget(), Nordkapphallen(), NordkappGlobe(), LindesnesFyr(), StavangerDomkirke(), Hakonshallen(), Rosenkrantztarnet(),
             Stegastein(), FredrikstenWalls(), Vikingskipet(), RorosKirke(), VardohusWalls(), Domkirkeodden(), TheTwist(), Frammuseet(), Gjoa(),
-            Munkholmen(), MunkholmenWalls(), OlavTryggvason(), Vigelandsparken(), Torghatten(),
+            Munkholmen(), MunkholmenWalls(), OlavTryggvason(), Vigelandsparken(), Torghatten(), Espa(),
         };
 
         // ---- Tier S: ordinary houses with their landmark's look -----------------------------------------------------------------

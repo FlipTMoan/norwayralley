@@ -13,6 +13,18 @@ Not published yet.
 - **Not made up**: emergency exits, hydrants (no road sign for them, and most tunnels have no water main), no overtaking (the game's centre lines never forbid it), breakdown bays.
 - Source of the spacing: Statens vegvesen N500 (hearing draft 2021) and N300 (hearing draft 2008); the editions in force were not at hand. Tests: `TubePlateTests`. Table: `bake/gen_tube_stations.py`.
 
+## 2026-12-27 — Unity: Akershus castle and fortress as the real place
+
+Not published yet.
+
+- Owner: "Castle in oslo need to be more realistic". It was dark red walls without a window, between slabs of wall that hung over the cliff. tasks/plan_20261227_akershus.md.
+- **Ramparts** hold the ground behind them, high outside and level with the grass inside, in rough stone. Their foot and crown are measured at every corner. The gates are open where they were.
+- **The castle**: rough stone below, worn ochre plaster and brick above, small windows and the south wing's tall arched ones, the north wing's stepped brick gables with the round window, the green
+  copper spire of Romerikstårnet and the pale lantern and lead spire of Blåtårnet. Jomfrutårnet and Knutstårnet stand at their real heights.
+- **Munks tårn** is round with its green cone, no longer with a black mast through it; **Det dobbelte batteri** has its stone foot, timber-framed storey and red tiles.
+- Under a long landmark the ground is levelled along the building, not in a circle as wide as it is long.
+- Heights: Kartverket (CC BY 4.0). Estimated, for want of a photo: the windows on the castle's north, north-east and east walls.
+
 ## 2026-12-27 — Unity: the signs in tunnels can be seen
 
 Not published yet.
@@ -26,6 +38,45 @@ Not published yet.
 - All distances to the exits share one painted face and a strip of digits: no tunnel needs more than a tenth of a sign page on a phone.
 - Counted over the country with the register's own tunnel lines: 63,900 plates on walls, none in the rock, over a lane, through a roof or on each other. Not made up: exits, hydrants, no overtaking, kilometres that are not registered.
 - Sources: N300 and N500 drafts (Statens vegvesen 2008, 2015, 2021) and handbook 050 part 2. Tests: `TubePlateTests`, `TunnelSignTests`.
+
+## 2026-12-27 — Unity: wind parks on the skyline, at their real size
+
+Not published yet.
+
+- Norway's wind parks are seen from far off: 30 km on a PC, 15 km on a phone, blades turning, red lights after dark. Until now a turbine stood only where the map was loaded, on a phone about
+  1 km round the car, so parks were hardly ever seen (owner: "add wind-parks with windmills at the right places").
+- They were half as tall again as they should be: the map's height is the blade tip's, the game took it for the hub's. A 150 m turbine now reaches 150 m, not 232. The four without a height are small ones.
+- `World/Sights/WindParks.cs`, a table of 1,430 turbines (`bake/bake_wind.py`, OSM, 17 kB); at most 300 drawn (120 on phones), 36 corners each. `SightTests`.
+
+## 2026-12-27 — Unity: Espa Bolleland, buns and all
+
+Not published yet.
+
+- Owner: "The famous [Espa] boller gas station and bun sales must be included. Look for images to get signs and color right". The St1 station at Espa by the E6 looks like itself: white shop with a red strip along the
+  roof, BOLLELAND in fat red letters on yellow, the big board on the north wall, "24t" on the pump roof, yellow pumps, posters and bins, windows full of buns and a stand with trays of them. The signs are lit at night.
+- **Stop by the shop** for two seconds and you have bought a bun: "ESPA BOLLER: BUN NO. 3". The count is kept on this device. No time is added. One bun a visit.
+- **SIGHTS** in CHOOSE ROUTE has it (DRIVE THERE starts on the E6, 2 km south). The tabs now count their lists: 51 SIGHTS.
+- From pictures (visitnorway.com, looked at 2026-12-27, not kept): the front and the 24t sign. Worked out from the ground's shape: the board's wall. Not known: where the price pylon stands. Tests: `EspaTests`.
+
+## 2026-12-27 — Unity: petrol stations in their chain's colours, with their name on the shop
+
+Not published yet.
+
+- The pump roofs that are on the map were plain grey; only the ones the game makes itself had a coloured edge. Now 845 of Norway's 2,286 stations have the edge in their chain's colours on the real
+  roof. A bus shelter, a car wash or a roof more than 30 m from the station gets nothing.
+- A station's shop has the station's name on its wall when no shop is mapped in it: up to 1,069 more signs. The shop is the building the station stands in on the map, or the nearest one within 45 m
+  that the building register calls a petrol station. Tests: `ShopTests`.
+
+## 2026-12-27 — Unity: a bridge no longer pulls the car into its railing; LEARNER's car never stands still at speed
+
+Not published yet.
+
+- **Bridges, all cars, with and without LEARNER**: nearer than 1.8 m to the deck's side (the right-hand lane of most bridges) the car took the drop to the river for a steep hillside. It was pulled to
+  the railing and braked, all the time it was there; without a railing it was off the deck in three seconds. Now it rolls as in the middle of the road. Hillsides beside a road are as before
+  (`CarSim.Slope`, `DeckEdgeTests`).
+- **LEARNER**: at a notch in the road's edge the car could stand still for up to 1.6 s with 70 km/h on the clock. While the road goes on it now makes the way its speed says (from 43 km/h up).
+- Found by a new survey that drives the game's roads by itself, outside Unity (`unity/Tools/drivescan`).
+
 
 ## 2026-12-27 — Unity: much less memory on phones
 

@@ -1935,7 +1935,8 @@ namespace Rally.Gameplay
             if (audio != null) audio.InTunnel = world != null && world.CameraInTube;   // CarAudio: deeper and louder in tunnels (owner 2026-12-19)
             UpdateFireworks();       // GameController.Fireworks.cs: houses, device budget and rumble for the New Year fireworks
             UpdateMiniMap();
-            UpdateSightStamps();     // GameController.SightStamps.cs: 50 SIGHTS, a stamp for one within sight
+            UpdateSightStamps();     // GameController.SightStamps.cs: SIGHTS, a stamp for one within sight
+            UpdateEspa();            // GameController.Espa.cs: a bun at Espa Bolleland
             UpdateMapCars();         // GameController.MapCars.cs: the car icons on CHOOSE ROUTE while it is open
             if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) { UpdateTimeMenu(); UpdateStartTitle(); }
             UpdateRoomSky();         // GameController.RoomSky.cs: one time and weather for everyone in a room
@@ -2997,7 +2998,7 @@ namespace Rally.Gameplay
                         break;
                     }
                     case "tourist": CloseMap(); DriveTouristRoute(e.Str("id"), e.Get("reverse") is true); break;
-                    case "sight":   // DRIVE THERE on one of the 50 sights: a spot (drive= and at=) on the road to it
+                    case "sight":   // DRIVE THERE on one of the sights: a spot (drive= and at=) on the road to it
                     {
                         string query = e.Str("query");
                         if (ShareLinks.ParseState(query).At is not ShareLinks.Spot at) break;

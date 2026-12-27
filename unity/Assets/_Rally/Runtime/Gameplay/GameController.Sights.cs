@@ -13,11 +13,13 @@ namespace Rally.Gameplay
     public sealed partial class GameController
     {
         SightLayer sights;
+        WindParks windParks;   // the turbines beyond the loaded map data
 
         void CreateSights()
         {
             sights?.Dispose();
             sights = null;
+            windParks?.Dispose(); windParks = null;
             CreateBoats();   // GameController.Boats.cs
             CreateBridgeShapes();   // GameController.BridgeShapes.cs
             CreateShips();   // GameController.Ships.cs
@@ -31,6 +33,7 @@ namespace Rally.Gameplay
             CreateParkedCars();   // GameController.ParkedCars.cs
             if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&sights=0&")) { RallyLog.Info("sights: off (&sights=0)"); return; }
             sights = new SightLayer(world.Root, new TileSightWorld(world, signs, lights), world.PropColliders);
+            windParks = new WindParks(world.Root, sights, world.Far, sights.Solid, sights.Glow, nearDetail);
         }
 
         void UpdateSights(float3 cameraPos, float3 carPos)
@@ -49,11 +52,12 @@ namespace Rally.Gameplay
             if (sights == null) return;
             long t0 = FrameProbe.Start();
             sights.Update(FloatingOrigin.ToUtm(cameraPos));
+            windParks?.Update(FloatingOrigin.ToUtm(cameraPos));
             sights.UpdateColliders(carPos);   // signs and shelters near the car are solid (layer Props)
             FrameProbe.Stop("sights.update", t0);
         }
 
-        void DisposeSights() { sights?.Dispose(); sights = null; DisposeBoats(); DisposeShips(); DisposeBirds(); DisposeTrout(); DisposeSeaMammals(); DisposeSports(); DisposeShops(); DisposeFarms(); DisposeBridgeShapes(); DisposeNature(); DisposeParkedCars(); }
+        void DisposeSights() { sights?.Dispose(); sights = null; windParks?.Dispose(); windParks = null; DisposeBoats(); DisposeShips(); DisposeBirds(); DisposeTrout(); DisposeSeaMammals(); DisposeSports(); DisposeShops(); DisposeFarms(); DisposeBridgeShapes(); DisposeNature(); DisposeParkedCars(); }
 
         /// <summary>The sights layer (review shots, tests); null when off.</summary>
         public SightLayer Sights => sights;

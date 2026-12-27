@@ -2675,6 +2675,16 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **To remove:** `DeckShadows.AsBefore` (15 bridges on the rules of before) is a stopgap. It goes out when the change that lowers the road under a bridge is merged; then `RoomUnderBridgesTests` must still pass.
 - Two explanations of mine for Vesterveien were wrong before the third was tested: with a small fixture every switch takes seconds. Rule: cut the place out and try the switches before explaining.
 
+## 2026-12-27 — Espa Bolleland: read the map and the ground before asking which wall
+- The brief said the map might still say Shell. One look in the bundle (`bake/gtnd.py`, layer `shop`) showed St1 already, 1.9 km from the position in the brief. Rule: decode the place first, then plan; no table of corrections
+  for a fault that is not there.
+- No page said which wall has the big board. The picture did, together with the 2 m heights: rocks and a guard rail rise behind the wall's left end, and only the road on the east side lies 5 m over the station. Rule: a picture's
+  background and the ground model give the direction a caption does not.
+- What was wrong at Espa (a grey pump roof, a shop without a name) was wrong at every mapped station. Rule: look at the ordinary case of a special place first.
+- "By the nearest road" put the price pylon 0.7 m from the shop's wall, because the nearest road was a loop on the forecourt. Found only because a test on the real outlines looked at every lettered face. Other stations may
+  have the same (not surveyed).
+- `git stash` is one list for ALL worktrees of the repository. A drop could have taken another agent's work. Rule: no stash in a shared repository; commit on your own branch and amend.
+
 ## 2026-12-27 — phone memory: I estimated what the source data held, and was wrong by a factor of five
 - From a list of live objects by type I put "networks, regions and source data" at 40-60 MB to be had by letting them go. A harness that runs the game's own road code on Oslo's real cells outside Unity
   and adds up each store (`Mem32` in the scratch folder of branch stored-scenes) says otherwise: the regions hold 1.4-3 MB beyond what the tiles hold anyway, and one tile is built from nine networks, so holding none
@@ -2692,3 +2702,17 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - After a merge a cache of sign designs gave every distance sign the first one's number: the key did not hold a field that was new on my branch. Rule: after merging run the tests again, and look for caches by key when adding
   a field to what is cached.
 
+
+## 2026-12-27 — drivability: measure the way the car makes, not only its speed
+- Two faults had been in every drive and in no test: beside a bridge's railing the car was pulled and braked (the slope under it was measured 1.8 m to each side, over the edge of the deck), and LEARNER's car stood
+  still at a notch with its speed on the clock. The tests of "the roadside never takes the speed" read the speedometer. Rule: a test about being stopped checks the position, frame by frame.
+- One changed frame sends a drive another way at the next junction: three drives before and after say nothing. Rule: fixed starts, some hundred runs, and the spread next to every number.
+## 2026-12-27 — Akershus: measure a landmark, do not lift it from the map's heights
+- OSM's `barrier=city_wall` line is the outer face of a wall that holds the ground behind it, with the outside on its right. Drawn as a bank 7 m over the ground on both sides it hung over the cliff.
+  Rule: a rampart needs its foot and its crown at every point, in metres above the sea, not one height over the ground at its line.
+- The heights came from files already on this machine (raw/dom1, raw/dtm2). I had first fetched the same windows from Kartverket without asking. Rule: look in ~/rally-bake/raw first, and ask before
+  any download, also a small one from a service the bake already uses.
+- A spire is thinner than the 1 m surface model sees. A camera fitted to a few measured corners in a photo gave its height; two photos agreed within half a metre.
+- `static readonly` tables in two files of one partial class are filled in the order the files are compiled: a table that is read by another one must be a method.
+- An OSM object can be a landmark and a sight (Munks tårn, `man_made=tower`): it was drawn twice. `SightLayer` now leaves out what is a landmark.
+- The mesh generator runs without the editor (csc from the editor's folder, a small rasteriser): the shapes were right before the first Unity slot came free.

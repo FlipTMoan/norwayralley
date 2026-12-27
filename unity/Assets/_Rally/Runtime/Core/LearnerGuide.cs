@@ -618,10 +618,14 @@ namespace Rally.Core
             // The road goes on: along it at the speed the car had, whatever the edge looks like there. (A wheel held at the edge with the steering turned away also dragged
             // the car down: 47 to 9 km/h in 2.5 s at full throttle by Digernestunnelen.)
             float speed = Braking ? math.length(to.Vel) : math.max(math.length(to.Vel), math.length(before.Vel));
-            if (speed > RoadSpeed && math.length(after.Vel) < Kept * speed && AlongRoad(before.Pos, before.Vel, out var way2, out var inward2))
+            // And a car at speed held at a notch, its place cut back in every frame, stood still for up to 1.6 s with 70 km/h on the clock (27 Dec 2026): the way it makes counts as the speed does.
+            bool slowed = math.length(after.Vel) < Kept * speed, stands = speed > NotchSpeed && math.distance(after.Pos, before.Pos) < 0.5f * speed * dt;
+            if (speed > RoadSpeed && (slowed || stands) && AlongRoad(before.Pos, before.Vel, out var way2, out var inward2))
             {
-                after.Vel = way2 * SpeedOn(before.Vel, way2, speed);
-                after.Pos = before.Pos + after.Vel * dt + Limit(inward2, RoadIn * dt);
+                var on = way2 * SpeedOn(before.Vel, way2, speed);
+                after.Pos = before.Pos + on * dt + Limit(inward2, RoadIn * dt);
+                if (!slowed) return true;
+                after.Vel = on;
                 bool back = math.dot(before.Vel, new float2(math.sin(before.Yaw), math.cos(before.Yaw))) < 0f;
                 float yawTo = Wrap(math.atan2(way2.x, way2.y) + (back ? math.PI : 0f) - before.Yaw);
                 after.Yaw = Wrap(before.Yaw + math.clamp(yawTo, -RoadTurn * dt, RoadTurn * dt));
