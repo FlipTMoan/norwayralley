@@ -21,6 +21,8 @@ namespace Rally.Core
         /// <summary>A bird's species (World/Birds/BirdSpecies), −1: another animal; and what its dress tells: 'm', 'f' or ' ' (not to be told).</summary>
         public int Bird;
         public char Sex;
+        /// <summary>A train: its line and next stop, shown longer, with a red cross.</summary>
+        public bool Train;
     }
 
     /// <summary>One click on the view: the layers offer their animals, the best one in sight is taken.</summary>
@@ -67,8 +69,8 @@ namespace Rally.Core
             return gap <= reach;
         }
 
-        public void Take(float score, string norwegian, string english, float3 at, Func<float3?> now, int bird = -1, char sex = ' ')
-            => found.Add(new AnimalFound { Norwegian = norwegian, English = english, At = at, Now = now, Score = score, Bird = bird, Sex = sex });
+        public void Take(float score, string norwegian, string english, float3 at, Func<float3?> now, int bird = -1, char sex = ' ', bool train = false)
+            => found.Add(new AnimalFound { Train = train, Norwegian = norwegian, English = english, At = at, Now = now, Score = score, Bird = bird, Sex = sex });
 
         /// <summary>The best animal that <paramref name="inSight"/> lets through (eye, animal); false: none.</summary>
         public bool Best(Func<float3, float3, bool> inSight, out AnimalFound best)

@@ -196,7 +196,7 @@ namespace Rally.Roads
         /// sides are cuts between two tiles, not kerbs (no shoulder, no kerb line). <paramref name="at"/>: the tile that owns it.
         /// </summary>
         static JPoly WriteArea(List<Strip> strips, List<(int s, int i)> segs, Paths64 shape, double2 o, System.Func<Utm33, float> ground, bool paved, int code,
-            Rect64? clip, double2 at, out string why, bool strip = false, Dictionary<long, List<(int s, int i)>> grid = null)
+            Rect64? clip, double2 at, out string why, bool strip = false, Dictionary<long, List<(int s, int i)>> grid = null, RailTracks.Bed rail = null)
         {
             why = null;
             var roads = new Paths64();
@@ -250,7 +250,7 @@ namespace Rally.Roads
             var near = grid ?? AreaSegGrid(strips, segs);
             int n = X.Count;
             var ys = new float[n];
-            for (int i = 0; i < n; i++) ys[i] = AreaSurfaceY(strips, near, new double2(X[i], Y[i]) + o, ground, strip);
+            for (int i = 0; i < n; i++) ys[i] = AreaSurfaceY(strips, near, new double2(X[i], Y[i]) + o, ground, strip, rail);
             var kerbEdges = new List<(double2 a, double2 b)>();
             var ringKerb = new List<bool[]>();
             foreach (var r in rings)
@@ -397,6 +397,8 @@ namespace Rally.Roads
             public long Id; public List<double2> Points; public float Width; public bool Paved; public int Code;
             /// <summary>0 a path, 1 a railway bed, 2 a tram track's bed (none where it runs in a street).</summary>
             public int Kind;
+            /// <summary>The timetable's trains run here: the bed lies at the table's height (<see cref="RailTracks"/>) and is drawn in a dense tile too.</summary>
+            public bool Trains;
         }
 
         /// <summary>Path widths (m): a gang- og sykkelvei (cycleway) 3 m, a designated footway or path 2.5 m; railway beds: standard gauge 3.4 m,
@@ -446,6 +448,11 @@ namespace Rally.Roads
                 foreach (var w in d.Rails)
                 {
                     if (w.Nodes == null || w.Nodes.Count < 2 || !Ground(w)) continue;
+                    if (RailTracks.Carries(w))
+                    {
+                        foreach (var part in RailTracks.OnGround(w)) if (part.Count > 1) list.Add(new LineArea { Id = w.Id, Points = part, Width = RailBedWidth, Paved = false, Code = RoadMarkings.PlainBit, Kind = 1, Trains = true });
+                        continue;
+                    }
                     var service = w.Tag("service");
                     if (service == "yard" || service == "siding" || service == "spur" || service == "crossover") continue;
                     var kind = w.Tag("railway");
@@ -518,7 +525,8 @@ namespace Rally.Roads
                     if (math.max(p0.x, p1.x) < lo.x - reach || math.min(p0.x, p1.x) > hi.x + reach || math.max(p0.y, p1.y) < lo.y - reach || math.min(p0.y, p1.y) > hi.y + reach) continue;
                     mySegs.Add((s, i));
                 }
-                var poly = WriteArea(strips, mySegs, shape, o, ground, !rails && la.Paved, la.Code, clip, at, out _, strip: true, grid: grid);
+                double2 lo0 = new double2(own.MinE, own.MinN), hi0 = new double2(own.MaxE, own.MaxN);
+                var poly = WriteArea(strips, mySegs, shape, o, ground, !rails && la.Paved, la.Code, clip, at, out _, strip: true, grid: grid, rail: la.Trains ? new RailTracks.Bed(la.Points, lo0, hi0) : null);
                 // Its outline is carved at its own width (owner 2026-12-18, option 1): the junction kerb's 8.75 m flat either side cut a
                 // shelf 20 m wide into the hill along every path on a slope (Bergen South: pit holes).
                 if (poly != null) { if (StripKerbOwnWidth) poly.KerbFlat = la.Width * 0.5f + StripKerbApron; polys.Add(poly); }
@@ -643,11 +651,12 @@ namespace Rally.Roads
         /// Continuous everywhere (every weight is), so the polygon has no step where the nearest road changes. A <paramref name="strip"/> (path,
         /// railway bed) is pulled only by roads it could reach from its own ground (<see cref="StripReachGrade"/>).
         /// </summary>
-        static float AreaSurfaceY(List<Strip> strips, Dictionary<long, List<(int s, int i)>> grid, double2 p, System.Func<Utm33, float> ground, bool strip = false)
+        static float AreaSurfaceY(List<Strip> strips, Dictionary<long, List<(int s, int i)>> grid, double2 p, System.Func<Utm33, float> ground, bool strip = false, RailTracks.Bed rail = null)
         {
             float top = RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, 1);
+            float bed = rail != null ? rail.Top(p) : float.NaN;   // a railway's even height, not the ground's
             double sum = 0, wsum = 0, wmax = 0;
-            double own = strip && StripReach ? SmoothGround(p, ground) + top : double.NaN;
+            double own = !strip || !StripReach ? double.NaN : !float.IsNaN(bed) ? bed : SmoothGround(p, ground) + top;
             float onY = 0; double onDepth = double.MaxValue;
             if (grid.TryGetValue(GridKey((int)math.floor(p.x / 16), (int)math.floor(p.y / 16)), out var l))
             {
@@ -681,12 +690,13 @@ namespace Rally.Roads
                 for (int k = 0; k < bestN; k++)
                 {
                     double w = 1 - Smoothstep01(bestE[k] / AreaBlend);
+                    if (rail != null && !float.IsNaN(bed) && !rail.AtCrossing(p)) break;   // a road beside a train's track, not across it
                     if (!double.IsNaN(own)) w *= math.saturate(1 - (math.abs(bestY[k] - own) - StripReachBase - StripReachGrade * bestE[k]) / StripReachRamp);
                     sum += w * bestY[k]; wsum += w; wmax = math.max(wmax, w);
                 }
             }
             if (wmax >= 1) return (float)(sum / wsum);
-            double g = SmoothGround(p, ground);
+            double g = !float.IsNaN(bed) ? bed - top : SmoothGround(p, ground);
             if (double.IsNaN(g)) { if (wsum > 0) return (float)(sum / wsum); g = 0; }   // no ground known here: the roads' heights alone
             double baseY = g + top;
             double rest = 1 - wmax;

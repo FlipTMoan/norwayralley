@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Rally.Core;
 using Rally.Net;
 using Rally.Track;
@@ -136,6 +137,9 @@ namespace Rally.Opponents
         }
         public const float MaxStep = 0.05f;
 
+        /// <summary>Closed level crossings on the stage now: the metre of the stop line and whether the barriers are going down already (the game fills it each frame).</summary>
+        public readonly List<(float s, bool down)> Stops = new List<(float, bool)>();
+
         public void Step(float dt, IGround ground, IRoute route, in RaceCar player, bool hasPlayer, Func<int, bool> physics, bool frozen)
         {
             int n = Cars.Length;
@@ -156,6 +160,7 @@ namespace Rally.Opponents
             for (int i = 0; i < n; i++)
                 if (!frozen) RaceTraffic.Decide(Cars[i], span, i, Character(i).Aggression,
                     new RaceTraffic.Rules { Skill = Skill, Player = hasPlayer ? n : -1, Learner = LearnerPlayer, Dt = dt });
+            if (!frozen) for (int i = 0; i < n; i++) foreach (var stop in Stops) RaceTraffic.StopAt(Cars[i], stop.s, stop.down);
             for (int i = 0; i < n; i++) Cars[i].Step(dt, ground, route, physics(i), frozen);
             if (frozen) return;
             Clock += dt;

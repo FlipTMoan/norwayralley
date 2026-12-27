@@ -24,6 +24,7 @@ namespace Rally.World
             if (speed < MinSpeed || math.distance(from, to) > MaxStep || math.all(from == to)) return null;
             foreach (var plant in plants)
             {
+                if (plant.Warning) continue;
                 if (last.TryGetValue(plant.Id, out var when) && t - when < Cooldown && t >= when) continue;
                 foreach (var line in plant.Lines)
                 {

@@ -242,15 +242,18 @@ namespace Rally.Gameplay
         {
             if (memLog && BrowserDom.UrlParams().Contains("memlog=gc")) { GcTick(); return; }
             if (!memLog || Time.unscaledTime < nextMemLog) return;
+            // &memlog=alloc: for five minutes, every 10 s, and a collection after each line, so the next one's "mono" is what is really held (the web collects between frames only).
+            bool alloc = BrowserDom.UrlParams().Contains("memlog=alloc"); float until = alloc ? 300f : 40f;
             // The first 40 s every 2 s with the managed bytes allocated per FrameProbe section (where the start's heap peak comes from).
-            if (Time.unscaledTime < 40f && FrameProbe.AllocBytes == null) { FrameProbe.AllocBytes = Profiler.GetMonoUsedSizeLong; if (!FrameProbe.Enabled) FrameProbe.Begin(); }
-            if (Time.unscaledTime >= 40f) FrameProbe.AllocBytes = null;
-            if (Time.unscaledTime < 40f)
+            if (Time.unscaledTime < until && FrameProbe.AllocBytes == null) { FrameProbe.AllocBytes = Profiler.GetMonoUsedSizeLong; if (!FrameProbe.Enabled) FrameProbe.Begin(); }
+            if (Time.unscaledTime >= until) FrameProbe.AllocBytes = null;
+            if (Time.unscaledTime < until)
             {
-                nextMemLog = Time.unscaledTime + 2f;
+                nextMemLog = Time.unscaledTime + (alloc ? 10f : 2f);
                 var secs = FrameProbe.Allocated.OrderByDescending(kv => kv.Value).Take(10).Select(kv => $"{kv.Key}:{kv.Value >> 20}MB");
                 RallyLog.Info($"mem2: t {Time.unscaledTime:0} native {Profiler.GetTotalAllocatedMemoryLong() >> 20}/{Profiler.GetTotalReservedMemoryLong() >> 20} top {WebHeap.UsedMB} mono {Profiler.GetMonoUsedSizeLong() >> 20}/{Profiler.GetMonoHeapSizeLong() >> 20} MB wasm {BrowserDom.HeapBytes() / 1048576:0} MB gc {System.GC.CollectionCount(0)} | {string.Join(" ", secs)}");
                 FrameProbe.Allocated.Clear();
+                if (alloc) System.GC.Collect();
                 return;
             }
             nextMemLog = Time.unscaledTime + 10f;

@@ -45,7 +45,7 @@ namespace Rally.Editor
         static bool raceSurvey;
         static double nextTrace, exhaustT0;
         static bool exhaust, mud, treeShots, damageShots; static bool houseShots;
-        static string lookSpots, poseSpec, carAtSpec; static bool natureShots;
+        static string lookSpots, poseSpec, carAtSpec; static bool natureShots, trainShots;
         static string[] blockedMirrors;
         static double blockUntil;
         static readonly Queue<string> mudRuns = new Queue<string>();
@@ -81,6 +81,7 @@ namespace Rally.Editor
             poseSpec = Arg(args, "-previewPoses");
             if (Arg(args, "-previewSize") is string size) { var wh = size.Split('x'); W = int.Parse(wh[0]); H = int.Parse(wh[1]); }
             natureShots = Array.IndexOf(args, "-previewViews") >= 0 || Array.IndexOf(args, "-previewSnaps") >= 0;   // Editor/PreviewNature.cs
+            trainShots = Array.IndexOf(args, "-previewTrains") >= 0 || Array.IndexOf(args, "-previewTrainSurvey") >= 0;   // PreviewTrains.cs
             worksShots = Array.IndexOf(args, "-previewWorks") >= 0;   // PreviewWorks.cs: the roadworks site of &works=N, surveyed and shot
             timesSpec = Arg(args, "-previewTimes");   // PreviewTime.cs
             roadLookSpec = Arg(args, "-previewRoadLook");   // PreviewRoadLook.cs
@@ -535,7 +536,7 @@ namespace Rally.Editor
             if (signalSurvey) { SignalAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // PreviewSignals.cs
             if (pairSurvey) { PairReport(); if (!profileSurvey && poseSpec == null) { Finish(0); return; } }   // PreviewPairs.cs
             if (tramRadius > 0) { TramAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { if (tramCrossSpec == null) Finish(0); return; } }   // PreviewTrams.cs
-            if (lookSpots != null || poseSpec != null || carAtSpec != null || ringSpec != null || natureShots) { if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); RingShots(rig); NatureShots(rig); return; }
+            if (lookSpots != null || poseSpec != null || carAtSpec != null || ringSpec != null || natureShots || trainShots) { if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); RingShots(rig); NatureShots(rig); TrainShots(rig); return; }
             if (seams) { SeamReport(); return; }
             if (continuity) { ContinuityReport(); return; }
             if (profileSurvey) { ProfileReport(); if (!tyreSurvey && !embankSurvey) return; }

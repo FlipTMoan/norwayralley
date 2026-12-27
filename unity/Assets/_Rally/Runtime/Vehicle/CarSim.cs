@@ -624,7 +624,7 @@ namespace Rally.Vehicle
                 {
                     // Over the stream governor's cap: eased down at GovernorDecel in all (drag and rolling count towards it; no braking jolt).
                     float over = math.abs(vF) - s.Governor;
-                    float topUp = math.max(0f, GovernorDecel * h - (math.abs(vGov) - math.abs(vF)));
+                    float topUp = math.max(0f, math.max(GovernorDecel, s.GovernorPull) * h - (math.abs(vGov) - math.abs(vF)));
                     if (over > 0f) vF -= Sign(vF) * math.min(over, topUp);
                 }
                 if (s.WaterDepth > 0f)

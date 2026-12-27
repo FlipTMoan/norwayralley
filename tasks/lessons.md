@@ -2624,3 +2624,16 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   "fixes" on top of it changed nothing for a player who starts with LEARNER on, which is everybody. The car stood at the same house corner in every test drive.
 - Rule: a new hook is wired in the one method that makes the object (`GuideCar`, called by `SpawnCar` and by the switch), and the game's own log says whether it works (`goes on 1/0/NOT WIRED`).
 - Rule: when a fix leaves a test drive's fault unchanged, first prove that the new code runs there, before improving it.
+
+## 2026-12-26 — trains by the timetable: a table that is right on paper still puts two trains in one place
+
+- Whole minutes, one median timetable per run and the shortest way over the tracks put 1,074 pairs of trains inside each other on a weekday. None of the unit tests saw it; a survey that asks "where is everything every
+  10 seconds" did. Rule: for anything that moves by a table, simulate the whole day and count overlaps before looking at pictures.
+- Causes, by size: both directions on one track of a double line (let the first routing vote which way each track runs, then route again), an express on the old line beside the new fast one (cost by speed, not length),
+  minutes (move whole trains, or hold one at the station before the single track).
+- A cell index that samples a segment every half cell misses the cells it only cuts a corner of: 1.4 km of track had no drawn track "beside" it. Sample finer than the smallest reach asked for, or walk the cells.
+- rasterio's `boundless=True` on a big VRT takes seconds per window; plain windows take milliseconds.
+- The barriers were down and LEARNER drove through them at 120 km/h (Hørsandvegen by Hamar, web build): NVDB has that crossing registered, so its plant was kept, and all 37 such plants
+  come without stop lines and without a red lamp. Vinstra, the test place, has none and worked. Rule: where registered data replaces ours, test one place of each kind, by driving there and not only with a picture.
+- A Dictionary of Lists as a spatial index took 2.9 MB for 50,000 points, sorted arrays 0.25 MB. Rule: measure the managed size of every table that stays for the whole visit.
+- A UI Toolkit Label with a child is not measured by its text (the red cross lay on the letters), and the web build's font has no en dash. Rule: look at every new label in the web build, not only in the editor.
