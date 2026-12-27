@@ -1192,7 +1192,7 @@ namespace Rally.Gameplay
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterials = new[] { TarmacMaterial, GravelMaterial };
             ribbons[key] = go;
-            foreach (var m in rails) AddToRibbon(go, "Tracks", m);
+            foreach (var m in rails) AddToRibbon(go, "Tracks", m, RailMaterial);
             AddToRibbon(go, "Kerbs", kerbs);
             tp = FrameProbe.Start();
             SetRoadside(key, go, lines, limits != null ? p => SignPlacement.KmhAt(limits, new Utm33(p.x, p.y)) : (Func<double2, int>)null);   // GameController.RoadsideWinter.cs: snow poles and banks
@@ -1205,22 +1205,22 @@ namespace Rally.Gameplay
         System.Collections.IEnumerator RailSteps(TileKey key, List<RoadWay> rails, List<Mesh> into)
         {
             if (rails == null || rails.Count == 0 || roads == null) yield break;
-            const double PerStep = 1200; var step = new List<RoadWay>(); double inStep = 0, all = 0; float metres = 0; bool first = true;
+            const double PerStep = 1200; var step = new List<RoadWay>(); double inStep = 0, all = 0; float metres = 0; bool first = true; int vertices = 0;
             foreach (var w in rails) if (RailMesh.Drawn(w)) all += RailMesh.MetresIn(w, key.Bounds);
             for (int i = 0; i <= rails.Count; i++)
             {
                 if (i < rails.Count) { double m = RailMesh.MetresIn(rails[i], key.Bounds); if (m > 0) { step.Add(rails[i]); inStep += m; } if (inStep < PerStep && i + 1 < rails.Count) continue; if (i + 1 < rails.Count) { Make(); yield return null; } }
                 else Make();
             }
-            RallyLog.Info(FormattableString.Invariant($"overlay: {key} tracks: {metres:0} m ({rails.Count} track ways)"));
+            RallyLog.Info(FormattableString.Invariant($"overlay: {key} tracks: {metres:0} m ({rails.Count} track ways), {vertices} vertices"));
 
             void Make()
             {
                 if (step.Count == 0 && !first) return;
                 if (step.Count == 0) step.Add(rails[0]);   // (a tunnel's mouth may stand where none of its track is drawn)
                 var mesh = RailMesh.Build(step, key.Origin, key.Bounds, (double2 p, out bool street) => RailMesh.SurfaceY(roads, p, out street), out float done,
-                    p => world.BaseHeightAt(new Utm33(p.x, p.y)), p => !roads.Nearest(new Utm33(p.x, p.y), 16, RoadLayer.Ground, out var q) || q.Distance > q.Half + 2.5, all, first);
-                if (mesh != null) into.Add(mesh);
+                    p => world.BaseHeightAt(new Utm33(p.x, p.y)), p => !roads.Nearest(new Utm33(p.x, p.y), 16, RoadLayer.Ground, out var q) || q.Distance > q.Half + 2.5, all, first, RailCurve.Of(rails));
+                if (mesh != null) { into.Add(mesh); vertices += mesh.vertexCount; }
                 metres += done; first = false; step.Clear(); inStep = 0;
             }
         }
@@ -1233,7 +1233,7 @@ namespace Rally.Gameplay
         }
 
         /// <summary>A mesh in the house material as a child of the tile's ribbon: shown, hidden and dropped with it.</summary>
-        void AddToRibbon(GameObject ribbon, string name, Mesh mesh)
+        void AddToRibbon(GameObject ribbon, string name, Mesh mesh, Material second = null)
         {
             if (mesh == null) return;
             if (!Application.isEditor) mesh.UploadMeshData(true);   // only drawn: no copy kept in the heap
@@ -1242,8 +1242,13 @@ namespace Rally.Gameplay
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = world.Style != null ? world.Style.BuildingMaterial : null;
+            if (second != null) mr.sharedMaterials = new[] { mr.sharedMaterial, second };
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = true;
         }
+
+        Material railMaterial;
+        /// <summary>The rails' own (Rally/Rail): over the road at any distance.</summary>
+        Material RailMaterial { get { if (railMaterial == null) { var sh = Resources.Load<Shader>("Rail/Rail"); if (sh != null) railMaterial = new Material(sh) { name = "Rail" }; } return railMaterial; } }
 
         /// <summary>A side arm's control from the stop (204) and give-way (202) plates standing up it (2–40 m from the node, within 12 m of its
         /// line); null when no plate says.</summary>

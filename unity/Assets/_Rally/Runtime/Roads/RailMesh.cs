@@ -5,6 +5,7 @@ using Rally.Geo;
 using Rally.World;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Rally.Roads
 {
@@ -13,8 +14,10 @@ namespace Rally.Roads
     /// rails as dark steel strips <see cref="Lift"/> over the car's ground; where a track lies on its bed (RibbonMesh.LinePoly: the railway's
     /// gravel strip, a tram's own right of way) the rails stand <see cref="RailTop"/> over it on sleepers every <see cref="SleeperStep"/>; at a
     /// level crossing the rails run on flush across the road surface, which goes on unbroken (the bed is cut away there). Heights from
-    /// <see cref="SurfaceY"/>: the graded ribbon, the junction polygon, the area or the bed, never the streamed fine terrain. One flat-shaded,
-    /// vertex-coloured mesh per tile (the house material, as the bridges), each tile drawing the stretches whose middle lies in its own bounds.
+    /// <see cref="SurfaceY"/>: the graded ribbon, the junction polygon, the area or the bed, never the streamed fine terrain. The rails follow <see cref="RailCurve"/>, round in a bend, as strips of
+    /// cross sections that share their vertices: many in a bend or on uneven ground, few on a straight. A tile's mesh has two parts: decks and mouths in the house material (as the bridges), and the
+    /// rails and sleepers in Rally/Rail, which draws them over the road at any distance (the ribbon's depth offset hid 3 cm high rails from some 30 m on; owner 2026-12-26). Each tile draws the
+    /// stretches whose middle lies in its own bounds.
     /// Bridges, tunnels, yards, sidings and spurs are left out (as their beds), but not of a track trains run on (<see cref="RailTracks"/>): its bridges get a deck,
     /// its tunnels a mouth, its sidings at a platform are drawn.
     /// </summary>
@@ -79,7 +82,7 @@ namespace Rally.Roads
         /// The tile's tracks (metres from <paramref name="origin"/>, heights absolute), or null when none lies on a drawn surface in
         /// <paramref name="own"/>. <paramref name="metres"/>: track drawn.
         /// </summary>
-        public static Mesh Build(List<RoadWay> rails, Utm33 origin, Bounds25833 own, SurfaceFn surfaceY, out float metres, Func<double2, float> ground = null, Func<double2, bool> clear = null, double? trackInTile = null, bool mouths = true)
+        public static Mesh Build(List<RoadWay> rails, Utm33 origin, Bounds25833 own, SurfaceFn surfaceY, out float metres, Func<double2, float> ground = null, Func<double2, bool> clear = null, double? trackInTile = null, bool mouths = true, RailCurve curve = null)
         {
             metres = 0;
             if (rails == null || rails.Count == 0) return null;
@@ -96,7 +99,7 @@ namespace Rally.Roads
                         if (RibbonMesh.Owns(own, (p0 + p1) * 0.5)) trackHere += math.distance(p0, p1);
                     }
             bool sleepers = trackHere <= SleeperMaxMetres;
-            var pts = new List<double2>();
+            var pts = new List<double2>(); curve ??= new RailCurve(rails); var steel = new Steel();
             bool trains = false;
             // the drawn surface, and on a train's bridge its deck
             float At(double2 p, out bool street)
@@ -113,62 +116,37 @@ namespace Rally.Roads
                 if (!trains && !Drawn(w)) continue;
                 float gauge = GaugeOf(w);
                 pts.Clear();
-                pts.Add(new double2(w.Nodes[0].E, w.Nodes[0].N));
-                for (int i = 0; i + 1 < w.Nodes.Count; i++)
+                var line = curve.Line(w); pts.Add(line[0]);
+                for (int i = 0; i + 1 < line.Count; i++)
                 {
-                    double2 a = new double2(w.Nodes[i].E, w.Nodes[i].N), c = new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N);
-                    int n = math.max(1, (int)math.ceil(math.distance(a, c) / Step));
-                    for (int k = 1; k <= n; k++) pts.Add(math.lerp(a, c, (double)k / n));
+                    int n = math.max(1, (int)math.ceil(math.distance(line[i], line[i + 1]) / Step));
+                    for (int k = 1; k <= n; k++) pts.Add(math.lerp(line[i], line[i + 1], (double)k / n));
                 }
                 if (trains && RailTracks.HasDeck(w)) Decks(b, o, own, pts, ground, clear);
-                float prevY = float.NaN; bool prevStreet = false;
-                double along = 0;   // metres along the drawn stretches (the sleepers keep their spacing)
+                // the stretches in this tile that lie on something drawn, each with the heights along it
+                float prevY = float.NaN; bool prevStreet = false; double along = 0; steel.Begin(pts, o, gauge);
                 for (int i = 0; i + 1 < pts.Count; i++)
                 {
-                    double2 a = pts[i], c = pts[i + 1], mid = (a + c) * 0.5;
-                    double len = math.distance(a, c);
+                    double2 a = pts[i], c = pts[i + 1]; double len = math.distance(a, c);
                     // Only this tile's stretches are sampled (a railway way runs on for kilometres through the neighbours' tiles).
-                    if (!RibbonMesh.Owns(own, mid)) { prevY = float.NaN; continue; }
+                    if (len < 1e-3 || !RibbonMesh.Owns(own, (a + c) * 0.5)) { prevY = float.NaN; steel.Cut(); continue; }
                     bool sa = prevStreet, sc;
                     float ya = float.IsNaN(prevY) ? At(a, out sa) : prevY, yc = At(c, out sc);
                     prevY = yc; prevStreet = sc;
-                    if (float.IsNaN(ya) || float.IsNaN(yc)) continue;
-                    double2 t = math.normalizesafe(c - a); if (math.lengthsq(t) < 0.5) continue;
-                    double2 n2 = new double2(-t.y, t.x);
+                    if (float.IsNaN(ya) || float.IsNaN(yc)) { steel.Cut(); continue; }
                     bool street = RibbonMesh.RoadWinsOverBeds ? sa || sc : sa && sc;   // the road wins: a step that reaches onto a street is flush on it
-                    for (int side = -1; side <= 1; side += 2)
-                    {
-                        if (street)
-                        {
-                            // In a street: grooved rails flush with the road (the flangeway faces the track's middle).
-                            Strip(b, a - o, c - o, n2, side * gauge * 0.5, side * (gauge * 0.5 - GrooveWidth), ya + Lift, yc + Lift, Groove);
-                            Strip(b, a - o, c - o, n2, side * gauge * 0.5, side * (gauge * 0.5 + HeadWidth), ya + Lift, yc + Lift, Head);
-                        }
-                        else
-                        {
-                            // On the bed: the head RailTop up, its outer side down to the sleepers.
-                            double inner = side * gauge * 0.5, outer = side * (gauge * 0.5 + HeadWidth);
-                            Strip(b, a - o, c - o, n2, inner, outer, ya + RailTop, yc + RailTop, Head);
-                            Wall(b, a - o, c - o, n2, outer, ya + SleeperLift, yc + SleeperLift, ya + RailTop, yc + RailTop, side, Side);
-                        }
-                    }
+                    steel.Add(i, ya, yc, street);
                     // Sleepers every SleeperStep (a band read as a pale slab with a dark core). Only where a bed is drawn, i.e. in tiles under
                     // RibbonMesh.MaxLineMetresPerTile of line: Oslo S's 32 km of track, a quad per sleeper, had been a million vertices.
                     if (!street && sleepers)
-                        for (double s = math.ceil(along / SleeperStep) * SleeperStep; s < along + len; s += SleeperStep)
-                        {
-                            double f = (s - along) / len;
-                            double2 sp = math.lerp(a, c, f) - o; float sy = math.lerp(ya, yc, (float)f) + SleeperLift;
-                            double half = gauge * 0.5 + SleeperOut, hw = SleeperWidth * 0.5;
-                            float3 P(double al, double ac) { var q = sp + t * al + n2 * ac; return new float3((float)q.x, sy, (float)q.y); }
-                            b.Quad(P(-hw, -half), P(hw, -half), P(hw, half), P(-hw, half), new float3(0, 1, 0), Sleeper);
-                        }
+                        for (double at = math.ceil(along / SleeperStep) * SleeperStep; at < along + len; at += SleeperStep) steel.Sleeper(a, c, ya, yc, (at - along) / len);
                     metres += (float)len;
                     along += len;
                 }
+                steel.Cut();
             }
             if (mouths) RailTracks.Mouths(b, o, own);
-            return b.V.Count == 0 ? null : BridgeMesh.ToMesh(b, null, "Tracks");
+            return b.V.Count == 0 && steel.V.Count == 0 ? null : steel.ToMesh(b);
         }
 
         /// <summary>The metres of a way's track in a box (segments by their middle).</summary>
@@ -198,19 +176,112 @@ namespace Rally.Roads
             }
         }
 
-        /// <summary>A flat strip between the offsets <paramref name="from"/> and <paramref name="to"/> along the normal, from a to c, facing up.</summary>
-        static void Strip(BridgeMesh.Buf b, double2 a, double2 c, double2 n, double from, double to, float ya, float yc, Color32 col)
+        /// <summary>
+        /// The rails of a tile, 24 bytes a vertex. Every vertex carries its place across its own rail (m, from the rail's middle), so that Rally/Rail can keep a rail as wide as a pixel far away.
+        /// </summary>
+        sealed class Steel
         {
-            float3 P(double2 p, double off, float y) { var q = p + n * off; return new float3((float)q.x, y, (float)q.y); }
-            b.Quad(P(a, from, ya), P(c, from, yc), P(c, to, yc), P(a, to, ya), new float3(0, 1, 0), col);
-        }
+            public struct Vertex { public float3 Pos; public uint Normal; public Color32 Color; public half2 Across; }
+            public readonly List<Vertex> V = new List<Vertex>(4096); readonly List<int> I = new List<int>(8192);
+            /// <summary>A straight piece at most this long (m); a point is left out when the piece passes it this near, to the side and in height (m).</summary>
+            const double Longest = 16, Aside = 0.01, Height = 0.008;
+            List<double2> pts; double2 o; float gauge; int first = -1, last; bool flush; readonly List<float> y = new List<float>();
 
-        /// <summary>An upright face at offset <paramref name="off"/> from y0 to y1, facing <paramref name="facing"/> × the normal.</summary>
-        static void Wall(BridgeMesh.Buf b, double2 a, double2 c, double2 n, double off, float ya0, float yc0, float ya1, float yc1, int facing, Color32 col)
-        {
-            var qa = a + n * off; var qc = c + n * off;
-            b.Quad(new float3((float)qa.x, ya0, (float)qa.y), new float3((float)qc.x, yc0, (float)qc.y), new float3((float)qc.x, yc1, (float)qc.y),
-                new float3((float)qa.x, ya1, (float)qa.y), new float3((float)(n.x * facing), 0, (float)(n.y * facing)), col);
+            public void Begin(List<double2> line, double2 origin, float width) { pts = line; o = origin; gauge = width; first = -1; }
+
+            /// <summary>One step of the line, from point i to the next, with its heights and whether it lies in a street.</summary>
+            public void Add(int i, float ya, float yc, bool street)
+            {
+                if (first >= 0 && (street != flush || last != i || math.abs(y[y.Count - 1] - ya) > 1e-4f)) Cut();
+                if (first < 0) { first = i; flush = street; y.Clear(); y.Add(ya); }
+                y.Add(yc); last = i + 1;
+            }
+
+            /// <summary>The stretch so far is made.</summary>
+            public void Cut()
+            {
+                if (first < 0) return;
+                int from = Section(first), at = first;
+                while (at < last)
+                {
+                    int to = at + 1; while (to < last && Fits(at, to + 1)) to++;
+                    int next = Section(to), n = 4;
+                    for (int rail = 0; rail < 2; rail++) for (int strip = 0; strip < 2; strip++)
+                    {
+                        int k = rail * n + strip * 2, a = from + k, b = a + 1, c = next + k + 1, d = next + k; bool turn = rail == 0;
+                        if (turn) { I.Add(a); I.Add(d); I.Add(c); I.Add(a); I.Add(c); I.Add(b); } else { I.Add(a); I.Add(b); I.Add(c); I.Add(a); I.Add(c); I.Add(d); }
+                    }
+                    from = next; at = to;
+                }
+                first = -1;
+            }
+
+            bool Fits(int a, int b)
+            {
+                double2 d = pts[b] - pts[a]; double len = math.length(d); if (len > Longest) return false; if (len < 1e-6) return true; d /= len; float ya = y[a - first], yb = y[b - first];
+                for (int k = a + 1; k < b; k++)
+                {
+                    var v = pts[k] - pts[a]; double s = math.dot(v, d); if (math.abs(v.x * d.y - v.y * d.x) > Aside || math.abs(y[k - first] - math.lerp(ya, yb, (float)(s / len))) > Height) return false;
+                }
+                return true;
+            }
+
+            /// <summary>The two rails' cross section at a point of the line, square to it (halfway between the directions before and after, also at a tile's edge). Returns its first vertex.</summary>
+            int Section(int i)
+            {
+                double2 into = i > 0 ? math.normalizesafe(pts[i] - pts[i - 1]) : 0, on = i + 1 < pts.Count ? math.normalizesafe(pts[i + 1] - pts[i]) : 0, t = math.normalizesafe(into + on, math.lengthsq(on) > 0.5 ? on : into);
+                double wide = math.lengthsq(into) > 0.5 && math.lengthsq(on) > 0.5 ? 1 / math.max(0.8, math.dot(t, on)) : 1; double2 n = new double2(-t.y, t.x) * wide, p = pts[i] - o; int k = V.Count; float h = y[i - first];
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    double inner = side * gauge * 0.5, outer = side * (gauge * 0.5 + HeadWidth);
+                    if (flush)
+                    {
+                        // In a street: grooved rails flush with the road (the flangeway faces the track's middle).
+                        double groove = side * (gauge * 0.5 - GrooveWidth), mid = (outer + groove) * 0.5;
+                        Put(p, n, outer, mid, h + Lift, 0, Head); Put(p, n, inner, mid, h + Lift, 0, Head); Put(p, n, inner, mid, h + Lift, 0, Groove); Put(p, n, groove, mid, h + Lift, 0, Groove);
+                    }
+                    else
+                    {
+                        // On the bed: the head RailTop up, its outer side down to the sleepers.
+                        double mid = (outer + inner) * 0.5;
+                        Put(p, n, outer, outer, h + SleeperLift, side, Side); Put(p, n, outer, outer, h + RailTop, side, Side); Put(p, n, outer, mid, h + RailTop, 0, Head); Put(p, n, inner, mid, h + RailTop, 0, Head);
+                    }
+                }
+                return k;
+            }
+
+            void Put(double2 p, double2 n, double off, double mid, float h, int facing, Color32 c)
+            {
+                var q = p + n * off; var a = n * (off - mid);
+                V.Add(new Vertex { Pos = new float3((float)q.x, h, (float)q.y), Normal = Pack(facing == 0 ? new float3(0, 1, 0) : new float3((float)n.x, 0, (float)n.y) * facing), Color = c, Across = new half2(new float2((float)a.x, (float)a.y)) });
+            }
+
+            public void Sleeper(double2 a, double2 c, float ya, float yc, double f)
+            {
+                double2 t = math.normalizesafe(c - a), n = new double2(-t.y, t.x), p = math.lerp(a, c, f) - o; float h = math.lerp(ya, yc, (float)f) + SleeperLift; double half = gauge * 0.5 + SleeperOut, hw = SleeperWidth * 0.5; int k = V.Count;
+                foreach (var (al, ac) in new[] { (-hw, -half), (-hw, half), (hw, half), (hw, -half) })
+                {
+                    var q = p + t * al + n * ac; V.Add(new Vertex { Pos = new float3((float)q.x, h, (float)q.y), Normal = Pack(new float3(0, 1, 0)), Color = RailMesh.Sleeper, Across = default });
+                }
+                I.Add(k); I.Add(k + 1); I.Add(k + 2); I.Add(k); I.Add(k + 2); I.Add(k + 3);
+            }
+
+            static uint Pack(float3 n) { int3 v = (int3)math.round(math.normalizesafe(n) * 127f); return (uint)(v.x & 255) | (uint)(v.y & 255) << 8 | (uint)(v.z & 255) << 16; }
+
+            /// <summary>One mesh: part 0 what stands (the house material), part 1 the rails and sleepers.</summary>
+            public Mesh ToMesh(BridgeMesh.Buf stands)
+            {
+                int nv = stands.V.Count + V.Count, ns = stands.I.Count; var data = Mesh.AllocateWritableMeshData(1); var md = data[0];
+                md.SetVertexBufferParams(nv, new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+                    new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 2));
+                var vb = md.GetVertexData<Vertex>(); for (int k = 0; k < stands.V.Count; k++) { var q = stands.V[k]; vb[k] = new Vertex { Pos = q.Pos, Normal = Pack(q.Normal), Color = q.Color }; }
+                for (int k = 0; k < V.Count; k++) vb[stands.V.Count + k] = V[k];
+                bool small = nv < 65536; md.SetIndexBufferParams(ns + I.Count, small ? IndexFormat.UInt16 : IndexFormat.UInt32);
+                if (small) { var ib = md.GetIndexData<ushort>(); for (int k = 0; k < ns; k++) ib[k] = (ushort)stands.I[k]; for (int k = 0; k < I.Count; k++) ib[ns + k] = (ushort)(stands.V.Count + I[k]); }
+                else { var ib = md.GetIndexData<uint>(); for (int k = 0; k < ns; k++) ib[k] = (uint)stands.I[k]; for (int k = 0; k < I.Count; k++) ib[ns + k] = (uint)(stands.V.Count + I[k]); }
+                md.subMeshCount = 2; md.SetSubMesh(0, new SubMeshDescriptor(0, ns), MeshUpdateFlags.DontRecalculateBounds); md.SetSubMesh(1, new SubMeshDescriptor(ns, I.Count), MeshUpdateFlags.DontRecalculateBounds);
+                var mesh = new Mesh { name = "Tracks" }; Mesh.ApplyAndDisposeWritableMeshData(data, mesh, MeshUpdateFlags.DontRecalculateBounds); mesh.RecalculateBounds(); return mesh;
+            }
         }
     }
 }

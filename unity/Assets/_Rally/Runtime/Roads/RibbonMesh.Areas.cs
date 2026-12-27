@@ -463,7 +463,7 @@ namespace Rally.Roads
                     var kind = w.Tag("railway");
                     bool tram = kind == "tram";
                     float width = tram ? TramBedWidth : kind == "narrow_gauge" ? NarrowBedWidth : RailBedWidth;
-                    list.Add(new LineArea { Id = w.Id, Points = Pts(w), Width = width, Paved = false, Code = RoadMarkings.PlainBit, Kind = tram ? 2 : 1 });
+                    list.Add(new LineArea { Id = w.Id, Points = tram ? RailCurve.Of(d.Rails).Line(w) : Pts(w), Width = width, Paved = false, Code = RoadMarkings.PlainBit, Kind = tram ? 2 : 1 });   // a tram's bed bends with its rails
                 }
             return list;
         }
