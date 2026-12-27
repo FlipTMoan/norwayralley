@@ -48,6 +48,26 @@ namespace Rally.Tests.World
             finally { grid.Dispose(); }
         }
 
+        /// <summary>What keeping the ground down beside every road (CarveSegment.Keeps) costs a town's coarse tile and a fine one: streets every 60 m, 5 m segments. Only measured, by hand.</summary>
+        [Test, Explicit]
+        public void Cost_OfKeepingTheGroundDown()
+        {
+            foreach (var kind in new[] { TileKind.Coarse, TileKind.Fine })
+            {
+                var atlas = new TileAtlas(TileScheduler.Samples, 1, 0, false); var tile = new TerrainTile(new TileKey(kind, 2, 3), atlas); int n = TileScheduler.Samples; float size = tile.Key.CellM * (n - 1); var dtm = new NativeArray<float>(n * n, Allocator.Temp); var list = new System.Collections.Generic.List<CarveSegment>();
+                for (int i = 0; i < dtm.Length; i++) dtm[i] = 100 + 30 * math.sin(i % n * 0.05f) + 20 * math.cos(i / n * 0.03f); tile.SetBase(dtm);
+                for (float x = 0; x < size; x += 60) for (float y = 0; y < size; y += 5) { float h = 100 + 5 * math.sin(x * 0.01f + y * 0.02f); foreach (bool turn in new[] { false, true }) list.Add(new CarveSegment { A = turn ? new float2(y, x) : new float2(x, y), B = turn ? new float2(y + 5, x) : new float2(x, y + 5), Ha = h, Hb = h, HalfWidth = 6, Shoulder = 3, CrossHalf = 6, Flags = RoadBody.Body }); }
+                var ms = new double[2]; var count = 0;
+                for (int round = 0; round < 12; round++)
+                    for (int on = 0; on < 2; on++)
+                    {
+                        var segs = new NativeArray<CarveSegment>(list.Count, Allocator.TempJob); for (int i = 0; i < segs.Length; i++) { var g = list[i]; if (on == 0) g.Flags |= CarveSegment.Yields; segs[i] = g; } count = segs.Length;
+                        var w = System.Diagnostics.Stopwatch.StartNew(); new CpuCarver().Carve(tile, segs, segs.Length); double t = w.Elapsed.TotalMilliseconds; segs.Dispose(); ms[on] = round == 0 ? t : math.min(ms[on], t);
+                    }
+                TestContext.WriteLine($"{kind} tile, {count} segments: {ms[0]:0.0} ms by the nearest line, {ms[1]:0.0} ms keeping the ground down"); dtm.Dispose(); tile.Dispose(); atlas.Dispose();
+            }
+        }
+
         [Test]
         public void CpuCarve_InBandsOfRows_IsIdenticalToOneJobOverAllSegments()
         {
