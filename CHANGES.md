@@ -4,7 +4,13 @@ _Updated 2026-12-27 (Unity: the Royal Palace and its square; the signs in tunnel
 
 ## 2026-12-27 — Unity: the Royal Palace and its square
 
-Not published yet.
+**Published 2026-12-27, evening**: the game (release `unity-web`, build 50446e5d), live 17:39 UTC, with all entries down to "a bridge no longer pulls the car into its railing"; the map data is unchanged (surfaces-data).
+Rollback: build c13e9f60. Also in it: roads under low bridges go down (places with less than 3 m of room: 6 in the country, 70 before), bus lanes keep their own width and the car stands on the topmost of two
+drawn roads (central Oslo, 3 x 3 km: 7,702 points sunk over 5 cm, 22,713 before; counted with paths and squares cut at junctions, which this build does not do, so some on them come back), map cells unpacked in small pieces (the game's heap in Oslo 277 MB at most, 322 before), petrol pumps upright, signs' letters clean on phones.
+Full suite on 677da7ad: 2,987 passed, 1 failed (a test out of date), 5 skipped; what changed after it tested by itself. Site 943 MB of 1,000.
+RAM of the whole browser at phone size, an empty one (280 MB) taken off: central Oslo about 1,270 MB, Fetsund about 940 (one run can be off by 40 to 60 MB); the goal of 1,000 is not reached in Oslo.
+Frame time against c13e9f60 (GTX 1060, 60 s): phone size 37.0 ms against 36.8, PC 66.0 and 68.9 against 69.7 and 70.5. Not tried on a real phone; WebGPU ran without errors but its picture cannot be seen on this PC.
+Known: LEARNER can still meet oncoming cars head on; paths and squares lie over junctions as before (`RibbonMesh.PathsLeaveRoadsWhole`); holes in the ground beside some tunnel mouths, as before.
 
 - **Slottet** had a blank white front. Now: the yellow storeys over a grey base, 21 bays of windows in three rows, the arches and six columns under the pediment, cornice, the flat roof behind its
   parapet, the flag. After dark some windows are lit.
@@ -13,8 +19,6 @@ Not published yet.
 - Heights: Kartverket (CC BY 4.0). Estimated: the number of windows on the ends, the court side and the wings; the flagpole's height.
 
 ## 2026-12-27 — Unity: Akershus castle and fortress as the real place
-
-Not published yet.
 
 - Owner: "Castle in oslo need to be more realistic". It was dark red walls without a window, between slabs of wall that hung over the cliff. tasks/plan_20261227_akershus.md.
 - **Ramparts** hold the ground behind them, high outside and level with the grass inside, in rough stone. Their foot and crown are measured at every corner. The gates are open where they were.
@@ -25,8 +29,6 @@ Not published yet.
 - Heights: Kartverket (CC BY 4.0). Estimated, for want of a photo: the windows on the castle's north, north-east and east walls.
 
 ## 2026-12-27 — Unity: the signs in tunnels can be seen
-
-Not published yet.
 
 - Owner: "In tunnels: add signs for emergency exit, fire hydrant etc that belong in tunnels", "Other signs in tunnels sos, telephone, speed limits, no passing should all be included in tunnels". The road register
   has 69,000 signs in tunnels and the game had put them there all along, 0.4 m behind the wall, where nobody could see them. They hang on the wall now, on both sides of it where two tunnels share one: across
@@ -43,16 +45,12 @@ Not published yet.
 
 ## 2026-12-27 — Unity: wind parks on the skyline, at their real size
 
-Not published yet.
-
 - Norway's wind parks are seen from far off: 30 km on a PC, 15 km on a phone, blades turning, red lights after dark. Until now a turbine stood only where the map was loaded, on a phone about
   1 km round the car, so parks were hardly ever seen (owner: "add wind-parks with windmills at the right places").
 - They were half as tall again as they should be: the map's height is the blade tip's, the game took it for the hub's. A 150 m turbine now reaches 150 m, not 232. The four without a height are small ones.
 - `World/Sights/WindParks.cs`, a table of 1,430 turbines (`bake/bake_wind.py`, OSM, 17 kB); at most 300 drawn (120 on phones), 36 corners each. `SightTests`.
 
 ## 2026-12-27 — Unity: Espa Bolleland, buns and all
-
-Not published yet.
 
 - Owner: "The famous [Espa] boller gas station and bun sales must be included. Look for images to get signs and color right". The St1 station at Espa by the E6 looks like itself: white shop with a red strip along the
   roof, BOLLELAND in fat red letters on yellow, the big board on the north wall, "24t" on the pump roof, yellow pumps, posters and bins, windows full of buns and a stand with trays of them. The signs are lit at night.
@@ -61,8 +59,6 @@ Not published yet.
 - From pictures (visitnorway.com, looked at 2026-12-27, not kept): the front and the 24t sign. Worked out from the ground's shape: the board's wall. Not known: where the price pylon stands. Tests: `EspaTests`.
 
 ## 2026-12-27 — Unity: petrol stations in their chain's colours, with their name on the shop
-
-Not published yet.
 
 - The pump roofs that are on the map were plain grey; only the ones the game makes itself had a coloured edge. Now 845 of Norway's 2,286 stations have the edge in their chain's colours on the real
   roof. A bus shelter, a car wash or a roof more than 30 m from the station gets nothing.
@@ -76,8 +72,6 @@ Not published yet.
 
 ## 2026-12-27 — Unity: LEARNER slows the car before sharp bends
 
-Not published yet.
-
 - Owner: "Yes slow cars in learner". With the gas held, LEARNER's car came to town corners, T-junctions and roundabouts at 140 to 200 km/h, and its roadside threw it round them, sideways or back the way it came.
   Now it eases off as late as is safe, only for what the tyres cannot hold, and gives full gas again straight after. Straights and gentle bends are as before; a driver who steers may take a bend faster.
 - With the steering let go the car follows the road's middle line round a bend in its own lane, instead of waiting for the edge, and moves in before the road narrows. On a route it takes the route's exit of a
@@ -85,8 +79,6 @@ Not published yet.
 - Help says so. `Core/LearnerBends`, unity/README.md. Over ten of the survey's places (gas held, 60 frames a second): slides 1.5 to 0.1 a km, speed lost at once 0.5 to 0.02, mean speed 126 to 111 km/h.
 
 ## 2026-12-27 — Unity: a bridge no longer pulls the car into its railing; LEARNER's car never stands still at speed
-
-Not published yet.
 
 - **Bridges, all cars, with and without LEARNER**: nearer than 1.8 m to the deck's side (the right-hand lane of most bridges) the car took the drop to the river for a steep hillside. It was pulled to
   the railing and braked, all the time it was there; without a railing it was off the deck in three seconds. Now it rolls as in the middle of the road. Hillsides beside a road are as before
