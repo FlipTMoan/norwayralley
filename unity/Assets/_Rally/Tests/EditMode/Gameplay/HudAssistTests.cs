@@ -41,6 +41,21 @@ namespace Rally.Tests.Edit.Gameplay
             Assert.AreEqual(30, SpeedLimitRule.KmhAt(limits, p, double2.zero), "no heading: plain nearest");
         }
 
+        /// <summary>Tåsentunnelen, 2026-12-27: a tunnel (70, on the register's own line) under a street (40) that runs along it, OSM's tube 3 m nearer the street's line; the road goes on outside.</summary>
+        [Test]
+        public void ATunnelAndTheStreetAboveKeepTheirOwnLimits()
+        {
+            var raw = new List<SpeedLimitSegment> { Line(70, (0, 0), (1000, 0)), Line(40, (300, 5), (700, 5)) };
+            var run = new NvdbTubeRun { Id = 1, Points = new List<double3> { new double3(200, 0, 0), new double3(800, 0, 0) } };
+            var limits = TubeLimits.Mark(raw, new List<NvdbTubeRun> { run });
+            Assert.AreEqual(4, limits.Count, "cut at both mouths"); Assert.AreEqual(1, limits.FindAll(l => l.Tube).Count); Assert.AreEqual(2, raw.Count);
+            var east = new double2(1, 0); int At(double e, double n, bool? tube) => SpeedLimitRule.KmhAt(limits, new Utm33(e, n), east, tube: tube);
+            Assert.AreEqual(40, SpeedLimitRule.KmhAt(raw, new Utm33(500, 3), east), "without the levels: the street's");
+            Assert.AreEqual(70, At(500, 3, true), "in the tunnel"); Assert.AreEqual(40, At(500, 2, false), "on the street above, nearer the tunnel's line");
+            Assert.AreEqual(70, At(500, -30, true), "OSM's tube 30 m beside the real one"); Assert.AreEqual(70, At(100, 0, false)); Assert.AreEqual(70, At(190, 0, true), "OSM's mouth further out");
+            Assert.AreEqual(70, At(210, 0, false), "or further in"); Assert.AreEqual(4, TubeLimits.Mark(limits, new List<NvdbTubeRun> { run }).Count, "marking again changes nothing");
+        }
+
         [Test]
         public void ShownLimitIsCalm()
         {

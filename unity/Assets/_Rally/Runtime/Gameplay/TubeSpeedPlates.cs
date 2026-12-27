@@ -22,7 +22,7 @@ namespace Rally.Gameplay
         public static int LimitPast(IReadOnlyList<SpeedLimitSegment> limits, SignPost at, double2 face, double wall)
         {
             var on = new double2(at.Position.E, at.Position.N) - at.Wall * wall - face * Ahead;
-            return SpeedLimitRule.KmhAt(limits, new Utm33(on.x, on.y), -face);
+            return SpeedLimitRule.KmhAt(limits, new Utm33(on.x, on.y), -face, tube: true);
         }
 
         /// <summary>

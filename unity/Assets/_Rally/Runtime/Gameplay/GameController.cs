@@ -856,6 +856,7 @@ namespace Rally.Gameplay
             var plates = new List<SignPlate>(set.Plates);
             var made = SignPlacement.SpeedChangePlates(set.SpeedLimits, set.Plates, key.Bounds);
             plates.AddRange(made);
+            if (overlays.TryGetValue(key, out var lines) && lines.Roads?.TaggedFrom != null) set.SpeedLimits = TubeLimits.Mark(set.SpeedLimits, lines.Roads.TaggedFrom);
             yield return null;
             // The zone speed only for the zone plates (366 / 368) that use it: asked for every plate it scanned every speed-limit point of the
             // tile per plate, 0.4–0.7 s in one frame for a town tile (2026-11-28 stream survey).
