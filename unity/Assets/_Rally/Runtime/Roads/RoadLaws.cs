@@ -13,7 +13,7 @@ namespace Rally.Roads
     /// </summary>
     public static class RoadLaws
     {
-        public enum Law { Slope, Break, Step, Twin, OnePlane, Level, Clearance }
+        public enum Law { Slope, Break, Step, Twin, OnePlane, Level, Clearance, Abreast }
         /// <summary>E and national roads (motorway, trunk), county roads (primary, secondary), municipal ones, private ones (service, track), slip roads.</summary>
         public enum Rank { Main, County, Local, Private, Ramp }
         public enum Place { Plain, Joint, Bridge, Tunnel }
@@ -36,7 +36,7 @@ namespace Rally.Roads
         /// <summary>The most the slope may change from one window to the next.</summary>
         public static double MaxBreak(Rank r) => r == Rank.Main ? 0.08 : r == Rank.County ? 0.10 : 0.12;
         /// <summary>A height that jumps at a joint (m); two carriageways' slopes apart (m a metre); the height between the lanes of one bridge or tube (m); cross slope; the room over a road under a deck (m).</summary>
-        public const double MaxStep = 0.1, TwinSlope = 0.02, PlaneGap = 0.3, MaxCross = 0.08, Room = 4.7;
+        public const double MaxStep = 0.1, TwinSlope = 0.02, PlaneGap = 0.3, MaxCross = 0.08, Room = 4.7, MaxAbreast = 0.2;
         /// <summary>Twin carriageways lie at most this far apart (m, centre lines); on one bridge or in one tube at most <see cref="OneDeck"/>.</summary>
         const double TwinReach = 25, OneDeck = 14;
 
@@ -135,7 +135,7 @@ namespace Rally.Roads
                     int worst = -1; for (int i = 0; i < p.Bank.Length; i++) if (math.abs(p.Bank[i]) > MaxCross && (worst < 0 || math.abs(p.Bank[i]) > math.abs(p.Bank[worst]))) worst = i;
                     if (worst >= 0) faults.Add(new Fault { Law = Law.Level, Rank = RankOf(p.Raw.Tags), Place = PlaceOf(p, worst), Way = p.Way, At = p.Points[worst], Value = math.abs(p.Bank[worst]), Limit = MaxCross });
                 }
-            Beside(lines, faults); Under(pieces, faults);
+            Beside(lines, faults); Under(pieces, faults); Abreast(pieces, faults);
             return faults;
         }
 
@@ -220,6 +220,43 @@ namespace Rally.Roads
                     bool one = a.gap < OneDeck && l.Bridge[i] && l.Bridge[j]; plane.Feed(l, Law.OnePlane, one ? math.abs(h0) : 0, PlaneGap, s, s + Window, 5, faults);
                 }
                 twin.Close(l, Law.Twin, TwinSlope, faults); plane.Close(l, Law.OnePlane, PlaneGap, faults);
+            }
+        }
+
+        /// <summary>
+        /// Two roads whose carriageways overlap and that go the same way (or opposite) are one surface: <see cref="MaxAbreast"/> at most between them (owner, Oslo 2026-12-27: the car sank up to 1.5 m into the upper one). Over
+        /// <see cref="RoadConstants.PassOver"/> one passes over the other. Counted once per stretch, for the lesser road.
+        /// </summary>
+        static void Abreast(IReadOnlyList<NetPiece> pieces, List<Fault> faults)
+        {
+            const double cell = 32; var near = new Dictionary<(int, int), List<(int p, int k)>>();
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                var p = pieces[i]; if (p.Tunnel != TunnelKind.None || p.Heights == null) continue;
+                for (int k = 0; k + 1 < p.Points.Count; k++)
+                {
+                    double2 lo = math.min(p.Points[k], p.Points[k + 1]) - 12, hi = math.max(p.Points[k], p.Points[k + 1]) + 12;
+                    for (int x = (int)math.floor(lo.x / cell); x <= (int)math.floor(hi.x / cell); x++) for (int y = (int)math.floor(lo.y / cell); y <= (int)math.floor(hi.y / cell); y++) { if (!near.TryGetValue((x, y), out var l)) near[(x, y)] = l = new List<(int, int)>(); l.Add((i, k)); }
+                }
+            }
+            foreach (var p in pieces)
+            {
+                if (p.Tunnel != TunnelKind.None || p.Heights == null) continue; int n = p.Points.Count; Fault worst = default; double since = 0;
+                void Close(double s) { if (worst.Value > 0) { worst.Length = math.max(5, s - since); faults.Add(worst); } worst = default; }
+                for (int i = 0; i < n; i++)
+                {
+                    double off = 0; NetPiece by = null; var at = p.Points[i]; var dir = math.normalizesafe(p.Points[math.min(n - 1, i + 1)] - p.Points[math.max(0, i - 1)]);
+                    if (near.TryGetValue(((int)math.floor(at.x / cell), (int)math.floor(at.y / cell)), out var l))
+                        foreach (var (qi, k) in l)
+                        {
+                            var q = pieces[qi]; if (!RoadNetwork.Abreast(p, at, dir, q, k, out double t, out _)) continue;
+                            double d = math.abs(p.Heights[i] - math.lerp(q.Heights[k], q.Heights[k + 1], t)); if (d > off && d < RoadConstants.PassOver) { off = d; by = q; }
+                        }
+                    if (off <= MaxAbreast) { Close(p.S[i]); continue; }
+                    if (worst.Value <= 0) since = p.S[i];
+                    if (off > worst.Value) worst = new Fault { Law = Law.Abreast, Rank = RankOf(p.Raw.Tags), Place = PlaceOf(p, i) == Place.Bridge || by.Bridge != null && by.Bridge[0] ? Place.Bridge : Place.Plain, Way = p.Way, Other = by.Way, At = at, Value = off, Limit = MaxAbreast, Ground = double.NaN };
+                }
+                Close(p.S[n - 1]);
             }
         }
 

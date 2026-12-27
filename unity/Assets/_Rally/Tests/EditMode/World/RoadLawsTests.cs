@@ -84,6 +84,24 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void RoadsSideBySide_ThatOverlap_AreOneSurface()
+        {
+NetPiece P(long way, byte cls, double y, double h, double slant) { var p = Road(way, "service", 0, 100, _ => h, y); p.Class = cls; if (slant != 0) for (int i = 0; i < p.Points.Count; i++) p.Points[i] += new double2(0, slant * (i / (p.Points.Count - 1.0) - 0.5)); return p; }
+            List<RoadLaws.Fault> Of(params NetPiece[] p) => RoadLaws.Check(p).FindAll(f => f.Law == RoadLaws.Law.Abreast);
+            var one = Of(P(1, 2, 0, 100, 0), P(2, 7, 4, 101.1, 0)); Assert.AreEqual(1, one.Count, "a bus lane 1.1 m over the street it runs on (Henrik Ibsens gate)"); Assert.AreEqual(2, one[0].Way, "the lesser road's"); Assert.AreEqual(1.1, one[0].Value, 1e-6);
+            Assert.IsEmpty(Of(P(1, 2, 0, 100, 0), P(2, 7, 4, 100.15, 0)), "even enough"); Assert.IsEmpty(Of(P(1, 2, 0, 100, 0), P(2, 7, 9, 101.1, 0)), "beside each other with a verge or a wall between");
+            Assert.IsEmpty(Of(P(1, 2, 0, 100, 0), P(2, 7, 4, 106, 0)), "one passes over the other"); Assert.IsEmpty(Of(P(1, 2, 0, 100, 0), P(2, 7, 0, 101.1, 160)), "they cross");
+        }
+
+        [Test]
+        public void ASlipRoad_YieldsToItsMainRoad_ThoughItIsLonger()
+        {
+            var main = Road(1, "trunk", 0, 100, _ => 10); var slip = Road(2, "trunk_link", 0, 130, _ => 12); main.Class = slip.Class = 1; main.RawLength = 100; slip.RawLength = 130;
+            Assert.IsTrue(RoadNetwork.Leads(main, slip)); Assert.IsFalse(RoadNetwork.Leads(slip, main));
+            var deck = Road(3, "trunk_link", 0, 50, _ => 12, 0, true); deck.Class = 1; Assert.IsTrue(RoadNetwork.Leads(deck, main), "a bridge cannot move");
+        }
+
+        [Test]
         public void Ranks_ByTheMapsClasses()
         {
             RoadLaws.Rank R(string h) => RoadLaws.RankOf(new Dictionary<string, string> { ["highway"] = h });

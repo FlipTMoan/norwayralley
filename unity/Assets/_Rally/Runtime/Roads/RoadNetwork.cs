@@ -993,6 +993,7 @@ namespace Rally.Roads
                 }
                 if (Over()) { Mark(); yield return null; sw.Restart(); }
             }
+            if (TieAbreast) net.DecksAligned = AlignDecks(net, fixedH, along);
             Phase(2);
             // ---- The fit: variables (one per shared node), data, sequences, fixed values, ties.
             var fit = new NetworkFit();
@@ -1060,7 +1061,8 @@ namespace Rally.Roads
             var index = new SegIndex(net.Pieces);
             for (int pi = 0; pi < net.Pieces.Count; pi++) { index.AddPiece(pi); if ((pi & 63) == 63 && Over()) { Mark(); yield return null; sw.Restart(); } }
             var candidates = new List<(int s, int a, int b, double t)>();
-            for (var ties = TieCandidates(net, index, vars, along, fixedH, candidates, Over); ties.MoveNext();) { Mark(); yield return null; sw.Restart(); }
+            var beside = new List<(int piece, int by, int s, int a, int b, double t, double w)>();
+            for (var ties = TieCandidates(net, index, vars, along, fixedH, candidates, beside, Over); ties.MoveNext();) { Mark(); yield return null; sw.Restart(); }
             var pairs = new List<(int s, int a, int b, double t, double allow)>();
             for (var pr = PairCandidates(net, index, vars, fixedH, pairs, Over); pr.MoveNext();) { Mark(); yield return null; sw.Restart(); }
             Phase(4);
@@ -1079,6 +1081,40 @@ namespace Rally.Roads
             var xp = PairedHeights(x1, pairs);   // the first fit with paired carriageways on one cross section: what the ties below lean on
             int tied = 0;
             NetworkFit fit2 = null;
+            // Roads side by side whose carriageways overlap are one surface: they settle on one height (Settle), then all that leans on them leans on that.
+            if (TieAbreast && beside.Count > 0)
+            {
+                var before = xp; xp = (double[])xp.Clone(); var met = Settle(xp, before, beside, pairs, fit); var roads = new Joined(net, vars, along, xp.Length);
+                // From where the roads part the change fades along them at AbreastRamp: it did end there, and the road had a kink. Not past a fixed height.
+                var left = new Dictionary<int, double>(); var queue = new SortedSet<(double d, int v)>();
+                foreach (int v in met) { double d = xp[v] - before[v]; if (math.abs(d) >= 0.05) { left[v] = d; queue.Add((-math.abs(d), v)); } }
+                while (queue.Count > 0)
+                {
+                    var (_, v) = queue.Min; queue.Remove(queue.Min); double d = left[v];
+                    for (int e = roads.Head[v]; e >= 0; e = roads.Next[e])
+                    {
+                        int u = roads.To[e]; double rest = math.abs(d) - AbreastRamp * roads.Len[e]; if (rest < 0.02 || met.Contains(u) || fit.IsFixed(u) || roads.Held.Contains(u)) continue;
+                        if (left.TryGetValue(u, out double had)) { if (math.abs(had) >= rest) continue; queue.Remove((-math.abs(had), u)); }
+                        left[u] = math.sign(d) * rest; queue.Add((-rest, u));
+                    }
+                }
+                var moved = new List<int>(met); foreach (int v in left.Keys) if (!met.Contains(v)) { xp[v] += left[v]; moved.Add(v); }
+                // Where one of two paired carriageways climbs out like that, the other goes with it.
+                if (left.Count > 0)
+                    for (int round = 0; round < 20; round++)
+                        foreach (var (c, a, b, t, allow) in pairs)
+                        {
+                            double other = math.lerp(xp[a], xp[b], t), off = xp[c] - PairTarget(xp[c], other, allow); if (math.abs(off) < 5e-3) continue;
+                            bool fc = met.Contains(c) || fit.IsFixed(c), fa = met.Contains(a) || fit.IsFixed(a), fb = met.Contains(b) || fit.IsFixed(b); if (!fc) xp[c] -= off; if (!fa) xp[a] += off * (fc ? 1 : 0.5); if (!fb) xp[b] += off * (fc ? 1 : 0.5);
+                        }
+                moved.Sort();
+                foreach (int v in moved)
+                {
+                    if (fit.IsFixed(v)) continue;
+                    if (fit2 == null) { fit2 = new NetworkFit(); for (var fill = Fill(fit2); fill.MoveNext();) { Mark(); yield return null; sw.Restart(); } }
+                    fit2.AddData(v, xp[v], met.Contains(v) ? TieWeight : RampWeight); net.Abreasts++;
+                }
+            }
             foreach (var c in candidates)
             {
                 if (math.abs(xp[c.s] - math.lerp(xp[c.a], xp[c.b], c.t)) >= (looseEnds.Contains(c.s) ? TieEndStep : TieMaxStep)) continue;
@@ -1860,15 +1896,7 @@ namespace Rally.Roads
                 }
             }
             if (digs.Count == 0) return list;
-            // The roads as they hang together: every variable's neighbours along its pieces (no tubes, no decks).
-            int nv = x.Length; var head = new int[nv]; Array.Fill(head, -1); var next = new List<int>(); var to = new List<int>(); var len = new List<double>();
-            void Link(int a, int b, double l) { to.Add(b); len.Add(l); next.Add(head[a]); head[a] = to.Count - 1; }
-            var held = new HashSet<int>();   // what decks and tubes hold
-            for (int pi = 0; pi < net.Pieces.Count; pi++)
-            {
-                var v = vars[pi]; bool own = net.Pieces[pi].Tunnel != TunnelKind.None || Deck(net.Pieces[pi]);
-                for (int i = 0; i < v.Length; i++) { if (own) { held.Add(v[i]); continue; } if (i > 0 && v[i] != v[i - 1]) { double l = along[pi][i] - along[pi][i - 1]; Link(v[i], v[i - 1], l); Link(v[i - 1], v[i], l); } }
-            }
+            var roads = new Joined(net, vars, along, x.Length); var held = roads.Held;
             var drop = new Dictionary<int, (double d, bool under)>(); var queue = new SortedSet<(double d, int v)>();
             foreach (var (under, most, must) in digs)
             {
@@ -1877,7 +1905,7 @@ namespace Rally.Roads
                 while (queue.Count > 0)
                 {
                     var (d, v) = queue.Min; queue.Remove(queue.Min); if (fit.IsFixed(v) || held.Contains(v)) { room = math.min(room, d); continue; }
-                    for (int e = head[v]; e >= 0; e = next[e]) { double n = d + len[e]; if (n >= run || dist.TryGetValue(to[e], out double o) && o <= n) continue; if (dist.ContainsKey(to[e])) queue.Remove((dist[to[e]], to[e])); dist[to[e]] = n; queue.Add((n, to[e])); }
+                    for (int e = roads.Head[v]; e >= 0; e = roads.Next[e]) { int u = roads.To[e]; double n = d + roads.Len[e]; if (n >= run || dist.TryGetValue(u, out double o) && o <= n) continue; if (dist.ContainsKey(u)) queue.Remove((dist[u], u)); dist[u] = n; queue.Add((n, u)); }
                 }
                 double dig = math.max(math.min(most, room * 0.02), math.min(must, room * 0.1)); if (dig < 0.05) continue; run = math.min(room, math.max(30, dig * DigRun));
                 foreach (var kv in dist)
@@ -1888,6 +1916,21 @@ namespace Rally.Roads
             }
             foreach (var kv in drop) list.Add((kv.Key, x[kv.Key] - kv.Value.d, kv.Value.under ? DigWeight : RampWeight));
             list.Sort((p, q) => p.Item1.CompareTo(q.Item1)); return list;
+        }
+
+        /// <summary>The roads as they hang together: every variable's neighbours along the pieces (no tubes, no decks; what those hold is <see cref="Held"/>).</summary>
+        sealed class Joined
+        {
+            public readonly int[] Head; public readonly List<int> Next = new List<int>(), To = new List<int>(); public readonly List<double> Len = new List<double>(); public readonly HashSet<int> Held = new HashSet<int>();
+            public Joined(RoadNetwork net, List<int[]> vars, List<double[]> along, int count)
+            {
+                Head = new int[count]; Array.Fill(Head, -1); void Link(int a, int b, double l) { To.Add(b); Len.Add(l); Next.Add(Head[a]); Head[a] = To.Count - 1; }
+                for (int pi = 0; pi < net.Pieces.Count; pi++)
+                {
+                    var v = vars[pi]; var p = net.Pieces[pi]; bool own = p.Tunnel != TunnelKind.None || Bridges.IsBridgeTag(p.Raw.Tags);
+                    for (int i = 0; i < v.Length; i++) { if (own) { Held.Add(v[i]); continue; } if (i > 0 && v[i] != v[i - 1]) { double l = along[pi][i] - along[pi][i - 1]; Link(v[i], v[i - 1], l); Link(v[i - 1], v[i], l); } }
+                }
+            }
         }
 
         /// <summary>Metres from a way's first node to a point on one of its segments.</summary>
@@ -1976,9 +2019,9 @@ namespace Rally.Roads
         /// its own way's end (a side road ending on a road without a shared node). Ground roads only (decks and tubes meet roads at
         /// shared nodes, which are one variable).
         /// </summary>
-        static IEnumerator TieCandidates(RoadNetwork net, SegIndex index, List<int[]> vars, List<double[]> along, List<double[]> fixedH, List<(int s, int a, int b, double t)> output, Func<bool> over)
+        static IEnumerator TieCandidates(RoadNetwork net, SegIndex index, List<int[]> vars, List<double[]> along, List<double[]> fixedH, List<(int s, int a, int b, double t)> output, List<(int piece, int by, int s, int a, int b, double t, double w)> beside, Func<bool> over)
         {
-            var near = new List<(int piece, int k)>(256);
+            var near = new List<(int piece, int k)>(256); var sides = new List<(int q, int k, double t, double o)>();
             var shared = new List<Dictionary<int, double>>(net.Pieces.Count);
             for (int pi = 0; pi < net.Pieces.Count; pi++)
             {
@@ -1999,10 +2042,11 @@ namespace Rally.Roads
                     if (pc.Bridge[i] || !double.IsNaN(fixedH[pi][i])) continue;
                     var p = pc.Points[i];
                     int bestQ = -1, bestK = 0; double bestScore = double.PositiveInfinity, bestT = 0;
-                    index.Near(p, reach, near);
+                    index.Near(p, reach + pc.Spec.Half, near); sides.Clear(); var dir = math.normalizesafe(pc.Points[math.min(n - 1, i + 1)] - pc.Points[math.max(0, i - 1)]);
                     foreach (var (qi, k) in near)
                     {
                         var q = net.Pieces[qi];
+                        if (Abreast(pc, p, dir, q, k, out double at, out double overlap)) { int o = sides.FindIndex(x => x.q == qi); if (o < 0) sides.Add((qi, k, at, overlap)); else if (overlap > sides[o].o) sides[o] = (qi, k, at, overlap); }
                         // Only onto a road that outranks this one (as the old conform): ties both ways between two roads side by side
                         // projected onto each other at offset places and held both flat (a pair of roads 10 m off the ground).
                         if (q.Way == pc.Way || Layered(q, k) || !Outranks(q, pc)) continue;
@@ -2019,6 +2063,8 @@ namespace Rally.Roads
                         double score = dist - flat;
                         if (score < bestScore) { bestScore = score; bestQ = qi; bestK = k; bestT = t; }
                     }
+                    if (sides.Count > 1) sides.Sort((x, y) => Leads(net.Pieces[x.q], net.Pieces[y.q]) ? -1 : Leads(net.Pieces[y.q], net.Pieces[x.q]) ? 1 : x.q.CompareTo(y.q));   // the leading one first
+                    foreach (var (sq, sk, st, so) in sides) if (vars[pi][i] != vars[sq][sk] && vars[pi][i] != vars[sq][sk + 1]) beside.Add((pi, sq, vars[pi][i], vars[sq][sk], vars[sq][sk + 1], st, math.saturate(so)));
                     if (bestQ < 0) continue;
                     var qv = vars[bestQ]; int va = qv[bestK], vb = qv[bestK + 1], vs = vars[pi][i];
                     if (vs == va || vs == vb) continue;
@@ -2038,6 +2084,122 @@ namespace Rally.Roads
         const double CoverStep = 0.3;
         /// <summary>A point this close to the square end of another way's ribbon (along it) is not under that ribbon.</summary>
         const double EndMargin = 0.5;
+
+        const double DeckGap = 1.5, DeckMost = 4;
+        /// <summary>Bridge samples moved to the bridge they merge with.</summary>
+        public int DecksAligned;
+
+        /// <summary>
+        /// Two bridges whose carriageways overlap side by side (a slip road's that merges into the main road's: Ring 3 at 59.95330, 10.76316, 0.96 m apart) are one surface: the lesser one takes the other's height there and comes
+        /// back to its own at 4 % beyond. Their heights are fixed before the fit, so this comes before it. An end it shares with a third bridge stays.
+        /// </summary>
+        static int AlignDecks(RoadNetwork net, List<double[]> fixedH, List<double[]> along)
+        {
+            var decks = new List<int>(); var ends = new Dictionary<long, int>(LongKeys.Comparer); long End(NetPiece p, bool last) => RoadGraph.NodeKey(p.Raw.Nodes[last ? p.Raw.Nodes.Count - 1 : 0]);
+            for (int pi = 0; pi < net.Pieces.Count; pi++)
+            {
+                var p = net.Pieces[pi]; if (p.Tunnel != TunnelKind.None || !Bridges.IsBridgeTag(p.Raw.Tags)) continue; decks.Add(pi);
+                foreach (bool last in new[] { false, true }) if (last ? p.EndsWayEnd : p.StartsWayEnd) { long k = End(p, last); ends[k] = ends.TryGetValue(k, out int c) ? c + 1 : 1; }
+            }
+            decks.Sort((a, b) => a == b ? 0 : Leads(net.Pieces[a], net.Pieces[b]) ? -1 : Leads(net.Pieces[b], net.Pieces[a]) ? 1 : a.CompareTo(b)); int moved = 0;
+            for (int d = 1; d < decks.Count; d++)
+            {
+                var p = net.Pieces[decks[d]]; var h = fixedH[decks[d]]; var arc = along[decks[d]]; int n = p.Points.Count; double[] by = null;
+                for (int e = 0; e < d; e++)
+                {
+                    var q = net.Pieces[decks[e]]; if (q.Way == p.Way || q.Min.x > p.Max.x + 15 || q.Max.x < p.Min.x - 15 || q.Min.y > p.Max.y + 15 || q.Max.y < p.Min.y - 15) continue; var hq = fixedH[decks[e]];
+                    // Where they overlap somewhere, also as far as they lie within DeckGap of each other: their edge beams and shoulders meet there.
+                    bool meet = false; var beside = new List<(int i, double off)>();
+                    for (int i = 0; i < n; i++)
+                    {
+                        var dir = math.normalizesafe(p.Points[math.min(n - 1, i + 1)] - p.Points[math.max(0, i - 1)]);
+                        for (int k = 0; k + 1 < q.Points.Count; k++)
+                        {
+                            bool over = Abreast(p, p.Points[i], dir, q, k, out double t, out double overlap); if (overlap < -DeckGap) continue; double off = math.lerp(hq[k], hq[k + 1], t) - h[i]; if (double.IsNaN(off) || math.abs(off) >= DeckMost) continue;
+                            meet |= over && math.abs(off) < AbreastMost; if (math.abs(off) >= 0.05) beside.Add((i, off));
+                        }
+                    }
+                    if (!meet) continue; foreach (var (i, off) in beside) { by ??= new double[n]; if (by[i] == 0) by[i] = off; }   // (the leading one first)
+                }
+                if (by == null) continue; var to = new double[n];
+                for (int i = 0; i < n; i++) { to[i] = by[i]; if (by[i] == 0) for (int j = 0; j < n; j++) if (by[j] != 0) { double rest = math.abs(by[j]) - 0.04 * math.abs(arc[j] - arc[i]); if (rest > math.abs(to[i])) to[i] = math.sign(by[j]) * rest; } }
+                foreach (bool last in new[] { false, true })
+                {
+                    if (!(last ? p.EndsWayEnd : p.StartsWayEnd) || ends[End(p, last)] < 2) continue;
+                    for (int i = 0; i < n; i++) { double room = 0.08 * math.abs(arc[last ? n - 1 : 0] - arc[i]); to[i] = math.clamp(to[i], -room, room); }
+                }
+                for (int i = 0; i < n; i++) if (math.abs(to[i]) > 0.01) { h[i] += to[i]; moved++; }
+            }
+            return moved;
+        }
+
+        /// <summary>A/B switch: false leaves roads whose carriageways overlap side by side at the heights of their own ground.</summary>
+        public static bool TieAbreast = true;
+        /// <summary>Two roads side by side further apart in height than this (m) are on two levels (a terrace, a ramp to a garage).</summary>
+        const double AbreastMost = 2.4;
+        /// <summary>How fast that change fades along the road beyond (m per metre).</summary>
+        const double AbreastRamp = 0.02;
+        /// <summary>Rounds of <see cref="Settle"/>, and the leading road's part of the way to each other.</summary>
+        const int SettleRounds = 60; const double LeadPart = 0.25;
+
+        /// <summary>
+        /// The heights of roads that lie beside each other, and of paired carriageways, settled among all of them: again and again every two that differ move towards each other, the leading road by <see cref="LeadPart"/> of the way, a
+        /// bridge or another fixed height not at all. The result lies between the heights they had. (Taken one after the other, each following the one that leads it, a road was left behind when its leader followed a third, and
+        /// some were carried 8 m away.) Returns the variables of roads that overlap; two further apart than <see cref="AbreastMost"/> are left as they are.
+        /// </summary>
+        static HashSet<int> Settle(double[] x, double[] first, List<(int piece, int by, int s, int a, int b, double t, double w)> beside, List<(int s, int a, int b, double t, double allow)> pairs, NetworkFit fit)
+        {
+            var met = new HashSet<int>(); var near = new List<(int s, int a, int b, double t, double allow, double part)>();
+            foreach (var (_, _, s, a, b, t, w) in beside)
+            {
+                if (math.abs(first[s] - math.lerp(first[a], first[b], t)) >= AbreastMost || fit.IsFixed(s) && fit.IsFixed(a) && fit.IsFixed(b)) continue;
+                near.Add((s, a, b, t, 0, 1 - LeadPart)); met.Add(s); met.Add(a); met.Add(b);
+            }
+            if (near.Count == 0) return met;
+            foreach (var (s, a, b, t, allow) in pairs) near.Add((s, a, b, t, allow, 0.5));
+            for (int round = 0; round < SettleRounds; round++)
+            {
+                double most = 0;
+                foreach (var (s, a, b, t, allow, part) in near)
+                {
+                    double other = math.lerp(x[a], x[b], t), off = x[s] - (allow > 0 ? PairTarget(x[s], other, allow) : other); if (math.abs(off) < 1e-3) continue;
+                    bool fs = fit.IsFixed(s), fa = fit.IsFixed(a), fb = fit.IsFixed(b); if (fs && fa && fb) continue; most = math.max(most, math.abs(off));
+                    double mine = fs ? 0 : fa && fb ? 1 : part, theirs = 1 - mine, norm = (1 - t) * (1 - t) + t * t; x[s] -= off * mine;
+                    if (!fa) x[a] += off * theirs * (1 - t) / norm; if (!fb) x[b] += off * theirs * t / norm;
+                }
+                if (most < 0.01) break;
+            }
+            return met;
+        }
+
+        /// <summary>Samples tied to the road beside them.</summary>
+        public int Abreasts;
+        /// <summary>
+        /// Which of two roads side by side keeps its height: a bridge, which cannot move, else the one that outranks the other. A slip road comes after a road of its class: <see cref="Outranks"/> takes the longer one, and at Ring 3
+        /// (59.95330, 10.76316) the main road's bridge went down 2 m to a slip road's that is 0.3 m longer.
+        /// </summary>
+        public static bool Leads(NetPiece a, NetPiece b)
+        {
+            bool da = Bridges.IsBridgeTag(a.Raw.Tags), db = Bridges.IsBridgeTag(b.Raw.Tags); if (da != db) return da;
+            if (a.Class == b.Class) { bool la = RoadLaws.RankOf(a.Raw.Tags) == RoadLaws.Rank.Ramp, lb = RoadLaws.RankOf(b.Raw.Tags) == RoadLaws.Rank.Ramp; if (la != lb) return lb; }
+            return Outranks(a, b);
+        }
+        /// <summary>Two roads side by side count from this cosine between them (20°) and this overlap of their carriageways (m) on.</summary>
+        const double AbreastCos = 0.94, AbreastOverlap = 0.2;
+        /// <summary>Whether a point of a road, heading <paramref name="dir"/>, lies beside segment <paramref name="k"/> of a road that outranks it so that their carriageways overlap; where along it, and by how much (m).</summary>
+        internal static bool Abreast(NetPiece p, double2 at, double2 dir, NetPiece q, int k, out double t, out double overlap)
+        {
+            t = 0; overlap = double.NegativeInfinity; if (q.Way == p.Way || q.Tunnel != TunnelKind.None || !Leads(q, p)) return false;
+            double2 a = q.Points[k], ab = q.Points[k + 1] - a; double l2 = math.lengthsq(ab); if (l2 < 1e-9 || math.abs(math.dot(ab, dir)) < AbreastCos * math.sqrt(l2)) return false;
+            t = math.dot(at - a, ab) / l2; if (t < 0 && k == 0 || t > 1 && k + 2 == q.Points.Count) return false;   // past its end
+            // Where the one goes on as the other (a way end each, near by, the roads leaving it opposite ways) they lie one behind the other.
+            double2 Away(NetPiece r)
+            {
+                int n = r.Points.Count - 1; bool first = math.distancesq(at, r.Points[0]) <= math.distancesq(at, r.Points[n]); return math.distancesq(at, r.Points[first ? 0 : n]) < 64 ? first ? r.Points[1] - r.Points[0] : r.Points[n - 1] - r.Points[n] : double2.zero;
+            }
+            if (math.dot(Away(p), Away(q)) < 0) return false;
+            t = math.saturate(t); overlap = p.Spec.Half + q.Spec.Half - math.distance(at, a + ab * t); return overlap > AbreastOverlap;
+        }
 
         static bool Outranks(NetPiece a, NetPiece b) => a.Class != b.Class ? a.Class < b.Class : a.RawLength != b.RawLength ? a.RawLength > b.RawLength : a.Way < b.Way;
 
