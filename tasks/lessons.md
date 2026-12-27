@@ -2688,3 +2688,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Rule: a list by type says how much, not who. Add up by owner on real data before promising a number.
 - Rule: "keep fewer" gets a count of what is then made twice, on simulated drives (straight, winding, town blocks, to and fro over a border), before the number is chosen. 16 ground tiles looked fine and fetched the same ground
   twice on a straight road: the networks round one tile read 5 x 5.
+
+## 2026-12-27 — a black picture in the preview tool is not a black moment in the game
+- A preview picture came out all black at the same view in two runs, just after new ground colours went in, so the new shader was the suspect. Every shader painting its own invalid pixels in a signal colour (a throwaway copy
+  of the project) showed none; the same view was right four times and black only on the first picture after the tool jumped the date. 21 of the pictures from before are black too, nearly all at such poses.
+- In the web build (c5, WebGL 2) the date was changed seven times while driving, at two places: 1 107 frames after the changes, none black. WebGPU not judged: hidden Chrome shows it black from the start. Why the tool's first
+  picture is black is not known.
+- Rule: before blaming the last change, look for the same fault in the pictures from before it, and check in the web build, frame by frame, what a player would see.
+- "Trees" that stood by a house in the far north were taken for garden spruces and their rule was changed first; they were roadside junipers. Rule: find which layer draws a thing (compare the same crop between two runs) before
+  changing a rule.

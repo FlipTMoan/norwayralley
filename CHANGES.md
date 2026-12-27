@@ -4,7 +4,7 @@ _Updated 2026-12-27 (Unity: mountain heath down to the shore in the far north; t
 
 ## 2026-12-27 — Unity: mountain heath down to the shore in the far north
 
-Not published yet, not seen in the game yet, frame time not measured.
+Not published yet; seen in pictures of Gamvik and Vardø, frame time not measured.
 
 - Owner: "Note that in the north the alpine flora goes down to sealevel, not so many flowers and lush grass".
 - **On the outer coast of Finnmark** (Nordkapp, Vardø, Hamningberg, Berlevåg, Sørøya) the open ground is heath from the sea up: crowberry, dwarf birch, creeping willow, bearberry, lichen, thin low grass and
@@ -28,7 +28,7 @@ Not published yet. Frame time, web build and phones not measured yet. Group 1 of
 - **Each in its own time**: rowan and ash turn first, oak late and brown, grey alder drops its leaves green, aspen gold.
 - **The lowland spruce and the pine** keep their crowns at every distance; from 60 m on the spruce was a stack of discs and the pine a few tufts.
 - Far trees of all kinds are one draw: 30 draws for the trees of a lowland wood (24 before with six kinds; 52 with one a kind and level). What it does to the frame time is not measured.
-- Phones draw each new kind with the nearest of the six old trees, in the kind's own height, width, leaf colour and autumn, at the same places, and do not load the others: these are a file of their own that only PCs fetch. The six's far pictures take a third of the memory they did.
+- Phones draw each new kind with the nearest of the six old trees, in the kind's own height, width, leaf colour and autumn, at the same places, the twisted pine as a bent, low form of the tall one, and do not load the others: these are a file of their own that only PCs fetch. The six's far pictures take a third of the memory they did.
 
 ## 2026-12-27 — Unity: much less memory on phones
 

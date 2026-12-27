@@ -1655,7 +1655,7 @@ which reads per-instance SH arrays under instancing.
   Unity: site +2.4 MB; phones −4 MB (PC texture format) to −22 MB (unpacked). `TreeKindsFileTests` hold the six free of the others' art.
   What a phone draws for them (2026-12-27): the nearest of the six (`TreeKinds.Nearest`: the birch for silver birch, the broadleaf for aspen to maple, spruce and pine for their mountain forms) at the
   kind's own height and crown width (`Taller`, `Wider`), leaf colour (`Leaf`) and autumn; no draw and no memory more, because every tree there carries its species in its matrix (`TreeCullJob.Six`, Rally/Tree
-  `_BySpecies`). Not its own: branching, bark, leaf shape, berries. `-previewTreeSheet` with `&detail=near` shows them.
+  `_BySpecies`). The twisted pine is the tall pine's mesh with a short crooked stem under a deep crown (`TreeKinds.Bent`, `_TreeShape2`). Not its own: branching, bark, leaf shape, berries. `-previewTreeSheet` with `&detail=near` shows them.
 - **Stems** (2026-12-26): the bark tubes are wound inwards, and the shader's flip for back faces lit every stem from behind: black in the sun. No flip now (Rally/Tree, Hidden/Rally/TreeBake).
 - **Lowland spruce** (2026-12-26): whorls closer together towards the top at LOD 0 and 1, and LOD 2 is overlapping steep skirts (148 triangles); before, both were discs with sky between. **Pine**: more branches at LOD 1 and 2.
 - **Birch leaf masses** (2026-12-23, `FoliageAtlas.Birch`): each card is a few forking twigs ending in puffs of small leaves (it was one long twig with leaves on both
