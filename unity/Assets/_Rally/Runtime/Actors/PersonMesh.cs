@@ -58,6 +58,17 @@ namespace Rally.Actors
             l.Key = 200 + v * 2 + (winter ? 1 : 0);
             return l;
         }
+
+        /// <summary>One of the bun sellers at Espa (GameController.Espa): a yellow shirt and a red cap. No firm's name.</summary>
+        public static PersonLook Seller(uint look, bool winter)
+        {
+            var l = Of(PersonKind.Walker, look, winter, false);
+            int v = (int)(look % Variants);
+            l.Jacket = C(0xfdb813); l.Trousers = C(0x23262b); l.Head = C(0xc8202a);
+            l.Vest = l.Backpack = false; l.Hat = true;
+            l.Key = 230 + v * 2 + (winter ? 1 : 0);
+            return l;
+        }
     }
 
     /// <summary>

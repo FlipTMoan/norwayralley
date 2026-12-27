@@ -28,7 +28,7 @@ namespace Rally.Actors
             public byte Tag;
             public int Index;   // in the layer, the file's order
             public double MinLat, MinLon, MaxLat, MaxLon;
-            public double[][] Rings;   // lat, lon, lat, lon, ... without the closing point
+            public int[][] Rings;   // lat, lon, lat, lon, ... in steps of Q as the file has them (half the bytes of doubles, 2026-12-27), without the closing point
         }
 
         sealed class Layer
@@ -83,18 +83,18 @@ namespace Rally.Actors
                     Check(body, at, 1);
                     var piece = new Piece { Tag = body[at++], Index = p, MinLat = double.MaxValue, MinLon = double.MaxValue, MaxLat = double.MinValue, MaxLon = double.MinValue };
                     int nr = (int)UVar(body, ref at);
-                    piece.Rings = new double[nr][];
+                    piece.Rings = new int[nr][];
                     long lat = 0, lon = 0;
                     for (int r = 0; r < nr; r++)
                     {
                         int n = (int)UVar(body, ref at);
                         if (n < 0 || n > body.Length) throw new InvalidDataException("wildlife: bad ring");
-                        var ring = new double[n * 2];
+                        var ring = new int[n * 2];
                         for (int k = 0; k < n; k++)
                         {
                             lat += ZVar(body, ref at); lon += ZVar(body, ref at);
                             double la = lat * Q, lo = lon * Q;
-                            ring[2 * k] = la; ring[2 * k + 1] = lo;
+                            ring[2 * k] = checked((int)lat); ring[2 * k + 1] = checked((int)lon);
                             piece.MinLat = Math.Min(piece.MinLat, la); piece.MaxLat = Math.Max(piece.MaxLat, la);
                             piece.MinLon = Math.Min(piece.MinLon, lo); piece.MaxLon = Math.Max(piece.MaxLon, lo);
                         }
@@ -143,9 +143,9 @@ namespace Rally.Actors
                     int n = ring.Length / 2;
                     for (int i = 0, j = n - 1; i < n; j = i++)
                     {
-                        double ai = ring[2 * i], aj = ring[2 * j];
+                        double ai = ring[2 * i] * Q, aj = ring[2 * j] * Q;
                         if ((ai > lat) != (aj > lat)
-                            && lon < (ring[2 * j + 1] - ring[2 * i + 1]) * (lat - ai) / (aj - ai) + ring[2 * i + 1]) inside = !inside;
+                            && lon < (ring[2 * j + 1] * Q - ring[2 * i + 1] * Q) * (lat - ai) / (aj - ai) + ring[2 * i + 1] * Q) inside = !inside;
                     }
                 }
                 if (inside) { tag = p.Tag; piece = p.Index; return true; }

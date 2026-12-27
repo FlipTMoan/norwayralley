@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using Rally.Core;
 using Rally.Geo;
 using Unity.Mathematics;
 
@@ -115,6 +116,36 @@ namespace Rally.Roads
         public static float FromNvdb(RoadSurfaceLine line, bool oneway, double distance, float own = float.PositiveInfinity, HashSet<RoadSurfaceLine> split = null)
             => oneway && line.BothWays && (distance >= SplitOffset || line.Width >= SplitRatio * own || split != null && split.Contains(line)) ? line.Width * 0.5f : line.Width;
 
+        /// <summary>A wider NVDB line than this is not a service way's or track's own where a street runs along beside it (<see cref="StreetPoints"/>): over 8 m and twice its own width, a bus lane
+        /// (RoadGraph.BusLane) a quarter more than its own. Where no street does, a wide yard road or bus terminal keeps its registered width.</summary>
+        public static float MostOf(Dictionary<string, string> tags, float own)
+            => RoadGraph.BusLane(tags) ? 1.25f * own : tags != null && tags.TryGetValue("highway", out var k) && (k == "service" || k == "track") ? math.max(8f, 2f * own) : float.PositiveInfinity;
+
+        /// <summary>The streets' points of a tile by 16 m squares, made when a service way first asks.</summary>
+        public sealed class StreetPoints
+        {
+            const double Cell = 16, Reach = 15, MinCos = 0.9;
+            readonly Dictionary<long, List<(double2 p, double2 dir)>> cells = new Dictionary<long, List<(double2, double2)>>(LongKeys.Comparer);
+            static long Key(int x, int y) => ((long)x << 32) | (uint)y;
+            public void Add(IReadOnlyList<double2> pts)
+            {
+                for (int i = 0; i < pts.Count; i++)
+                {
+                    long k = Key((int)math.floor(pts[i].x / Cell), (int)math.floor(pts[i].y / Cell));
+                    if (!cells.TryGetValue(k, out var l)) cells[k] = l = new List<(double2, double2)>(8);
+                    l.Add((pts[i], math.normalizesafe(pts[math.min(i + 1, pts.Count - 1)] - pts[math.max(i - 1, 0)])));
+                }
+            }
+            /// <summary>A street within 15 m that runs the same way or against it.</summary>
+            public bool Beside(double2 p, double2 dir)
+            {
+                int x = (int)math.floor(p.x / Cell), y = (int)math.floor(p.y / Cell);
+                for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+                    if (cells.TryGetValue(Key(x + i, y + j), out var l)) foreach (var (q, d) in l) if (math.distancesq(p, q) < Reach * Reach && math.abs(math.dot(d, dir)) > MinCos) return true;
+                return false;
+            }
+        }
+
         /// <summary>A way in a tube takes no width line further than this (m) from it: that is the next tube's road (a ramp beside Bjørvika's main tubes got their 12.5 m;
         /// 2026-12-24). OSM's two halves of one tube lie up to 6 m off its line (Nibetunnelen).</summary>
         public const double TubeReach = 7;
@@ -157,7 +188,8 @@ namespace Rally.Roads
         /// "width" of a 10 m stretch at an island), then the widths are rounded (<see cref="Quantum"/>). <paramref name="source"/> per sample.
         /// </summary>
         public static float[] PerSample(IReadOnlyList<double2> points, RoadWidthIndex index, float own, WidthSource ownSource, bool oneway,
-            WidthSource[] source, int window = 2, HashSet<RoadSurfaceLine> split = null, double reach = RoadWidthIndex.MaxDist)
+            WidthSource[] source, int window = 2, HashSet<RoadSurfaceLine> split = null, double reach = RoadWidthIndex.MaxDist, float most = float.PositiveInfinity,
+            System.Func<double2, double2, bool> street = null)
         {
             int n = points.Count;
             var raw = new float[n];
@@ -168,7 +200,9 @@ namespace Rally.Roads
                 var dir = math.normalizesafe(points[math.min(i + 1, n - 1)] - points[math.max(i - 1, 0)]);
                 var line = index.Nearest(points[i], dir, out var d, reach);
                 if (line == null) continue;
-                raw[i] = FromNvdb(line, oneway, d, own, split); source[i] = WidthSource.Nvdb;
+                float nvdb = FromNvdb(line, oneway, d, own, split);
+                if (nvdb > most && (street == null || street(points[i], dir))) continue;   // the street's beside it
+                raw[i] = nvdb; source[i] = WidthSource.Nvdb;
             }
             var w = new float[n];
             var buf = new List<float>(2 * window + 1);

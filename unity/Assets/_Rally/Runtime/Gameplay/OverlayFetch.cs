@@ -19,7 +19,9 @@ namespace Rally.Gameplay
         public RoadGraphData Roads;
         public Features Features;
         public CoverRaster Cover;
+        /// <summary>Empty once the roads are drawn with them (<see cref="Used"/>): nothing asks for them again.</summary>
         public List<RoadSurfaceLine> Surfaces;
+        public static readonly List<RoadSurfaceLine> Used = new List<RoadSurfaceLine>();
         public SignSet Signs;
         public LightSet Lights;
         public SignalSet Signals;

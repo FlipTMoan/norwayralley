@@ -105,6 +105,23 @@ namespace Rally.Tests.World
             Assert.AreEqual(WidthSource.OsmTag, src[30]);
         }
 
+        /// <summary>Henrik Ibsens gate, Oslo: a bus lane between the street's halves, tagged as a service way closed to cars, took the street's 18 m and lay a metre high over both.</summary>
+        [Test]
+        public void ABusLaneOrServiceWayDoesNotTakeTheStreetsWidth()
+        {
+            Dictionary<string, string> T(params string[] kv) { var d = new Dictionary<string, string>(); for (int i = 0; i < kv.Length; i += 2) d[kv[i]] = kv[i + 1]; return d; }
+            Assert.IsTrue(RoadGraph.BusLane(T("highway", "busway"))); Assert.IsTrue(RoadGraph.BusLane(T("highway", "service", "bus", "yes", "vehicle", "no", "lanes", "2")));
+            Assert.IsFalse(RoadGraph.BusLane(T("highway", "service", "bus", "yes")), "open to cars"); Assert.IsFalse(RoadGraph.BusLane(T("highway", "service", "motor_vehicle", "no")), "no buses");
+            Assert.IsFalse(RoadGraph.BusLane(T("highway", "secondary", "bus", "yes", "motor_vehicle", "no")), "a bus street is the street");
+            var tags = T("highway", "service"); float own = RoadWidths.OfTags(tags, out var src0);
+            var pts = new List<double2>(); for (int i = 0; i <= 20; i++) pts.Add(new double2(1000, i * 5));
+            var beside = new RoadWidths.StreetPoints(); var streetPts = new List<double2>(); for (int i = 0; i <= 20; i++) streetPts.Add(new double2(1009, i * 5)); beside.Add(streetPts);
+            float[] W(float line, Dictionary<string, string> t) => RoadWidths.PerSample(pts, new RoadWidthIndex(new List<RoadSurfaceLine> { WidthLine(line, 838, 1002, -50, 1002, 200) }), own, src0, false, new WidthSource[pts.Count], most: RoadWidths.MostOf(t, own), street: beside.Beside);
+            Assert.AreEqual(own, W(18.3f, tags)[10], 0.13f, "the street's width is not the service way's"); Assert.AreEqual(6f, W(6f, tags)[10], 1e-3f, "its own registered width is");
+            Assert.AreEqual(18.25f, W(18.3f, T("highway", "tertiary"))[10], 1e-3f, "a street takes it");
+            beside = new RoadWidths.StreetPoints(); Assert.AreEqual(18.25f, W(18.3f, tags)[10], 1e-3f, "no street beside: a wide yard road or terminal keeps its registered width");
+        }
+
         [Test]
         public void Nvdb_OneCarriagewayWidth_IsHalvedForOsmsTwoOnewayHalves()
         {

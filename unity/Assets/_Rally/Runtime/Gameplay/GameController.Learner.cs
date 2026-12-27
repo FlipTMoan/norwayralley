@@ -57,6 +57,7 @@ namespace Rally.Gameplay
             car.Learner = learner ? learnerProbe ??= LearnerProbe : null;
             car.Guide.Road = LearnerRoad;
             car.Guide.MayLeave = LearnerMayLeave;
+            car.Guide.Ahead = roadAhead;
         }
 
         /// <summary>Off the road at walking pace, to turn round: not into water, not over an edge (a bridge without a railing, a quay), not into the closed lane at roadworks.</summary>
@@ -87,7 +88,10 @@ namespace Rally.Gameplay
 
         /// <summary>The steepest climb the look-ahead follows up a deck (rise over run).</summary>
         const float LearnerClimb = 0.09f;
-        bool MayDrive(float2 xz) => world.CarMayDrive(xz) && !InClosedLane(xz);
+        bool MayDrive(float2 xz) => world.CarMayDrive(xz) && !InClosedLane(xz) && !UnderParkedCar(xz);
+
+        /// <summary>The middle of a road that goes on: a car parked at its side does not end it.</summary>
+        bool GoesOn(float2 xz) => world.CarMayDrive(xz) && !InClosedLane(xz);
 
         /// <summary>The road a car may use at a point: the street itself, not the pedestrian street or busway beside it.</summary>
         bool CarRoadUnder(float2 xz, double limit, out RoadHit h)
@@ -113,20 +117,125 @@ namespace Rally.Gameplay
             if (!CarRoadUnder(at, 14, out var h)) return false;
             var u = FloatingOrigin.ToUtm(at);
             var t = (float2)h.Tangent; var v = math.normalizesafe(vel);
-            if (math.dot(t, v) < 0f) t = -t;
+            int sense = math.abs(math.dot(t, v)) < 0.5f ? Sense(h.Id) : 0;   // into a road across the way: the way it is driven, a roundabout never clockwise
+            if (sense != 0 ? sense < 0 : math.dot(t, v) < 0f) t = -t;
             along = t; toMiddle = (float2)(h.Point - new double2(u.E, u.N));
             var p = at + toMiddle;
             for (int k = 0; k < 4; k++)
             {
                 p += t * 6f;
                 if (!float.IsNaN(world.ReferenceY)) world.ReferenceY = h.RoadY + 1.5f;   // at the road's own height, up or down a bridge
-                if (!CarRoadUnder(p, 8, out var g) || g.Distance > g.Flat || !MayDrive(p)) return false;   // (a slip road's line ends beside the road it joins)
+                if (!CarRoadUnder(p, 8, out var g) || g.Distance > g.Flat || !GoesOn(p)) return false;   // (a slip road's line ends beside the road it joins)
                 var w = (float2)g.Tangent; if (math.dot(w, t) < 0f) w = -w;
                 if (math.dot(w, t) < 0.2f) return false;
                 if (g.Distance < 2.5) { var q = FloatingOrigin.ToUtm(p); p += (float2)(g.Point - new double2(q.E, q.N)); }
                 t = w; h = g;
             }
             return true;
+        }
+
+        readonly LearnerBends roadAhead = new LearnerBends();
+        float bendCap = float.PositiveInfinity, nextBendLook, bendsLost;
+
+        /// <summary>LEARNER slows for bends, junctions and the road's end ahead (<see cref="LearnerBends"/>): the most speed now (m/s), infinite with nothing to slow for. Looked up ten times a second.</summary>
+        float BendCap(ref CarState s, float dt)
+        {
+            if (!learner || !car.Guide.Armed || car.Guide.Out || s.VF < LearnerGuide.TurnSpeed) { nextBendLook = 0f; roadAhead.Clear(); return bendCap = float.PositiveInfinity; }
+            if ((nextBendLook -= dt) > 0f) return bendCap;
+            nextBendLook = 0.1f;
+            var (mu, brakes) = Opponents.SpeedProfile.Grip(car.Spec, s.SurfaceKind, car.Winter, car.Tyres);
+            float grip = mu * CarSim.Gravity * (math.abs(car.LastInput.Steer - car.Guide.Bias) > LearnerGuide.LetGo ? LearnerBends.SteeredShare : LearnerBends.GripShare);   // a driver who steers takes the bend his own way
+            float plan = LearnerBends.Plan * math.min(1f, brakes), was = world.ReferenceY;
+            world.ReferenceY = s.Pos.y;
+            try { ReadRoadAhead(s.Pos.xz, s.Vel, s.Speed * s.Speed / (2f * plan) + 2f * LearnerBends.Step); }
+            finally { world.ReferenceY = was; }
+            // In the middle of a junction no road runs the car's way: it keeps to the speed it came with a moment longer, not full gas in the turn.
+            bendsLost = roadAhead.Count > 0 ? 0f : bendsLost + 0.1f;
+            return bendCap = roadAhead.Count > 0 || bendsLost > 1f ? roadAhead.Cap(grip, plan) : math.max(math.min(bendCap, s.Speed), LearnerBends.AcrossSpeed);
+        }
+
+        /// <summary>The road ahead into <see cref="roadAhead"/>, <paramref name="reach"/> m on and at least as far as its steering looks.</summary>
+        void ReadRoadAhead(float2 at, float2 vel, float reach)
+        {
+            if (ReadRouteAhead(at, vel, reach)) return;
+            if (roadAhead.Beside(at, out var on, out var ran) && math.dot(ran, math.normalizesafe(vel)) > 0.5f) { at = on; vel = ran; }
+            roadAhead.Clear();
+            if (!CarRoadUnder(at, 14, out var h)) return;
+            var t = (float2)h.Tangent; if (math.dot(t, vel) < 0f) t = -t;
+            if (math.dot(t, math.normalizesafe(vel)) < 0.5f) return;   // across it: in a junction
+            var u = FloatingOrigin.ToUtm(at); var p = at + (float2)(h.Point - new double2(u.E, u.N));
+            roadAhead.Add(p, t, (float)h.Flat);
+            if (!roads.Ring(h.Id)) ringFrom = t;
+            int most = math.clamp(2 + (int)(reach / LearnerBends.Step), 7, LearnerBends.Points), gap = 0, turned = 0;
+            var fork = p; RoadHit forked = default, across = default;
+            while (roadAhead.Count + gap < most)
+            {
+                p += t * LearnerBends.Step;
+                if (!TileReady(TileKey.At(TileKind.Coarse, FloatingOrigin.ToUtm(p)))) return;
+                if (!float.IsNaN(world.ReferenceY)) world.ReferenceY = h.RoadY + 1.5f;   // at the road's own height, up or down a bridge
+                bool road = CarRoadUnder(p, 8, out var g) && g.Distance <= g.Flat && GoesOn(p);
+                float along = road ? math.abs(math.dot((float2)g.Tangent, t)) : 0f;
+                int into = 0;
+                if (gap == 0 && roads.Ring(h.Id) && RingExit(h, p, t, out var exit, out var at2)) { g = exit; p = at2; }
+                // Where roads meet the nearest one may be another's (a side road, a road across): the own one goes on within three steps, or the bend is into that one, or it is a T, a roundabout or the end.
+                else if (along < 0.5f || along < 0.9f && g.Id != h.Id)
+                {
+                    if (gap == 0) { across = road ? g : default; forked = default; if (!road) roadAhead.End = GoesOn(p) ? float.PositiveInfinity : LearnerBends.EndSpeed; }
+                    if (along >= 0.5f && forked.Id == 0) { forked = g; fork = p; }
+                    if (++gap <= 3 && !(road && roads.Ring(g.Id))) continue;   // (no road goes on through a roundabout)
+                    if (forked.Id != 0 && !roads.Ring(forked.Id)) { g = forked; p = fork; }
+                    else
+                    {
+                        if (across.Id == 0 || turned++ > 0) { if (across.Id != 0) roadAhead.End = LearnerBends.AcrossSpeed; return; }
+                        g = across; into = Sense(g.Id); if (into == 0) into = math.dot((float2)g.Tangent, new float2(t.y, -t.x) + t) < 0f ? -1 : 1;   // a T: to the right, the nearer lane
+                        p = FloatingOrigin.ToWorldXZ(new Utm33(g.Point.x, g.Point.y));
+                    }
+                }
+                else for (; gap > 0; gap--) roadAhead.Add(p - t * (gap * LearnerBends.Step), t, (float)h.Flat);
+                gap = 0; roadAhead.End = float.PositiveInfinity;
+                if (g.Distance < 2.5) { var q = FloatingOrigin.ToUtm(p); p += (float2)(g.Point - new double2(q.E, q.N)); }
+                var w = (float2)g.Tangent; t = into != 0 ? w * into : math.dot(w, t) < 0f ? -w : w; h = g; roadAhead.Add(p, t, (float)g.Flat);
+            }
+        }
+
+        /// <summary>The way the car came to the roundabout it is on.</summary>
+        float2 ringFrom;
+
+        /// <summary>The way a road is driven along its line: 1, −1 against it, 0 both ways.</summary>
+        int Sense(long way) => roads.Ring(way) ? 1 : roads.WayOneway(way);
+
+        /// <summary>Straight on through a roundabout: from <paramref name="p"/> on its ring the arm to the right that goes on about the way the car came. (On a route the route says which.)</summary>
+        bool RingExit(in RoadHit ring, float2 p, float2 t, out RoadHit exit, out float2 at)
+        {
+            float turns = math.dot((float2)ring.Tangent, t) * Sense(ring.Id) < 0f ? -1f : 1f;   // -1: against its way, which a driver may have chosen
+            var right = new float2(t.y, -t.x) * turns; at = p + right * 8f + t * 3f;
+            if (!CarRoadUnder(at, 5, out exit) || roads.Ring(exit.Id) || !GoesOn(at)) return false;
+            var w = (float2)exit.Tangent; if (math.dot(w, right) < 0f) w = -w;
+            int sense = Sense(exit.Id);
+            // With no arm straight on (three arms), the first past it.
+            float past = (ringFrom.x * t.y - ringFrom.y * t.x) * turns;   // + : the ring has turned past the way it came
+            return math.dot(w, ringFrom) > (past > 0.35f ? -0.5f : 0.6f) && math.dot(w, right) > 0.25f && (sense == 0 || math.dot((float2)exit.Tangent * sense, w) > 0f);
+        }
+
+        /// <summary>On a route the way ahead is the route's own (which exit of a roundabout, which arm of a fork), where the car is on it and it lies on roads a car may use; false otherwise.</summary>
+        bool ReadRouteAhead(float2 at, float2 vel, float reach)
+        {
+            if (stage == null) return false;
+            var q = stage.Nearest(at, 8f);
+            if (!q.Hit || q.Distance > 7f || math.dot(q.Tangent, math.normalizesafe(vel)) < 0.5f || !CarRoadUnder(at, 14, out var h)) return false;
+            roadAhead.Clear(); float half = (float)h.Flat, was = world.ReferenceY;
+            for (int i = 0, most = math.clamp(2 + (int)(reach / LearnerBends.Step), 7, LearnerBends.Points); i < most && q.S + i * LearnerBends.Step < stage.Length; i++)
+            {
+                var p = stage.SampleAtDistance(q.S + i * LearnerBends.Step);
+                var g = LearnerProbe(p.XZ);
+                if (g == LearnerGround.Unknown) break;
+                if (g == LearnerGround.Blocked && !UnderParkedCar(p.XZ)) { if (i < 5) return false; break; }
+                world.ReferenceY = was + LearnerClimb * i * LearnerBends.Step;
+                if (CarRoadUnder(p.XZ, 8, out var r)) half = math.max(1.8f, (float)(r.Flat - r.Distance));
+                world.ReferenceY = was;
+                roadAhead.Add(p.XZ, CarSim.Forward(p.Yaw), half);
+            }
+            return roadAhead.Count > 2;
         }
 
         /// <summary>The side of the road under a wheel, for its dust and snow (Vehicle/CarPowder): past the carriageway, out to a little beyond the shoulder.</summary>

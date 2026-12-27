@@ -65,13 +65,20 @@ namespace Rally.World
                     {
                         if (c.Faces.Count == 0)
                             foreach (var post in c.Posts)
-                                foreach (var p in post.Plates) { var f = Atlas.Acquire(p.Design); if (f != null) c.Faces.Add(f); }
+                                foreach (var p in post.Plates) Acquire(p.Design, c.Faces);
                         (want ??= new List<Chunk>()).Add(c);
                     }
                 }
                 if (want != null && want.TrueForAll(c => c.Faces.TrueForAll(f => f.Painted)) && Atlas.Settled) { StartBuild(t, want, false); StepBuild(); return true; }
             }
             return false;
+        }
+
+        /// <summary>A design's face, and the strip its lettering is set from (SignDesign.Letters).</summary>
+        void Acquire(SignDesign d, List<SignAtlas.Face> into)
+        {
+            var f = Atlas.Acquire(d); if (f != null) into.Add(f);
+            if (d.Letters != null && (f = Atlas.Acquire(SignCatalog.Digits)) != null) into.Add(f);
         }
 
         List<Chunk> Near(TileSigns t, Utm33 car)
@@ -262,11 +269,7 @@ namespace Rally.World
                 if (d > BuildRadius * RadiusScale || t.Acquired) continue;
                 if (ChunkRadius > 0) { t.Acquired = true; continue; }   // faces per chunk (UpdateChunks)
                 foreach (var post in t.Posts)
-                    foreach (var p in post.Plates)
-                    {
-                        var f = Atlas.Acquire(p.Design);
-                        if (f != null) t.Faces.Add(f);
-                    }
+                    foreach (var p in post.Plates) Acquire(p.Design, t.Faces);
                 t.Acquired = true;
             }
             long t0 = FrameProbe.Start();

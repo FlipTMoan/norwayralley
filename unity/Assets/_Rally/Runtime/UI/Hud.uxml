@@ -75,7 +75,7 @@
             </ui:VisualElement>
           </ui:VisualElement>
           <ui:Label name="tyrePrompt" text="" tooltip="Change the tyres in SETTINGS" class="tyrePrompt" />
-          <ui:Button name="mapBtn" text="CHOOSE ROUTE" tooltip="Map, place search, MY ROUTES, the national tourist routes, 50 sights and 25 bird sites" class="routeButton" />
+          <ui:Button name="mapBtn" text="CHOOSE ROUTE" tooltip="Map, place search, MY ROUTES, the national tourist routes, sights and bird sites" class="routeButton" />
           <ui:Button name="startButton" text="START ENGINE" class="bigButton" />
           <ui:Button name="gpsBtn" text="STOP FOLLOWING" tooltip="You drive on from where the car is" class="gpsButton" style="display: none;" />
           <ui:Label name="startInfo" text="" class="startInfo" />
@@ -220,7 +220,7 @@
           <ui:Label text="DRIVING" class="helpHead" />
           <ui:VisualElement class="helpRow"><ui:Label text="Arrows" class="helpCell helpKey helpCol0" /><ui:Label text="the yellow arrow on the road shows the way; top right is the next turn and the metres to it" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Speedometer" class="helpCell helpKey helpCol0" /><ui:Label text="beside it: the speed limit, the road surface and the car&apos;s health. An orange line says what slows the car" class="helpCell helpKey helpCol1" /></ui:VisualElement>
-          <ui:VisualElement class="helpRow"><ui:Label text="LEARNER" class="helpCell helpKey helpCol0" /><ui:Label text="the red L, top left: click or tap it on or off. The car stays on the road, takes no damage and gets no penalties. Below 5 km/h it may leave the road, to turn round" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="LEARNER" class="helpCell helpKey helpCol0" /><ui:Label text="the red L, top left: click or tap it on or off. The car stays on the road, slows before sharp bends, takes no damage and gets no penalties. Below 5 km/h it may leave the road, to turn round" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="RECOVER" class="helpCell helpKey helpCol0" /><ui:Label text="repairs all damage and puts the car back at the start, the clock at zero" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="TO ROAD" class="helpCell helpKey helpCol0" /><ui:Label text="shows when you are stuck: back onto the nearest road, the damage kept" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="Repairs" class="helpCell helpKey helpCol0" /><ui:Label text="stop with a flat tyre or a leaking radiator, then CHANGE WHEEL (T) or PATCH RADIATOR (F), once each" class="helpCell helpKey helpCol1" /></ui:VisualElement>
@@ -237,7 +237,7 @@
           <ui:VisualElement class="helpRow"><ui:Label text="START and FINISH" class="helpCell helpKey helpCol0" /><ui:Label text="CHOOSE ROUTE or MAP: type two places or click them on the map. The two-arrow button turns a route round" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="MY ROUTES" class="helpCell helpKey helpCol0" /><ui:Label text="your saved routes. They download in the background and then drive without the internet" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="TOURIST ROUTES" class="helpCell helpKey helpCol0" /><ui:Label text="the 18 National Tourist Routes" class="helpCell helpKey helpCol1" /></ui:VisualElement>
-          <ui:VisualElement class="helpRow"><ui:Label text="50 SIGHTS, 25 BIRD SITES" class="helpCell helpKey helpCol0" /><ui:Label text="DRIVE THERE starts 1 to 3 km before one. Come close to it for a stamp. The bird sites have their best months" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="SIGHTS, BIRD SITES" class="helpCell helpKey helpCol0" /><ui:Label text="DRIVE THERE starts 1 to 3 km before one. Come close to it for a stamp. The bird sites have their best months. Stop by the shop at Espa Bolleland for a bun" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="VIEW" class="helpCell helpKey helpCol0" /><ui:Label text="shows when you stop in the parking bay of a famous lookout: the button or I. The camera glides out over the edge; any key or tap returns" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="TOP 10" class="helpCell helpKey helpCol0" /><ui:Label text="the ten best times on each route, kept on this device. LEARNER runs are kept apart" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="RACE" class="helpCell helpKey helpCol0" /><ui:Label text="MODE on the start screen: 1 to 7 AI drivers" class="helpCell helpKey helpCol1" /></ui:VisualElement>

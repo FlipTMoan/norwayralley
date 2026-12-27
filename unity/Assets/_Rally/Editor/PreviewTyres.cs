@@ -73,6 +73,9 @@ namespace Rally.Editor
                 float tagv = uvs.uv3.Length > 0 ? uvs.uv3[a].y : 0;
                 bool ribbon = math.abs(tagv - 9) > 0.01f && math.abs(tagv - 7) > 0.01f && math.abs(tagv - 8) > 0.01f && tagv != 0f;
                 tag = !ribbon ? (math.abs(tagv - 9) < 0.01f ? "area" : math.abs(tagv - 7) < 0.01f ? "union" : math.abs(tagv - 8) < 0.01f ? "overlay" : "piece") : (ux < 0 || ux > 1 ? "shoulder" : "ribbon");
+                float x1 = uvs.uv1.Length > 0 ? uvs.uv1[a].x : 0, half = x1 - 16 * math.floor(x1 / 16 + 1e-4f);
+                lastDrawnPast = uvs.uv1.Length > 0 && uvs.uv1[a].y < 0 ? -ux : math.abs(ux - 0.5f) * 2 * half - half;   // metres past the carriageway's edge
+                if (lastDrawnPast > RoadConstants.ShoulderOf(half) + 0.02f) tag = "skirt";
                 // A ribbon shoulder over another carriageway: clipped by the shader, look under it.
                 if (ribbon && (ux < 0 || ux > 1) && cover > 0) { origin = hit.point + Vector3.down * 0.002f; top = origin.y; continue; }
                 lastDrawnHit = hit;
@@ -82,6 +85,7 @@ namespace Rally.Editor
         }
 
         static RaycastHit lastDrawnHit;
+        static float lastDrawnPast;
         static readonly Dictionary<Mesh, (Vector2[] uv0, Vector2[] uv1, Vector2[] uv3, int[] tri)> meshUv = new Dictionary<Mesh, (Vector2[], Vector2[], Vector2[], int[])>();
 
         /// <summary>What answers <see cref="TileWorld.HeightAt"/> at a point (the order of its branches).</summary>
@@ -97,7 +101,7 @@ namespace Rally.Editor
             return "off";
         }
 
-        sealed class TyreRow { public string Cls, Highway, Name; public long Way; public double2 P; public double2 Dir; public float F, Car, CarArea, CarNew, Drawn, RefY; public string Tag; public float Sink => Drawn - Car; public float SinkArea => Drawn - CarArea; public float SinkNew => Drawn - CarNew; }
+        sealed class TyreRow { public string Cls, Highway, Name; public long Way; public double2 P; public double2 Dir; public float F, Car, CarArea, CarNew, Drawn, RefY; public string Tag; public float Past; public float Sink => Drawn - Car; public float SinkArea => Drawn - CarArea; public float SinkNew => Drawn - CarNew; }
 
         static void TyreReport()
         {
@@ -141,7 +145,7 @@ namespace Rally.Editor
                 float drawn = DrawnRoadY(xz, math.max(car, carNew) + 1.5f, math.min(car, carNew) - 1.0f, out string tag);
                 points++;
                 if (float.IsNaN(drawn)) { noDrawn++; return null; }
-                var r = new TyreRow { Cls = cls, Way = way, Highway = hw, Name = name, P = p, Dir = dir, F = f, Car = car, CarArea = carArea, CarNew = carNew, Drawn = drawn, RefY = refY, Tag = tag };
+                var r = new TyreRow { Cls = cls, Way = way, Highway = hw, Name = name, P = p, Dir = dir, F = f, Car = car, CarArea = carArea, CarNew = carNew, Drawn = drawn, RefY = refY, Tag = tag, Past = lastDrawnPast };
                 rows.Add(r);
                 return r;
             }
@@ -179,7 +183,7 @@ namespace Rally.Editor
             var patches = (IDictionary)Field(roads, "patchesByTile");
             int patchTris = 0;
             foreach (DictionaryEntry e in patches)
-                foreach (JunctionPatch jp in (IEnumerable)e.Value)
+                foreach (JunctionPatch jp in ((IEnumerable)e.Value).Cast<JunctionPatch>().Where(j => !j.Road))
                     for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
                     {
                         double2 a = jp.TriP[jp.Tri[t]], b = jp.TriP[jp.Tri[t + 1]], c = jp.TriP[jp.Tri[t + 2]];
@@ -194,6 +198,11 @@ namespace Rally.Editor
             var inv = CultureInfo.InvariantCulture;
             var sb = new StringBuilder($"# {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC  {(live ? "live " + query : "fake")}\n");
             sb.Append(FormattableString.Invariant($"points {points}, drawn road found at {rows.Count} ({noDrawn} with no drawn road within -1.0..+1.5 m of the car's ground); patch triangles {patchTris}\n"));
+            foreach (DictionaryEntry e in patches)
+            {
+                int tri = 0, corner = 0, all = 0; foreach (JunctionPatch jp in (IEnumerable)e.Value) { all += jp.Tri.Length / 3; if (jp.Road) { tri += jp.Tri.Length / 3; corner += jp.TriP.Length; } }
+                if (tri > 0) sb.Append(FormattableString.Invariant($"overlaps handed to the car's ground, tile {e.Key}: {tri} triangles of {all}, {corner} corners, {(corner * 20 + tri * 12) / 1024} KB (without the cell index)\n"));
+            }
             sb.Append("sink = drawn road - car's ground (m): + a tyre standing on the ground is inside the drawn asphalt, - it floats over it\n");
             float P(List<float> l, double q) { if (l.Count == 0) return 0; return l[math.min(l.Count - 1, (int)(q * l.Count))]; }
             foreach (var (cls, after) in new[] { "road", "other", "patch", "deck", "tunnel", "off", "all" }.SelectMany(c => new[] { (c, 0), (c, 1), (c, 2) }))
@@ -281,14 +290,28 @@ namespace Rally.Editor
             PrintList("worst floats, area rule (car over the drawn road)", Worst(r => -r.SinkArea, 10));
             PrintList("worst floats, top-surface rule (car over the drawn road)", Worst(r => -r.SinkNew, 20));
             File.WriteAllText(Path.Combine(outDir, "tyres.txt"), sb.ToString());
-            var csv = new StringBuilder("cls,tag,way,highway,name,E,N,lat,lon,f,car,carTop,drawn,sink,sinkTop\n");
+            var overs = new Dictionary<string, (int n, float worst)>();
+            // The road that is drawn over the car there: the near one whose own height fits.
+            string Over(TyreRow r)
+            {
+                var u = new Utm33(r.P.x, r.P.y); long id = 0; string kind = "?"; float half = 0, dist = 0, best = 0.06f;
+                void Try(RoadHit h) { float e = math.abs(h.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift((float)h.Distance, h.Half) - r.Drawn); if (h.Distance > h.Half + 2.5 || e > best) return; best = e; id = h.Id; kind = raw.TryGetValue(h.Id, out var w) ? w.Kind : "?"; half = h.Half; dist = (float)h.Distance; }
+                foreach (var layer in new[] { RoadLayer.Ground, RoadLayer.Deck })
+                    if (roads.Nearest(u, 20, layer, out var h1)) { Try(h1); if (roads.Nearest(u, 20, layer, h1.Id, out var h2)) Try(h2); }
+                string key = $"{r.Cls} {(r.Way == 0 ? "patch" : r.Highway)} under {r.Tag} {kind}" + (id == r.Way && id != 0 ? " (itself)" : "");
+                overs.TryGetValue(key, out var was); overs[key] = (was.n + 1, math.max(was.worst, r.SinkArea));
+                return FormattableString.Invariant($"{id},{kind},{half:0.00},{dist:0.00},{lastPast(r):0.00}");
+            }
+            float lastPast(TyreRow r) => r.Past;
+            var csv = new StringBuilder("cls,tag,way,highway,name,E,N,lat,lon,f,car,carTop,drawn,sink,sinkTop,over,overKind,overHalf,overD,past\n");
             foreach (var r in rows)
             {
                 if (math.abs(r.Sink) <= 0.05f && math.abs(r.SinkNew) <= 0.05f) continue;
                 var ll = Proj.ToLatLon(new Utm33(r.P.x, r.P.y));
-                csv.Append(string.Format(inv, "{0},{1},{2},{3},\"{4}\",{5:0.0},{6:0.0},{7:0.000000},{8:0.000000},{9:0.00},{10:0.000},{11:0.000},{12:0.000},{13:0.000},{14:0.000}\n", r.Cls, r.Tag, r.Way, r.Highway, r.Name.Replace("\"", "'"), r.P.x, r.P.y, ll.Lat, ll.Lon, r.F, r.Car, r.CarNew, r.Drawn, r.Sink, r.SinkNew));
+                csv.Append(string.Format(inv, "{0},{1},{2},{3},\"{4}\",{5:0.0},{6:0.0},{7:0.000000},{8:0.000000},{9:0.00},{10:0.000},{11:0.000},{12:0.000},{13:0.000},{14:0.000},{15}\n", r.Cls, r.Tag, r.Way, r.Highway, r.Name.Replace("\"", "'"), r.P.x, r.P.y, ll.Lat, ll.Lon, r.F, r.Car, r.CarNew, r.Drawn, r.Sink, r.SinkNew, Over(r)));
             }
             File.WriteAllText(Path.Combine(outDir, "tyres.csv"), csv.ToString());
+            File.WriteAllText(Path.Combine(outDir, "tyres_over.txt"), string.Join("\n", overs.OrderByDescending(o => o.Value.n).Take(60).Select(o => FormattableString.Invariant($"{o.Value.n,7} worst {o.Value.worst:0.00}  {o.Key}"))));
             Debug.Log("PreviewShots tyres:\n" + sb);
             // Shots: the car standing on the worst places, seen low from the side at its wheels.
             var car = UnityEngine.Object.FindAnyObjectByType<CarController>();

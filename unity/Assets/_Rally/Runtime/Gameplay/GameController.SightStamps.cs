@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Rally.Gameplay
 {
-    /// <summary>50 SIGHTS and 25 BIRD SITES while driving: once a second, is the car within sight of one without a stamp (<see cref="SightStamps"/>)?</summary>
+    /// <summary>SIGHTS and BIRD SITES while driving: once a second, is the car within sight of one without a stamp (<see cref="SightStamps"/>)?</summary>
     public sealed partial class GameController
     {
         SightStamps sightStamps, birdSiteStamps;

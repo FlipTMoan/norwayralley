@@ -69,6 +69,8 @@ namespace Rally.Roads
     public sealed class JunctionPatch
     {
         public double2 At; public bool Paved;
+        /// <summary>No polygon: a road's own drawn surface where it lies over another's (RibbonMesh.Overlaps; <see cref="IRoadOverlaps"/>).</summary>
+        public bool Road;
         /// <summary>A car park, square, path or railway bed (RibbonMesh.AreaTag), not a junction piece.</summary>
         public bool Area;
         /// <summary>Closed to cars (learner mode, IDrivableRoads): a path, a railway bed or a pedestrian square; car parks and junction pieces are not.</summary>
@@ -77,8 +79,41 @@ namespace Rally.Roads
         public float KerbFlat;
         /// <summary>Indexed since 2026-12-12: three points and heights per triangle took ~60 bytes a triangle, and a car park's 3 m mesh shares
         /// each corner among ~6 triangles (Oslo centre: 1.7–2.3 M triangles, ~0.1 GB of the heap; tasks/road_types_20261211.md).</summary>
-        public double2[] TriP; public float[] TriY; public int[] Tri;
+        public NearPoints TriP; public float[] TriY; public Corners Tri;
+        double2 lo, hi; bool boxed;
+        /// <summary>Its triangles' box, worked out when first asked for.</summary>
+        public void Box(out double2 l, out double2 h)
+        {
+            if (!boxed)
+            {
+                lo = new double2(double.MaxValue); hi = new double2(double.MinValue); boxed = true;
+                for (int i = 0; i < TriP.Length; i++) { var p = TriP[i]; lo = math.min(lo, p); hi = math.max(hi, p); }
+            }
+            l = lo; h = hi;
+        }
         public double2[][] KerbP; public float[][] KerbY;
+    }
+
+    /// <summary>Points round one place kept as floats from it, half the bytes of <c>double2[]</c> (2026-12-27: a town's paved triangles were some 25 MB of a phone's heap). On a
+    /// 1/8192 m grid, so a corner two pieces share stays one point and no seam opens between them (exact to 1 km from the place).</summary>
+    public struct NearPoints
+    {
+        const double Grid = 8192;
+        readonly double2 at; readonly float2[] p;
+        public NearPoints(double2 at, int count) { this.at = math.round(at * Grid) / Grid; p = new float2[count]; }
+        public static NearPoints Of(double2 at, params double2[] points) { var r = new NearPoints(at, points.Length); for (int i = 0; i < points.Length; i++) r[i] = points[i]; return r; }
+        public int Length => p == null ? 0 : p.Length;
+        public double2 this[int i] { get => at + p[i]; set => p[i] = (float2)(math.round(value * Grid) / Grid - at); }
+    }
+
+    /// <summary>Corner numbers in 16 bits; in 32 only for a piece of more than 65,536 corners.</summary>
+    public struct Corners
+    {
+        readonly ushort[] few; readonly int[] many;
+        public Corners(int count, int corners) { few = corners <= 65536 ? new ushort[count] : null; many = few == null ? new int[count] : null; }
+        public static Corners Of(params int[] c) { var r = new Corners(c.Length, 0); for (int i = 0; i < c.Length; i++) r[i] = c[i]; return r; }
+        public int Length => few != null ? few.Length : many == null ? 0 : many.Length;
+        public int this[int i] { get => few != null ? few[i] : many[i]; set { if (few != null) few[i] = (ushort)value; else many[i] = value; } }
     }
 
     /// <summary>
@@ -150,7 +185,7 @@ namespace Rally.Roads
     /// route: <see cref="Nearest"/>, <see cref="RoadWidth"/>, <see cref="StartPose"/> and the HUD fields are what
     /// car.js / stage.js read from a StageRoute.
     /// </summary>
-    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads, ITubeLevels
+    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads, ITubeLevels, IRoadOverlaps
     {
         public const double Cell = 48;          // roads.js RoadNetwork cell
         /// <summary>A segment is bucketed by its middle and is at most 1.25 sample steps long (ResampleEven): its points lie within this of it.</summary>
@@ -286,6 +321,15 @@ namespace Rally.Roads
         public const int KeepNetworks = 6;
         /// <summary>Idle networks kept: <see cref="KeepNetworks"/>, 0 under the phone memory budget (GameController.PhoneBudget.cs).</summary>
         public int KeepIdle = KeepNetworks;
+        /// <summary>False on phones (2026-12-27): a built tile holds no network, <see cref="KeepIdle"/> in all are kept and the farthest from <see cref="Focus"/> go
+        /// first. Held by every live tile there were 23 in central Oslo, some of them behind the car, and one just left behind was built again on turning round.</summary>
+        public bool HoldBuilt = true;
+        /// <summary>A little ahead of the car: the next tiles are built there.</summary>
+        public Utm33 Focus;
+        /// <summary>The ways a tile was set with (their tags), and how many tiles have each: what is asked about a way whose network is gone.</summary>
+        readonly Dictionary<long, (RoadWay way, int tiles)> wayOf = new Dictionary<long, (RoadWay, int)>(LongKeys.Comparer);
+        readonly Dictionary<TileKey, List<long>> waysByTile = new Dictionary<TileKey, List<long>>();
+        RoadWay WayOf(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 ? l[0].Raw : wayOf.TryGetValue(way, out var w) ? w.way : null;
 
         /// <summary>The regions whose networks a tile's runs come from: those its padded box touches (1, 2 or 4).</summary>
         public static List<RegionKey> RegionsFor(TileKey key)
@@ -404,9 +448,20 @@ namespace Rally.Roads
             foreach (var id in ids) RefreshView(id);
         }
 
-        /// <summary>Forget the oldest networks no tile uses beyond <see cref="KeepNetworks"/>.</summary>
+        /// <summary>Forget the oldest networks no tile uses beyond <see cref="KeepNetworks"/> (phones: the farthest, <see cref="HoldBuilt"/>).</summary>
         void TrimNetworks()
         {
+            while (!HoldBuilt && networks.Count > KeepIdle && idleNetworks.Count > 0)
+            {
+                int far = 0; double most = -1;
+                for (int i = 0; i < idleNetworks.Count; i++)
+                {
+                    var b = idleNetworks[i].Bounds; double e = (b.MinE + b.MaxE) / 2 - Focus.E, n = (b.MinN + b.MaxN) / 2 - Focus.N, d = e * e + n * n;
+                    if (d > most) { most = d; far = i; }
+                }
+                RemoveNetwork(idleNetworks[far]);
+            }
+            if (!HoldBuilt) return;
             while (idleNetworks.Count > KeepIdle) RemoveNetwork(idleNetworks[0]);
         }
 
@@ -533,6 +588,11 @@ namespace Rally.Roads
             return RoadAccess.Public;
         }
 
+        /// <summary>A lane of its own for buses and trams: <c>highway=busway</c>, or as OSM also has it a service way closed to cars but not to buses
+        /// (Henrik Ibsens gate, 682896323: retagged so in 2026; at the street's 18 m it lay a metre high over both carriageways, the car sunk under it).</summary>
+        public static bool BusLane(Dictionary<string, string> tags)
+            => tags != null && tags.TryGetValue("highway", out var k) && (k == "busway" || k == "service" && AccessOf(tags) == RoadAccess.PsvOnly);
+
         /// <summary>A way's one-way for traffic: <see cref="OnewayOf"/>, a ring along the way, and a motorway one-way unless tagged <c>oneway=no</c>.</summary>
         public static int TrafficOnewayOf(RoadWay way, bool ring)
         {
@@ -563,6 +623,9 @@ namespace Rally.Roads
         /// </summary>
         /// <summary>The NVDB surface answer a tile was graded with (null: none).</summary>
         public IReadOnlyList<RoadSurfaceLine> SurfacesFor(TileKey key) => inputs.TryGetValue(key, out var i) ? i.surfaces : null;
+
+        /// <summary>Lets go of them: the tile's roads and barriers are drawn.</summary>
+        public void ForgetSurfaces(TileKey key) { if (inputs.TryGetValue(key, out var i)) inputs[key] = (i.data, i.ground, null, i.wet); }
 
         public List<RoadPolyline> SetTile(TileKey key, RoadGraphData data, Func<Utm33, float> ground, IReadOnlyList<RoadSurfaceLine> surfaces = null, Func<double2, bool> wet = null)
         {
@@ -622,6 +685,11 @@ namespace Rally.Roads
                     wl.Add(pc);
                 }
             }
+            if (!HoldBuilt)
+            {
+                waysByTile[key] = wayOrder;
+                foreach (var id in wayOrder) wayOf[id] = wayOf.TryGetValue(id, out var wt) ? (wt.way, wt.tiles + 1) : (piecesByWay[id][0].Raw, 1);
+            }
             var groups = new List<List<NetPiece>>();
             foreach (var id in wayOrder)
             {
@@ -639,6 +707,16 @@ namespace Rally.Roads
             if (widthIndex != null)
                 foreach (var group in groups) foreach (var pc in group) if (RoadWidths.IsOneway(pc.Raw.Tags) && !IsRoundabout(pc.Raw)) onewayPts.Add((pc.Way, pc.Points));
             var splitLines = RoadWidths.SplitLines(onewayPts, widthIndex);
+            RoadWidths.StreetPoints streets = null;
+            bool Street(double2 p, double2 dir)
+            {
+                if (streets == null)
+                {
+                    streets = new RoadWidths.StreetPoints();
+                    foreach (var group in groups) foreach (var pc in group) if (pc.Raw.Kind != "service" && pc.Raw.Kind != "track" && pc.Raw.Kind != "busway" && pc.Raw.Kind != "pedestrian") streets.Add(pc.Points);
+                }
+                return streets.Beside(p, dir);
+            }
             var beside = new TubeWalls.Pieces();
             foreach (var group in groups)
                 foreach (var pc in group)
@@ -691,7 +769,7 @@ namespace Rally.Roads
                     var widthSource = new WidthSource[n];
                     // A busway (bus and tram lanes) keeps its own width: NVDB registers the whole street's cross section on its line (Henrik Ibsens
                     // gate, Oslo: 18 m on the tram and bus lanes between the two carriageways, drawn over both; owner 2026-12-17).
-                    var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, split: IsRoundabout(way) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
+                    var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, most: BuswayOwnWidth ? RoadWidths.MostOf(way.Tags, ownWidth) : float.PositiveInfinity, street: Street, split: IsRoundabout(way) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
                     LeaveRoom(pc, width, ownWidth, beside, 0);
                     AbsorbShortRuns(width, MinWidthRun);
                     // In a registered tube the road gives way to the walls (TubeShape.Round), and before its mouth it narrows to it.
@@ -818,7 +896,7 @@ namespace Rally.Roads
                 }
             }
             TubeWalls.Set(lines);
-            if (byTile.TryGetValue(key, out var mine) && mine == owned) complete.Add(key);
+            if (byTile.TryGetValue(key, out var mine) && mine == owned) { complete.Add(key); if (!HoldBuilt) LetGo(key); }
         }
 
         /// <summary>The shoulder ends at the wall of the tube from this far (m) before its portal (the collar and the face stand there); before that the road is
@@ -1685,22 +1763,31 @@ namespace Rally.Roads
             }
         }
 
+        /// <summary>The tile holds its regions' networks no more (<see cref="HoldRegions"/>).</summary>
+        void LetGo(TileKey key)
+        {
+            if (!regionsByTile.TryGetValue(key, out var regions)) return;
+            regionsByTile.Remove(key);
+            foreach (var r in regions)
+                if (networkUse.TryGetValue(r, out var u))
+                {
+                    networkUse[r] = u - 1;
+                    if (u - 1 > 0) continue;
+                    if (!networks.ContainsKey(r)) networkUse.Remove(r);   // held but never built
+                    else if (!idleNetworks.Contains(r)) idleNetworks.Add(r);
+                }
+            TrimNetworks();
+        }
+
         public void RemoveTile(TileKey key)
         {
             complete.Remove(key);
             inputs.Remove(key);
-            if (regionsByTile.TryGetValue(key, out var regions))
+            LetGo(key);
+            if (waysByTile.TryGetValue(key, out var ways))
             {
-                regionsByTile.Remove(key);
-                foreach (var r in regions)
-                    if (networkUse.TryGetValue(r, out var u))
-                    {
-                        networkUse[r] = u - 1;
-                        if (u - 1 > 0) continue;
-                        if (!networks.ContainsKey(r)) networkUse.Remove(r);   // held but never built
-                        else if (!idleNetworks.Contains(r)) idleNetworks.Add(r);
-                    }
-                TrimNetworks();
+                waysByTile.Remove(key);
+                foreach (var id in ways) if (wayOf[id].tiles > 1) wayOf[id] = (wayOf[id].way, wayOf[id].tiles - 1); else wayOf.Remove(id);
             }
             if (!byTile.TryGetValue(key, out var owned)) return;
             foreach (int h in owned)
@@ -1761,15 +1848,18 @@ namespace Rally.Roads
         public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Nearest(p, limit, layer, 0, out hit);
 
         /// <summary>The OSM highway class of a way whose region network is loaded (its <c>highway</c> tag), or null (GameController.RoadsideWinter: the winter class under the car).</summary>
-        public string KindOf(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 ? l[0].Raw?.Kind : null;
+        public string KindOf(long way) => WayOf(way)?.Kind;
 
         /// <summary>A paved town street: a kerb at its side, not a gravel shoulder.</summary>
-        public bool Kerbed(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && IsStreet(l[0].Raw);
+        public bool Kerbed(long way) => IsStreet(WayOf(way));
+
+        /// <summary>A loaded way is a roundabout's ring (driven along the way: anticlockwise in Norway).</summary>
+        public bool Ring(long way) => WayOf(way) is RoadWay w && IsRoundabout(w);
 
         /// <summary>A loaded way's one-way sense (OSM <c>oneway</c>: +1 along the way, −1 against it), 0 two-way or unknown (SignalPlacement: exit-only arms).</summary>
         public int WayOneway(long way)
         {
-            if (piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && l[0].Raw != null) return OnewayOf(l[0].Raw);
+            if (WayOf(way) is RoadWay known) return OnewayOf(known);
             foreach (var input in inputs.Values) foreach (var w in input.data.Ways) if (w.Id == way) return OnewayOf(w);   // tiles drawn without a region network (tests)
             return 0;
         }
@@ -1995,7 +2085,9 @@ namespace Rally.Roads
             public JunctionPatch[] Patches;
             /// <summary>The box of every indexed triangle (a question outside it skips the tile).</summary>
             public double2 Lo, Hi;
-            public long[] TriCells; public int[] TriStart, TriPatch, TriT;
+            public long[] TriCells; public int[] TriStart;
+            /// <summary>An entry's triangle (corner / 3) above its patch's number, which takes the lowest <see cref="PatchBits"/> bits.</summary>
+            public uint[] TriAt; public int PatchBits;
             public long[] KerbCells; public int[] KerbStart, KerbPatch, KerbChain, KerbK;
             /// <summary>The 48 m buckets the kerb entries are in, as a box (a bucket outside it skips the tile).</summary>
             public int KerbX0 = int.MaxValue, KerbX1 = int.MinValue, KerbZ0 = int.MaxValue, KerbZ1 = int.MinValue;
@@ -2014,76 +2106,72 @@ namespace Rally.Roads
             if (list == null || list.Count == 0) return;
             patchesByTile[key] = list;
             var pt = new PatchTile { Key = key, Patches = list.ToArray(), Lo = new double2(double.MaxValue), Hi = new double2(double.MinValue) };
-            // Entries in the order they used to be added to the per-cell lists (patch, then triangle / chain and point): a cell's
-            // entries keep it, so ties go as before.
-            List<long> cells = csrCells; List<int> ep = csrPatch, et = csrT, ek = csrK; cells.Clear(); ep.Clear(); et.Clear(); ek.Clear();
-            for (int pi = 0; pi < pt.Patches.Length; pi++)
+            // Twice over the triangles, then the kerbs: how many entries a cell has, then each into its place, in the order they come (patch, then triangle /
+            // chain and point), so ties go as before. Lists of every entry in between were 3 to 6 MB for a dense town tile, kept for the next (2026-12-27).
+            csrAt.Clear();
+            for (int pass = 0; pass < 2; pass++)
             {
-                var jp = pt.Patches[pi];
-                for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
+                if (pass == 1)
                 {
-                    double2 p0 = jp.TriP[jp.Tri[t]], p1 = jp.TriP[jp.Tri[t + 1]], p2 = jp.TriP[jp.Tri[t + 2]];
-                    double2 lo = math.min(p0, math.min(p1, p2)), hi = math.max(p0, math.max(p1, p2));
-                    pt.Lo = math.min(pt.Lo, lo); pt.Hi = math.max(pt.Hi, hi);
-                    for (int bx = (int)math.floor(lo.x / TriCell); bx <= (int)math.floor(hi.x / TriCell); bx++)
-                        for (int bz = (int)math.floor(lo.y / TriCell); bz <= (int)math.floor(hi.y / TriCell); bz++)
-                        { cells.Add(Key(bx, bz)); ep.Add(pi); et.Add(t); }
+                    pt.TriAt = new uint[Csr(out pt.TriCells, out pt.TriStart)];
+                    pt.PatchBits = 32 - math.lzcnt((uint)pt.Patches.Length);
+                }
+                for (int pi = 0; pi < pt.Patches.Length; pi++)
+                {
+                    var jp = pt.Patches[pi];
+                    for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
+                    {
+                        double2 p0 = jp.TriP[jp.Tri[t]], p1 = jp.TriP[jp.Tri[t + 1]], p2 = jp.TriP[jp.Tri[t + 2]];
+                        double2 lo = math.min(p0, math.min(p1, p2)), hi = math.max(p0, math.max(p1, p2));
+                        if (pass == 0) { pt.Lo = math.min(pt.Lo, lo); pt.Hi = math.max(pt.Hi, hi); }
+                        for (int bx = (int)math.floor(lo.x / TriCell); bx <= (int)math.floor(hi.x / TriCell); bx++)
+                            for (int bz = (int)math.floor(lo.y / TriCell); bz <= (int)math.floor(hi.y / TriCell); bz++)
+                            {
+                                int e = CsrNext(Key(bx, bz));
+                                if (pass == 1) pt.TriAt[e] = (uint)(t / 3) << pt.PatchBits | (uint)pi;
+                            }
+                    }
                 }
             }
             pt.Lo -= 0.01; pt.Hi += 0.01;   // a point on an edge within the tests' tolerance is still inside
-            var order = Csr(cells, out pt.TriCells, out pt.TriStart);
-            pt.TriPatch = new int[order.Length]; pt.TriT = new int[order.Length];
-            for (int e = 0; e < order.Length; e++) { pt.TriPatch[e] = ep[order[e]]; pt.TriT[e] = et[order[e]]; }
-            cells.Clear(); ep.Clear(); et.Clear();
-            for (int pi = 0; pi < pt.Patches.Length; pi++)
+            csrAt.Clear();
+            for (int pass = 0; pass < 2; pass++)
             {
-                var jp = pt.Patches[pi];
-                if (jp.KerbP == null) continue;
-                for (int c = 0; c < jp.KerbP.Length; c++)
-                    for (int k = 0; k + 1 < jp.KerbP[c].Length; k++)
-                    {
-                        var mid = (jp.KerbP[c][k] + jp.KerbP[c][k + 1]) * 0.5;
-                        int bx = (int)math.floor(mid.x / Cell), bz = (int)math.floor(mid.y / Cell);
-                        pt.KerbX0 = math.min(pt.KerbX0, bx); pt.KerbX1 = math.max(pt.KerbX1, bx); pt.KerbZ0 = math.min(pt.KerbZ0, bz); pt.KerbZ1 = math.max(pt.KerbZ1, bz);
-                        cells.Add(Key(bx, bz)); ep.Add(pi); et.Add(c); ek.Add(k);
-                    }
+                if (pass == 1) { int n = Csr(out pt.KerbCells, out pt.KerbStart); pt.KerbPatch = new int[n]; pt.KerbChain = new int[n]; pt.KerbK = new int[n]; }
+                for (int pi = 0; pi < pt.Patches.Length; pi++)
+                {
+                    var jp = pt.Patches[pi];
+                    if (jp.KerbP == null) continue;
+                    for (int c = 0; c < jp.KerbP.Length; c++)
+                        for (int k = 0; k + 1 < jp.KerbP[c].Length; k++)
+                        {
+                            var mid = (jp.KerbP[c][k] + jp.KerbP[c][k + 1]) * 0.5;
+                            int bx = (int)math.floor(mid.x / Cell), bz = (int)math.floor(mid.y / Cell), e = CsrNext(Key(bx, bz));
+                            if (pass == 1) { pt.KerbPatch[e] = pi; pt.KerbChain[e] = c; pt.KerbK[e] = k; continue; }
+                            pt.KerbX0 = math.min(pt.KerbX0, bx); pt.KerbX1 = math.max(pt.KerbX1, bx); pt.KerbZ0 = math.min(pt.KerbZ0, bz); pt.KerbZ1 = math.max(pt.KerbZ1, bz);
+                        }
+                }
             }
-            order = Csr(cells, out pt.KerbCells, out pt.KerbStart);
-            pt.KerbPatch = new int[order.Length]; pt.KerbChain = new int[order.Length]; pt.KerbK = new int[order.Length];
-            for (int e = 0; e < order.Length; e++) { pt.KerbPatch[e] = ep[order[e]]; pt.KerbChain[e] = et[order[e]]; pt.KerbK[e] = ek[order[e]]; }
-            kerbSegments += order.Length;
+            kerbSegments += pt.KerbPatch.Length;
             patchTiles.Add(pt);
         }
 
-        /// <summary>Work lists of <see cref="SetJunctionSurfaces"/> and <see cref="Csr"/>, kept: a dense town tile's were 12 MB of doubling lists in one frame (2026-12-27).</summary>
-        static readonly List<long> csrCells = new List<long>(); static readonly List<int> csrPatch = new List<int>(), csrT = new List<int>(), csrK = new List<int>(), csrCounts = new List<int>();
-        static readonly Dictionary<long, int> csrSlot = new Dictionary<long, int>(LongKeys.Comparer); static int[] csrKOf = new int[1024];
+        /// <summary>Work of <see cref="SetJunctionSurfaces"/>: a cell's number of entries, after <see cref="Csr"/> its next free place.</summary>
+        static readonly Dictionary<long, int> csrAt = new Dictionary<long, int>(LongKeys.Comparer);
+        static int CsrNext(long cell) { csrAt.TryGetValue(cell, out int at); csrAt[cell] = at + 1; return at; }
 
         /// <summary>
-        /// Compressed rows: the distinct cells of <paramref name="cellOf"/> sorted, each one's first entry in <paramref name="start"/>
-        /// (one more at the end), and the entries' indexes into <paramref name="cellOf"/> grouped by cell, in their order within each.
+        /// Compressed rows from the counted cells (<see cref="CsrNext"/>): the distinct cells sorted and each one's first entry in <paramref name="start"/> (one more
+        /// at the end). Then <see cref="CsrNext"/> gives an entry's place, in its order within its cell. The number of entries.
         /// </summary>
-        static int[] Csr(List<long> cellOf, out long[] cells, out int[] start)
+        static int Csr(out long[] cells, out int[] start)
         {
-            // Counting sort: the distinct cells (sorted), the count of each, then every entry into its cell's next place in its order.
-            int n = cellOf.Count;
-            var slot = csrSlot; slot.Clear(); var counts = csrCounts; counts.Clear();
-            if (csrKOf.Length < n) csrKOf = new int[n + n / 4];
-            var kOf = csrKOf;
-            for (int e = 0; e < n; e++)
-            {
-                if (!slot.TryGetValue(cellOf[e], out int k)) { slot[cellOf[e]] = k = counts.Count; counts.Add(0); }
-                counts[k]++; kOf[e] = k;
-            }
-            cells = new long[counts.Count]; var rank = new int[counts.Count];
-            slot.Keys.CopyTo(cells, 0);
+            cells = new long[csrAt.Count];
+            csrAt.Keys.CopyTo(cells, 0);
             Array.Sort(cells);
             start = new int[cells.Length + 1];
-            for (int i = 0; i < cells.Length; i++) { int k = slot[cells[i]]; rank[k] = i; start[i + 1] = start[i] + counts[k]; }
-            var next = new int[cells.Length]; Array.Copy(start, next, cells.Length);
-            var order = new int[n];
-            for (int e = 0; e < n; e++) order[next[rank[kOf[e]]]++] = e;
-            return order;
+            for (int i = 0; i < cells.Length; i++) { start[i + 1] = start[i] + csrAt[cells[i]]; csrAt[cells[i]] = start[i]; }
+            return start[cells.Length];
         }
 
         public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface) => JunctionSurfaceAt(p, out y, out surface, out _);
@@ -2111,20 +2199,25 @@ namespace Rally.Roads
         public bool CarWay(long way)
         {
             var kind = KindOf(way);
-            return kind != "pedestrian" && kind != "busway";
+            return kind != "pedestrian" && kind != "busway" && !(kind == "service" && BusLane(WayOf(way)?.Tags));
         }
 
         /// <summary>A loaded way's tag; null without it.</summary>
-        public string TagOf(long way, string key) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 ? l[0].Raw?.Tag(key) : null;
+        public string TagOf(long way, string key) => WayOf(way)?.Tag(key);
 
         /// <summary>IDrivableRoads: a town street (<see cref="IsStreet"/>; a way not loaded is not).</summary>
-        public bool StreetWay(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && IsStreet(l[0].Raw);
+        public bool StreetWay(long way) => IsStreet(WayOf(way));
 
         /// <summary>A town street by its tags (<see cref="RoadMarkings.IsTownStreet"/>).</summary>
         public static bool IsStreet(RoadWay w) => w != null && RoadMarkings.IsTownStreet(w.Tags);
 
         /// <summary>The junction or area polygon drawn on top at a point (the higher where two lie on each other), with its height; null outside every one.</summary>
-        JunctionPatch TopPatchAt(Utm33 p, out float y)
+        JunctionPatch TopPatchAt(Utm33 p, out float y) => TopPatchAt(p, false, out y);
+
+        /// <summary>IRoadOverlaps.</summary>
+        public bool OverlapTop(Utm33 p, out float y) => TopPatchAt(p, true, out y) != null;
+
+        JunctionPatch TopPatchAt(Utm33 p, bool road, out float y)
         {
             y = 0;
             if (patchTiles.Count == 0) return null;
@@ -2138,7 +2231,8 @@ namespace Rally.Roads
                 if (ci < 0) continue;
                 for (int e = pt.TriStart[ci]; e < pt.TriStart[ci + 1]; e++)
                 {
-                    var jp = pt.Patches[pt.TriPatch[e]]; int t = pt.TriT[e];
+                    uint at = pt.TriAt[e]; var jp = pt.Patches[at & (1u << pt.PatchBits) - 1]; int t = (int)(at >> pt.PatchBits) * 3;
+                    if (jp.Road != road) continue;
                     int c0 = jp.Tri[t], c1 = jp.Tri[t + 1], c2 = jp.Tri[t + 2];
                     double2 a = jp.TriP[c0], v0 = jp.TriP[c1] - a, v1 = jp.TriP[c2] - a, v2 = q - a;
                     double den = v0.x * v1.y - v1.x * v0.y;

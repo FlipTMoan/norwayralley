@@ -82,6 +82,46 @@ namespace Rally.Tests.Edit.Vehicle
             return r;
         }
 
+        /// <summary>
+        /// A narrow street (4.6 m, its shoulder 0.8 m) with a car parked every 40 m on the right, its side 0.35 m off the carriageway, the wheel held to the right: with the parked cars as ground that is not there
+        /// (GameController.UnderParkedCar) none is touched and the speed is kept; with the look-ahead alone, as until 27 Dec 2026, they are.
+        /// </summary>
+        [Test]
+        public void ParkedCarsOnANarrowStreetAreNotTouched([Values(50f, 90f, 130f)] float kmh, [Values(0.15f, 0.5f, 1f)] float hold)
+        {
+            const float Half = 2.3f, Flat = 3.1f, Side = Half + 0.35f, Every = 40f, HalfLong = 2.4f, HalfWide = 0.93f;
+            bool Street(float2 p) => math.abs(p.x) <= Flat;
+            float Off(float z) => z - Every * math.round(z / Every);
+            bool Beside(float2 p, float along, float across) => math.abs(Off(p.y)) < HalfLong + along && p.x > Side - across && p.x < Side + 2f * HalfWide + across;
+            (int touches, float slowest) Go(bool held)
+            {
+                Func<float2, bool> on = p => Street(p) && !(held && Beside(p, 1.2f, 0.45f));
+                var ground = new RoadGround { On = Street };
+                var route = StageRoute.Make(new[] { new Utm33(0, -5000), new Utm33(0, 5000) }, new FlatGround { Height = _ => 100f }, roadWidth: 7f, surface: Surface.Asphalt);
+                var spec = CarSpec.For(CarKind.Porsche); var s = CarState.Create(spec, 42); const float Dt = 1f / 60f;
+                CarSim.Reset(ref s, spec, ground, new float2(-1f, -4000f), 0f);
+                for (int i = 0; i < 60 * 40 && s.SpeedKmh < kmh - 0.5f; i++) CarSim.Step(ref s, spec, new CarInput { Throttle = 1f }, ground, route, ReadOnlySpan<WallBox>.Empty, Dt);
+                var guide = new LearnerGuide { Avoid = p => Beside(p, 2.5f, 0.4f) };
+                Func<float2, LearnerGround> probe = p => on(p) ? LearnerGround.Drivable : LearnerGround.Blocked;
+                float key = 0f, slowest = s.SpeedKmh; int touches = 0; bool was = false;
+                for (int i = 0; i < 60 * 12; i++)
+                {
+                    key = CarController.RampKeySteer(key, i > 30 ? hold : 0f, s.Speed, Dt);
+                    var input = CarController.LearnerInput(guide, ref s, spec, new CarInput { Throttle = s.SpeedKmh < kmh ? 0.6f : 0f, Steer = key, GripMode = SlideMode.Minimal }, probe, Dt, out var before);
+                    CarSim.Step(ref s, spec, input, ground, route, ReadOnlySpan<WallBox>.Empty, Dt);
+                    CarController.LearnerKerb(guide, ref s, spec, before, probe, Dt);
+                    var f = CarSim.Forward(s.Yaw); var middle = s.Pos.xz + f * spec.BodyZ; float z = middle.y - Off(middle.y);
+                    bool touch = Rally.Traffic.Obb.Overlap(new double2(Side + HalfWide, z), new double2(0, 1), HalfLong, HalfWide, (double2)middle, (double2)f, spec.BodySize.z * 0.5f, spec.BodySize.x * 0.5f, out _);
+                    if (touch && !was) touches++;
+                    was = touch; slowest = math.min(slowest, s.SpeedKmh);
+                }
+                return (touches, slowest);
+            }
+            var before27 = Go(false); var now = Go(true);
+            Console.WriteLine($"{kmh} km/h, wheel {hold}: touches {before27.touches} -> {now.touches}, slowest {before27.slowest:0} -> {now.slowest:0} km/h");
+            Assert.AreEqual(0, now.touches); Assert.Greater(now.slowest, (hold < 1f ? 0.75f : 0.3f) * kmh, "past them, not behind them; slower only with the wheel hard over at them");
+        }
+
         [Test]
         public void HardOverAtSpeedStaysOnTheRoad([Values(50f, 90f)] float kmh, [Values(60, 30)] int fps, [Values(1f, -1f)] float side)
         {
@@ -298,6 +338,46 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.IsTrue(ok, log.ToString());
         }
 
+        /// <summary>
+        /// 27 Dec 2026 (Tools/drivescan, Storgata and Fetsund): held at a notch in the edge the car kept 70 km/h on the clock while its place was cut back in every frame: it stood still for up to half a second, then went on.
+        /// While the road goes on it makes the way its speed says.
+        /// </summary>
+        [Test]
+        public void ACarAtSpeedNeverStandsStillAtTheEdge()
+        {
+            bool Way(float2 at, float2 vel, out float2 along, out float2 mid) { along = new float2(0, vel.y < 0 ? -1 : 1); mid = new float2(-at.x, 0); return math.abs(vel.y) > 0.25f * math.length(vel); }
+            var log = new System.Text.StringBuilder(); int stood = 0, runs = 0;
+            foreach (int fps in new[] { 60, 20 }) foreach (float notch in new[] { 0f, 0.8f, 1.5f, 3f }) for (int seed = 1; seed <= 6; seed++) foreach (float kmh in new[] { 50f, 70f, 110f }) foreach (float steer in new[] { 0.4f, 1f, -0.4f, -1f })
+            {
+                float2 was = 0f; float speed = 0f, still = 0f, worst = 0f; bool first = true;
+                Drive(true, 1f / fps, Rough(seed, notch == 0f ? 1f : 0.3f, notch, seed > 3), new float2(0f, -1500f), kmh, (t, s) =>
+                {
+                    if (!first) { bool stands = speed > 12f && s.Speed > 12f && math.distance(s.Pos.xz, was) < 0.3f * math.min(speed, s.Speed) / fps; still = stands ? still + 1f / fps : 0f; worst = math.max(worst, still); }
+                    first = false; was = s.Pos.xz; speed = s.Speed; return t > 0.5f ? steer : 0f;
+                }, 10f, road: Way);
+                runs++; if (worst > 0.07f) { stood++; log.AppendLine($"{fps} fps, notch {notch}, seed {seed}, {kmh} km/h, steer {steer}: stood {worst:0.00} s"); }
+            }
+            Assert.AreEqual(0, stood, $"of {runs} runs\n{log}");
+        }
+
+        /// <summary>
+        /// 27 Dec 2026 (Tools/drivescan): led round a corner of the edge, the car's way was turned by up to 80 degrees in one frame and the car itself was not: it went on sideways for two seconds, turning, and came to
+        /// a stop facing back (5 to 15 times in 150 s in Oslo). Its place still follows the road at once; its way and the car come round together.
+        /// </summary>
+        [Test]
+        public void TheEdgeNeverThrowsTheCarSideways()
+        {
+            bool Way(float2 at, float2 vel, out float2 along, out float2 mid) { along = new float2(0, vel.y < 0 ? -1 : 1); mid = new float2(-at.x, 0); return math.abs(vel.y) > 0.25f * math.length(vel); }
+            var log = new System.Text.StringBuilder(); int thrown = 0, runs = 0;
+            foreach (int fps in new[] { 60, 20 }) foreach (float notch in new[] { 0f, 1.5f, 3f }) for (int seed = 1; seed <= 6; seed++) foreach (float kmh in new[] { 50f, 80f, 120f }) foreach (float steer in new[] { 0.4f, -0.4f, 0.1f })
+            {
+                float worst = 0f;
+                Drive(true, 1f / fps, Rough(seed, notch == 0f ? 1f : 0.3f, notch, seed > 3), new float2(0f, -1500f), kmh, (t, s) => { if (t > 0.5f && s.Speed > 8f) worst = math.max(worst, math.degrees(math.abs(math.atan2(s.VR, math.abs(s.VF))))); return t > 0.5f ? steer : 0f; }, 10f, road: Way);
+                runs++; if (worst > 25f) { thrown++; log.AppendLine($"{fps} fps, notch {notch}, seed {seed}, {kmh} km/h, steer {steer}: {worst:0} deg sideways"); }
+            }
+            Assert.AreEqual(0, thrown, $"of {runs} runs\n{log}");
+        }
+
         /// <summary>26 Dec 2026, Fetsund: leaning on the bridge's railing at full gas took the car from 78 to 3 km/h; into a roundabout at 87 km/h it goes round at 40.</summary>
         [Test]
         public void ARailingLeavesTheSpeedAndARoundaboutTakesItTo40()
@@ -352,6 +432,54 @@ namespace Rally.Tests.Edit.Vehicle
             CarSim.Reset(ref s, spec, ground, new float2(0f, 50f), 0f); guide.Disarm(); outMost = 0f; wasOut = false;
             Run(5f, 40f, 0f); Assert.Greater(s.SpeedKmh, 35f); Run(5f, 40f, 0.5f);
             Assert.IsFalse(wasOut, "at 40 km/h the roadside holds"); Assert.Less(outMost, 0.6f);
+        }
+
+        /// <summary>
+        /// 27 Dec 2026 (Tools/drivescan): full gas and no steering to a street corner of 12 m radius from 100 km/h. Without the road ahead the roadside throws the car round; with it
+        /// (<see cref="LearnerBends"/>) it slows late, is steered round on its tyres, and is on its way again. A bend of 400 m radius costs it nothing.
+        /// </summary>
+        [Test]
+        public void AStreetCornerIsDrivenRoundAndAGentleBendAtFullGas([Values(60, 20)] int fps, [Values(1f, -1f)] float hand, [Values(12f, 400f)] float R)
+        {
+            float dt = 1f / fps, arc = math.min(math.PI / 2f, 300f / R);
+            // North to the origin, round by the angle arc (hand 1: to the right), then straight on.
+            (float2 at, float2 along) Middle(float w)
+            {
+                float a = math.clamp(w / R, 0f, arc), past = math.max(0f, w - R * arc), before = math.min(0f, w); var d = new float2(math.sin(a), math.cos(a));
+                var p = new float2(R - R * math.cos(a), R * math.sin(a) + before) + d * past; return (new float2(p.x * hand, p.y), new float2(d.x * hand, d.y));
+            }
+            float Way(float2 p)
+            {
+                var q = new float2(p.x * hand, p.y); if (q.y < 0f) return q.y; float a = math.atan2(q.y, R - q.x); if (a >= 0f && a <= arc) return R * a;
+                return R * arc + math.max(0f, math.dot(q - new float2(R - R * math.cos(arc), R * math.sin(arc)), new float2(math.sin(arc), math.cos(arc))));
+            }
+            bool On(float2 p) => math.distance(p, Middle(Way(p)).at) <= Edge;
+            (float slip, float off, float least, float way) Go(bool ahead)
+            {
+                var ground = new RoadGround { On = On }; var spec = CarSpec.For(CarKind.Porsche); var s = CarState.Create(spec, 7);
+                var route = StageRoute.Make(new[] { new Utm33(0, -5000), new Utm33(0, 5000) }, new FlatGround { Height = _ => 100f }, roadWidth: 7f, surface: Surface.Asphalt);
+                CarSim.Reset(ref s, spec, ground, new float2(1.5f, -160f), 0f); s.Vel = new float2(0f, 28f); CarSim.SyncBodyVelocity(ref s); s.Speed = 28f;
+                bool Road(float2 at, float2 vel, out float2 along, out float2 mid) { var m = Middle(Way(at)); along = m.along; mid = m.at - at; return true; }
+                var line = new LearnerBends(); var guide = new LearnerGuide { Road = Road, Ahead = ahead ? line : null }; Func<float2, LearnerGround> probe = p => On(p) ? LearnerGround.Drivable : LearnerGround.Blocked;
+                float slip = 0f, off = 0f, least = 999f, look = 0f;
+                for (float t = 0f; t < 14f; t += dt)
+                {
+                    if (ahead && (look -= dt) <= 0f)
+                    {
+                        look = 0.1f; line.Clear(); float w = Way(s.Pos.xz); for (int i = 0; i < LearnerBends.Points; i++) { var m = Middle(w + i * LearnerBends.Step); line.Add(m.at, m.along, Edge); }
+                        float cap = line.Cap(LearnerBends.GripShare * 11.6f, LearnerBends.Plan); s.Governor = cap < 80f ? cap : 0f; s.GovernorPull = LearnerBends.Brake;
+                    }
+                    var input = CarController.LearnerInput(guide, ref s, spec, new CarInput { Throttle = 1f, GripMode = SlideMode.Minimal }, probe, dt, out var before);
+                    CarSim.Step(ref s, spec, input, ground, route, ReadOnlySpan<WallBox>.Empty, dt); CarController.LearnerKerb(guide, ref s, spec, before, probe, dt);
+                    if (s.Speed > 4f) slip = math.max(slip, math.degrees(math.abs(math.atan2(s.VR, math.abs(s.VF))))); least = math.min(least, s.SpeedKmh);
+                    for (int i = 0; i < 4; i++) { var p = LearnerGuide.Wheel(CarController.GuideView(s, spec, 0f), s.Pos.xz, s.Yaw, i); off = math.max(off, math.distance(p, Middle(Way(p)).at) - Edge); }
+                }
+                return (slip, off, least, Way(s.Pos.xz));
+            }
+            var was = Go(false); var now = Go(true);
+            string how = $"slip {now.slip:0} deg (without {was.slip:0}), a wheel {now.off:0.00} m off (without {was.off:0.00}), least {now.least:0} km/h (without {was.least:0}), {now.way:0} m on (without {was.way:0})";
+            Assert.Less(now.slip, 12f, how); Assert.Less(now.off, 0.1f, how);
+            if (R > 100f) Assert.Greater(now.least, 99f, how); else { Assert.Greater(now.least, 28f, how); Assert.Greater(now.way, 120f, how); }
         }
 
         /// <summary>A car that set off with a wheel on the verge along the road is moved in and drives on, not held at 5 km/h.</summary>

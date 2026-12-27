@@ -24,6 +24,38 @@ namespace Rally.World
         public byte Mat;
         /// <summary>Lowest LOD that still draws it (2: all LODs; 0: LOD0 only, small details).</summary>
         public byte MaxLod;
+        /// <summary>Old masonry (<see cref="Buildings.MasonryUse"/>): rough stone up to this height, <see cref="Wall"/> over it as worn plaster with the brick showing (0: a plain wall).</summary>
+        public float StoneTo;
+        /// <summary>A gable part's crow-stepped gable ends: 1 the southern or western one, 2 the other, 3 both.</summary>
+        public byte Steps;
+        /// <summary>Its walls are an open row of round arches (a balustrade's posts).</summary>
+        public bool Arcade;
+    }
+
+    /// <summary>A body turned about an upright axis (a tower's cap, a spire): <see cref="Sides"/> corners, rings of (radius, height); <see cref="Rgb"/> per band between two rings.</summary>
+    public struct LandmarkTurn
+    {
+        public float2 C;
+        public int Sides;
+        /// <summary>The first corner's direction (compass degrees).</summary>
+        public float Turn;
+        public float[] RY;
+        public uint[] Rgb;
+        /// <summary>The band drawn as an open arcade (a lantern under a spire; −1: none).</summary>
+        public int Arcade;
+        public byte MaxLod;
+    }
+
+    /// <summary>N openings (dark glass, panes in the trim colour) spread evenly along a wall from A to B, the outside on the right; Y is the sill's height.</summary>
+    public struct LandmarkOpenings
+    {
+        public float2 A, B;
+        public float Y, W, H;
+        public int N;
+        /// <summary>0 square, 1 a round arch on top, 2 round.</summary>
+        public byte Shape;
+        /// <summary>Not 0: a tidy row on a plain wall, drawn by the shader on one strip of the <see cref="Wall"/>'s colour, each window with a surround in this one.</summary>
+        public uint Frame, Wall;
     }
 
     /// <summary>The bespoke shapes (plan_20261214_landmarks §4 tier B), built by <see cref="Buildings.LandmarkMeshes"/>; Park by World/VigelandPark,
@@ -35,6 +67,9 @@ namespace Rally.World
     {
         public float2[] Line;
         public float Height, Base, Top;
+        /// <summary>Measured walls (metres above the sea at each point of <see cref="Line"/>): the foot outside and the crown. The line is the outer face, the outside on
+        /// its right (OSM's rule for city walls), <see cref="Top"/> the crown's width. Null: <see cref="Height"/> over the ground, sloped on both sides.</summary>
+        public float[] Foot, Crown;
     }
 
     /// <summary>
@@ -65,6 +100,10 @@ namespace Rally.World
         /// on a steep slope from one base: Holmenkollbakken's tower stack overhangs ground falling 33 m (DTM 1), and from each part's own
         /// ground it came out as a near-level staircase hanging over the hill).</summary>
         public bool OneBase;
+        /// <summary>Every height is in metres above the sea (measured in Kartverket's surface and terrain models), not from the ground.</summary>
+        public bool Asl;
+        public LandmarkTurn[] Turns = new LandmarkTurn[0];
+        public LandmarkOpenings[] Openings = new LandmarkOpenings[0];
         /// <summary>A point record whose elements reach this far (m) from the anchor: every tile within it builds the ones it holds (the
         /// Vigeland park, World/VigelandPark); 0: only the anchor's tile.</summary>
         public float Reach;
@@ -76,6 +115,10 @@ namespace Rally.World
         public Cladding Cladding = Cladding.Render;
         public int Cover = HouseStyles.MetalGrey;
         public uint Trim = 0xe8e6e0;
+        /// <summary>A gravel square round it (metres from the anchor; null: none): ground cover only (LandcoverSplat.RasterizeSquares).</summary>
+        public float2[] Square;
+        /// <summary>Grass strips in it, 9 m wide along these lines.</summary>
+        public float2[][] Lawns = new float2[0][];
         public string Src;
         public bool IsPoint => Type == 'p';
     }
@@ -88,6 +131,9 @@ namespace Rally.World
     {
         static Dictionary<(char, long), LandmarkSpec> byKey;
         static HashSet<long> hidden;
+        static LandmarkSpec[] squares;
+        /// <summary>The records with a gravel square.</summary>
+        public static LandmarkSpec[] Squares { get { Init(); return squares; } }
 
         static void Init()
         {
@@ -99,6 +145,7 @@ namespace Rally.World
                 if (!s.IsPoint) d[(s.Type, s.Id)] = s;
                 foreach (var w in s.Hide) h.Add(w);
             }
+            squares = System.Array.FindAll(LandmarkTable.All, s => s.Square != null);
             byKey = d; hidden = h;
         }
 

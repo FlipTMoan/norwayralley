@@ -170,7 +170,7 @@ namespace Rally.World
                 cpuBlocks = new NativeArray<TreeBlock>(slots * TreeBlock.PerTile, Allocator.Persistent);
                 cpuCounts = new NativeArray<int>(slots, Allocator.Persistent);
                 jobCount = new NativeArray<int>(1, Allocator.Persistent);
-                matrices = new NativeArray<Matrix4x4>(Buckets * MaxVisible, Allocator.Persistent);
+                matrices = new NativeArray<Matrix4x4>(Buckets * MaxVisible, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);   // 12.6 MB: the browser gives only the pages trees have been written to
                 bucketCounts = new NativeArray<int>(Buckets, Allocator.Persistent);
                 cullTiles = new NativeArray<int>(slots, Allocator.Persistent);
                 cullPlanes = new NativeArray<float4>(6, Allocator.Persistent);
@@ -242,7 +242,7 @@ namespace Rally.World
                 var key = tile.Key; var origin = tile.Key.Origin;
                 AsyncGPUReadback.Request(tileCopy, r =>
                 {
-                    if (bySlot[slot] != tile) return;
+                    if (!zero.IsCreated || bySlot[slot] != tile) return;   // the world is gone (another stage while the card answered), or another tile has the slot
                     if (r.hasError) { Rally.Core.RallyLog.Warn($"trees: {key} not read back: no collisions with them"); return; }
                     var trees = r.GetData<TreeInstance>();
                     int n = math.min((int)trees[Capacity].Species, Capacity);

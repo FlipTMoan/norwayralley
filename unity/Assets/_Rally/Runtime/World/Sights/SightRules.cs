@@ -12,8 +12,8 @@ namespace Rally.World
     /// </summary>
     public static class SightRules
     {
-        /// <summary>Heights (m) when OSM has none: a wind turbine's hub, a mast, a tower, a lighthouse.</summary>
-        public const float TurbineHub = 80f, MastDefault = 40f, TowerDefault = 25f, LighthouseDefault = 12f;
+        /// <summary>Heights (m) when OSM has none: a wind turbine's hub (a small one: every tall one is in the obstacle register and has its height), a mast, a tower, a lighthouse.</summary>
+        public const float TurbineHub = 15f, MastDefault = 40f, TowerDefault = 25f, LighthouseDefault = 12f;
         /// <summary>Height clamps (m) for tagged heights (the tallest Norwegian masts are about 360 m).</summary>
         public const float MinTall = 4f, MaxTall = 380f;
         /// <summary>
@@ -126,7 +126,10 @@ namespace Rally.World
 
         public static bool IsTall(SightKind k) => k == SightKind.Turbine || k == SightKind.Mast || k == SightKind.Tower || k == SightKind.Lighthouse;
 
-        /// <summary>The structure's height over the ground (m): OSM <c>height</c> where tagged (a turbine's is its hub), else the kind's default.</summary>
+        /// <summary>A turbine's hub and rotor as shares of its height to the blade tip, where only that is known: Norway's parks lie at 0.57–0.64 and 0.72–0.87 (V117 87 + 58.5 = 146 m, N149 105 + 74.5 = 179 m).</summary>
+        public const float HubShare = 0.6f, RotorShare = 0.8f;
+
+        /// <summary>The structure's height over the ground (m), a turbine's to its hub: OSM <c>height</c> where tagged, else the kind's default.</summary>
         public static float HeightOf(Sight s)
         {
             float d = s.Kind switch
@@ -135,13 +138,13 @@ namespace Rally.World
             };
             if (float.IsNaN(s.Height)) return d;
             float h = s.Height;
-            // A turbine's OSM height is often the tip height (hub + half the rotor): take the hub when the rotor is known and fits.
-            if (s.Kind == SightKind.Turbine && !float.IsNaN(s.Rotor) && h > s.Rotor * 0.75f) h -= s.Rotor * 0.5f;
+            // A turbine's OSM height is the tip's (1,417 of 1,434 are from the aviation obstacle register, ref:hinder): taken for the hub's, a 150 m turbine stood 232 m tall (2026-12-27).
+            if (s.Kind == SightKind.Turbine) h = float.IsNaN(s.Rotor) ? h * HubShare : h > s.Rotor * 0.75f ? h - s.Rotor * 0.5f : h;
             return math.clamp(h, MinTall, MaxTall);
         }
 
-        /// <summary>A turbine's rotor diameter (m): tagged, else ~1.1 × the hub height (Norwegian onshore turbines, 2010–2024).</summary>
-        public static float RotorOf(Sight s, float hub) => float.IsNaN(s.Rotor) ? hub * 1.1f : math.clamp(s.Rotor, 10f, 200f);
+        /// <summary>A turbine's rotor diameter (m): tagged, else in its usual proportion to the hub.</summary>
+        public static float RotorOf(Sight s, float hub) => float.IsNaN(s.Rotor) ? hub * (RotorShare / HubShare) : math.clamp(s.Rotor, 10f, 200f);
 
         /// <summary>Red aviation lights: wind turbines (lit in their farms), everything else from <see cref="LightFrom"/> m.</summary>
         public static bool AviationLight(SightKind k, float height) => k == SightKind.Turbine || (IsTall(k) && k != SightKind.Lighthouse && height >= LightFrom);

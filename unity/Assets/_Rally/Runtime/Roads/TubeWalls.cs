@@ -14,11 +14,11 @@ namespace Rally.Roads
     {
         /// <summary>The nose: the wall between two tubes begins where their carriageways are this far (m) apart. Their floors are one a little further (<see cref="FloorGap"/>): no ledge
         /// of one floor over the other road's edge before the wall stands between them (Vålerenga, 59.90133, 10.78442).</summary>
-        public const float NoseGap = 0.9f, FloorGap = 1f;
+        public const float NoseGap = RoadConstants.TubeNose, FloorGap = 1f;
         /// <summary>It stands at least this far (m) from either carriageway: at the nose it is a little thinner.</summary>
-        public const float Clear = 0.3f;
+        public const float Clear = RoadConstants.TubeWallClear;
         /// <summary>That wall's face stands this far (m) from the middle between the two carriageways.</summary>
-        public const float HalfWall = 0.2f;
+        public const float HalfWall = RoadConstants.TubeHalfWall;
         /// <summary>In <see cref="RoadPolyline.Walls"/>: the tube's own wall.</summary>
         public const float Own = float.PositiveInfinity;
         /// <summary>In <see cref="RoadPolyline.Walls"/>: no wall on this side, the tube is one room with the next one (any negative value: minus how far out, m, the
@@ -139,7 +139,7 @@ namespace Rally.Roads
                                 continue;
                             }
                             double gap = math.abs(d) - half - oHalf;
-                            float wall = gap < NoseGap ? -math.max(half + (float)gap / 2 + HalfWall, 0.01f) : half + (float)gap / 2 - math.min(HalfWall, (float)gap / 2 - Clear); if (wall >= W) continue;
+                            float wall = gap < NoseGap ? -math.max(half + (float)gap / 2 + HalfWall, 0.01f) : RoadConstants.WallBetween(half, (float)gap); if (wall >= W) continue;
                             if (d > 0) sides.x = math.min(sides.x, wall); else sides.y = math.min(sides.y, wall);
                         }
                     }
