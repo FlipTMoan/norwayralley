@@ -20,10 +20,10 @@ namespace Rally.World
     /// The signs a tunnel must have where the road register has none, as plates that <see cref="SignPlacement"/> hangs on the wall like registered ones (negative ids). Only what the rules fix by length:
     /// <list type="bullet">
     /// <item>An emergency station (600: phone and extinguisher, read from both sides) every <see cref="StationEvery"/> m, on alternate sides, in tubes of 500 m and more without any registered one
-    /// (117 of 743, TubeStationTable). The spacing is N500's, hearing draft of 2021, §5.3.2.3; the edition in force was not at hand.</item>
+    /// (82 of 743, TubeStationTable: neither a sign nor a station). The spacing is N500's, hearing draft of 2021, §5.3.2.3; the edition in force was not at hand.</item>
     /// <item>The speed limit again on the driver's right: 70 km/h and less every 500 m, 90 and 100 every 5 km (N300, hearing draft of 2008, 362 "Gjentagelse"), unless a registered 362 hangs within half of that.</item>
     /// </list>
-    /// Never made up: exits (a wrong exit sign is worse than none), hydrants (no road sign for them, and most tunnels have no water main), no overtaking (the game's centre lines never forbid it), bays,
+    /// Never made up: exits (a wrong exit sign is worse than none) and hydrants (the registered ones: Geo.TubeObjects), no overtaking (the game's centre lines never forbid it), bays,
     /// kilometres. Placed by the distance to the nearest mouth, so a tile needs to know nothing of the others.
     /// </summary>
     public static class TubeEquipment

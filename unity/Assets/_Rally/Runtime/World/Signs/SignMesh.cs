@@ -85,7 +85,12 @@ namespace Rally.World
                     if (gi < 0) { groups.Add((pp.Face, new List<(PostPlate, SignAtlas.Face)>())); gi = groups.Count - 1; }
                     groups[gi].items.Add((pp, f));
                 }
-                if (groups.Count == 0) continue;
+                if (groups.Count == 0)
+                {
+                    int page = post.Valve ? faceOf(SignCatalog.Digits)?.Page ?? -1 : -1; if (page < 0) continue;   // (no plate: any page will do, its colours are its own)
+                    Fitting(b, page, new float3((float)(post.Position.E - origin.E), ground(post.Position, post.Level), (float)(post.Position.N - origin.N)), -new float3((float)post.Wall.x, 0, (float)post.Wall.y), new float3(0, 1, 0), post);
+                    continue;
+                }
                 float y0 = ground(post.Position, post.Level);
                 float3 basePos = new float3((float)(post.Position.E - origin.E), y0, (float)(post.Position.N - origin.N));
                 if (post.OnWall) { OnWall(b, faceOf, post, groups, basePos, plates); continue; }
@@ -193,7 +198,7 @@ namespace Rally.World
         static void OnWall(Builder b, Func<SignDesign, SignAtlas.Face> faceOf, SignPost post, List<(double2 face, List<(PostPlate p, SignAtlas.Face f)> items)> groups, float3 at, List<PlateInfo> plates)
         {
             var room = -new float3((float)post.Wall.x, 0, (float)post.Wall.y); var up = new float3(0, 1, 0);
-            if (post.Cabinet || post.Door) Fitting(b, groups[0].items[0].f.Page, at, room, up, post.Door);
+            if (post.Cabinet || post.Door) Fitting(b, groups[0].items[0].f.Page, at, room, up, post);
             foreach (var g in groups)
             {
                 bool flat = math.abs(math.dot(g.face, post.RoadTangent)) < 0.7;
@@ -224,18 +229,21 @@ namespace Rally.World
 
         /// <summary>
         /// Flat on the wall, <see cref="Proud"/> m proud at most, so nothing reaches towards the lane: an emergency station's cabinet, signal red round a pale door, its handle 1.1 to 1.2 m up; or an
-        /// exit's green double door, 1.4 m wide (N500: at least 1.2 m) from the floor. 24 corners a box, in the signs' own mesh: no draw call of its own.
+        /// exit's green double door, 1.4 m wide (N500: at least 1.2 m) from the floor; a kiosk's door with a window; a hydrant's plain cabinet. The register names the kinds only: shapes and colours
+        /// are ours. 24 corners a box, in the signs' own mesh: no draw call of its own.
         /// </summary>
-        static void Fitting(Builder b, int page, float3 at, float3 room, float3 up, bool door)
+        static void Fitting(Builder b, int page, float3 at, float3 room, float3 up, SignPost post)
         {
             var along = math.cross(up, room);
             void Panel(float x, float y, float w, float h, float proud, Color c) => Box(b, page, at + along * x + up * (y + h / 2) + room * (proud / 2), along * (w / 2), up * (h / 2), room * (proud / 2), c);
-            if (door) { Panel(0, 0.02f, 1.6f, 2.1f, 0.03f, DoorFrame); foreach (float x in new[] { -0.36f, 0.36f }) Panel(x, 0.04f, 0.68f, 2f, 0.045f, DoorGreen); Panel(0, 1.0f, 1.2f, 0.06f, Proud, DoorBar); return; }
+            if (post.Door) { Panel(0, 0.02f, 1.6f, 2.1f, 0.03f, DoorFrame); foreach (float x in new[] { -0.36f, 0.36f }) Panel(x, 0.04f, 0.68f, 2f, 0.045f, DoorGreen); Panel(0, 1.0f, 1.2f, 0.06f, Proud, DoorBar); return; }
+            if (post.Kiosk) { Panel(0, 0.02f, 1.1f, 2.1f, 0.03f, CabinetRed); Panel(0, 0.04f, 0.94f, 1.98f, 0.04f, CabinetDoor); Panel(0, 1.05f, 0.66f, 0.8f, 0.05f, Glass); Panel(0.38f, 0.95f, 0.04f, 0.16f, Proud, DoorBar); return; }
+            if (post.Valve) { Panel(0, 0.5f, 0.8f, 0.8f, 0.05f, ValveGrey); Panel(0, 0.54f, 0.72f, 0.72f, 0.06f, DoorFrame); Panel(0.28f, 0.86f, 0.04f, 0.1f, Proud, CabinetRed); return; }
             Panel(0, 0.7f, 0.8f, 1f, 0.04f, CabinetRed); Panel(0, 0.76f, 0.66f, 0.88f, 0.05f, CabinetDoor); Panel(0.25f, 1.1f, 0.03f, 0.12f, Proud, DoorBar);
         }
         /// <summary>The furthest anything on a tunnel's wall under 1.9 m stands out from it (m).</summary>
         public const float Proud = 0.07f;
-        static readonly Color DoorGreen = new Color(0.05f, 0.42f, 0.22f, FittingInTube), DoorFrame = new Color(0.72f, 0.74f, 0.72f, FittingInTube), DoorBar = new Color(0.3f, 0.31f, 0.32f, FittingInTube), CabinetRed = new Color(0.72f, 0.05f, 0.05f, FittingInTube), CabinetDoor = new Color(0.78f, 0.77f, 0.72f, FittingInTube);
+        static readonly Color Glass = new Color(0.1f, 0.13f, 0.15f, FittingInTube), ValveGrey = new Color(0.42f, 0.44f, 0.45f, FittingInTube), DoorGreen = new Color(0.05f, 0.42f, 0.22f, FittingInTube), DoorFrame = new Color(0.72f, 0.74f, 0.72f, FittingInTube), DoorBar = new Color(0.3f, 0.31f, 0.32f, FittingInTube), CabinetRed = new Color(0.72f, 0.05f, 0.05f, FittingInTube), CabinetDoor = new Color(0.78f, 0.77f, 0.72f, FittingInTube);
 
         static float Scaled(in PostPlate p) => p.Scale > 0 ? p.Scale : 1;
         /// <summary>Vertex alpha of a painted face on a tunnel's wall: Rally/Sign lights it evenly day and night, as the tunnel's lamps light the wall, and not by the sun and the sky (N500: signs in tunnels are lit

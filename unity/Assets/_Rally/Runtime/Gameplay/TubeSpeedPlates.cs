@@ -49,7 +49,7 @@ namespace Rally.Gameplay
                 pp.Plate = new SignPlate { Id = pp.Plate.Id, Number = number, Code = number, Size = pp.Plate.Size, Facing = pp.Plate.Facing, Side = pp.Plate.Side, Order = pp.Plate.Order, Position = pp.Plate.Position, Height = pp.Plate.Height };
                 pp.Design = SignCatalog.For(pp.Plate, holds); post.Plates[i] = pp;
             }
-            posts.RemoveAll(p => p.Plates.Count == 0);
+            posts.RemoveAll(p => p.Plates.Count == 0 && !p.Valve);
             return changed;
         }
 

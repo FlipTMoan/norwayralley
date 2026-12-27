@@ -191,6 +191,28 @@ namespace Rally.Tests.World
             Assert.LessOrEqual(SignMesh.Proud, 0.1f);
         }
 
+        /// <summary>The register's own stations, exits and hydrants (bake/gen_tube_objects.py): the table reads whole, and each kind hangs as what it is.</summary>
+        [Test]
+        public void TheRegistersObjectsHangOnTheWall()
+        {
+            // Lærdalstunnelen's tile and all the others: every object in its tile, at a height a road can have.
+            var kinds = new Dictionary<string, int>(); int n = 0;
+            for (int i = -40; i < 540; i++) for (int j = 3150; j < 3960; j++)
+                foreach (var p in TubeObjects.At(i, j))
+                {
+                    n++; string k = p.Label == TubeObjects.Kiosk ? "made kiosk" : p.Code; kinds[k] = kinds.TryGetValue(k, out int c) ? c + 1 : 1;
+                    Assert.IsTrue(p.Position.E >= i * 2048.0 && p.Position.E < (i + 1) * 2048.0 && p.Position.N >= j * 2048.0 && p.Position.N < (j + 1) * 2048.0 && p.Height > -400 && p.Height < 1400);
+                }
+            Assert.Greater(n, 4000); Assert.AreEqual(5, kinds.Count); Assert.Greater(kinds[TubeObjects.Valve], 1000); Assert.Greater(kinds[TubeObjects.Kiosk], 1500);
+            SignPlate At(long id, double e, string code, string label = null) => new SignPlate { Id = id, Number = code, Code = code, Label = label, Text = code == "600" ? "@605@@606@" : null, Facing = SignFacing.Both, Position = new Utm33(e, TubeN + 4) };
+            var phone = Registered("605", SignFacing.Both, 4, SignSize.Medium, null, 1);   // at 257040: its station is a kiosk 10 m on; a hydrant half a metre from it
+            var posts = SignPlacement.Place(new List<SignPlate> { phone, At(-2, 257050, TubeObjects.Kiosk), At(-3, 257040.5, TubeObjects.Valve), At(-4, 257100, "600", TubeObjects.Kiosk), At(-5, 257160, "600"), At(-6, 257200, "570.1V") },
+                new OneTube(), x => SignCatalog.For(x), Tile, out int skipped, out _);
+            Assert.AreEqual(0, skipped); Assert.AreEqual(5, posts.Count); SignPost Of(long id) => posts.Find(p => p.Id == id);
+            Assert.IsTrue(Of(1).Kiosk && Of(1).Cabinet && Of(-4).Kiosk && Of(-5).Cabinet && !Of(-5).Kiosk && Of(-6).Door);
+            var valve = Of(-3); Assert.IsTrue(valve.Valve && valve.Plates.Count == 0); Assert.Greater(math.abs(valve.Position.E - Of(1).Position.E), 1.7, "beside the kiosk"); Assert.Less(math.abs(valve.Position.E - 257040), 3);
+        }
+
         /// <summary>The light a face gets goes by its vertex alpha (Rally/Sign). On a tunnel's wall every painted face has <see cref="SignMesh.InTube"/>; a post in the open has 1 and 0 (metal) as always, so no sign outside
         /// changes by day or night.</summary>
         [Test]

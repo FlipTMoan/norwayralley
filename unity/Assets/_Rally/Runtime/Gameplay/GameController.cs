@@ -856,6 +856,7 @@ namespace Rally.Gameplay
             var plates = new List<SignPlate>(set.Plates);
             var made = SignPlacement.SpeedChangePlates(set.SpeedLimits, set.Plates, key.Bounds);
             plates.AddRange(made);
+            plates.AddRange(TubeObjects.At(key.I, key.J));
             var tubes = new List<TubeStretch>(); roads.TubesIn(key, tubes);
             if (tubes.Count > 0) plates.AddRange(TubeEquipment.Plates(tubes, plates, (p, way) => SpeedLimitRule.KmhAt(set.SpeedLimits, new Utm33(p.x, p.y), way)));
             yield return null;

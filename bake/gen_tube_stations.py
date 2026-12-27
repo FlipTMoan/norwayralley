@@ -3,7 +3,7 @@
 python3 bake/gen_tube_stations.py DATA    (the map bundle's folder, ~3 min; nothing is fetched)
 A tube (NVDB 67 Tunnelloep) of 500 m and more with none of the plates 605, 606, 600 or U604 (NVDB 96) in it: within 9 m of its line and, where the plate has a height, -3 to 7 m from the road.
 """
-import sys, glob, json, math, collections, os
+import sys, glob, json, math, collections, os, gzip, re
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gtnd
@@ -32,6 +32,10 @@ if __name__ == '__main__':
     with Pool(3) as pool:
         for a, b in pool.imap_unordered(cell, glob.glob(D + 'nvdb/*.gtnd'), 16):
             plates.update(a); tubes.update(b)
+    for f in glob.glob(os.path.expanduser('~/rally-bake/raw/nvdb/500/*.json.gz')):   # and none of NVDB's emergency stations (500), drawn from TubeObjectTable
+        for o in json.load(gzip.open(f))['objekter']:
+            w = re.search(r'\(([^)]*)\)', (o.get('geometri') or {}).get('wkt') or '')
+            if w: plates[o['id']] = [float(v) for v in w[1].split()]
     grid = collections.defaultdict(list); length = collections.Counter()
     for (i, _, _), (reg, l) in tubes.items():
         length[i] = max(length[i], reg, sum(math.dist(s[:2], t[:2]) for s, t in zip(l, l[1:])))
@@ -56,7 +60,7 @@ using System.Collections.Generic;
 
 namespace Rally.Geo
 {
-    /// <summary>The NVDB tubes (67) of 500 m and more in which no emergency station is registered (no plate 605, 606, 600 or U604): %d of %d.</summary>
+    /// <summary>The NVDB tubes (67) of 500 m and more in which no emergency station is registered (no plate 605, 606, 600 or U604, no object 500): %d of %d.</summary>
     public static class TubeStationTable
     {
         public static readonly HashSet<long> None = new HashSet<long>
