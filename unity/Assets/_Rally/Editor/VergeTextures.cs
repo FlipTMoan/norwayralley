@@ -474,7 +474,7 @@ namespace Rally.Editor
                 case VergeKind.MossCampion:
                     // A tight green cushion covered with small pink flowers.
                     for (int i = 0; i < 260; i++) { float x = p.R(-1f, 1f); p.Disc((0.5f + 0.44f * x) * W, p.R(0f, 0.8f) * H * Mathf.Sqrt(1 - x * x), 0.012f, p.Vary(new Color(0.26f, 0.40f, 0.16f), 0.15f)); }
-                    for (int i = 0; i < 70; i++) { float x = p.R(-0.95f, 0.95f); p.Disc((0.5f + 0.44f * x) * W, p.R(0.35f, 0.9f) * H * Mathf.Sqrt(1 - x * x), 0.017f, p.Vary(new Color(0.86f, 0.45f, 0.64f), 0.08f)); }
+                    for (int i = 0; i < 48; i++) { float x = p.R(-0.95f, 0.95f); p.Disc((0.5f + 0.44f * x) * W, p.R(0.3f, 0.95f) * H * Mathf.Sqrt(1 - x * x), 0.0075f, p.Vary(new Color(0.80f, 0.47f, 0.62f), 0.10f)); }
                     break;
                 case VergeKind.MountainAvens:
                     // Mountain avens (reinrose): dark little leaves close to the ground, white eight-petalled flowers with a yellow middle on short stalks.

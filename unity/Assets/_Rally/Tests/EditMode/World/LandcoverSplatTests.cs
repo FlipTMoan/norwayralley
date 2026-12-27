@@ -220,7 +220,8 @@ namespace Rally.Tests.World
             TestContext.WriteLine($"birch strip: {wood.total} trees: {string.Join(", ", wood.perSpecies)}");
             Assert.GreaterOrEqual(present, 5, "a mixed wood of many kinds");
             Assert.Greater(wood.perSpecies[VegetationSetSO.Birch] + wood.perSpecies[VegetationSetSO.SilverBirch], wood.total * 0.35f, "birch still the most common");
-            Assert.Greater(bn[SPineSr16].perSpecies[VegetationSetSO.Pine], bn[SPineSr16].total * 0.7f, "a pine wood stays one");
+            int tall = bn[SPineSr16].perSpecies[VegetationSetSO.Pine], twisted = bn[SPineSr16].perSpecies[VegetationSetSO.GnarledPine];
+            Assert.Greater(tall + twisted, bn[SPineSr16].total * 0.7f, "a pine wood stays one"); Assert.Greater(tall, 2 * twisted, "tall ones at 100 m by the coast, some low and twisted");
             Assert.AreEqual(bn[SBog].total, bn[SBog].perSpecies[VegetationSetSO.GnarledPine], "bogs: the low twisted pine only");
 
             // Birches in groups (the birch-only run): the nearest other birch is closer than the nearest other pine in the (unclumped) pine forest.
