@@ -285,11 +285,21 @@ namespace Rally.World
         public static bool ChargerFits(Utm33 p, IRoadQuery roads, List<FootprintBox> houses) => SightRules.ClearOfRoads(roads, p, SolidClear) && SightRules.ClearOfHouses(houses, p, 0.3f);
 
         /// <summary>The sign plate's length (m) for a text: the text at <see cref="SignCap"/> plus margins, capped by the wall and <see cref="SignMaxLength"/>.</summary>
-        public static float SignLength(string text, float wall)
+        public static float SignLength(string text, float wall) => math.min(math.min(SignWidth(text), SignMaxLength), wall * SignWallShare);
+
+        static float SignWidth(string text)
         {
             float w = SignCanvas.TextWidth(text, SignCap * 1000f) / 1000f + SignHeight * 0.9f;
-            if (w <= SignHeight * 0.9f) w = math.max(1.5f, text.Length * SignCap * 0.62f + SignHeight);   // no font (tests): an estimate
-            return math.min(math.min(w, SignMaxLength), wall * SignWallShare);
+            return w > SignHeight * 0.9f ? w : math.max(1.5f, text.Length * SignCap * 0.62f + SignHeight);   // no font (tests): an estimate
+        }
+
+        /// <summary>The letters are not squeezed under this share of their width while the chain's name alone would do.</summary>
+        public const float SignSqueeze = 0.8f;
+        /// <summary>What the sign says on this wall: the shop's name, or its chain's when the name is too long for the wall ("Esso Express Tigerplassen" on 3.4 m: "Esso").</summary>
+        public static string SignText(string name, string brand, float wall)
+        {
+            string chain = string.IsNullOrWhiteSpace(brand) ? null : brand.Split(';')[0].Trim();
+            return chain != null && chain.Length < name.Length && SignLength(name, wall) < SignSqueeze * SignWidth(name) ? chain : name;
         }
 
         /// <summary>The fuels on a pylon (owner 2026-12-21: types only, no prices): from the tags, 95 and diesel when none is mapped; EL when a

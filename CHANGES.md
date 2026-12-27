@@ -64,7 +64,9 @@ Not published yet.
 - The pump roofs that are on the map were plain grey; only the ones the game makes itself had a coloured edge. Now 845 of Norway's 2,286 stations have the edge in their chain's colours on the real
   roof. A bus shelter, a car wash or a roof more than 30 m from the station gets nothing.
 - A station's shop has the station's name on its wall when no shop is mapped in it: up to 1,069 more signs. The shop is the building the station stands in on the map, or the nearest one within 45 m
-  that the building register calls a petrol station. Tests: `ShopTests`.
+  that the building register calls a petrol station.
+- A name that would have to be squeezed to less than 0.8 of its width on its wall gives way to the chain's ("Esso Express Tigerplassen" on a 3.4 m kiosk: "Esso"), on every shop. No sign is longer than its wall.
+  Tests: `ShopTests`.
 
 ## 2026-12-27 — Unity: a bridge no longer pulls the car into its railing; LEARNER's car never stands still at speed
 
