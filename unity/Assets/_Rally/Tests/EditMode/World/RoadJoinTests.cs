@@ -231,7 +231,8 @@ namespace Rally.Tests.World
         public void WhereTwoRoadsLieOnEachOther_TheTopmostDrawnIsHandedOver()
         {
             float Slope(Utm33 p) => 100f + (float)(p.N - 500) * 0.05f;
-            var graph = new RoadGraph(); var lines = graph.SetTile(Key, Data(Way(1, "residential", 8, 300, 500, 700, 500), Way(2, "residential", 8, 300, 505, 700, 505)), Slope);
+            var a = Way(1, "residential", 300, 500, 700, 500); var b = Way(2, "residential", 300, 505, 700, 505); a.Tags["width"] = b.Tags["width"] = "8";
+            var graph = new RoadGraph(); var lines = graph.SetTile(Key, Data(a, b), Slope);
             var mesh = RibbonMesh.Build(lines, Key.Origin);
             try
             {
