@@ -53,7 +53,12 @@ namespace Rally.World
 
         static readonly float[] South = { -1f, 0f, 1f };
 
-        static readonly System.Collections.Generic.Dictionary<(BioZone, BioSection, int, int, int), float[]> shared = new System.Collections.Generic.Dictionary<(BioZone, BioSection, int, int, int), float[]>();
+        /// <summary>A class of its own: the scatter job reads this class's tables under Burst, which takes no class with a dictionary among its statics.</summary>
+        static class Neighbours
+        {
+            public static readonly System.Collections.Generic.Dictionary<(BioZone, BioSection, int, int, int), float[]> Tables = new System.Collections.Generic.Dictionary<(BioZone, BioSection, int, int, int), float[]>();
+        }
+
         /// <summary>
         /// <see cref="Table"/> for a tile, one for all tiles of the same climate, latitude to 0.05°, easting to 20 km and tree line to 20 m, worked out at the rounded values (the same on every device,
         /// whichever tile comes first). A table a tile was 26 kB of managed memory living as long as the tile: small pieces that settle in the web heap's holes and make it grow (2026-12-27).
@@ -61,7 +66,7 @@ namespace Rally.World
         public static float[] Shared(BioZone zone, BioSection section, double latitude, double east, float treeLine)
         {
             var key = (zone, section, (int)math.round(latitude * 20), (int)math.round(east / 20000), (int)math.round(math.clamp(treeLine, -1000f, 5000f) / 20f));
-            if (!shared.TryGetValue(key, out var table)) shared[key] = table = Table(zone, section, key.Item3 / 20.0, key.Item4 * 20000.0, key.Item5 * 20f);
+            if (!Neighbours.Tables.TryGetValue(key, out var table)) Neighbours.Tables[key] = table = Table(zone, section, key.Item3 / 20.0, key.Item4 * 20000.0, key.Item5 * 20f);
             return table;
         }
 
