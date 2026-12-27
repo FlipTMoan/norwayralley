@@ -101,7 +101,7 @@ namespace Rally.Editor
             signalSurvey = Array.IndexOf(args, "-previewSignals") >= 0; SignalPlacement.ByApproach = Array.IndexOf(args, "-previewSignalsOff") < 0;   // PreviewSignals.cs: one signal head per real one (2026-12-16)
             WindowArgs(args);   // PreviewWindows.cs: window rows ≤ 1 per 3 m of wall, -previewNoDom / -previewOldWindows (2026-12-17)
             fallSurvey = Array.IndexOf(args, "-previewFalls") >= 0; ringSpec = Arg(args, "-previewRings");   // PreviewFalls.cs
-            mouthSurvey = Array.IndexOf(args, "-previewMouths") >= 0; int.TryParse(Arg(args, "-previewMouths"), out mouthPictures);   // PreviewMouths.cs: the ground beside a portal's walls (2026-12-27)
+            mouthSurvey = Array.IndexOf(args, "-previewMouths") >= 0; int.TryParse(Arg(args, "-previewMouths"), out mouthPictures); mouthRays = Array.IndexOf(args, "-previewMouthRays") >= 0;   // PreviewMouths.cs: the ground beside a portal's walls (2026-12-27)
             floatSurvey = Array.IndexOf(args, "-previewFloat") >= 0; floatAt = Arg(args, "-previewFloatAt");   // PreviewFloat.cs: no house hanging in the air (2026-12-16)
             boatSurvey = Array.IndexOf(args, "-previewBoats") >= 0;   // PreviewBoats.cs: boats off land, roads, ferry lines and each other (2026-12-16)
             FarmArgs(args);   // PreviewFarm.cs: farms by date (2026-12-25)

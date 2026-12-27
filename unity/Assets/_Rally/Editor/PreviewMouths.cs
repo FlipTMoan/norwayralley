@@ -18,7 +18,7 @@ namespace Rally.Editor
     /// </summary>
     public static partial class PreviewShots
     {
-        static bool mouthSurvey; static int mouthPictures;
+        static bool mouthSurvey, mouthRays; static int mouthPictures;
         static readonly List<(string, Action)> mouthShots = new List<(string, Action)>();
 
         /// <summary>Runs before the next picture while it has more to do (PreviewShots, step 2).</summary>
@@ -47,6 +47,63 @@ namespace Rally.Editor
             cam.targetTexture = target; UnityEngine.Object.DestroyImmediate(big); UnityEngine.Object.DestroyImmediate(one); TileWorld.WholeTubes = true; world.HolesAgain();
             foreach (var l in ms) l.Sort(); double Mid(List<double> l) => l[l.Count / 2];
             File.AppendAllText(Path.Combine(outDir, "cost.txt"), FormattableString.Invariant($"{where}: before {Mid(ms[0]):0.00} ms with {holes[0]} holes, now {Mid(ms[1]):0.00} ms with {holes[1]} (medians of {ms[0].Count} frames; a tenth of them under {ms[0][ms[0].Count / 10]:0.00} and {ms[1][ms[1].Count / 10]:0.00})\n"));
+        }
+
+        /// <summary>
+        /// The coordinator's rule of 2026-12-27: where ground is cut away, one sees the tube's own shell or its opening behind it, never sky, water or the inside of the hill. From 120 points round each mouth, 15 to
+        /// 500 m off and at a car's height, rays to the ground that is cut from there: the ray must meet a tube, a portal, a wing wall or a road before it is in ground that is not cut. As before 2026-12-27
+        /// (without walls) and now. rays.txt.
+        /// </summary>
+        static string MouthRays(List<PortalWings.Mouth> mouths, StringBuilder rows)
+        {
+            const int layer = 31; var made = new List<GameObject>(); GameObject walls = null;
+            GameObject Solid(Mesh mesh, Transform like, string name) { var g = new GameObject(name) { layer = layer }; if (like != null) g.transform.SetPositionAndRotation(like.position, like.rotation); g.AddComponent<MeshCollider>().sharedMesh = mesh; made.Add(g); return g; }
+            foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+                if (mf.sharedMesh != null && (mf.name.StartsWith("Tunnels") || mf.name.StartsWith("Ribbon"))) Solid(mf.sharedMesh, mf.transform, mf.name.StartsWith("Tunnels") ? "tube" : "road");
+            float Raw(float2 q) => world.CarvedHeightAt(FloatingOrigin.ToUtm(q)); float H(float2 q) => Clipmap.DrawnHeight(q, 2f, Raw, null, dilate: false);
+            var seen = new int[2]; var bad = new int[2]; var badMouths = new int[2]; var total = new int[2];
+            for (int now = 0; now < 2; now++)
+            {
+                TileWorld.WholeTubes = now == 1; world.HolesAgain(); world.UpdateTunnelHoles(cam.transform.position); if (walls != null) walls.SetActive(false);
+                if (now == 1 && world.Wings.Drawn != null) walls = Solid(UnityEngine.Object.Instantiate(world.Wings.Drawn), null, "wall");
+                Physics.SyncTransforms(); var rng = new Unity.Mathematics.Random(11);
+                foreach (var m in mouths)
+                {
+                    int s0 = seen[now], b0 = bad[now]; string first = "";
+                    for (int c = 0; c < 120; c++)
+                    {
+                        float r = 15f * math.pow(33f, rng.NextFloat()), an = rng.NextFloat(math.PI * 2); float2 at = m.At + r * new float2(math.cos(an), math.sin(an)); var eye = new float3(at.x, H(at) + 1.3f, at.y);
+                        world.HolesAgain(); world.UpdateTunnelHoles(eye); if (world.CameraInTube || world.GroundCut(eye)) continue;
+                        for (int k = 0; k < 24; k++)
+                        {
+                            float2 q = m.At + m.Dir * rng.NextFloat(-40f, PortalWings.Out) + m.Nrm * rng.NextFloat(-m.Inside - 1f, m.Inside + 1f); var to = new float3(q.x, H(q), q.y); if (!world.GroundCut(to)) continue;
+                            float3 d = to - eye; float len = math.length(d); d /= len; bool hidden = false;
+                            for (float s = 1f; s < len - 0.3f && !hidden; s += math.max(0.4f, s * 0.01f)) { var p = eye + d * s; hidden = p.y < H(p.xz) - 0.05f && !world.GroundCut(p); }
+                            if (hidden || Hit(eye, d, len) < len) continue;
+                            seen[now]++; float meets = Hit(to, d, 80f); bool hole = false; float into = 0;
+                            for (float s = 0.15f; s < math.min(meets, 80f) && !hole; s += 0.15f) { var p = to + d * s; float g = H(p.xz); if (p.y > g + 0.05f) { hole = math.dot(p.xz - m.At, m.Dir) < -1f; into = s; break; } if (p.y < g - 0.05f && !world.GroundCut(p)) { hole = true; into = s; } }
+                            if (hole) { bad[now]++; if (first == "") { var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(at)); first = FormattableString.Invariant($"from {ll.Lat:0.00000},{ll.Lon:0.00000} ({r:0} m) at {math.dot(q - m.At, m.Dir):0.0} m out, {math.dot(q - m.At, m.Nrm):0.0} beside, whole {world.TubesWhole}, {into:0.0} m on"); } }
+                        }
+                    }
+                    if (bad[now] > b0) badMouths[now]++; total[now]++;
+                    var at0 = Proj.ToLatLon(FloatingOrigin.ToUtm(m.At)); rows.Append(FormattableString.Invariant($"{(now == 1 ? "now   " : "before")} {at0.Lat:0.00000},{at0.Lon:0.00000}: {bad[now] - b0} of {seen[now] - s0} {first}\n"));
+                }
+            }
+            foreach (var g in made) UnityEngine.Object.DestroyImmediate(g); TileWorld.WholeTubes = true; world.HolesAgain();
+            return FormattableString.Invariant($"RAYS round {mouths.Count} mouths: into the hill or the sky before {bad[0]} of {seen[0]} ({badMouths[0]} mouths), now {bad[1]} of {seen[1]} ({badMouths[1]} mouths)\n");
+
+            // The nearest drawn face ahead; a tube's face over the natural ground is not drawn for who stands outside (Rally/Tunnel _GroundClip; uv.x its ground).
+            float Hit(float3 from, float3 dir, float max)
+            {
+                float gone = 0;
+                for (int k = 0; k < 12 && gone < max; k++)
+                {
+                    if (!Physics.Raycast(from + dir * gone, dir, out var h, max - gone, 1 << layer, QueryTriggerInteraction.Ignore)) return float.PositiveInfinity;
+                    if (h.collider.name != "tube" || world.TubesWhole || h.point.y <= h.textureCoord.x) return gone + h.distance;
+                    gone += h.distance + 0.02f;
+                }
+                return float.PositiveInfinity;
+            }
         }
 
         static void MouthAudit()
@@ -116,6 +173,7 @@ namespace Rally.Editor
                 if (pic == 1) foreach (var (where, far) in new[] { ("100 m before the mouth", 100f), ("20 m before it", 20f), ("60 m inside", -60f) }) { Drive("_cost" + far.ToString("0"), far, false); mouthShots.Add((name + "_costs" + far.ToString("0"), () => mouthHold = MouthCost(where))); }
             }
             File.WriteAllText(Path.Combine(outDir, "mouths.txt"), head + rows);
+            if (mouthRays) { var told = new StringBuilder(); var all = new List<PortalWings.Mouth>(world.Mouths); all.Sort((x, y) => math.distancesq(x.At, car.xz).CompareTo(math.distancesq(y.At, car.xz))); if (all.Count > 12) all.RemoveRange(12, all.Count - 12); string line = MouthRays(all, told); File.WriteAllText(Path.Combine(outDir, "rays.txt"), line + told); Debug.Log("PreviewMouths: " + line); }
         }
     }
 }

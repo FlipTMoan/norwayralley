@@ -15,7 +15,7 @@ namespace Rally.World
     public sealed class PortalWings
     {
         /// <summary>Walls are built this near the camera (m): further off a cut's side is a few pixels.</summary>
-        public const float Near = 400f;
+        public const float Near = 700f;
         /// <summary>The cut's end from the portal; a wall point every <see cref="Step"/> m; how far the wall goes over the ground, a kerb that also covers the coarser rings; its thickness.</summary>
         public const float Out = TileWorld.PortalHoleOut + TileWorld.TunnelHoleOverlap, Step = 1f, Lip = 0.15f, Thick = 0.3f;
         /// <summary>A wall stands this far off the road's shoulder, and at most this far outside the tube's inside: the face (2.5 m) covers it there.</summary>
@@ -99,7 +99,10 @@ namespace Rally.World
         readonly List<Vector2> uv = new List<Vector2>();
         readonly List<int> tris = new List<int>();
         readonly List<(float2 at, float road, float top)> points = new List<(float2, float, float)>();
-        Mesh mesh; Material material; bool any; float sum;
+        Mesh mesh; Material material;
+        /// <summary>The walls as drawn, world space; null for none (surveys).</summary>
+        public Mesh Drawn => any ? mesh : null;
+        bool any; float sum;
         /// <summary>As the portal's collar and face (Roads.TunnelMesh); alpha 0: lit as outside.</summary>
         static readonly Color32 Concrete = new Color32(0x74, 0x72, 0x6d, 0);
 

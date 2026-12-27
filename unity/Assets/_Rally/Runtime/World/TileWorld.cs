@@ -443,6 +443,20 @@ namespace Rally.World
         int tunnelHoleCount = -1, tunnelHoleSegs = -1;
         /// <summary>The tubes the drawn water is left out of (<see cref="DryTubes"/>), renewed with the holes.</summary>
         public readonly DryTubes Dry = new DryTubes();
+        /// <summary>The terrain shader's own question (TunnelClip): is the ground at this point cut away now?</summary>
+        public bool GroundCut(float3 p)
+        {
+            for (int k = 0; k < tunnelHoleCount; k++)
+            {
+                Vector4 a = tunnelA[k], b = tunnelB[k]; float2 ab = new float2(a.z - a.x, a.w - a.y), rel = p.xz - new float2(a.x, a.y); float len = math.max(math.length(ab), 1e-3f); ab /= len;
+                float t = math.dot(rel, ab), lat = math.abs(math.dot(rel, new float2(-ab.y, ab.x))); if (t < -TunnelHoleOverlap || t > len + TunnelHoleOverlap || lat > b.z) continue;
+                float floor = math.lerp(b.x, b.y, math.saturate(t / len)), top = math.abs(b.w); if (p.y <= floor + 0.25f || p.y >= floor + top) continue;
+                float x = lat / b.z, u = (p.y - floor) / top; if (b.w >= 0 || x * x * x + u * u * u < 1) return true;
+            }
+            return false;
+        }
+        /// <summary>Are the tubes shown whole now (from inside, or LooksIn)?</summary>
+        public bool TubesWhole => wholeTubes;
         /// <summary>Work the holes out again at the next frame (A/B).</summary>
         public void HolesAgain() => tunnelHoleSegs = -1;
         /// <summary>The holes cut now (bench / tests).</summary>
@@ -547,7 +561,7 @@ namespace Rally.World
                 // The pieces joined to straight runs (as DryTubes): a hole for every 5 m gave out 120 m into a twin tunnel, and the ground stood across it from there on (Tåsentunnelen, 2026-12-27).
                 for (int kind = 0; kind < 2; kind++)
                 {
-                    DryTubes.Join(kind == 0 ? holePieces : boxPieces, holeRuns, WholeTubes);
+                    DryTubes.Join(kind == 0 ? holePieces : boxPieces, holeRuns, WholeTubes, 0.15f);   // (straighter than for the water: beside a bend's shell one would look into the hill)
                     foreach (var run in holeRuns)
                     {
                         float2 a = FloatingOrigin.ToWorldXZ(new Utm33(run.A.x, run.A.y)), b = FloatingOrigin.ToWorldXZ(new Utm33(run.B.x, run.B.y));
