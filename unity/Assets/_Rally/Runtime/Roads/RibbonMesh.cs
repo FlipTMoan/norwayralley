@@ -662,9 +662,10 @@ namespace Rally.Roads
         /// <summary>Vertices, indices and stations of the mesh being built, kept from build to build (Build runs on the main thread, as the Mesh API):
         /// a town tile's are megabytes, and new ones per build fed the editor's garbage collector (half the build time, 2026-11-23).</summary>
         static Vertex[] scratchVerts = new Vertex[4096];
-        /// <summary>The scratch vertices' next length: doubled while small, then a quarter more at a time. A town tile needs ~300 000 of 56 bytes, and
-        /// doubling to 524 288 asked the managed heap for 29 MB in one piece, which it had to grow for, for good.</summary>
-        static int More(int have, int need) => math.max(need, have < 65536 ? have * 2 : have + have / 4);
+        /// <summary>The scratch vertices' next length: doubled while small, then once to what most town tiles need (~180 000 of 56 bytes since the runs are
+        /// thinned), then a quarter more at a time. A quarter at a time from 65 536 left 70 MB of old copies behind within a second at the first town
+        /// tile, more than the collector takes away between frames, and the web heap kept the room for them (2026-12-27).</summary>
+        static int More(int have, int need) => math.max(need, have < 65536 ? have * 2 : have < 196608 ? 196608 : have + have / 4);
         static readonly List<Station> scratchStations = new List<Station>(256), scratchExtra = new List<Station>(64);
         static IndexBuffer scratchTarmac = new IndexBuffer(), scratchGravel = new IndexBuffer();
 

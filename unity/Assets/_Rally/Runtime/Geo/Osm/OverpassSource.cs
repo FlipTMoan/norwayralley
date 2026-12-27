@@ -304,13 +304,15 @@ namespace Rally.Geo
 
         async Task<Features> FetchFeaturesOnly(Bounds25833 bounds, CancellationToken ct)
         {
-            var baked = await Baked(LatLonBounds.Of(bounds), false);
-            if (baked != null)
+            if (Bundle != null)
             {
-                long tb = FrameProbe.Start();
-                var fromBundle = Parse(baked).Features;
-                FrameProbe.Stop("osm.parse", tb);
-                return fromBundle;
+                var b = LatLonBounds.Of(bounds);
+                var answer = await Bundle.FeatureObjects(b);
+                if (answer.Objects != null)
+                {
+                    RallyLog.Info($"bundle: features {answer.Counts} for {BundleSource.Where(b.ToUtmEnvelope())}");
+                    return await ParseFeatures(answer);
+                }
             }
             var old = await OldTile(bounds);
             if (old != null) return old.Features;
@@ -331,68 +333,160 @@ namespace Rally.Geo
             {
                 if (!(o is Dictionary<string, object> el)) continue;
                 var tags = Tags(el.Obj("tags"));
-                if (tags == null) continue;
-                string type = el.Str("type");
-                var geometry = el.Arr("geometry");
+                if (tags != null) Add(chunk, new Shape(el), tags);
+            }
+            return chunk;
+        }
+
+        /// <summary>
+        /// What <see cref="Parse"/> makes of the bundle's feature objects (<see cref="BundleSource.OverpassFeatures"/>), read straight from the decoded
+        /// layers, as <see cref="ParseRoads"/> reads the roads: the element dictionaries were one per house corner, 50 000 and more for a town tile, all
+        /// alive at once and for several tiles together, and the web heap keeps such a peak (2026-12-27, tasks/plan_20261227_phone_memory.md).
+        /// Houses with the same tags share one dictionary: replace it, never write in it.
+        /// </summary>
+        public static async Task<Features> ParseFeatures(BundleSource.FeatureAnswer answer)
+        {
+            var chunk = new OsmChunk();
+            var same = new Dictionary<string, Dictionary<string, string>>();
+            var key = new System.Text.StringBuilder();
+            long t0 = FrameProbe.Start();
+            for (int i = 0; i < answer.Objects.Count; i++)
+            {
+                if (i % 64 == 63)
+                {
+                    FrameProbe.Stop("osm.parse", t0);
+                    await WorkBudget.SliceBytes();
+                    if (i % 512 == 511) await WorkBudget.Slice();
+                    t0 = FrameProbe.Start();
+                }
+                var (l, k) = answer.Objects[i];
+                int building = System.Array.IndexOf(l.Props, "building"), n = 0;
+                bool house = building >= 0 && l.Attrs[building][k] != null;
+                string measured = null, type = null; Dictionary<string, string> tags = null;
+                if (house)
+                {
+                    long id = l.GTypes[k] == GtndLayer.Relation ? -l.Ids[k] : l.Ids[k];
+                    answer.Measured?.TryGetValue(id, out measured); answer.Types?.TryGetValue(id, out type);
+                    key.Clear().Append(l.Name).Append('\n').Append(measured).Append('\n').Append(type);
+                }
+                for (int c = 0; c < l.Props.Length; c++)
+                {
+                    var v = l.Attrs[c][k];
+                    if (v == null) continue;
+                    n++; if (house) key.Append('\n').Append(l.Props[c]).Append(' ').Append(v is string s ? s : Json.Stringify(v));
+                }
+                string known = house ? key.ToString() : null;
+                if (known == null || !same.TryGetValue(known, out tags))
+                {
+                    tags = new Dictionary<string, string>(n + (measured != null ? 1 : 0) + (type != null ? 1 : 0));
+                    for (int c = 0; c < l.Props.Length; c++) { var v = l.Attrs[c][k]; if (v != null) tags[l.Props[c]] = v is string s ? s : Json.Stringify(v); }
+                    if (measured != null) tags[BundleSource.MeasuredTag] = measured;
+                    if (type != null) tags[BundleSource.TypeTag] = type;
+                    if (known != null) same[known] = tags;
+                }
+                Add(chunk, new Shape(l, k), tags);
+            }
+            FrameProbe.Stop("osm.parse", t0);
+            return chunk.Features;
+        }
+
+        /// <summary>An element's geometry, from an Overpass answer's dictionaries or straight from a decoded layer of the bundle.</summary>
+        readonly struct Shape
+        {
+            readonly Dictionary<string, object> el; readonly GtndLayer l; readonly int k;
+            public readonly bool Way, Relation; public readonly long Id;
+            /// <summary>The points of a way's line; 0 without one.</summary>
+            public readonly int Count;
+            public Shape(Dictionary<string, object> el)
+            {
+                this.el = el; l = null; k = 0;
+                string type = el.Str("type"); Way = type == "way"; Relation = type == "relation";
+                Id = el.Long("id"); Count = el.Arr("geometry")?.Count ?? 0;
+            }
+            public Shape(GtndLayer l, int k)
+            {
+                el = null; this.l = l; this.k = k;
+                Relation = l.GTypes[k] == GtndLayer.Relation; Way = !Relation; Id = l.Ids[k];
+                int p = l.PartStart[k]; Count = Way && l.PartStart[k + 1] > p ? l.PointStart[p + 1] - l.PointStart[p] : 0;
+            }
+            public List<Utm33> Line() => l != null ? Points(l, l.PartStart[k]) : Points(el.Arr("geometry"));
+            /// <summary>A relation's member ways of two points or more, by role.</summary>
+            public void Members(List<List<Utm33>> outer, List<List<Utm33>> inner)
+            {
+                if (l != null)
+                {
+                    for (int p = l.PartStart[k]; p < l.PartStart[k + 1]; p++)
+                        if (l.PointStart[p + 1] - l.PointStart[p] >= 2) (l.Roles[p] == 0 ? outer : inner)?.Add(Points(l, p));
+                    return;
+                }
+                if (!(el.Arr("members") is List<object> members)) return;
+                foreach (var mo in members)
+                    if (mo is Dictionary<string, object> m && m.Str("type") == "way" && m.Arr("geometry") is List<object> g && g.Count >= 2) (m.Str("role") == "inner" ? inner : outer)?.Add(Points(g));
+            }
+        }
+
+        /// <summary>One element into the chunk.</summary>
+        static void Add(OsmChunk chunk, in Shape el, Dictionary<string, string> tags)
+        {
+            {
                 // Roads, and the road answer's paved areas (car parks, pedestrian squares), paths and railway lines
                 // (tasks/road_types_20261211.md); ParseRoads sorts the bundle's road elements the same way.
-                var part = Classify(type == "way", tags, geometry?.Count ?? 0);
+                var part = Classify(el.Way, tags, el.Count);
                 if (part != RoadPart.None)
                 {
-                    if (part == RoadPart.Area) AddArea(chunk.Roads, el, type, tags);
-                    else if (part != RoadPart.Skip) AddLine(chunk.Roads, part, el.Long("id"), tags, Points(geometry));
-                    continue;
+                    if (part == RoadPart.Area) AddArea(chunk.Roads, el, tags);
+                    else if (part != RoadPart.Skip) AddLine(chunk.Roads, part, el.Id, tags, el.Line());
+                    return;
                 }
                 if (tags.ContainsKey("building"))
                 {
                     // Past the cap only further footprints are skipped. A `break` here dropped everything the answer listed after
                     // the 440th house (sorted by id): in town tiles whole roads, rivers and fields went missing (2026-11-22).
-                    if (chunk.Features.Buildings.Count >= MaxBuildings) continue;
-                    var rings = RingsOf(el, type);
-                    if (rings.Count == 0) continue;
+                    if (chunk.Features.Buildings.Count >= MaxBuildings) return;
+                    var rings = RingsOf(el);
+                    if (rings.Count == 0) return;
                     // The outer ring with the most vertices is the footprint; holes and courtyards do not change where the walls go.
                     var polygon = rings[0];
                     foreach (var r in rings) if (r.Count > polygon.Count) polygon = r;
-                    chunk.Features.Buildings.Add(new Building { Id = el.Long("id"), Polygon = polygon, Tags = tags });
-                    continue;
+                    chunk.Features.Buildings.Add(new Building { Id = el.Id, Polygon = polygon, Tags = tags });
+                    return;
                 }
-                if (tags.ContainsKey("waterway") && type == "way" && geometry != null && geometry.Count >= 2)
+                if (tags.ContainsKey("waterway") && el.Way && el.Count >= 2)
                 {
                     chunk.Features.Waterways.Add(new Waterway
                     {
                         Kind = tags["waterway"], Name = Tag(tags, "name"),
                         Width = float.TryParse(Tag(tags, "width"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var w) ? w : 0,
                         Culvert = Waterway.IsUnderground(Tag(tags, "tunnel"), Tag(tags, "location")),
-                        Points = Points(geometry),
+                        Points = el.Line(),
                     });
-                    continue;
+                    return;
                 }
-                if (tags.ContainsKey("power") && type == "way" && geometry != null && geometry.Count >= 2)
+                if (tags.ContainsKey("power") && el.Way && el.Count >= 2)
                 {
-                    chunk.Features.PowerLines.Add(new PowerLine { Id = el.Long("id"), Kind = tags["power"], Points = Points(geometry) });
-                    continue;
+                    chunk.Features.PowerLines.Add(new PowerLine { Id = el.Id, Kind = tags["power"], Points = el.Line() });
+                    return;
                 }
-                if (Tag(tags, "barrier") == "fence" && type == "way" && geometry != null && geometry.Count >= 2)
+                if (Tag(tags, "barrier") == "fence" && el.Way && el.Count >= 2)
                 {
-                    chunk.Features.Fences.Add(new Fence { Id = el.Long("id"), Points = Points(geometry) });   // bundle layer osmp (World/Scenery)
-                    continue;
+                    chunk.Features.Fences.Add(new Fence { Id = el.Id, Points = el.Line() });   // bundle layer osmp (World/Scenery)
+                    return;
                 }
-                if (AddSport(chunk.Features, el, type, tags, geometry)) continue;   // bundle layer osms (World/Sports, 2026-12-17)
+                if (AddSport(chunk.Features, el, tags)) return;   // bundle layer osms (World/Sports, 2026-12-17)
                 string kind = Tag(tags, "landuse") ?? Tag(tags, "natural") ?? (Tag(tags, "amenity") == "grave_yard" ? "cemetery" : null);   // a churchyard is a cemetery (World/Scenery/Cemeteries)
-                if (kind == null) continue;
+                if (kind == null) return;
                 // One area per outer ring: every reader takes Rings[0] as the outline, so a multipolygon lake in two parts
                 // (or a lake whose outline is split over many ways, Kasfjordvatnet r17085159) is drawn whole.
                 // rally:level: the bundle's lake surface for water wider than a coarse tile (bake_osm.py lake_levels).
                 float level = float.TryParse(Tag(tags, "rally:level"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lv) ? lv : float.NaN;
-                foreach (var ring in RingsOf(el, type))
+                foreach (var ring in RingsOf(el))
                     chunk.Features.Areas.Add(new Area
                     {
                         Kind = kind, Leaf = Tag(tags, "leaf_type"), Water = Tag(tags, "water"), Wetland = Tag(tags, "wetland"), Name = Tag(tags, "name"),
-                        Id = el.Long("id"), Level = level, Sloped = Tag(tags, "rally:sloped") == "yes",
+                        Id = el.Id, Level = level, Sloped = Tag(tags, "rally:sloped") == "yes",
                         Rings = new List<List<Utm33>> { ring },
                     });
             }
-            return chunk;
         }
 
         static string Tag(Dictionary<string, string> tags, string key) => tags.TryGetValue(key, out var v) ? v : null;
@@ -404,13 +498,13 @@ namespace Rally.Geo
         /// An element of bundle layer osms: a sports area (<see cref="SportArea"/>: outer ring and holes; a closed track line with <c>area=no</c>)
         /// or a floodlight mast (a one-point way). False for anything else. Kept apart from <see cref="Features.Areas"/>: no land cover reads them.
         /// </summary>
-        public static bool AddSport(Features f, Dictionary<string, object> el, string type, Dictionary<string, string> tags, List<object> geometry)
+        static bool AddSport(Features f, in Shape el, Dictionary<string, string> tags)
         {
             if (Tag(tags, "tower:type") == "lighting" || Tag(tags, "light_source") == "floodlight" || Tag(tags, "man_made") == "floodlight")
             {
-                if (type != "way" || geometry == null || geometry.Count != 1) return false;
+                if (!el.Way || el.Count != 1) return false;
                 float.TryParse(Tag(tags, "height"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mh);
-                f.Floodlights.Add(new Floodlight { Id = el.Long("id"), Pos = Points(geometry)[0], Height = mh });
+                f.Floodlights.Add(new Floodlight { Id = el.Id, Pos = el.Line()[0], Height = mh });
                 return true;
             }
             string leisure = Tag(tags, "leisure"), sport = Tag(tags, "sport");
@@ -420,34 +514,26 @@ namespace Rally.Geo
             if (tags.ContainsKey("building") || tags.ContainsKey("landuse") || tags.ContainsKey("natural")) return false;
             var a = new SportArea
             {
-                Id = el.Long("id"), Leisure = leisure, Sport = sport, Surface = Tag(tags, "surface"), Name = Tag(tags, "name"), Lit = Tag(tags, "lit") == "yes",
-                Line = Tag(tags, "area") == "no", Relation = type == "relation",
+                Id = el.Id, Leisure = leisure, Sport = sport, Surface = Tag(tags, "surface"), Name = Tag(tags, "name"), Lit = Tag(tags, "lit") == "yes",
+                Line = Tag(tags, "area") == "no", Relation = el.Relation,
                 Width = float.TryParse(Tag(tags, "width"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var w) ? w : 0f,
                 Lanes = int.TryParse(Tag(tags, "lanes"), out var n) ? n : 0,
             };
             if (a.Line)
             {
-                if (type != "way" || geometry == null || geometry.Count < 5) return false;
-                a.Outer = Points(geometry);
+                if (!el.Way || el.Count < 5) return false;
+                a.Outer = el.Line();
             }
-            else if (type == "way")
+            else if (el.Way)
             {
-                if (geometry == null || geometry.Count < 4) return false;
-                a.Outer = Points(geometry);
+                if (el.Count < 4) return false;
+                a.Outer = el.Line();
             }
             else
             {
-                var members = el.Arr("members");
-                if (members == null) return false;
                 var outer = new List<List<Utm33>>();
                 var inner = new List<List<Utm33>>();
-                foreach (var mo in members)
-                {
-                    if (!(mo is Dictionary<string, object> m)) continue;
-                    var g = m.Arr("geometry");
-                    if (m.Str("type") != "way" || g == null || g.Count < 2) continue;
-                    (m.Str("role") == "inner" ? inner : outer).Add(Points(g));
-                }
+                el.Members(outer, inner);
                 List<Utm33> best = null;
                 foreach (var r in JoinRings(outer)) if (r.Count >= 4 && (best == null || r.Count > best.Count)) best = r;
                 if (best == null) return false;
@@ -506,23 +592,17 @@ namespace Rally.Geo
             (part == RoadPart.Rail ? roads.Rails : part == RoadPart.Path ? roads.Paths : roads.Ways).Add(new RoadWay { Id = id, Tags = tags, Nodes = nodes });
         }
 
-        static void AddArea(RoadGraphData roads, Dictionary<string, object> el, string type, Dictionary<string, string> tags)
+        static void AddArea(RoadGraphData roads, in Shape el, Dictionary<string, string> tags)
         {
-            long id = el.Long("id");
-            if (type == "way")
+            if (el.Way)
             {
-                var g = el.Arr("geometry");
-                if (g != null && g.Count >= 4) AddArea(roads, id, tags, Points(g));
+                if (el.Count >= 4) AddArea(roads, el.Id, tags, el.Line());
                 return;
             }
-            if (type != "relation" || !(el.Arr("members") is List<object> members)) return;
+            if (!el.Relation) return;
             var outer = new List<List<Utm33>>(); var inner = new List<List<Utm33>>();
-            foreach (var mo in members)
-            {
-                if (!(mo is Dictionary<string, object> m) || m.Str("type") != "way" || !(m.Arr("geometry") is List<object> g) || g.Count < 2) continue;
-                (m.Str("role") == "inner" ? inner : outer).Add(Points(g));
-            }
-            AddArea(roads, id, tags, outer, inner);
+            el.Members(outer, inner);
+            AddArea(roads, el.Id, tags, outer, inner);
         }
 
         static string AreaKind(Dictionary<string, string> tags) => Tag(tags, "amenity") == "parking" ? "parking" : Tag(tags, "highway");
@@ -577,25 +657,14 @@ namespace Rally.Geo
         /// joined end to end into rings first: a big lake's outline is often split over many open ways (Kasfjordvatnet, 14),
         /// each of which alone is a sliver, not the lake. A chain that does not close (a member missing) is kept as it is.
         /// </summary>
-        static List<List<Utm33>> RingsOf(Dictionary<string, object> el, string type)
+        static List<List<Utm33>> RingsOf(in Shape el)
         {
-            var rings = new List<List<Utm33>>();
-            if (type == "way")
+            var rings = new List<List<Utm33>>(1);
+            if (el.Way) { if (el.Count >= 3) rings.Add(el.Line()); }
+            else if (el.Relation)
             {
-                var g = el.Arr("geometry");
-                if (g != null && g.Count >= 3) rings.Add(Points(g));
-            }
-            else if (type == "relation")
-            {
-                var members = el.Arr("members");
-                if (members == null) return rings;
                 var parts = new List<List<Utm33>>();
-                foreach (var mo in members)
-                {
-                    if (!(mo is Dictionary<string, object> m)) continue;
-                    var g = m.Arr("geometry");
-                    if (m.Str("type") == "way" && g != null && g.Count >= 2 && m.Str("role") != "inner") parts.Add(Points(g));
-                }
+                el.Members(parts, null);
                 foreach (var r in JoinRings(parts)) if (r.Count >= 3) rings.Add(r);
             }
             return rings;

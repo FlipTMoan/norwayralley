@@ -137,7 +137,7 @@ namespace Rally.Geo
                     if (s.Pos.E < bx.minE || s.Pos.E > bx.maxE || s.Pos.N < bx.minN || s.Pos.N > bx.maxN) continue;
                     var b = f.Buildings[i];
                     if (b.Polygon.Count < 3 || !Inside(b.Polygon, s.Pos)) continue;
-                    if (b.Tags == null) b.Tags = new Dictionary<string, string>();
+                    b.Tags = b.Tags == null ? new Dictionary<string, string>() : new Dictionary<string, string>(b.Tags);   // houses with the same tags share theirs (OverpassSource.ParseFeatures)
                     b.Tags.TryGetValue(ShopTag, out var have);
                     var names = string.IsNullOrEmpty(have) ? new List<string>() : new List<string>(have.Split('\n'));
                     b.Tags.TryGetValue(HoursTag, out var hv);
