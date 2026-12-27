@@ -526,8 +526,8 @@ namespace Rally.Tests.World
         public void TheSquaresStoneIsSolidAndItsWaysAreGravel()
         {
             var sq = Get("slottsplassen"); Assert.IsTrue(Buildings.PartsFaces(sq, 0, out var pos, out var tris)); int solid = 0;
-            foreach (var p in sq.Parts) if (p.Solid) { solid++; if (p.H < 35f) Assert.LessOrEqual(p.MinH, 29.4f, "from the ground (the pedestal: from its step)"); Assert.GreaterOrEqual(p.H, 30.9f, "over a bumper"); }
-            Assert.AreEqual(2 + 6 + 2, solid, "two piers, six lengths of balustrade, the monument's step and pedestal"); Assert.AreEqual(solid * 24, tris.Count);
+            foreach (var p in sq.Parts) if (p.Solid) { solid++; if (p.H < 35f) Assert.LessOrEqual(p.MinH, 29.4f, "from the ground (the pedestal: from its step)"); if (p.MinH > 26f) Assert.GreaterOrEqual(p.H, 30.9f, "over a bumper"); }
+            Assert.AreEqual(9 + 2 + 6 + 2, solid, "nine steps, two piers, six lengths of balustrade, the monument's step and pedestal"); Assert.AreEqual(solid * 24, tris.Count);
             for (int k = 0; k < tris.Count; k += 3)   // every face looks out of its part
             {
                 float3 a = pos[tris[k]], b = pos[tris[k + 1]], c = pos[tris[k + 2]]; int part = tris[k] / 16, n = 0; float3 mid = 0;

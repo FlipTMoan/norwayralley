@@ -93,7 +93,7 @@ namespace Rally.World
             void Add(LandmarkPart p) { for (int i = 0; i < p.Ring.Length; i++) p.Ring[i] += off; ps.Add(p); }
             void B(float s, float t, float along, float outw, float foot, float top, uint rgb, byte maxLod = 0, bool solid = false) { var p = FrontPart(LandmarkRoof.Flat, s - along / 2, s + along / 2, t - outw / 2, t + outw / 2, foot, top, 0, rgb, rgb, maxLod); p.Solid = solid; Add(p); }
             // The stairs: 24 m wide, 3 m down (the straight edge of the terrace), and the terrace's balustrades in an arc on both sides.
-            for (int k = 0; k < 9; k++) B(50.3f, 106.4f + 0.9f * k + 0.45f, 24, 0.9f, Sl.Foot - 1.5f, Sl.Edge + 0.15f - 0.33f * k, Granite);
+            for (int k = 0; k < 9; k++) B(50.3f, 106.4f + 0.9f * k + 0.45f, 24, 0.9f, Sl.Foot - 1.5f, Sl.Edge + 0.15f - 0.33f * k, Granite, 0, true);
             foreach (int side in new[] { -1, 1 })
             {
                 B(50.3f + side * 12.6f, 107.4f, 1.2f, 3, Sl.Foot - 1, Sl.Edge + 1.3f, Granite, 1, true);
