@@ -748,6 +748,8 @@ namespace Rally.Gameplay
                         yield return null;
                         if (!world.Tiles.ContainsKey(key)) yield break;
                     }
+                    // Both landed and both drawn: the lines are read no more (0.4 MB for an Oslo tile; the editor's surveys still read them).
+                    if (!Application.isEditor && d.Surfaces != null && (d.Pending & (OverlayData.Roads | OverlayData.Surfaces)) == 0) { d.Surfaces = TileOverlay.Used; roads.ForgetSurfaces(key); }
                     if (!d.RoadsIn) rates.TileDone();   // one more tile with its roads drawn: the work per tile (StreamRates, GameController.Streaming.cs)
                     d.RoadsIn = true;
                     // Rivers built before these roads are cut under them (implied culverts, Water.CutUnderRoads).

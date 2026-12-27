@@ -586,6 +586,9 @@ namespace Rally.Roads
         /// <summary>The NVDB surface answer a tile was graded with (null: none).</summary>
         public IReadOnlyList<RoadSurfaceLine> SurfacesFor(TileKey key) => inputs.TryGetValue(key, out var i) ? i.surfaces : null;
 
+        /// <summary>Lets go of them: the tile's roads and barriers are drawn.</summary>
+        public void ForgetSurfaces(TileKey key) { if (inputs.TryGetValue(key, out var i)) inputs[key] = (i.data, i.ground, null, i.wet); }
+
         public List<RoadPolyline> SetTile(TileKey key, RoadGraphData data, Func<Utm33, float> ground, IReadOnlyList<RoadSurfaceLine> surfaces = null, Func<double2, bool> wet = null)
         {
             var lines = new List<RoadPolyline>();
