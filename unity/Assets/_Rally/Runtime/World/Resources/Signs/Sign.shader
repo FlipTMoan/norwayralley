@@ -1,5 +1,6 @@
 // Road sign plates and posts (World/Signs/SignMesh). Vertex colour alpha 1: the face from the sign atlas (_BaseMap, sRGB,
 // mip-mapped, anisotropic); alpha 0: the vertex colour (galvanised post, aluminium back and rim, brackets).
+// Alpha 0.65: a sign in a tunnel, always lit from inside.
 // Alpha 0.75 (World/Shops: shop names, a station's pylon and canopy band): a face lit from inside, glowing as windows do after dark.
 // Faces are retroreflective sheeting: a bright lobe back towards the light (the sun behind the viewer lights them up,
 // as headlights do at night) and a little self-light so they read in shade. Metal gets a soft specular. A faint
@@ -83,7 +84,8 @@ Shader "Rally/Sign"
                     // retroreflection: light returns towards its source, so it is seen when the viewer is near the light's direction
                     float retro = pow(saturate(dot(V, light.direction)), 6) * saturate(dot(n, V) * 2);
                     color += albedo * (light.color * retro * _Retro * shadow + _SelfLight * (1 - _SceneDark));
-                    if (i.color.a < 0.9) color += albedo * saturate(_WindowLights * 1.6) * (i.color.a < 0.8 ? 1.1 : 0.25);   // 0.85: a closed shop, dimly lit   // a lit shop sign or canopy band
+                    if (i.color.a < 0.7) color += albedo * 0.85;   // 0.65: a tunnel's sign, lit from inside day and night (SignMesh.LitInside)
+                    else if (i.color.a < 0.9) color += albedo * saturate(_WindowLights * 1.6) * (i.color.a < 0.8 ? 1.1 : 0.25);   // 0.85: a closed shop, dimly lit   // a lit shop sign or canopy band
                 }
                 else
                 {

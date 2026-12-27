@@ -35,6 +35,8 @@ namespace Rally.World
         /// </summary>
         public double2 Wall;
         public bool OnWall => math.lengthsq(Wall) > 0.5;
+        /// <summary>On the wall under its plates: a red cabinet with the phone and the extinguishers, a green door to the exit (SignMesh.Fitting).</summary>
+        public bool Cabinet, Door;
     }
 
     /// <summary>
@@ -223,6 +225,7 @@ namespace Rally.World
                 if (twice) { skipped++; continue; }
                 post.Plates.Add(new PostPlate { Plate = p, Design = d, Face = face, TwoSided = p.Facing == SignFacing.Both, Scale = scale });
             }
+            Fittings(posts);
             foreach (var post in posts) { SortPlates(post.Plates); if (!post.OnWall) ClearWidePlates(post, roads); }
             result.Posts = posts; result.Skipped = skipped; result.OffRoad = offRoad;
         }
@@ -242,6 +245,31 @@ namespace Rally.World
         }
         static void Stand(Dictionary<(long, long), List<SignPost>> standing, (long, long) cell, SignPost post) { if (!standing.TryGetValue(cell, out var l)) standing[cell] = l = new List<SignPost>(); l.Add(post); }
         static void Index(Dictionary<(long, long), List<int>> grid, (long, long) cell, int i) { if (!grid.TryGetValue(cell, out var l)) grid[cell] = l = new List<int>(); l.Add(i); }
+
+        /// <summary>One cabinet for the signs of one station (phone and extinguisher often have a post each), one door for the signs of one exit: no second within this (m) on the same wall.</summary>
+        public const double FittingApart = 8;
+
+        static void Fittings(List<SignPost> posts)
+        {
+            var cells = new Dictionary<(long, long), List<SignPost>>(); (long x, long y) Cell(SignPost p) => ((long)math.floor(p.Position.E / FittingApart), (long)math.floor(p.Position.N / FittingApart));
+            foreach (var post in posts)
+            {
+                if (!post.OnWall) continue;
+                bool door = false, box = false;
+                foreach (var p in post.Plates)
+                {
+                    if (math.abs(math.dot(p.Face, post.RoadTangent)) < 0.7) continue;   // (flat on the wall just there)
+                    door |= p.Design.Key.StartsWith("570.1", StringComparison.Ordinal); box |= p.Design.Key == "605" || p.Design.Key == "606" || p.Design.Key == "U604" || p.Design.Key.StartsWith("600|", StringComparison.Ordinal);
+                }
+                if (!door && !box) continue;
+                var c = Cell(post);
+                for (long dx = -1; dx <= 1; dx++) for (long dy = -1; dy <= 1; dy++)
+                    if (cells.TryGetValue((c.x + dx, c.y + dy), out var l))
+                        foreach (var o in l) if (math.distance(P(o.Position), P(post.Position)) < FittingApart && math.dot(o.Wall, post.Wall) > 0.5) { door &= !o.Door; box &= !o.Cabinet; }
+                post.Door = door; post.Cabinet = box && !door;   // the door's place is taken by the door
+                if (post.Door || post.Cabinet) { if (!cells.TryGetValue(c, out var own)) cells[c] = own = new List<SignPost>(); own.Add(post); }
+            }
+        }
 
         /// <summary>In a tunnel: a plate's edge this far (m) from the wall, and from the lane's edge line; one that would have to be smaller than <see cref="MinScale"/> is left out.</summary>
         public const double WallGap = 0.05, LaneClear = 0.1, MinScale = 0.4;

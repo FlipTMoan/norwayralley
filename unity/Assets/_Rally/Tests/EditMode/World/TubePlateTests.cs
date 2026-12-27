@@ -142,5 +142,53 @@ namespace Rally.Tests.World
             posts = SignPlacement.Place(new List<SignPlate> { a }, new OneTube(), x => SignCatalog.For(x), Tile, out _, out _);
             Assert.AreEqual(0, Rally.Gameplay.TubeSpeedPlates.Agree(posts, new List<SpeedLimitSegment>(), _ => 5)); Assert.AreEqual("362.50", posts[0].Plates[0].Design.Key);
         }
+
+        /// <summary>A straight tube of <paramref name="length"/> m in 5 m pieces, its mouths at both ends.</summary>
+        static List<TubeStretch> Straight(double length, int oneway = 0, bool noStation = true)
+        {
+            var l = new List<TubeStretch>();
+            for (double s = 0; s < length; s += 5) { float D(double x) => (float)math.min(x, length - x); l.Add(new TubeStretch { A = new double2(256500 + s, TubeN), B = new double2(256505 + s, TubeN), Ya = TubeY, Yb = TubeY, Da = D(s), Db = D(s + 5), Oneway = oneway, NoStation = noStation }); }
+            return l;
+        }
+
+        /// <summary>By rule: a station every 125 m from either mouth, on alternate walls, only where none is registered; never an exit, a hydrant or a ban on overtaking.</summary>
+        [Test]
+        public void StationsStandEvery125MetresWhereNoneIsRegistered()
+        {
+            var made = TubeEquipment.Plates(Straight(2000), new List<SignPlate>(), (_, __) => 80);
+            Assert.IsTrue(made.TrueForAll(p => p.Code == "600")); Assert.IsEmpty(TubeEquipment.Plates(Straight(2000, 0, false), new List<SignPlate>(), (_, __) => 80));
+            made.Sort((a, b) => a.Position.E.CompareTo(b.Position.E)); Assert.AreEqual(15, made.Count);
+            Assert.AreEqual(256625, made[0].Position.E, 1); int left = 0;
+            for (int i = 0; i + 1 < made.Count; i++) { double d = made[i + 1].Position.E - made[i].Position.E; Assert.Greater(d, TubeEquipment.StationClear); Assert.Less(d, 150, "N500: at most 150 m"); }
+            foreach (var p in made) if (p.Position.N > TubeN) left++; Assert.Greater(left, 5); Assert.Less(left, 10);
+            var posts = SignPlacement.Place(made, new OneTube(), x => SignCatalog.For(x), new Bounds25833(256000, 6780000, 260000, 6783000), out int skipped, out _); Assert.AreEqual(made.Count, posts.Count); Assert.AreEqual(0, skipped);
+            foreach (var p in posts) { Assert.IsTrue(p.OnWall && p.Cabinet && !p.Door); Assert.IsTrue(p.Plates[0].TwoSided, "605 and 606 are read from both sides"); }
+        }
+
+        /// <summary>70 and less every 500 m on the driver's right, each way he may drive, 90 and more every 5 km, 80 not; none near a registered one, and always the game's limit.</summary>
+        [Test]
+        public void TheLimitIsRepeatedByTheRule()
+        {
+            var made = TubeEquipment.Plates(Straight(2400, 0, false), new List<SignPlate>(), (_, __) => 60);
+            Assert.AreEqual(8, made.Count); Assert.IsTrue(made.TrueForAll(p => p.Code == "362.60")); Assert.AreEqual(4, made.FindAll(p => p.Position.N < TubeN).Count, "driving east the right is south");
+            Assert.AreEqual(4, TubeEquipment.Plates(Straight(2400, 1, false), new List<SignPlate>(), (_, __) => 60).Count, "one-way: one way");
+            Assert.IsEmpty(TubeEquipment.Plates(Straight(2400, 0, false), new List<SignPlate>(), (_, __) => 80)); Assert.IsEmpty(TubeEquipment.Plates(Straight(2400, 0, false), new List<SignPlate>(), (_, __) => 100));
+            Assert.AreEqual(4, TubeEquipment.Plates(Straight(12000, 0, false), new List<SignPlate>(), (_, __) => 100).Count);
+            var real = new List<SignPlate> { new SignPlate { Id = 1, Number = "362.60", Code = "362.60", Position = new Utm33(257010, TubeN + 3) } };
+            Assert.AreEqual(6, TubeEquipment.Plates(Straight(2400, 0, false), real, (_, __) => 60).Count, "one hangs there already");
+            var posts = SignPlacement.Place(made, new OneTube(), x => SignCatalog.For(x), new Bounds25833(256000, 6780000, 260000, 6783000), out _, out _);
+            foreach (var p in posts) { double driving = -p.Plates[0].Face.x; Assert.AreEqual(driving > 0 ? -1 : 1, math.sign(p.Position.N - TubeN), "on the reader's right"); }
+        }
+
+        /// <summary>The phone and the extinguisher of one station share a cabinet; an exit has a door. Nothing low on the wall stands out more than a hand's breadth.</summary>
+        [Test]
+        public void OneCabinetAStationOneDoorAnExit()
+        {
+            var a = Registered("605", SignFacing.Both, 4, SignSize.Medium, null, 1); var b = Registered("606", SignFacing.Both, 4, SignSize.Medium, null, 2); b.Position = new Utm33(257043, TubeN + 4);
+            var c = Registered("570.1H", SignFacing.Both, 4, SignSize.Medium, null, 3); c.Position = new Utm33(257080, TubeN + 4); var far = Registered("570.2H", SignFacing.TowardRoad, 4, SignSize.Medium, "50 m", 4); far.Position = new Utm33(257120, TubeN + 4);
+            var posts = SignPlacement.Place(new List<SignPlate> { a, b, c, far }, new OneTube(), x => SignCatalog.For(x), Tile, out _, out _);
+            Assert.AreEqual(4, posts.Count); Assert.AreEqual(1, posts.FindAll(p => p.Cabinet).Count); Assert.AreEqual(1, posts.FindAll(p => p.Door).Count); Assert.IsTrue(posts.Find(p => p.Id == 3).Door);
+            Assert.LessOrEqual(SignMesh.Proud, 0.1f);
+        }
     }
 }

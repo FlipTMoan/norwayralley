@@ -2682,3 +2682,13 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Rule: a list by type says how much, not who. Add up by owner on real data before promising a number.
 - Rule: "keep fewer" gets a count of what is then made twice, on simulated drives (straight, winding, town blocks, to and fro over a border), before the number is chosen. 16 ground tiles looked fine and fetched the same ground
   twice on a straight road: the networks round one tile read 5 x 5.
+
+## 2026-12-27 — signs in tunnels: placed, painted, built, and behind the wall
+
+- 69,000 registered signs hung 0.4 m inside the rock for as long as the game has had tunnels and signs. A rule for posts in the open (0.9 m behind the band) was reused for tunnels, and a later test wrote it down as wanted: "the post in the wall stays". Every
+  count said "drawn". Rule: for a thing that must be SEEN, the test asks from the viewer's place (in front of the wall, facing him, clear of what covers it), not whether it was made.
+- A test that states a side effect ("stays in the wall") as the goal hides the fault it causes. Rule: say in the test what the player gets from it.
+- The register's own letter was wrong for a third of the exit signs (V and H against the plate's side). Rule: where geometry decides, take it from the geometry and count how often the register disagrees.
+- After a merge a cache of sign designs gave every distance sign the first one's number: the key did not hold a field that was new on my branch. Rule: after merging run the tests again, and look for caches by key when adding
+  a field to what is cached.
+

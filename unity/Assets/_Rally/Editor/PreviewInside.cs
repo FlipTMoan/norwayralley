@@ -350,6 +350,8 @@ namespace Rally.Editor
             bool postWas = post.renderPostProcessing; float farWas = cam.farClipPlane; int maskWas = cam.cullingMask;
             var flagsWas = cam.clearFlags; var backWas = cam.backgroundColor;
             post.renderPostProcessing = false; cam.farClipPlane = v.Far; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.magenta;
+            // The tunnel's own signs hang in it (since 2026-12-27): TubePlateTests has where they may be; here they would hide what does not belong.
+            var signs = new List<Renderer>(); foreach (var kv in inKinds) if (kv.Key.StartsWith("Signs")) foreach (var r in kv.Value) if (r != null && !r.forceRenderingOff) { r.forceRenderingOff = true; signs.Add(r); }
             try
             {
                 float near = cam.nearClipPlane, far = v.Far;
@@ -463,7 +465,7 @@ namespace Rally.Editor
                 }
                 v.Kinds = names.ToString().Trim();
             }
-            finally { post.renderPostProcessing = postWas; cam.farClipPlane = farWas; cam.cullingMask = maskWas; cam.clearFlags = flagsWas; cam.backgroundColor = backWas; }
+            finally { foreach (var r in signs) if (r != null) r.forceRenderingOff = false; post.renderPostProcessing = postWas; cam.farClipPlane = farWas; cam.cullingMask = maskWas; cam.clearFlags = flagsWas; cam.backgroundColor = backWas; }
         }
 
         /// <summary>

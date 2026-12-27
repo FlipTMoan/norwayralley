@@ -645,6 +645,12 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
   Surveys: `-previewTubeNets FILE` (regions "I J") builds each region as the game does and writes the heights, width and shape of every tube piece it draws and 40 m each way of every portal, inside and outside; the same
   height and shape must come from both sides of a border (`borders`), a mouth must meet its road, and `-previewTubeOrder SEED` shuffles the regions: nothing may change. A run that was stopped goes on where it was. `-previewTubeBorders FILE` compares chosen
   crossings. Test: `TubeBorderTests`.
+- **Signs in tubes** (2026-12-27, `SignPlacement`, `SignMesh.OnWall`): a plate whose road is a tube hangs on the wall's face (`SignPost.Wall`), the shared one between two tubes too (`RoadConstants.WallBetween`, one
+  formula with `TubeWalls`); where two tubes are one room there is no wall and no plate. Across the road from 2 m up (914 from 0.5 m), clear of the edge line or drawn smaller; 570.2 always flat, 1.1 m up, V and H
+  side by side. 570.1 and 914 take their hand from the wall, not from the register's letter. No posts and no colliders. Distances to exits are quads from one strip of digits (`SignDesign.Letters`): a face each needed
+  three sign pages in a long tunnel. Faces are lit from inside (vertex alpha `SignMesh.LitInside`). `TubeSpeedPlates`: a 362 / 366 in a tube names the game's limit there; the log lists what was registered.
+  `TubeEquipment` adds what the rules fix by length where nothing is registered (stations by `TubeStationTable`, repeated limits); `SignPlacement.Fittings` one cabinet per station, one door per exit.
+  Never made up: exits, hydrants, no overtaking, bays, kilometres.
 - **Survey** `-previewInside [R]` (`Editor/PreviewInside.cs`, inside.txt): the camera stands in every tube every 20 m, both ways, sees 50 m and never past a portal, and each view is rendered as the
   tubes alone, tubes and roads, and everything. HOLE (a ray leaves the tubes' common room), WALL_IN (a tunnel face over a carriageway), ROAD_IN (a ribbon over its road), FOREIGN (anything else,
   by kind) must be 0; STEP is a wall or roof that jumps more than 8 cm in half a metre. The line's CAR part drives a car's box along both
