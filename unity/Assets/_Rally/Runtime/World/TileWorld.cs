@@ -1220,15 +1220,22 @@ namespace Rally.World
         /// </summary>
         bool GroundRoad(Utm33 p, double limit, out RoadHit q)
         {
+            if (!RoadOutside(p, limit, out q)) return false;
+            if (Roads.BridgeSegmentCount > 0 && Roads.Nearest(p, q.Distance, RoadLayer.Deck, out var b) && b.Distance < q.Distance
+                && b.Distance <= RoadConstants.DeckHalf(b.Half) + RoadConstants.MaxEarthwork && math.abs(b.RoadY - q.RoadY) < RoadConstants.PassOver) return false;
+            // The tube InTunnel has there: asked for within the road's distance it was another one where tubes fork at the mouth (Kristiansand 58.15395, 7.99543: neither had the point; 27 Dec 2026).
+            return Roads.TunnelSegmentCount == 0 || !Roads.Nearest(p, 16, RoadLayer.Tunnel, out var t) || (t = TubeAtLevel(p, t)).Distance >= q.Distance
+                || t.Distance > t.TubeHalf + RoadConstants.TunnelWallThick + RoadConstants.MaxEarthwork || math.abs(t.RoadY - q.RoadY) >= RoadConstants.PassOver;
+        }
+
+        /// <summary>The road on the ground at a point, whatever deck or tube is there too: <see cref="GroundRoad"/> and <see cref="InTunnel"/> ask for the same one, so that one of them has every point at a mouth.</summary>
+        bool RoadOutside(Utm33 p, double limit, out RoadHit q)
+        {
             if (Roads == null || !Roads.Nearest(p, limit, RoadLayer.Ground, out q)) { q = default; return false; }
             // A car road wins on its own carriageway (owner 2026-12-17, Solli plass): a busway with tram rails or a pedestrian street whose band
             // overlaps it was the nearest there, closed to cars (learner mode held the car) and graded up to 0.5 m higher (the car climbed it).
             if (CarRoadWins && Roads is IDrivableRoads dr && !dr.CarWay(q.Id) && Roads is ICarRoads cr && cr.NearestCarRoad(p, limit, RoadLayer.Ground, out var c)
                 && c.Distance <= c.Half && math.abs(c.RoadY - q.RoadY) < RoadConstants.PassOver) q = c;
-            if (Roads.BridgeSegmentCount > 0 && Roads.Nearest(p, q.Distance, RoadLayer.Deck, out var b) && b.Distance < q.Distance
-                && b.Distance <= RoadConstants.DeckHalf(b.Half) + RoadConstants.MaxEarthwork && math.abs(b.RoadY - q.RoadY) < RoadConstants.PassOver) return false;
-            if (Roads.TunnelSegmentCount > 0 && Roads.Nearest(p, q.Distance, RoadLayer.Tunnel, out var t) && t.Distance < q.Distance
-                && t.Distance <= t.TubeHalf + RoadConstants.TunnelWallThick + RoadConstants.MaxEarthwork && math.abs(t.RoadY - q.RoadY) < RoadConstants.PassOver) return false;
             return true;
         }
 
@@ -1263,7 +1270,7 @@ namespace Rally.World
                 && beside.RoadY - t.RoadY > RoadConstants.PassOver && math.abs(ReferenceY - beside.RoadY) < math.abs(ReferenceY - t.RoadY)) return false;
             // The road outside is the one GroundRoad has there, or neither would answer: a side road ending at the portal's node was nearer than the tube, the main road ranked first and was farther, and the
             // mountain stood 2.7 m up across the right lane (E18 59.31435, 10.37010: the car thrown up and out at 200 km/h; 27 Dec 2026, Tools/drivescan).
-            return !(Roads.Nearest(p, 16, RoadLayer.Ground, out var g) && g.Distance < t.Distance && math.abs(g.RoadY - t.RoadY) < RoadConstants.PassOver);
+            return !(RoadOutside(p, 16, out var g) && g.Distance < t.Distance && math.abs(g.RoadY - t.RoadY) < RoadConstants.PassOver);
         }
 
         /// <summary>
