@@ -67,8 +67,8 @@ namespace Rally.World
         static void Fat(SignCanvas c, string text, float x, float cy, float cap, float maxWidth, Color letters, Color dark)
         {
             void Ring(float r, int n, Color col) { for (int i = 0; i < n; i++) { float a = 2f * math.PI * i / n; c.Text(text, x + r * math.cos(a), cy + r * math.sin(a), cap, col, true, maxWidth); } }
-            Ring(cap * 0.11f, 8, dark);
-            Ring(cap * 0.035f, 4, letters);
+            Ring(cap * 0.08f, 8, dark);
+            Ring(cap * 0.025f, 4, letters);
         }
 
         static SignDesign Design(string key, float wM, float hM, float scale, Action<SignCanvas> paint)
@@ -92,14 +92,14 @@ namespace Rally.World
             Fat(c, "BOLLELAND", c.WidthMm * 0.56f, h / 2, h * 0.58f, c.WidthMm * 0.72f, Red, Edge);
         });
         /// <summary>The number is the round one of 2025's sales; no year on it.</summary>
-        static SignDesign Board() => Design("board", BoardW, BoardH, 0.28f, c =>
+        static SignDesign Board() => Design("board", BoardW, BoardH, 0.4f, c =>
         {
             float w = c.WidthMm, h = c.HeightMm;
             c.Fill(Yellow);
             Fat(c, "BOLLELAND", w / 2, h * 0.21f, h * 0.22f, w * 0.88f, Red, Edge);
-            Fat(c, "Salgsmål", w / 2, h * 0.45f, h * 0.125f, w * 0.8f, Red, Edge);
+            Fat(c, "Salgsmål", w / 2, h * 0.45f, h * 0.14f, w * 0.8f, Red, Edge);
             Fat(c, "2 millioner", w / 2, h * 0.66f, h * 0.15f, w * 0.8f, Red, Edge);
-            Fat(c, "Espaboller", w / 2, h * 0.87f, h * 0.125f, w * 0.8f, Red, Edge);
+            Fat(c, "Espaboller", w / 2, h * 0.87f, h * 0.14f, w * 0.8f, Red, Edge);
         });
         static SignDesign Sill(string one, string two) => Design("sill:" + one, WindowW, SillH, 0.2f, c =>
         {
