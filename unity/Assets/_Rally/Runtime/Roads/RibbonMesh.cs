@@ -937,7 +937,9 @@ namespace Rally.Roads
                     for (int dx = -1; dx <= 1; dx++)
                     {
                         int cx = x + dx, cz = z + dz; if (cx < 0 || cz < 0 || cx >= N || cz >= N) continue; int k = seg[cz * N + cx]; if (k < 0) continue; int i = k & 4095; var st = strips[k >> 12];
-                        double2 a = st.P[i] - from, ab = st.P[i + 1] - from - a; double t = math.saturate(math.dot(q - a, ab) / math.max(1e-9, math.lengthsq(ab))), far = Keeps(st) + Spread; if (math.distancesq(q, a + ab * t) > far * far) continue;
+                        double2 a = st.P[i] - from, ab = st.P[i + 1] - from - a; double t = math.dot(q - a, ab) / math.max(1e-9, math.lengthsq(ab)), far = Keeps(st) + Spread, lane = st.Line.Lanes.Half + 0.1, off = math.distancesq(q, a + ab * t);
+                        // Beside it only: past the end of the approach lies the tunnel (the skirt of the street over Tåsentunnelen's mouth, 59.95108, 10.73924, hung down in front of it as a wall), and never on its lanes.
+                        if (t < 0 || t > 1 || off > far * far || off < lane * lane) continue;
                         float h = math.lerp(st.Y[i], st.Y[i + 1], (float)t) + RoadConstants.RoadLift + RoadConstants.CarveLift; if (h < y - SkirtLevel) low = math.min(low, h);
                     }
                 return low;
