@@ -1072,6 +1072,10 @@ namespace Rally.Roads
             if (Over()) { Mark(); yield return null; sw.Restart(); }
             for (var solve = fit.SolveSteps(stepMs); solve.MoveNext();) { Mark(); yield return null; sw.Restart(); }
             var x1 = fit.X;
+            // Under a road bridge the road goes down until there is room, DigMost at most, as real underpasses are dug: the bridge took its height from the road's own line, and among other roads the fit left it higher
+            // (Sinsenkrysset, Lysaker). Only the region's own fit changes, the bridge does not. Before the ties: paired carriageways and side roads are tied to the lowered road, not to where it was (they held it up: a dent for a dip).
+            var digs = DigUnder ? DigTargets(net, vars, along, x1, shadows, fit) : null;
+            if (digs != null && digs.Count > 0) { x1 = (double[])x1.Clone(); foreach (var (v, y, _) in digs) x1[v] = y; }
             var xp = PairedHeights(x1, pairs);   // the first fit with paired carriageways on one cross section: what the ties below lean on
             int tied = 0;
             NetworkFit fit2 = null;
@@ -1100,16 +1104,12 @@ namespace Rally.Roads
                 if (fit2 == null) { fit2 = new NetworkFit(); for (var fill = Fill(fit2); fill.MoveNext();) { Mark(); yield return null; sw.Restart(); } }
                 fit2.AddData(cv, need, TieWeight);
             }
-            // Under a road bridge the road goes down until there is room, DigMost at most, as real underpasses are dug: the bridge took its height from the road's own line, and among other roads the fit left it higher
-            // (Sinsenkrysset, Lysaker). Only the region's own fit changes, the bridge does not.
-            if (DigUnder)
-            {
-                foreach (var (v, y, w) in DigTargets(net, vars, along, x1, shadows, fit))
+            if (digs != null)
+                foreach (var (v, y, w) in digs)
                 {
                     if (fit2 == null) { fit2 = new NetworkFit(); for (var fill = Fill(fit2); fill.MoveNext();) { Mark(); yield return null; sw.Restart(); } }
                     fit2.AddData(v, y, w); net.Dug++;
                 }
-            }
             double fit1Ms = fit.Ms;
             if (fit2 != null)
             {
@@ -1820,14 +1820,14 @@ namespace Rally.Roads
         /// <summary>Under the bridge as firm as the crowns; the ramps on both sides (<see cref="DigRun"/> m per metre down) only lean on their line.</summary>
         const double DigWeight = TieWeight, RampWeight = 100, DigRun = 50;
         /// <summary>The room (m) under a bridge that is worth a steep dip.</summary>
-        const double MustRoom = 3.1;
+        const double MustRoom = 3.05;
         /// <summary>Road samples pulled down under a bridge by the second fit.</summary>
         public int Dug;
 
         /// <summary>
         /// What the second fit pulls down (variable, height, weight): the samples of a road under a road bridge that leaves less than <see cref="RoadConstants.OverpassClearance"/> and the slab, all by the same drop, on their own slope,
         /// and from there out along every road that goes on, across way ends and junctions, a ramp of <see cref="DigRun"/> m per metre. A height that is fixed (a region's border, a bridge, a tunnel's mouth) stays: for the law's 4.7 m the drop
-        /// is no more than a road climbs back to it at 4 % on average (6 % at most), for the <see cref="MustRoom"/> a car and a van need at 10 %.
+        /// is no more than a road climbs back to it at 2 % on average (3 % at most), for the <see cref="MustRoom"/> a car and a van need at 10 %.
         /// </summary>
         static List<(int v, double y, double w)> DigTargets(RoadNetwork net, List<int[]> vars, List<double[]> along, double[] x, DeckShadows shadows, NetworkFit fit)
         {
@@ -1879,7 +1879,7 @@ namespace Rally.Roads
                     var (d, v) = queue.Min; queue.Remove(queue.Min); if (fit.IsFixed(v) || held.Contains(v)) { room = math.min(room, d); continue; }
                     for (int e = head[v]; e >= 0; e = next[e]) { double n = d + len[e]; if (n >= run || dist.TryGetValue(to[e], out double o) && o <= n) continue; if (dist.ContainsKey(to[e])) queue.Remove((dist[to[e]], to[e])); dist[to[e]] = n; queue.Add((n, to[e])); }
                 }
-                double dig = math.max(math.min(most, room * 0.04), math.min(must, room * 0.1)); if (dig < 0.05) continue; run = math.min(room, math.max(30, dig * DigRun));
+                double dig = math.max(math.min(most, room * 0.02), math.min(must, room * 0.1)); if (dig < 0.05) continue; run = math.min(room, math.max(30, dig * DigRun));
                 foreach (var kv in dist)
                 {
                     if (kv.Value >= run || fit.IsFixed(kv.Key)) continue; double d = kv.Value <= 0 ? dig : dig * Bridges.Smoothstep(1 - kv.Value / run);
