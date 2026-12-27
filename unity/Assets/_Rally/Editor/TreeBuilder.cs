@@ -101,9 +101,14 @@ namespace Rally.Editor
             var lods = new Mesh[TreeBuckets.Meshes(i)];
             var info = new List<string>();
             Mesh bakeMesh = null;
+            // The old broadleaved trees' lower levels were up to 46 % wider than the near tree and its far picture: a tree swelled on the way out and shrank again (2026-12-27). The pines' stay: thin crowns, they would lose cover.
+            bool fit = i == VegetationSetSO.Birch || i == VegetationSetSO.MountainBirch || i == VegetationSetSO.Broadleaf;
+            Vector2 crown = default; Texture2D leaves = null;
+            if (fit) { leaves = new Texture2D(2, 2, TextureFormat.RGBA32, false); leaves.LoadImage(File.ReadAllBytes(AssetDatabase.GetAssetPath(material.GetTexture("_BaseMap")))); }
             for (int l = 0; l < lods.Length; l++)
             {
                 var mb = sp.Build(l);
+                if (fit) { if (l == 0) crown = mb.Visible(leaves); else mb.Fit(crown, mb.Visible(leaves), sp.Height); }
                 mb.CrownAo(0.4f);
                 if (l == 0) bakeMesh = mb.ToMesh(sp.File + "_bake");   // a fresh mesh for the bake: the saved asset is updated by
                                                                         // CopySerialized, which the GPU copy did not pick up (2026-12-10)
@@ -112,6 +117,7 @@ namespace Rally.Editor
             }
             if (CanBake) { far = BakeFar(bakeMesh, material, i); info.Add("far picture baked"); }
             UnityEngine.Object.DestroyImmediate(bakeMesh);
+            if (leaves != null) UnityEngine.Object.DestroyImmediate(leaves);
             Debug.Log($"TreeBuilder: {sp.Name}: {string.Join(", ", info)}");
             return lods;
         }
@@ -924,6 +930,49 @@ namespace Rally.Editor
                     float depth = Mathf.Clamp01(new Vector2(v[i].x - cx[s], v[i].z - cz[s]).magnitude / smooth[s]);
                     float low = Mathf.Lerp(0.9f, 1f, (v[i].y - y0) / (y1 - y0));
                     var c = col[i]; c.r *= Mathf.Lerp(1 - strength, 1, Mathf.Sqrt(depth)) * low; col[i] = c;
+                }
+            }
+
+            /// <summary>What one sees of the crown: the radius (95 %) and the top (99.5 %) of the leaf cards' points that pass the alpha test, by area.</summary>
+            public Vector2 Visible(Texture2D leaves)
+            {
+                const int Grid = 12;
+                var px = leaves.GetPixels32(); int w = leaves.width, h = leaves.height;
+                var radius = new List<(float at, float area)>(); var height = new List<(float at, float area)>();
+                for (int t = 0; t < tri.Count; t += 3)
+                {
+                    int a = tri[t], b = tri[t + 1], c = tri[t + 2];
+                    if (col[a].b <= 0.5f) continue;
+                    float area = Vector3.Cross(v[b] - v[a], v[c] - v[a]).magnitude;
+                    for (int x = 0; x < Grid; x++)
+                        for (int y = 0; x + y < Grid; y++)
+                        {
+                            float s = (x + 1f / 3f) / Grid, r = (y + 1f / 3f) / Grid, q = 1 - s - r;
+                            var at = uv[a] * q + uv[b] * s + uv[c] * r;
+                            if (px[Mathf.Clamp((int)(at.y * h), 0, h - 1) * w + Mathf.Clamp((int)(at.x * w), 0, w - 1)].a < 102) continue;
+                            var p = v[a] * q + v[b] * s + v[c] * r;
+                            radius.Add((new Vector2(p.x, p.z).magnitude, area)); height.Add((p.y, area));
+                        }
+                }
+                return new Vector2(Share(radius, 0.95f), Share(height, 0.995f));
+
+                static float Share(List<(float at, float area)> l, float share)
+                {
+                    l.Sort((m, n) => m.at.CompareTo(n.at));
+                    float all = 0, sum = 0; foreach (var e in l) all += e.area;
+                    foreach (var e in l) if ((sum += e.area) >= all * share) return e.at;
+                    return 1f;
+                }
+            }
+
+            /// <summary>This level's crown (<paramref name="has"/>) to the size of the near tree's (<paramref name="want"/>); the foot keeps its girth.</summary>
+            public void Fit(Vector2 want, Vector2 has, float treeHeight)
+            {
+                float wide = want.x / has.x, tall = want.y / has.y;
+                for (int i = 0; i < v.Count; i++)
+                {
+                    float k = Mathf.Lerp(1f, wide, Mathf.Clamp01(v[i].y / (0.25f * treeHeight)));
+                    v[i] = new Vector3(v[i].x * k, v[i].y * tall, v[i].z * k);
                 }
             }
 

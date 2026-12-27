@@ -96,6 +96,23 @@ namespace Rally.Tests.World
             Object.DestroyImmediate(t);
         }
 
+        /// <summary>A tree does not swell on the way out (2026-12-27): the lower levels' leaf cards reach no farther out than the near tree's by more than their clear edges.</summary>
+        [TestCase(VegetationSetSO.Birch)]
+        [TestCase(VegetationSetSO.MountainBirch)]
+        [TestCase(VegetationSetSO.Broadleaf)]
+        public void TheLevelsAreOfOneSize(int species)
+        {
+            var p = Set().Prototypes[species]; float near = Reach(p.Lods[0]);
+            for (int l = 1; l < 3; l++) Assert.LessOrEqual(Reach(p.Lods[l]), near * 1.25f, $"{p.Name} LOD{l}");   // was 1.65, 1.55 and 1.49 at LOD 2
+        }
+
+        static float Reach(Mesh m)
+        {
+            var r = new System.Collections.Generic.List<float>(); var v = m.vertices; var c = m.colors;
+            for (int i = 0; i < v.Length; i++) if (c[i].b > 0.5f) r.Add(new Vector2(v[i].x, v[i].z).magnitude);
+            r.Sort(); return r[(int)(r.Count * 0.98f)];
+        }
+
         /// <summary>A tree vertex takes 32 bytes, not 64 (TreeBuilder.Pack): the web build packs these files badly, and phones carry the six.</summary>
         [Test]
         public void TreeVerticesArePacked()
