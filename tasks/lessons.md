@@ -2648,3 +2648,23 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Rule: a claim about the data in a comment gets its date and how it was read; check it again when the bake changes.
 - A change that takes away one fault can make another: lowering the roads under bridges took away 600 sudden breaks but left 570 more decks a few decimetres too low, since the road's own body (0.3-0.5 m) was not
   counted in the headroom. Only the count of every law side by side showed it.
+
+## 2026-12-27 — lines that were edged because of how the map bundle rounds
+
+- `bake_osm.py` keeps places to `Q = 4e-6` degrees: 0.44 m north, 0.22 m east at 60 degrees north. Where OSM has a point every metre or two, that alone turns a line by 20 degrees and more (tram rails in Storgata,
+  Oslo). Rounding the corners made it a smooth snake; `RailCurve.Fair` takes the rounding out first (a fitted curve, no point moved farther than the rounding can have moved it).
+- The first check of the curve used the precise OSM extract and saw nothing. Rule: test geometry on the points the game gets, from the bundle or rounded the same way, and look at one picture before saying it is done.
+- What rounding alone does to other lines, within a kilometre of Storgata (bend at a point against OSM's own; `trains-runs/rounding.py`). They read the same points and are NOT changed:
+
+  | lines | median spacing | 90 % of points | 99 % | over 5 degrees |
+  |---|---|---|---|---|
+  | Storgata itself (77 points) | 6.6 m | 10 | 37 | 19 % |
+  | main streets | 7.0 m | 5 | 17 | 11 % |
+  | residential streets | 7.2 m | 5 | 14 | 10 % |
+  | service roads | 6.4 m | 6 | 16 | 15 % |
+  | cycle paths, footways, paths | 4.1 m | 10 | 28 | 26 % |
+  | fences, walls, hedges | 4.2 m | 14 | 49 | 31 % |
+  | tram tracks | 4.2 m | 9 | 25 | 23 % |
+
+  Streets are fitted again in `NetworkFit`, so this is what goes in, not what is drawn; kerbs follow the fitted street. Paths (`RibbonMesh.LineAreasOf`), fences (`SceneryBuilder`), railway beds and streams are drawn from the
+  points as they are. Remedies: `RailCurve.Fair` when read, or a finer `Q` for the line layers in the next bake (1e-6 is 11 cm; costs bytes, the site is near its 1 GB).
