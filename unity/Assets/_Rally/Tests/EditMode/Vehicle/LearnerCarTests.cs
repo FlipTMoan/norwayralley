@@ -40,7 +40,7 @@ namespace Rally.Tests.Edit.Vehicle
             public float2 End; public float EndYawDeg;
         }
 
-        static Result Drive(bool learner, float dt, Func<float2, bool> on, float2 start, float kmh, Func<float, CarState, float> keys, float seconds, bool reverse = false, LearnerGuide.RoadOn road = null)
+        static Result Drive(bool learner, float dt, Func<float2, bool> on, float2 start, float kmh, Func<float, CarState, float> keys, float seconds, bool reverse = false, LearnerGuide.RoadOn road = null, LearnerBends ahead = null)
         {
             var ground = new RoadGround { On = on };
             var route = StageRoute.Make(new[] { new Utm33(0, -5000), new Utm33(0, 5000) }, new FlatGround { Height = _ => 100f }, roadWidth: 7f, surface: Surface.Asphalt);
@@ -49,7 +49,7 @@ namespace Rally.Tests.Edit.Vehicle
             CarSim.Reset(ref s, spec, ground, start, 0f);
             for (int i = 0; i < 60 * 20 && s.SpeedKmh < kmh - 0.5f; i++)   // up to speed on the road's middle, no guide yet
                 CarSim.Step(ref s, spec, new CarInput { Throttle = 1f }, ground, route, ReadOnlySpan<WallBox>.Empty, 1f / 60f);
-            var guide = new LearnerGuide { Road = road };
+            var guide = new LearnerGuide { Road = road, Ahead = ahead };
             Func<float2, LearnerGround> probe = p => on(p) ? LearnerGround.Drivable : LearnerGround.Blocked;
             var r = new Result { MinKmh = s.SpeedKmh };
             float key = 0f, prevX = s.Pos.x, prevDx = 0f, prevYaw = s.Yaw; var prevV = s.Vel;
@@ -343,18 +343,20 @@ namespace Rally.Tests.Edit.Vehicle
         /// While the road goes on it makes the way its speed says.
         /// </summary>
         [Test]
-        public void ACarAtSpeedNeverStandsStillAtTheEdge()
+        public void ACarAtSpeedNeverStandsStillAtTheEdge([Values(false, true)] bool ends)
         {
-            bool Way(float2 at, float2 vel, out float2 along, out float2 mid) { along = new float2(0, vel.y < 0 ? -1 : 1); mid = new float2(-at.x, 0); return math.abs(vel.y) > 0.25f * math.length(vel); }
+            bool Way(float2 at, float2 vel, out float2 along, out float2 mid) { along = new float2(0, vel.y < 0 ? -1 : 1); mid = new float2(-at.x, 0); return !ends && math.abs(vel.y) > 0.25f * math.length(vel); }
+            var line = ends ? new LearnerBends() : null;   // the road under the car ends there, the line read ahead goes on
             var log = new System.Text.StringBuilder(); int stood = 0, runs = 0;
             foreach (int fps in new[] { 60, 20 }) foreach (float notch in new[] { 0f, 0.8f, 1.5f, 3f }) for (int seed = 1; seed <= 6; seed++) foreach (float kmh in new[] { 50f, 70f, 110f }) foreach (float steer in new[] { 0.4f, 1f, -0.4f, -1f })
             {
                 float2 was = 0f; float speed = 0f, still = 0f, worst = 0f; bool first = true;
                 Drive(true, 1f / fps, Rough(seed, notch == 0f ? 1f : 0.3f, notch, seed > 3), new float2(0f, -1500f), kmh, (t, s) =>
                 {
+                    if (ends) { line.Clear(); for (int i = 0; i < 10; i++) line.Add(new float2(0f, s.Pos.z + i * LearnerBends.Step), new float2(0f, 1f), 5.5f); }
                     if (!first) { bool stands = speed > 12f && s.Speed > 12f && math.distance(s.Pos.xz, was) < 0.3f * math.min(speed, s.Speed) / fps; still = stands ? still + 1f / fps : 0f; worst = math.max(worst, still); }
                     first = false; was = s.Pos.xz; speed = s.Speed; return t > 0.5f ? steer : 0f;
-                }, 10f, road: Way);
+                }, 10f, road: Way, ahead: line);
                 runs++; if (worst > 0.07f) { stood++; log.AppendLine($"{fps} fps, notch {notch}, seed {seed}, {kmh} km/h, steer {steer}: stood {worst:0.00} s"); }
             }
             Assert.AreEqual(0, stood, $"of {runs} runs\n{log}");

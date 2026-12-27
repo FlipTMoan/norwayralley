@@ -182,7 +182,14 @@ namespace Rally.Core
         bool AlongRoad(float2 at, float2 vel, out float2 way, out float2 inward)
         {
             way = inward = 0f;
-            if (Road == null || math.lengthsq(vel) < RoadSpeed * RoadSpeed || !Road(at, vel, out var along, out inward)) return false;
+            if (Road == null || math.lengthsq(vel) < RoadSpeed * RoadSpeed) return false;
+            if (!Road(at, vel, out var along, out inward))
+            {
+                // The road under the car says it ends (two carriageways run together, a slip road's line stops beside the one it joins) while the line read ahead goes on: the car stood at a notch there for
+                // three seconds at 160 km/h on the clock (Hamar 60.80127, 11.13063; 27 Dec 2026).
+                if (Ahead == null || Ahead.Count < 4 || !Ahead.Beside(at, out var on, out along) || math.dot(along, vel) <= 0f) return false;
+                inward = on - at;
+            }
             way = math.normalize(along + 0.12f * math.normalizesafe(inward) * math.saturate(math.length(inward)));
             return true;
         }

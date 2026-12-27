@@ -11,6 +11,8 @@ Not published yet.
 - **Tunnel mouths**: where a slip road ends at the portal, the mountain stood across the right lane for half a metre, 2.7 m up (E18 59.31435, 10.37010: thrown up and out at 200 km/h). The tunnel has that point now.
 - **Tunnels over tunnels**: with two roads of a loop below it a car in the upper tunnel stood on the mountain, 34 m up (Baneheia, Kristiansand, 58.15327, 7.99323). It keeps the floor at its own height.
 - **Where a road meets its bridge** at a small angle there was a slot across the outer part of the lane, up to 6.5 m deep at Hardangerbrua (60.47300, 6.83700). A road's end reaches 0.75 m further where no other road is.
+- **LEARNER at a notch in the road's edge**: where two carriageways run together or a slip road ends beside the road it joins, the car could still stand for seconds with 160 km/h on the clock (Hamar 60.80127, 11.13063). It
+  goes on along the road read ahead.
 
 ## 2026-12-27 — Unity: the Royal Palace and its square
 
