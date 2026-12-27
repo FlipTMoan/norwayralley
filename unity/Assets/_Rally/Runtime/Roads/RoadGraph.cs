@@ -1843,7 +1843,7 @@ namespace Rally.Roads
         public bool Kerbed(long way) => IsStreet(WayOf(way));
 
         /// <summary>A loaded way is a roundabout's ring (driven along the way: anticlockwise in Norway).</summary>
-        public bool Ring(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && l[0].Raw != null && IsRoundabout(l[0].Raw);
+        public bool Ring(long way) => WayOf(way) is RoadWay w && IsRoundabout(w);
 
         /// <summary>A loaded way's one-way sense (OSM <c>oneway</c>: +1 along the way, −1 against it), 0 two-way or unknown (SignalPlacement: exit-only arms).</summary>
         public int WayOneway(long way)
@@ -2188,7 +2188,7 @@ namespace Rally.Roads
         public bool CarWay(long way)
         {
             var kind = KindOf(way);
-            return kind != "pedestrian" && kind != "busway" && !(kind == "service" && piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && BusLane(l[0].Raw?.Tags));
+            return kind != "pedestrian" && kind != "busway" && !(kind == "service" && BusLane(WayOf(way)?.Tags));
         }
 
         /// <summary>A loaded way's tag; null without it.</summary>
