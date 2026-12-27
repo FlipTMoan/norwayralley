@@ -391,7 +391,7 @@ namespace Rally.Traffic
             float half = hit.Half, over = ParkedRules.Intrusion(half, (oneway != 0 ? 2f * half : half) / lanes);
             if (over < 0f) { Refused[(int)ParkedKind.Street, (int)Why.Road]++; return; }
             double2 dir = hit.Tangent, n = Right(dir) * side;
-            var p = hit.Point + n * (half - over + (over > 0f ? 0f : 0.1f) + t.Width * 0.5f + 0.02f * VehicleSheet.Draw(seed, 25));
+            var p = hit.Point + n * (half - over + (over > 0f ? 0f : 0.35f) + t.Width * 0.5f + 0.02f * VehicleSheet.Draw(seed, 25));
             // Not in a bend: the line the same way a car's length either side.
             for (int k = -1; k <= 1; k += 2)
                 if (!g.Nearest(U(hit.Point + dir * (k * 11.0)), 5, RoadLayer.Ground, out var on) || math.abs(math.dot(on.Tangent, dir)) < 0.985) { Refused[(int)ParkedKind.Street, (int)Why.Bend]++; return; }

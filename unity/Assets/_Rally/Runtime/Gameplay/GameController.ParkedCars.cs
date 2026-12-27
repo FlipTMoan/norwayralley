@@ -97,7 +97,7 @@ namespace Rally.Gameplay
             if (people.Count > 0 && AvoidPeople(xz)) return true;
             if (parked == null || gpsOn) return false;
             var u = FloatingOrigin.ToUtm(xz);
-            return parked.BesideAt(new double2(u.E, u.N), 2.5f, 0.2f);
+            return parked.BesideAt(new double2(u.E, u.N), 2.5f, 0.4f);
         }
 
         void DisposeParkedCars()
