@@ -332,6 +332,16 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void ANameTooLongForItsWallGivesWayToItsChain()
+        {
+            Assert.AreEqual("Esso", ShopRules.SignText("Esso Express Tigerplassen", "Esso", 3.4f));
+            Assert.AreEqual("Esso Express Tigerplassen", ShopRules.SignText("Esso Express Tigerplassen", "Esso", 12f), "room for it");
+            Assert.AreEqual("Farsund & Naustheller AS, bensin og diesel", ShopRules.SignText("Farsund & Naustheller AS, bensin og diesel", "", 8.1f), "no chain: its own name, squeezed");
+            Assert.AreEqual("Volkswagen", ShopRules.SignText("Møller Bil Alnabru, avdeling verksted", "Volkswagen;Skoda", 4f));
+            foreach (float wall in new[] { 3f, 5f, 8f, 30f }) Assert.LessOrEqual(ShopRules.SignLength("Circle K Automat Rossfjordstraumen", wall), wall * ShopRules.SignWallShare, "never longer than its wall");
+        }
+
+        [Test]
         public void TheSignGoesOnTheWallFacingTheRoad()
         {
             var w = new World();

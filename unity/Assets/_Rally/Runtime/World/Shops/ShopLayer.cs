@@ -448,11 +448,12 @@ namespace Rally.World
                 for (int i = 0; i < names.Length; i++)
                 {
                     if (st.Signs >= signBudget) { st.SignsOverBudget++; continue; }
-                    float len = ShopRules.SignLength(names[i], part);
+                    string text = ShopRules.SignText(names[i], i < brands.Length ? brands[i] : null, part);
+                    float len = ShopRules.SignLength(text, part);
                     if (len < 1f) continue;
                     var c = sg.A + dir * (part * (i + 0.5f)) + n * 0.06f;
                     m.Box(c - n * 0.06f - new float3(0, ShopRules.SignHeight / 2 + 0.02f, 0), new float3(len + 0.04f, ShopRules.SignHeight + 0.04f, 0.12f), dir, n, Dark);
-                    var face = Face(ShopRules.ShopSign(names[i], len, ShopBrands.Of(i < brands.Length ? brands[i] : null, names[i])));
+                    var face = Face(ShopRules.ShopSign(text, len, ShopBrands.Of(i < brands.Length ? brands[i] : null, names[i])));
                     if (face == null && acquire != null) st.NoFace++;   // the atlas is full: the plate without its name
                     m.Face(face, c + n * 0.003f, n, len, ShopRules.SignHeight, true, Closed(i < hours.Length ? hours[i] : null, local, st));
                     st.Signs++;
