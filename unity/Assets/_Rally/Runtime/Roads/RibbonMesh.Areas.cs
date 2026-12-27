@@ -267,9 +267,8 @@ namespace Rally.Roads
             var near = grid ?? AreaSegGrid(strips, segs);
             int n = X.Count;
             var ys = new float[n];
-            double2 alo = new double2(double.MaxValue), ahi = new double2(double.MinValue); for (int i = 0; i < n; i++) { var p = new double2(X[i], Y[i]) + o; alo = math.min(alo, p); ahi = math.max(ahi, p); }
-            var kerbs = JunctionKerbs(strips, near, alo, ahi, ground, strip, rail);
-            for (int i = 0; i < n; i++) { var p = new double2(X[i], Y[i]) + o; ys[i] = AreaSurfaceY(strips, near, p, ground, strip, rail) + KerbShift(kerbs, p); }
+            var kerbs = KeepThrough && rail == null && grid != null ? kerbMap ??= new KerbMap(strips, grid, ground) : null;
+            for (int i = 0; i < n; i++) { var p = new double2(X[i], Y[i]) + o; ys[i] = AreaSurfaceY(strips, near, p, ground, strip, rail); if (kerbs != null) ys[i] += kerbs.Shift(p); }
             var kerbEdges = new List<(double2 a, double2 b)>();
             var ringKerb = new List<bool[]>();
             foreach (var r in rings)
@@ -403,7 +402,7 @@ namespace Rally.Roads
                         for (int j = 0; j <= cnt; j++)
                         {
                             pts[j] = new double2(math.lerp(x0, x1, (double)j / cnt), yl) + o;
-                            hy[j] = AreaSurfaceY(strips, near, pts[j], ground) + KerbShift(kerbs, pts[j]);
+                            hy[j] = AreaSurfaceY(strips, near, pts[j], ground) + (kerbs?.Shift(pts[j]) ?? 0);
                         }
                         kerbP.Add(pts); kerbY.Add(hy);
                     }
@@ -763,39 +762,56 @@ namespace Rally.Roads
             return q;
         }
 
-        /// <summary>How far from a junction's kerb an area bends to meet it (m).</summary>
-        const double KerbReach = 5;
         /// <summary>
-        /// The kerbs of the junctions written so far that reach into an area's box, and how much they lie over or under the height the area has there by the roads alone (<see cref="AreaSurfaceY"/>): a junction's surface turns from
-        /// the one road's slope into the other's (<see cref="JunctionShape"/>), so along a side road's mouth it is not the side road's own (a step of 4.5 cm between a car park and its aisle, 2026-12-27).
+        /// How much a junction's surface lies over or under the height an area or a path has there by the roads alone (<see cref="AreaSurfaceY"/>): it turns from the one road's slope into the other's (<see cref="JunctionShape"/>), so
+        /// in a side road's mouth it is not the side road's own (4.5 cm between a car park and its aisle, 2026-12-27). An area takes all of it on the kerb and inside, nothing <see cref="Reach"/> m away. One per build, made at first
+        /// use: the junctions by 32 m cells, a kerb point's difference worked out when an area first asks for that junction.
         /// </summary>
-        static List<(double2 a, double2 b, float da, float db)> JunctionKerbs(List<Strip> strips, Dictionary<long, List<(int s, int i)>> grid, double2 lo, double2 hi, System.Func<Utm33, float> ground, bool strip, RailTracks.Bed rail)
+        sealed class KerbMap
         {
-            List<(double2 a, double2 b, float da, float db)> list = null; if (!KeepThrough || rail != null) return null; lo -= KerbReach; hi += KerbReach;
-            foreach (var jp in LastJunctionSurfaces)
+            const double Reach = 5, Cell = 32;
+            readonly List<Strip> strips; readonly Dictionary<long, List<(int s, int i)>> grid; readonly System.Func<Utm33, float> ground;
+            readonly Dictionary<long, List<int>> cells = new Dictionary<long, List<int>>(LongKeys.Comparer); readonly List<JunctionPatch> junctions = new List<JunctionPatch>(); readonly List<float[][]> over = new List<float[][]>();
+
+            public KerbMap(List<Strip> strips, Dictionary<long, List<(int s, int i)>> grid, System.Func<Utm33, float> ground)
             {
-                if (jp.Area || jp.Road || jp.KerbP == null) continue; jp.Box(out var jlo, out var jhi); if (jhi.x < lo.x || jlo.x > hi.x || jhi.y < lo.y || jlo.y > hi.y) continue;
-                for (int c = 0; c < jp.KerbP.Length; c++)
+                this.strips = strips; this.grid = grid; this.ground = ground;
+                foreach (var jp in LastJunctionSurfaces)
                 {
-                    float was = 0; bool had = false;
-                    for (int k = 0; k < jp.KerbP[c].Length; k++)
-                    {
-                        var p = jp.KerbP[c][k]; if (math.any(p < lo) || math.any(p > hi)) { had = false; continue; }
-                        float d = jp.KerbY[c][k] - AreaSurfaceY(strips, grid, p, ground, strip); if (had && (math.abs(d) > 0.005f || math.abs(was) > 0.005f)) (list ??= new List<(double2, double2, float, float)>()).Add((jp.KerbP[c][k - 1], p, was, d));
-                        was = d; had = true;
-                    }
+                    if (!jp.Outline) continue; jp.Box(out var lo, out var hi); int id = junctions.Count; junctions.Add(jp); over.Add(null);
+                    for (int x = (int)math.floor((lo.x - Reach) / Cell); x <= (int)math.floor((hi.x + Reach) / Cell); x++)
+                        for (int z = (int)math.floor((lo.y - Reach) / Cell); z <= (int)math.floor((hi.y + Reach) / Cell); z++) { long key = GridKey(x, z); if (!cells.TryGetValue(key, out var l)) cells[key] = l = new List<int>(4); l.Add(id); }
                 }
             }
-            return list;
-        }
 
-        /// <summary>What the nearest of those kerbs adds at <paramref name="p"/>: all of it on the kerb, nothing <see cref="KerbReach"/> m away. A path more than half a metre off is on another level.</summary>
-        static float KerbShift(List<(double2 a, double2 b, float da, float db)> kerbs, double2 p)
-        {
-            if (kerbs == null) return 0; double best = KerbReach * KerbReach; float shift = 0;
-            foreach (var (a, b, da, db) in kerbs) { double2 ab = b - a; double t = math.saturate(math.dot(p - a, ab) / math.max(1e-9, math.lengthsq(ab))), d = math.distancesq(p, a + ab * t); if (d < best) { best = d; shift = math.lerp(da, db, (float)t); } }
-            return math.abs(shift) > 0.5f ? 0 : shift * (float)(1 - Smoothstep01(math.sqrt(best) / KerbReach));
+            public float Shift(double2 p)
+            {
+                if (!cells.TryGetValue(GridKey((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell)), out var l)) return 0; double best = Reach; float shift = 0;
+                foreach (int id in l)
+                {
+                    var jp = junctions[id]; jp.Box(out var lo, out var hi); if (math.any(p < lo - Reach) || math.any(p > hi + Reach)) continue; var d = over[id] ??= Over(jp);
+                    // The kerb lines, one after the other, are the outline: inside or not, how far, and the differences by nearness.
+                    bool inside = false; double near = double.MaxValue, sum = 0, all = 0; double2 was = jp.KerbP[jp.KerbP.Length - 1][^1];
+                    for (int c = 0; c < jp.KerbP.Length; c++)
+                        for (int k = 0; k < jp.KerbP[c].Length; k++)
+                        {
+                            var q = jp.KerbP[c][k]; if (q.y > p.y != was.y > p.y && p.x < (was.x - q.x) * (p.y - q.y) / (was.y - q.y) + q.x) inside = !inside;
+                            if (k > 0) { double2 ab = q - was; double t = math.saturate(math.dot(p - was, ab) / math.max(1e-9, math.lengthsq(ab))), e = math.distancesq(p, was + ab * t), w = 1 / (e + 1e-4); near = math.min(near, e); sum += w * math.lerp(d[c][k - 1], d[c][k], t); all += w; }
+                            was = q;
+                        }
+                    if (all <= 0) continue; double from = inside ? 0 : math.sqrt(near); if (from < best) { best = from; shift = (float)(sum / all * (1 - Smoothstep01(from / Reach))); }
+                }
+                return math.abs(shift) > 0.5f ? 0 : shift;   // (more: another level)
+            }
+
+            float[][] Over(JunctionPatch jp)
+            {
+                var d = new float[jp.KerbP.Length][];
+                for (int c = 0; c < d.Length; c++) { d[c] = new float[jp.KerbP[c].Length]; for (int k = 0; k < d[c].Length; k++) d[c][k] = jp.KerbY[c][k] - AreaSurfaceY(strips, grid, jp.KerbP[c][k], ground); }
+                return d;
+            }
         }
+        static KerbMap kerbMap;
 
         static double Smoothstep01(double t) { t = math.saturate(t); return t * t * (3 - 2 * t); }
 

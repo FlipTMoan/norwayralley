@@ -91,13 +91,14 @@ namespace Rally.Roads
         {
             if (!KeepThrough || poly == null || poly.VN == 0) return;
             var shape = new JunctionShape(); shape.Add(side, false, cut); var main = new JunctionShape.Arm { Main = true };
+            double far = math.max(math.distance(cut.RowP[1], node.J.P), math.distance(cut.RowP[4], node.J.P)) + 10; far *= far;   // (the mouth reaches no farther along the main road)
             float lift = RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, node.HalfM); var done = new HashSet<int>();
             foreach (var pc in arm.Pieces)
             {
                 if (!done.Add(pc.Strip)) continue; var s = strips[pc.Strip].Smp; float half = strips[pc.Strip].Line.Lanes.Half;
                 for (int i = 0; i + 1 < s.Count; i++)
                 {
-                    if (math.distancesq(s[i].P, node.J.P) > 900 && math.distancesq(s[i + 1].P, node.J.P) > 900) continue;
+                    if (math.distancesq(s[i].P, node.J.P) > far && math.distancesq(s[i + 1].P, node.J.P) > far) continue;
                     float ya = s[i].RoadY + lift, yb = s[i + 1].RoadY + lift, ca = s[i].Bank * half, cb = s[i + 1].Bank * half; main.Parts.Add((s[i].P, s[i + 1].P, ya + ca, ya - ca, yb + cb, yb - cb, half));   // Bank: rise per metre to the left
                 }
             }
