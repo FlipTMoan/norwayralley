@@ -409,8 +409,10 @@ namespace Rally.World
         public const double TunnelHoleRadius = 1500;
         /// <summary>A hole reaches this far past each end of its piece, so the terrain's wall at a portal is cut on both sides of the portal plane.</summary>
         public const float TunnelHoleOverlap = 2.5f;
-        /// <summary>How far out of a portal the terrain is cut over the road (inside width only, where the approach's carve is flat).</summary>
+        /// <summary>How far out of a portal the terrain is kept off the road: sunk to it near the camera (<see cref="Clipmap.MouthSink"/>), cut farther off.</summary>
         public const float PortalHoleOut = 8f;
+        /// <summary>Portals whose approach the terrain shader keeps free (TerrainClipmap.shader: MAX_MOUTHS), the nearest first.</summary>
+        public const int MaxMouths = 12;
         /// <summary>
         /// While the camera is outside every tube, the terrain is cut only this far into a tube from each portal (the mouth): over a
         /// shallow tube the ground stays whole and the tube under it is not drawn above it (Rally/Tunnel _GroundClip, 2026-12-06).
@@ -432,6 +434,9 @@ namespace Rally.World
         readonly List<TunnelPiece> tunnelPieces = new List<TunnelPiece>(256);
         readonly List<double2> tunnelPortals = new List<double2>(16);
         readonly List<(float d, Vector4 a, Vector4 b)> tunnelHoles = new List<(float, Vector4, Vector4)>(64);
+        static readonly int MouthCountId = Shader.PropertyToID("_MouthCount"), MouthAId = Shader.PropertyToID("_MouthA"), MouthBId = Shader.PropertyToID("_MouthB"), MouthBoxId = Shader.PropertyToID("_MouthBox");
+        readonly Vector4[] mouthA = new Vector4[MaxMouths], mouthB = new Vector4[MaxMouths];
+        readonly List<(float d, Vector4 a, Vector4 b)> mouths = new List<(float, Vector4, Vector4)>(16);
         float3 tunnelHoleCam = new float3(float.MaxValue);
         float tunnelHoleTime = -1f;
         int tunnelHoleCount = -1, tunnelHoleSegs = -1;
@@ -439,6 +444,9 @@ namespace Rally.World
         public readonly DryTubes Dry = new DryTubes();
         /// <summary>The holes cut now (bench / tests).</summary>
         public int TunnelHoleCount => math.max(0, tunnelHoleCount);
+        /// <summary>The holes and the mouths found last, nearest first, as the shader gets them (tests, surveys).</summary>
+        public IReadOnlyList<(float d, Vector4 a, Vector4 b)> TunnelHoles => tunnelHoles;
+        public IReadOnlyList<(float d, Vector4 a, Vector4 b)> Mouths => mouths;
 
         /// <summary>
         /// The clipmap is one height per point, so where a road enters a mountain its surface runs down the portal and across the
@@ -458,7 +466,7 @@ namespace Rally.World
             if (segCount == tunnelHoleSegs && math.distancesq(camera, tunnelHoleCam) < 400f && now - tunnelHoleTime < 0.5f) return;
             tunnelHoleSegs = segCount; tunnelHoleCam = camera; tunnelHoleTime = now;
             Dry.Update(Roads, camera, BaseHeightAt);   // no water in the tubes (Rally/Water)
-            tunnelHoles.Clear();
+            tunnelHoles.Clear(); mouths.Clear();
             if (segCount > 0)
             {
                 tunnelPieces.Clear();
@@ -479,30 +487,35 @@ namespace Rally.World
                     float low = math.min(math.min(G(piece.A), G(mid)), math.min(G(piece.B), math.min(G(mid + nrm * half), G(mid - nrm * half))));
                     // Deep under the rock nothing of the terrain is inside the tube. The drawn terrain is the carved one, bilinear over
                     // up to 8 m cells: near a portal it slopes from the road's carve up to the rock through the tube even where the
-                    // natural ground at the piece is above the crown, so a piece is cut until the rock is a cell's height over it.
+                    // natural ground at the piece is above the crown, so a piece is cut until the rock is a cell's height over it. At a portal always:
+                    // that slope starts in it.
                     var a = FloatingOrigin.ToWorldXZ(new Utm33(piece.A.x, piece.A.y));
                     var b = FloatingOrigin.ToWorldXZ(new Utm33(piece.B.x, piece.B.y));
                     float d = math.distance(camera.xz, (a + b) / 2);
-                    if (low < top + ThinRock)
+                    if (low < top + ThinRock || piece.PortalA || piece.PortalB)
                     {
                         if (camInTube)
                             tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift - UnderFloor, piece.Yb + RoadConstants.RoadLift - UnderFloor, half, cut)));
                         else if (NearPortal(piece.A) || NearPortal(piece.B))   // outside: only the mouths
                             tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift - UnderFloor, piece.Yb + RoadConstants.RoadLift - UnderFloor, half, cut)));
                     }
-                    // Out of a portal the terrain's step from the approach's carve to the rock is up to an 8 m cell wide on the coarse
-                    // grid: cut it over the road (the inside width, flat at the portal's floor) out to PortalHoleOut.
+                    // Out of a portal the terrain's step from the approach's carve to the rock is up to an 8 m cell wide on the coarse grid. Cut over the
+                    // road, as until 2026-12-27, its sides stayed open: sky and water beside the portal's walls (Tåsentunnelen). The terrain is sunk to
+                    // the road there instead, and stays one surface. A mouth: (portal, way out), (terrain's height at the portal, its rise per metre out, inside half width, top).
                     for (int end = 0; end < 2; end++)
                     {
                         if (!(end == 0 ? piece.PortalA : piece.PortalB)) continue;
                         float2 p = end == 0 ? a : b, outward = math.normalizesafe(end == 0 ? a - b : b - a);
-                        float2 q = p + outward * PortalHoleOut;
-                        float y = (end == 0 ? piece.Ya : piece.Yb) + RoadConstants.RoadLift;
-                        tunnelHoles.Add((d, new Vector4(p.x, p.y, q.x, q.y), new Vector4(y, y, inside, cut - UnderFloor)));
+                        float y = end == 0 ? piece.Ya : piece.Yb, rise = 0f;
+                        const float Out = PortalHoleOut + TunnelHoleOverlap;
+                        if (Roads.Nearest(FloatingOrigin.ToUtm(p + outward * Out), 4, RoadLayer.Ground, out var road) && math.abs(road.RoadY - y) < RoadConstants.PassOver) rise = (road.RoadY - y) / Out;
+                        mouths.Add((d, new Vector4(p.x, p.y, outward.x, outward.y), new Vector4(y + RoadConstants.RoadLift + RoadConstants.CarveLift, rise, inside, cut - UnderFloor)));
                     }
                 }
                 tunnelHoles.Sort((x, y) => x.d.CompareTo(y.d));
+                mouths.Sort((x, y) => x.d.CompareTo(y.d));
             }
+            SendMouths();
             Torghatten.AddHoles(camera, tunnelHoles);   // the hole through Torghatten (an arch profile), first
             int n = math.min(MaxTunnelHoles, tunnelHoles.Count);
             for (int i = 0; i < n; i++) { tunnelA[i] = tunnelHoles[i].a; tunnelB[i] = tunnelHoles[i].b; }
@@ -519,6 +532,23 @@ namespace Rally.World
                 box.z = math.max(box.z, math.max(tunnelA[i].x, tunnelA[i].z) + r); box.w = math.max(box.w, math.max(tunnelA[i].y, tunnelA[i].w) + r);
             }
             Shader.SetGlobalVector(TunnelBoxId, box);
+        }
+
+        void SendMouths()
+        {
+            int n = math.min(MaxMouths, mouths.Count);
+            Shader.SetGlobalFloat(MouthCountId, n);
+            if (n == 0) return;
+            var box = new float4(float.MaxValue, float.MaxValue, float.MinValue, float.MinValue);
+            for (int i = 0; i < n; i++)
+            {
+                mouthA[i] = mouths[i].a; mouthB[i] = mouths[i].b;
+                float r = PortalHoleOut + TunnelHoleOverlap + mouthB[i].z + Clipmap.MouthCell * 1.5f;
+                box = new float4(math.min(box.xy, new float2(mouthA[i].x, mouthA[i].y) - r), math.max(box.zw, new float2(mouthA[i].x, mouthA[i].y) + r));
+            }
+            Shader.SetGlobalVectorArray(MouthAId, mouthA);
+            Shader.SetGlobalVectorArray(MouthBId, mouthB);
+            Shader.SetGlobalVector(MouthBoxId, box);
         }
 
         /// <summary>

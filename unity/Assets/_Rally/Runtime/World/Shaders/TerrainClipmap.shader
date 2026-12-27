@@ -41,8 +41,50 @@ Shader "Rally/TerrainClipmap"
         float4 _TunnelB[MAX_TUNNEL_HOLES];
         float _TunnelCount;
         float4 _TunnelBox;    // xz bounds of all pieces (overlap and half widths included): most pixels skip the loop
+        // The road out of a portal (TileWorld.UpdateTunnelHoles): on the 8 m grid the terrain climbs to the rock over up to a cell in front of it. Near the camera
+        // (rings up to MOUTH_CELL) MouthSink lowers the vertices there to the road, so it stays one surface; cutting it left the cut's sides open (2026-12-27). Beyond
+        // MOUTH_NEAR, where the rings are coarser, it is cut. _MouthA = (portal xz, way out), _MouthB = (terrain at the portal, its rise per metre out, half width, top).
+        #define MAX_MOUTHS 12
+        #define MOUTH_OUT 10.5    // TileWorld.PortalHoleOut + TunnelHoleOverlap
+        #define MOUTH_CELL 4.5    // Clipmap.MouthCell
+        #define MOUTH_NEAR 90.0   // the 4 m ring starts to go over to the 8 m one at 96 m (ClipMorph)
+        float4 _MouthA[MAX_MOUTHS];
+        float4 _MouthB[MAX_MOUTHS];
+        float _MouthCount;
+        float4 _MouthBox;
+        // CPU twin: Clipmap.MouthSink. Every corner of a triangle over the road must be lowered: 1.42 cells (a diagonal) more all round, but at the
+        // portal the tube's own holes reach TunnelHoleOverlap (2.5 m) out. True: the point lies at a mouth.
+        bool MouthSink(float2 wxz, float cell, inout float h)
+        {
+            if (cell > MOUTH_CELL || any(wxz < _MouthBox.xy) || any(wxz > _MouthBox.zw)) return false;
+            float m = 1.42 * cell; bool at = false;
+            int count = (int)_MouthCount;
+            for (int k = 0; k < count; k++)
+            {
+                float4 a = _MouthA[k], b = _MouthB[k];
+                float2 rel = wxz - a.xy;
+                float t = dot(rel, a.zw), lat = abs(dot(rel, float2(-a.w, a.z)));
+                if (t < 2.5 - m || t > MOUTH_OUT + m || lat > b.z + m) continue;
+                h = min(h, b.x + b.y * max(t, 0)); at = true;
+            }
+            return at;
+        }
+        void MouthClip(float3 pw)
+        {
+            float2 far = abs(pw.xz - _WorldSpaceCameraPos.xz);
+            if (max(far.x, far.y) < MOUTH_NEAR || any(pw.xz < _MouthBox.xy) || any(pw.xz > _MouthBox.zw)) return;
+            int count = (int)_MouthCount;
+            for (int k = 0; k < count; k++)
+            {
+                float4 a = _MouthA[k], b = _MouthB[k];
+                float2 rel = pw.xz - a.xy;
+                float t = dot(rel, a.zw), y = pw.y - (b.x + b.y * t);
+                if (t > 0 && t < MOUTH_OUT && abs(dot(rel, float2(-a.w, a.z))) < b.z && y > 0.25 && y < b.w) discard;
+            }
+        }
         void TunnelClip(float3 pw)
         {
+            MouthClip(pw);
             if (pw.x < _TunnelBox.x || pw.z < _TunnelBox.y || pw.x > _TunnelBox.z || pw.z > _TunnelBox.w) return;
             int count = (int)_TunnelCount;
             for (int k = 0; k < count; k++)
@@ -94,6 +136,7 @@ Shader "Rally/TerrainClipmap"
                 float ax0 = GroundHeight(wxz - float2(cell, 0), f), ax1 = GroundHeight(wxz + float2(cell, 0), f);
                 float az0 = GroundHeight(wxz - float2(0, cell), f), az1 = GroundHeight(wxz + float2(0, cell), f);
                 normalWS = normalize(float3(ax0 - ax1, 2 * cell, az0 - az1));
+                if (MouthSink(wxz, cell, h0)) normalWS = normalize(lerp(normalWS, float3(0, 1, 0), 0.5));
                 return h0;
             }
             float h = GroundHeightMask(wxz, found, m);
@@ -132,6 +175,7 @@ Shader "Rally/TerrainClipmap"
                     normalWS = normalize(lerp(normalWS, float3(0, 1, 0), 0.5));
                 }
             }
+            if (MouthSink(wxz, cell, h)) { road = 1; normalWS = normalize(lerp(normalWS, float3(0, 1, 0), 0.5)); }
             return h;
         }
 

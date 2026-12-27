@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Rally.Core;
 using Rally.Geo;
@@ -295,6 +296,52 @@ namespace Rally.Tests.World
                 world.UpdateTunnelHoles(new float3(inside.x, inside.y, inside.z));
                 Assert.IsTrue(world.CameraInTube);
                 Assert.GreaterOrEqual(world.TunnelHoleCount, near);
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>
+        /// Owner's rule: no holes in the ground. On the 8 m grid the terrain climbs to the rock over up to a cell in front of a portal; it was cut open over the road there, and beside
+        /// the portal's walls one looked under the ground at sky and water (Tåsentunnelen, 2026-12-27). Near the camera it is lowered to the road and cut nowhere outside the walls.
+        /// </summary>
+        [Test]
+        public void InFrontOfAPortal_TheTerrainIsLoweredToTheRoad_NotCutOpenBesideTheWalls([Values(2f, 4f)] float cell)
+        {
+            // Portals at the foot of 20 m cliffs, half a cell (4 m) from the grid's lines: the last carved line and the first natural one lie on either side.
+            const float TunnelRoof = RoadConstants.TunnelWall;
+            static float Cliffs(double e, double n) => (float)(50 + 20 * math.saturate(math.min(n - 764, 1236 - n) / 2));
+            var (world, _, _, _) = MakeWorld(Cliffs, Way(1, 404, 764), Way(2, 764, 1236, "yes", step: 8), Way(3, 1236, 1596));
+            try
+            {
+                world.UpdateTunnelHoles(new float3((float)RoadE, 60f, 740f));
+                Assert.AreEqual(2, world.Mouths.Count, "both ends of the tube");
+                float Carved(float2 q) => world.CarvedHeightAt(FloatingOrigin.ToUtm(q));
+                float Mask(float2 q) => world.CarveMaskAt(FloatingOrigin.ToUtm(q));
+                float climbs = 0f;
+                foreach (var (_, a, b) in world.Mouths)
+                {
+                    float2 at = new float2(a.x, a.y), dir = new float2(a.z, a.w), nrm = new float2(-a.w, a.z);
+                    for (float t = TileWorld.TunnelHoleOverlap; t <= TileWorld.PortalHoleOut; t += 0.25f)
+                        for (float lat = -b.z; lat <= b.z; lat += 0.25f)
+                        {
+                            var q = at + dir * t + nrm * lat;
+                            float road = b.x + b.y * t;
+                            climbs = math.max(climbs, Clipmap.DrawnHeight(q, cell, Carved, Mask) - road);
+                            Assert.LessOrEqual(Clipmap.DrawnHeight(q, cell, p => Clipmap.MouthSink(p, cell, Carved(p), world.Mouths), Mask), road + 0.02f, $"terrain over the road {t} m out, {lat} m beside its middle");
+                        }
+                    // Inside, what of the slope is under the roof is cut.
+                    for (float t = -10f; t < TileWorld.TunnelHoleOverlap; t += 0.25f)
+                    {
+                        var q = at + dir * t;
+                        float up = Clipmap.DrawnHeight(q, cell, p => Clipmap.MouthSink(p, cell, Carved(p), world.Mouths), Mask) - b.x;
+                        if (up < 0.5f || up > TunnelRoof - 0.1f) continue;
+                        Assert.IsTrue(world.TunnelHoles.Any(h => { float2 ha = new float2(h.a.x, h.a.y), hd = new float2(h.a.z, h.a.w) - ha; float l = math.length(hd), s = math.dot(q - ha, hd / l); return s >= -TileWorld.TunnelHoleOverlap && s <= l + TileWorld.TunnelHoleOverlap; }), $"ground in the tube {-t} m in, {up} m over the road");
+                    }
+                    // What is cut open ends at the portal's walls (the collar and its face, CollarLength out).
+                    foreach (var (_, ha, _) in world.TunnelHoles)
+                        Assert.LessOrEqual(math.max(math.dot(new float2(ha.x, ha.y) - at, dir), math.dot(new float2(ha.z, ha.w) - at, dir)) + TileWorld.TunnelHoleOverlap, TunnelMesh.CollarLength + 0.01f, "a hole in front of the walls");
+                }
+                Assert.Greater(climbs, 0.5f, "without that the ground stands over the road here (else this shows nothing)");
             }
             finally { world.Dispose(); }
         }

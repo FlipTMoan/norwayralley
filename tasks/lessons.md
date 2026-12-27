@@ -2715,3 +2715,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Mistake pattern:** `internal` members of Rally.World were read from Rally.Gameplay. The check outside Unity compiles all of Runtime as one assembly and said 0 errors; Unity's test run stopped at once, and
   the build script went on to a build that could not work.
 - **Rule:** nothing `internal` is used across the folders of two asmdefs; after a new class, look which assembly its callers are in.
+
+## 2026-12-27 — A cut in the ground needs sides (Tåsentunnelen)
+- **Mistake pattern:** terrain in the way was discarded in the pixel shader, on the word that "the approach's carve is flat" there. That holds on the 1 m ground; most of the country has the 8 m ground
+  only, where the slope up to the rock begins a cell early, and every discarded box through a slope leaves an open side. The hole surveys looked at heights (pits), which a discarded pixel does not change.
+- **Rule:** lower the terrain rather than cut it; cut only what stands inside walls that are drawn. Judge ground changes on the 8 m grid alone, too.
