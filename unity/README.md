@@ -673,6 +673,7 @@ terrain (1 cells) in … ms`. Code: `Runtime/Geo/Dem/BundleDem.cs`, `Runtime/Geo
 ## Sights from OpenStreetMap (2026-12-14)
 
 Wind turbines (blades turning), radio/TV masts, towers and lighthouses stand at their OSM height and are drawn up to 7 km away;
+wind parks are seen further, 30 km on a PC and 15 km on a phone (`World/Sights/WindParks.cs`, a table of its own, `bake/bake_wind.py`);
 after dark every turbine and everything 60 m or taller carries a blinking red aviation light, lighthouses a lit lantern. Within
 1.5 km also: dams' crest walls (open where a road runs over the dam), waterfalls (a white strip down the ground along the river
 and mist at its foot), bus stops (a sign beside the road on the stop's side; a glass shelter where OSM tags `shelter=yes` and no

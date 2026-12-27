@@ -148,6 +148,29 @@ namespace Rally.World
             EndRotor();
         }
 
+        /// <summary>
+        /// A turbine km away (<see cref="WindParks"/>), 36 corners: a three-sided tower that begins under the coarse far ground, three blades towards the eye (at the origin), a light. Nothing
+        /// is thinner than about half a pixel at <paramref name="distance"/>, or the blades would flicker.
+        /// </summary>
+        public void FarTurbine(float3 foot, float hub, float rotorD, float windYaw, float phase, float distance)
+        {
+            float r0 = math.max(math.clamp(hub * 0.028f, 1.2f, 3.2f), distance * 0.0002f), R = rotorD * 0.5f, under = 40f;
+            Prism(foot - new float3(0, under, 0), r0, math.max(r0 * 0.55f, distance * 0.00015f), hub + under, 3, White, 0f, false);
+            float3 f = new float3(math.sin(windYaw), 0, math.cos(windYaw)), side = new float3(math.cos(windYaw), 0, -math.sin(windYaw)), hubP = foot + new float3(0, hub, 0) + f * (rotorD * 0.03f);
+            Lights.Add(foot + new float3(0, hub + 3f, 0));
+            BeginRotor(hubP, windYaw, phase);
+            rotorReach = math.max(rotorReach, R);
+            bool front = math.dot(f, hubP) < 0;   // the side of the rotor plane the eye is on
+            for (int b = 0; b < 3; b++)
+            {
+                float a = b * 2 * math.PI / 3; float3 dir = math.cos(a) * new float3(0, 1, 0) + math.sin(a) * side, w = math.normalize(math.cross(dir, f));
+                float c0 = math.max(math.max(1.2f, R * 0.07f), distance * 0.00015f), c1 = math.max(0.35f, distance * 0.0001f);
+                float3 p1 = hubP + dir * R;
+                if (front) Quad(hubP + w * c0, p1 + w * c1, p1 - w * c1, hubP - w * c0, White); else Quad(hubP - w * c0, p1 - w * c1, p1 + w * c1, hubP + w * c0, White);
+            }
+            EndRotor();
+        }
+
         /// <summary>A guyed / lattice mast: a slim tapered square shaft, red and white bands from 100 m (marked obstacles), lights on top (and at half height from 105 m).</summary>
         public void Mast(float3 foot, float h, bool lit)
         {
