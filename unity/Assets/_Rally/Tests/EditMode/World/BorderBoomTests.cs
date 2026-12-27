@@ -110,7 +110,7 @@ namespace Rally.Tests.World
             var t = BorderBooms.Table; Assert.AreEqual(176, t.Length);
             int At(double lat, double lon, double m) { var u = Proj.ToUtm(new LatLon(lat, lon)); int n = 0; foreach (var r in t) if (math.distance(r.At, new double2(u.E, u.N)) < m) n++; return n; }
             Assert.AreEqual(2, At(59.0967, 11.2511, 60), "E6 Svinesund: a boom for each carriageway"); Assert.AreEqual(1, At(59.0990, 11.2696, 60), "the old bridge");
-            Assert.AreEqual(1, At(59.9309, 12.2405, 40), "Magnor"); Assert.AreEqual(1, At(63.3363, 12.0592, 8), "Storlien"); Assert.AreEqual(1, At(69.1119, 20.7495, 60), "E8"); Assert.AreEqual(1, At(69.6577, 30.2042, 60), "Storskog");
+            Assert.AreEqual(1, At(59.9309, 12.2405, 40), "Magnor"); Assert.AreEqual(2, At(63.3363, 12.0592, 20), "Storlien: the E14 and the small road beside it"); Assert.AreEqual(1, At(69.1119, 20.7495, 60), "E8"); Assert.AreEqual(1, At(69.6577, 30.2042, 60), "Storskog");
             var by = new Dictionary<char, int>(); foreach (var r in t) { by[r.Country] = by.TryGetValue(r.Country, out int n) ? n + 1 : 1; Assert.AreEqual(1, math.length(r.Out), 1e-9); Assert.That(r.Width, Is.InRange(2f, 20f)); }
             Assert.AreEqual(128, by['S']); Assert.AreEqual(43, by['F']); Assert.AreEqual(5, by['R']);
             for (int i = 0; i < t.Length; i++) for (int j = 0; j < i; j++) Assert.IsFalse(math.distance(t[i].At, t[j].At) < 3 && math.dot(t[i].Out, t[j].Out) > 0.5, "two booms in one place: " + t[i].Way);
