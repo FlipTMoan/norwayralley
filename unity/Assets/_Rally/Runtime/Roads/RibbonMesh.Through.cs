@@ -41,7 +41,7 @@ namespace Rally.Roads
                 foreach (var s in Arms)
                 {
                     if (!s.HasCut) continue; var ab = s.CutB - s.CutA; double c = math.distance(p, s.CutA + ab * math.saturate(math.dot(p - s.CutA, ab) / math.max(1e-9, math.lengthsq(ab)))) / fade; if (c >= 1) continue;
-                    double pull = 1 - c * c * (3 - 2 * c); sum += pull * On(s, p, out _, out _); all += pull; most = math.max(most, pull);
+                    double pull = 1 - c * c * (3 - 2 * c), k = pull / ((c + 0.01) * (c + 0.01)); sum += k * On(s, p, out _, out _); all += k; most = math.max(most, pull);   // (on a cut its own road decides)
                 }
                 if (all > 0) y = math.lerp(y, (float)(sum / all), (float)most);
                 return y;
