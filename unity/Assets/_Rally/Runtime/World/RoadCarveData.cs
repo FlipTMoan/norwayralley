@@ -258,6 +258,16 @@ namespace Rally.World
     }
 
     /// <summary>
+    /// Where two drawn roads lie on each other (a slip road along its road, a street's two halves, a side road's shoulder on a junction piece) at heights a few
+    /// centimetres to half a metre apart: the topmost of them, as drawn. The car stood on the nearest road's height and sank into the other
+    /// (Henrik Ibsens gate and 1 % of central Oslo's road, 2026-12-27).
+    /// </summary>
+    public interface IRoadOverlaps
+    {
+        bool OverlapTop(Utm33 p, out float y);
+    }
+
+    /// <summary>
     /// The second-best tube at a point (RoadGraph): at a split inside the mountain the wider tube ranks first by the distance past its flat
     /// band, and TileWorld asks for the other one to pick the tube at the asker's level (<see cref="TileWorld.TubeAtLevel"/>). Kept apart from
     /// <see cref="IRoadQuery"/> so the test fakes of that interface need nothing new.
