@@ -173,10 +173,11 @@ namespace Rally.World
                 var (species, crown, cls) = LandcoverSplat.Decode(w.Cover(u));
                 Bioclimate.At(grid, u, out var zone, out var section);
                 var q = VergeRules.NoiseCoord(e, nn);
+                float share = HeathLine.Share(u);
                 var site = new VergeSite
                 {
                     Edge = s.Edge[k], Cls = (byte)cls, Crown = crown, Species = species, Height = h, Slope = math.length(new float2(gx, gy)),
-                    MainRoad = s.Main[k], Snow = h > snowLine - 150f, Region = VergeRules.RegionAt(zone, section, h, treeLine, nn, HeathLine.Share(u), cls, crown, q, VergeRules.Rand(g, 28)),
+                    MainRoad = s.Main[k], Snow = h > snowLine - 150f, Region = VergeRules.RegionAt(zone, section, h, treeLine, nn, share, cls, crown, q, VergeRules.Rand(g, 28)),
                     Day = day, Northing = nn,
                 };
                 VergeKind kind; float scale; Color tint;
@@ -187,7 +188,7 @@ namespace Rally.World
                 if (!ok || Obstructed(s, e, nn, clear) || w.Paved(u)) continue;
                 output.Add(new VergePlant { Pos = p, Kind = kind, Scale = scale, Yaw = VergeRules.Rand(g, fill ? 43u : 3u) * 6.2831853f,
                                             Rank = fill ? VergeRules.FillRank(g) : VergeRules.Rand(g, 4), Tint = tint,
-                                            Stretch = VergeRules.HeightJitter(kind, g),
+                                            Stretch = VergeRules.HeightJitter(kind, g) * VergeRules.Creep(kind, share),
                                             Seed = ScatterJob.Hash3(new uint3((uint)g.x, (uint)g.y, shrubs ? 6u : fill ? 45u : 5u)) });
                 res.Plants++;
             }

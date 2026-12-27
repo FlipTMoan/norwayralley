@@ -460,8 +460,9 @@ namespace Rally.Editor
                     break;
                 case VergeKind.Lichen:
                     // Reindeer lichen (kvitkrull): pale grey-green cushions on dry pine heath.
-                    for (int i = 0; i < 90; i++) { float y = p.R(0f, 0.8f) * H; p.Disc(p.R(0.05f, 0.95f) * W, y, p.R(0.012f, 0.03f), p.Vary(new Color(0.78f, 0.8f, 0.7f), 0.07f)); }
-                    for (int i = 0; i < 30; i++) p.Disc(p.R(0.05f, 0.95f) * W, p.R(0f, 0.5f) * H, p.R(0.01f, 0.02f), p.Vary(new Color(0.6f, 0.62f, 0.5f), 0.08f));
+                    // (2026-12-27: greyer, and lower towards both ends: it was a strip of white paper on edge.)
+                    for (int i = 0; i < 110; i++) { float x = p.R(-1f, 1f); p.Disc((0.5f + 0.46f * x) * W, p.R(0f, 0.85f) * H * (1 - x * x), p.R(0.010f, 0.022f), p.Vary(new Color(0.60f, 0.62f, 0.50f), 0.10f)); }
+                    for (int i = 0; i < 50; i++) { float x = p.R(-1f, 1f); p.Disc((0.5f + 0.46f * x) * W, p.R(0f, 0.6f) * H * (1 - x * x), p.R(0.008f, 0.018f), p.Vary(new Color(0.44f, 0.46f, 0.34f), 0.10f)); }
                     break;
 
                 // ---- the heath by the sea in the north (2026-12-26) ----
@@ -503,7 +504,7 @@ namespace Rally.Editor
                     for (int i = 0; i < 26; i++) { float u, v; do { u = p.R(0, 1); v = p.R(0, 1); } while (!Oval(u, v, 0.55f, 0.4f)); p.Disc(u * W, v * H, 0.035f, p.Vary(new Color(0.96f, 0.62f, 0.72f), 0.08f)); p.Disc(u * W, v * H, 0.01f, Yellow); }
                     break;
                 case VergeKind.DwarfBirch:
-                    Bush(p, (u, v) => Oval(u, v, 0.3f, 0.7f), 14, Wood, 900, 0.018f, 0.016f, new Color(0.42f, 0.5f, 0.2f), new Color(0.45f, 0.25f, 0.12f));
+                    Bush(p, (u, v) => Oval(u, v, 0.3f, 0.7f), 14, Wood, 900, 0.018f, 0.016f, new Color(0.40f, 0.49f, 0.20f), new Color(0.24f, 0.31f, 0.13f));   // green in summer; the shader turns it red (its dark leaves were red-brown all year)
                     break;
                 case VergeKind.Rowan:
                     Bush(p, (u, v) => Oval(u, v, 0.62f, 0.36f, 0.46f), 2, new Color(0.45f, 0.42f, 0.36f), 1300, 0.045f, 0.016f, new Color(0.32f, 0.46f, 0.17f), new Color(0.15f, 0.27f, 0.09f), 0.55f);

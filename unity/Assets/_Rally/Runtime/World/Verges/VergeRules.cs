@@ -348,6 +348,10 @@ namespace Rally.World
         public static float HeightJitter(VergeKind kind, int2 lattice)
             => IsShrub(kind) || kind == VergeKind.Mown ? 1f : FloweringWindow(kind).first > 0 ? 0.65f + 0.6f * Rand(lattice, 17) : 0.75f + 0.5f * Rand(lattice, 17);
 
+        /// <summary>Bushes creep where the mountain's plants come down to the shore (<see cref="HeathLine"/>, <paramref name="share"/>): their height × this. Upright they were 1.5 m balls and columns on the open heath.</summary>
+        public static float Creep(VergeKind kind, float share)
+            => kind == VergeKind.Willow || kind == VergeKind.Juniper ? math.lerp(1f, 0.3f, share) : kind == VergeKind.BirchSapling || kind == VergeKind.Rowan ? math.lerp(1f, 0.5f, share) : 1f;
+
         /// <summary>
         /// The sward's tussocks (2026-12-12, scenery plan Phase E): grass height × 0.72–1.28 by a 2 m noise fixed in UTM, so the
         /// grass grows in taller clumps and lower hollows instead of one even height (on top of <see cref="HeightJitter"/>).

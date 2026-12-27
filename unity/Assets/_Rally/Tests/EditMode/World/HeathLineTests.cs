@@ -142,6 +142,13 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void BushesCreepOnTheHeathByTheSeaAndNowhereElse()
+        {
+            foreach (var k in new[] { VergeKind.Willow, VergeKind.Juniper, VergeKind.BirchSapling, VergeKind.DwarfBirch }) Assert.AreEqual(1f, VergeRules.Creep(k, 0f), $"{k} in the south");
+            Assert.Less(VergeRules.Kinds[(int)VergeKind.Willow].Height * VergeRules.Creep(VergeKind.Willow, 1f), 0.7f); Assert.Less(VergeRules.Kinds[(int)VergeKind.Juniper].Height * VergeRules.Creep(VergeKind.Juniper, 1f), 0.7f);
+        }
+
+        [Test]
         public void ThePlantsOfTheAtlasHaveTheCellsTheShaderNames()
         {
             // Verge.shader turns two cells red in autumn: column 6, row 4 from the top and column 5, row 3.
