@@ -180,10 +180,8 @@
       ['instantiate', 'instantiateStreaming', 'compile', 'compileStreaming'].forEach(function (k) {
         var f = W[k]; if (!f) return;
         W[k] = function () {
-          var t = Date.now(), bytes = arguments[0]; D.step('wasm ' + k);
+          var t = Date.now(); D.step('wasm ' + k);
           return f.apply(W, arguments).then(function (r) {
-            // The unpacked wasm (~50 MB) stays named by Unity's module for ever: its buffer is given back now that the engine has its own copy.
-            try { if (k === 'instantiate' && bytes && bytes.buffer && bytes.byteLength > 1e6) structuredClone(bytes.buffer, { transfer: [bytes.buffer] }); } catch (e) {}
             add('·', 'wasm ' + k + ' done in ' + ((Date.now() - t) / 1000).toFixed(1) + ' s');
             var ex = r && (r.instance || r).exports; if (ex) for (var n in ex) if (ex[n] instanceof OrigMem) { watchMemory(ex[n]); add('MEM', 'game heap ' + heapText()); }
             save(); return r;
@@ -694,6 +692,34 @@
       devicePixelRatio: Math.min(window.devicePixelRatio || 1, /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 1.5 : 2),
     };
 
+    // ---- Start files given back (2026-12-27, tasks/plan_20261227_phone_memory.md) ----------------------------------------
+    // Unity's loader keeps every unpacked file for as long as the page lives. The program (~52 MB): compiled here from the one
+    // copy there is (the framework's own way makes a second), then emptied, for the browser has its own. The data file (~35 MB):
+    // its files each get a buffer of their own, and the code's metadata (~11 MB, copied into the game's heap at the start) is
+    // emptied once the engine runs. The threads that unpacked them (~18 MB) end.
+    function giveBack(view) { try { if (view && view.byteLength) structuredClone(view.buffer, { transfer: [view.buffer] }); } catch (e) {} }   // an emptied buffer frees its memory whoever still names it
+    var startOnly = [], unpackers = [], loaderThreads = true;
+    (function () {
+      var Thread = window.Worker;
+      if (!Thread) return;
+      window.Worker = function (url, options) { var w = new Thread(url, options); if (loaderThreads && /^blob:/.test(String(url))) unpackers.push(w); return w; };
+      window.Worker.prototype = Thread.prototype;
+    })();
+    config.instantiateWasm = function (imports, done) {
+      var M = this;
+      WebAssembly.instantiate(M.wasmBinary, imports).then(function (r) { giveBack(M.wasmBinary); M.wasmBinary = null; done(r.instance, r.module); });
+    };
+    config.preRun = [function (M) {
+      loaderThreads = false;
+      var make = M.FS_createDataFile;
+      M.FS_createDataFile = function (dir, name, data, r, w, own) {
+        if (data && data.slice && data.byteLength < data.buffer.byteLength) data = data.slice();
+        if (/global-metadata\.dat$/.test(name || dir)) startOnly.push(data);
+        return make.call(M, dir, name, data, r, w, own);
+      };
+    }];
+    function startFilesDone() { startOnly.forEach(giveBack); startOnly = []; unpackers.forEach(function (w) { w.terminate(); }); unpackers = []; }
+
     // The canvas fills the window by its style sheet alone (#unity-canvas in the fixed #unity-container). Sizes copied from innerWidth /
     // innerHeight are not safe on iPhone: Safari can give the zoomed size there, and the old one right after a rotation (2026-12-24).
 
@@ -855,6 +881,7 @@
           document.getElementById('loading-text').firstChild.textContent = progress < 1 ? 'Loading ' + Math.round(progress * 100) + '% ' : 'Starting (' + (api === 'webgpu' ? 'WebGPU' : 'WebGL 2') + ')… ';
         }).then(function (instance) {
           unityInstance = instance; started = true;
+          startFilesDone();
           try { sessionStorage.removeItem('rally.fresh'); } catch (e) {}   // a later update in this tab may reload again
           window.rallyDiag && rallyDiag.step('engine started, game booting');
           window.rallyMap && rallyMap.loadLists();   // small files of this page, so CHOOSE ROUTE has its lists when it opens
