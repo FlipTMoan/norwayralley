@@ -56,6 +56,16 @@ Not published yet.
 - A station's shop has the station's name on its wall when no shop is mapped in it: up to 1,069 more signs. The shop is the building the station stands in on the map, or the nearest one within 45 m
   that the building register calls a petrol station. Tests: `ShopTests`.
 
+## 2026-12-27 — Unity: LEARNER slows the car before sharp bends
+
+Not published yet.
+
+- Owner: "Yes slow cars in learner". With the gas held, LEARNER's car came to town corners, T-junctions and roundabouts at 140 to 200 km/h, and its roadside threw it round them, sideways or back the way it came.
+  Now it eases off as late as is safe, only for what the tyres cannot hold, and gives full gas again straight after. Straights and gentle bends are as before; a driver who steers may take a bend faster.
+- With the steering let go the car follows the road's middle line round a bend in its own lane, instead of waiting for the edge, and moves in before the road narrows. On a route it takes the route's exit of a
+  roundabout, else straight on, never clockwise.
+- Help says so. `Core/LearnerBends`, unity/README.md. Over ten of the survey's places (gas held, 60 frames a second): slides 1.5 to 0.1 a km, speed lost at once 0.5 to 0.02, mean speed 126 to 111 km/h.
+
 ## 2026-12-27 — Unity: a bridge no longer pulls the car into its railing; LEARNER's car never stands still at speed
 
 Not published yet.

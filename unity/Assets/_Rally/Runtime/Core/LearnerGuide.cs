@@ -102,7 +102,7 @@ namespace Rally.Core
         /// blocked ground, so the pull goes round them and, with no way round, the car brakes behind them. Only the look-ahead: the kerb never holds a wheel at a person. Null: nobody near.
         /// </summary>
         public Func<float2, bool> Avoid;
-        Func<float2, LearnerGround> ahead, aheadOf;
+        Func<float2, LearnerGround> ahead, aheadOf, somebody;
 
         /// <summary>
         /// Owner 26 Dec 2026: "In learner mode allow driving outside roads at below 5km/h for turning car around etc". Slower than this (m/s) no edge holds the car or turns it; off the road it goes no faster
@@ -136,6 +136,10 @@ namespace Rally.Core
         /// </summary>
         public delegate bool RoadOn(float2 at, float2 vel, out float2 along, out float2 toMiddle);
         public RoadOn Road;
+        /// <summary>The road ahead, kept by the game: with the steering let go the pull follows its middle line round a bend, not its edge (27 Dec 2026). Null: the edges alone (tests).</summary>
+        public LearnerBends Ahead;
+        /// <summary>The steering counts as let go under this share of the lock.</summary>
+        public const float LetGo = 0.05f;
         /// <summary>The driver brakes: then the speed is the driver's to take.</summary>
         public bool Braking;
         /// <summary>From this speed (m/s) the road decides at its edge; the least share of the speed an edge may leave; how fast it turns the car's way (rad/s) and moves it in (m/s).</summary>
@@ -238,7 +242,7 @@ namespace Rally.Core
             float target = 0f, brake = 0f;
             var forward = new float2(math.sin(c.Yaw), math.cos(c.Yaw));
             float vf = math.dot(c.Vel, forward), speed = math.abs(vf);
-            Free = 0f;
+            Free = 0f; bool leads = false; float2 leadWay = 0f;
             bool turning = Armed && TurningRound(c);
             if (Armed && !turning && speed >= MinSpeed)
             {
@@ -253,7 +257,13 @@ namespace Rally.Core
                 }
                 float f0 = FreeAlong(c, arcs, k0, dir, look, out int hitSide);
                 Free = f0;
-                if (f0 < look)
+                if (Ahead != null && dir > 0f && (f0 < look || Ahead.Narrows(c)) && math.abs(c.Curvature) <= LetGo * math.abs(c.LockCurvature) && Ahead.Lead(c, out float lead, out leadWay)
+                    && (Avoid == null || FreeAlong(c, somebody ??= p => Avoid != null && Avoid(p) ? LearnerGround.Blocked : LearnerGround.Drivable, lead, dir, LearnerBends.LeadLook(speed), out _) >= LearnerBends.LeadLook(speed)))   // (not into a parked car or a cyclist)
+                {
+                    side = 0; leads = true;
+                    target = math.clamp(lead / math.max(math.abs(c.LockCurvature), 1e-4f), -LearnerBends.MostLock, LearnerBends.MostLock);
+                }
+                else if (f0 < look)
                 {
                     // The arcs bent a little either way, and as a last resort straight on and full lock either way: the best side of
                     // the driver's arc is where the pull goes; only when none of them gets further is it a dead end.
@@ -293,6 +303,13 @@ namespace Rally.Core
             else side = 0;
             float turn = 0f; float2 shift = 0f;
             var push = Armed && !turning ? Cushion(c, ground, dt, out turn, out shift) : (float2)0f;
+            if (leads && (math.any(push != 0f) || turn != 0f))
+            {
+                // Still too near the edge: the way and the car turned together to where the road goes. The cushion's own way is the nearest free one, which at a fork is the other road's.
+                float most = math.clamp(4f * GripAccel / math.max(math.length(c.Vel), 1f), 1f, RoadTurn) * dt;
+                turn = math.clamp(Wrap(math.atan2(leadWay.x, leadWay.y) - math.atan2(c.Vel.x, c.Vel.y)), -most, most);
+                push = Rotate(c.Vel, turn) - c.Vel; shift = 0f;
+            }
             if (brake > 0f && AlongRoad(c.Pos, c.Vel, out var roadWay, out _))
             {
                 // No dead end: the road goes on, only no bend the guide tried stays on it. Toward the road's own way, no brake.
