@@ -1622,7 +1622,8 @@ which reads per-instance SH arrays under instancing.
   Meshes `Editor/TreeKindBuilder.cs` (a `Form` per kind), leaves and old bark `Editor/TreeKindTextures.cs` (one atlas of 2 × 4 cells for all, `_LeafCells`).
 - **Draws** (2026-12-26, `World/TreeBuckets`): three meshes for each of the first six species (8192 places each), two for each kind (2048), and ONE draw for the far pictures of all species (32 768), 39
   in all; a species no loaded tile has is not drawn (`VegetationRenderer.present`), so a lowland wood has 30 (36 where mountain birch, shrub and all the lowland's kinds would meet). One a species and level would be 64. A kind goes from its second mesh straight to the picture (at
-  150 m, small ones 110 m). The pictures: `far_trees.png` (1024 × 2048: 4 × 4 species of 4 × 4 views of 64 × 128, baked at twice the size and averaged) on one quad of 1 × 1 m; what differs by species
+  150 m, small ones 110 m). The pictures: four species a row of 4 × 4 views of 64 × 128, baked at twice the size and averaged, on one quad of 1 × 1 m;
+  what differs by species
   (size, shape, colours, season, switch distances) stands in arrays (`RallyFarKinds`, `VegetationRenderer.SetFarKinds`). On the CPU path a far tree carries its species in its matrix (m10).
   `-executeMethod Rally.Editor.TreeBuilder.RebuildTrees` bakes all trees (needs a display); `-previewTreeSheet "summer=TIME;autumn=TIME"` shoots every tree for review.
 - **Heath to the shore in the north** (2026-12-26, owner: "in the north the alpine flora goes down to sealevel, not so many flowers and lush grass"; `World/HeathLine`). One number a place, 0..1, says how
@@ -1632,6 +1633,10 @@ which reads per-instance SH arrays under instancing.
   (`GroundTone`) and far (`TerrainFar`) through `_HeathNodes` / `RallyHeathShare`, trees, shrub belt and boulders (`TerrainTile.PlantLine`), the verge (`VergeRules.RegionAt`). NOT readers, they keep
   `TerrainTile.TreeLine`: farm fields, houses, birds, sheep, snow poles. Fields, meadows, gardens, yards and woods stay green. Verge region `ArcticHeath`: thin low grass, crowberry, bearberry,
   lichen, dwarf birch, willow, cotton grass on bogs, a few low flowers (moss campion, mountain avens, bistort) in July; beyond 12 m `GroundHabitat` picks the plants.
+- **Phones carry none of it** (2026-12-27, the page under 1,000 MB): the ten kinds' meshes, leaves, old bark and the atlas of all sixteen (`far_sixteen.png`, 1024 × 2048) are `Settings/TreeKinds.asset`
+  (`TreeKindsSO`), in the web build a file of its own beside the cars (`CarFiles.TreesId`, `CarBundles`), fetched on START where DETAIL RANGE is FULL (`GameController.TreeKinds.cs`, at most 8 s, then the
+  six trees). `VegetationSet.asset` has the six and `far_six.png` (1024 × 1024). The kinds' materials are made at run time from the broadleaf's (`Join`), so the file has no shader. Measured outside
+  Unity: site +2.4 MB; phones −4 MB (PC texture format) to −22 MB (unpacked). `TreeKindsFileTests` hold the six free of the others' art.
 - **Stems** (2026-12-26): the bark tubes are wound inwards, and the shader's flip for back faces lit every stem from behind: black in the sun. No flip now (Rally/Tree, Hidden/Rally/TreeBake).
 - **Lowland spruce** (2026-12-26): whorls closer together towards the top at LOD 0 and 1, and LOD 2 is overlapping steep skirts (148 triangles); before, both were discs with sky between. **Pine**: more branches at LOD 1 and 2.
 - **Birch leaf masses** (2026-12-23, `FoliageAtlas.Birch`): each card is a few forking twigs ending in puffs of small leaves (it was one long twig with leaves on both

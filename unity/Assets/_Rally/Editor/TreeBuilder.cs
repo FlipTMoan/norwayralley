@@ -52,6 +52,9 @@ namespace Rally.Editor
             AssetDatabase.SaveAssets();
         }
 
+        /// <summary>The kinds after the first six, a file of its own in the web build.</summary>
+        public const string KindsPath = "Assets/_Rally/Settings/TreeKinds.asset";
+
         public static void Build(VegetationSetSO set, string dir, bool force)
         {
             EnsureFolder(dir);
@@ -74,34 +77,43 @@ namespace Rally.Editor
             foreach (var name in new[] { "spruce", "pine", "birch", "broadleaf" }) textures[name] = Textures(name, dir, force);
             var (shrubLeaf, shrubLeafN) = Foliage("shrub", dir, force);
             textures["shrub"] = (shrubLeaf, shrubLeafN, textures["birch"].bark, textures["birch"].barkN);
-            if (set.Prototypes == null || set.Prototypes.Length != VegetationSetSO.SpeciesCount) Array.Resize(ref set.Prototypes, VegetationSetSO.SpeciesCount);
+            if (set.Prototypes == null || set.Prototypes.Length != VegetationSetSO.FirstKinds) Array.Resize(ref set.Prototypes, VegetationSetSO.FirstKinds);
             for (int i = 0; i < specs.Length; i++) MakePrototype(set, i, specs[i], textures[specs[i].Textures], dir);
-            Kinds(set, dir);
-            SaveFar(set, dir);
+            var kinds = AssetDatabase.LoadAssetAtPath<TreeKindsSO>(KindsPath);
+            Kinds(kinds, dir);
+            SaveFar(set, kinds, dir);
+            EditorUtility.SetDirty(kinds);
             EditorUtility.SetDirty(set);
         }
 
-        /// <summary>One species into the set: its meshes, materials and impostor.</summary>
+        /// <summary>One species into the set: its meshes, its material and its far pictures.</summary>
         static void MakePrototype(VegetationSetSO set, int i, Spec sp, (Texture2D leaf, Texture2D leafN, Texture2D bark, Texture2D barkN) tx, string dir)
         {
             var p = set.Prototypes[i] ?? (set.Prototypes[i] = new VegetationSetSO.Prototype());
             p.Name = sp.Name; p.Height = sp.Height; p.TrunkRadius = sp.TrunkRadius; p.LodDistances = sp.Lods;
             p.Material = TreeMaterial($"{dir}/{sp.File}.mat", sp, tx);
-            p.Lods = new Mesh[TreeBuckets.Meshes(i)];
+            p.Lods = Meshes(i, sp, dir, p.Material, ref p.Far);
+        }
+
+        /// <summary>A species' meshes, saved, and its far pictures into the atlas (<paramref name="far"/>: their size in metres; it stays without a graphics device).</summary>
+        static Mesh[] Meshes(int i, Spec sp, string dir, Material material, ref Vector2 far)
+        {
+            var lods = new Mesh[TreeBuckets.Meshes(i)];
             var info = new List<string>();
             Mesh bakeMesh = null;
-            for (int l = 0; l < p.Lods.Length; l++)
+            for (int l = 0; l < lods.Length; l++)
             {
                 var mb = sp.Build(l);
                 mb.CrownAo(0.4f);
                 if (l == 0) bakeMesh = mb.ToMesh(sp.File + "_bake");   // a fresh mesh for the bake: the saved asset is updated by
                                                                         // CopySerialized, which the GPU copy did not pick up (2026-12-10)
-                p.Lods[l] = SaveMesh($"{dir}/{sp.File}_lod{l}.asset", mb.ToMesh(sp.File + "_lod" + l));
+                lods[l] = SaveMesh($"{dir}/{sp.File}_lod{l}.asset", mb.ToMesh(sp.File + "_lod" + l));
                 info.Add($"LOD{l} {mb.Triangles} tris");
             }
-            if (CanBake) { p.Far = BakeFar(bakeMesh, p.Material, i); info.Add("far picture baked"); }
+            if (CanBake) { far = BakeFar(bakeMesh, material, i); info.Add("far picture baked"); }
             UnityEngine.Object.DestroyImmediate(bakeMesh);
             Debug.Log($"TreeBuilder: {sp.Name}: {string.Join(", ", info)}");
+            return lods;
         }
 
         // ---- materials and assets ---------------------------------------------------------------------------------
@@ -112,17 +124,22 @@ namespace Rally.Editor
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (m == null) { m = new Material(shader); AssetDatabase.CreateAsset(m, path); }
             m.shader = shader;
+            Dress(m, sp, tx);
+            m.enableInstancing = true;
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static void Dress(Material m, Spec sp, (Texture2D leaf, Texture2D leafN, Texture2D bark, Texture2D barkN) tx)
+        {
             m.SetTexture("_BaseMap", tx.leaf); m.SetTexture("_LeafNormal", tx.leafN);
             m.SetTexture("_BarkMap", tx.bark); m.SetTexture("_BarkNormal", tx.barkN);
             m.SetColor("_Color", sp.Foliage); m.SetColor("_BarkColor", sp.Bark);
             m.SetColor("_TranslucencyColor", sp.Translucency);
             m.SetFloat("_TreeHeight", sp.Height);
-            m.SetFloat("_Wind", sp.Height > 10 ? 0.35f : 0.12f);
+            m.SetFloat("_Wind", VegetationSetSO.Wind(sp.Height));
             m.SetFloat("_Flutter", sp.Name.Contains("birch") ? 0.09f : 0.04f);
             m.SetFloat("_Cutoff", 0.4f);
-            m.enableInstancing = true;
-            EditorUtility.SetDirty(m);
-            return m;
         }
 
         static Mesh SaveMesh(string path, Mesh mesh)
@@ -180,8 +197,8 @@ namespace Rally.Editor
         static readonly Color[] farAlbedo = new Color[AtlasW * AtlasH], farNormals = new Color[AtlasW * AtlasH];
         static bool CanBake => SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && Shader.Find("Hidden/Rally/TreeBake") != null;
 
-        /// <summary>Writes the atlas, its material and the quad all far trees share (without a graphics device: the ones there stay).</summary>
-        static void SaveFar(VegetationSetSO set, string dir)
+        /// <summary>Writes the atlases (the first six's upper two rows for the game, all sixteen for the kinds' file), the six's material and the quad all far trees share. Without a graphics device the ones there stay.</summary>
+        static void SaveFar(VegetationSetSO set, TreeKindsSO kinds, string dir)
         {
             set.FarQuad = SaveMesh($"{dir}/far_quad.asset", Quad("far_quad"));
             if (!CanBake) { Debug.LogWarning("TreeBuilder: no graphics device: the far trees' pictures were not baked"); return; }
@@ -189,14 +206,23 @@ namespace Rally.Editor
             ProcTex.Dilate(farAlbedo, AtlasW, AtlasH, 4);
             ProcTex.Dilate(farNormals, AtlasW, AtlasH, 4);
             for (int i = 0; i < farNormals.Length; i++) farNormals[i].a = 1;
-            var alb = ProcTex.SavePng($"{dir}/far_trees.png", farAlbedo, AtlasW, AtlasH, imp => ProcTex.Colour(imp, AtlasH, cutout: true, clamp: true));
-            // Frame-space normals are data, not a tangent-space normal map: linear, uncompressed-ish, no NormalMap packing.
-            var nrm = ProcTex.SavePng($"{dir}/far_trees_n.png", farNormals, AtlasW, AtlasH, imp => { ProcTex.Colour(imp, AtlasH, clamp: true); imp.sRGBTexture = false; });
+            (Texture2D, Texture2D) Save(string name, int rows)
+            {
+                int h = AtlasH / FarSpecies * rows; var a = new Color[AtlasW * h]; var n = new Color[AtlasW * h];
+                Array.Copy(farAlbedo, AtlasW * (AtlasH - h), a, 0, a.Length); Array.Copy(farNormals, AtlasW * (AtlasH - h), n, 0, n.Length);   // (row 0 is the bottom)
+                if (rows < FarSpecies)   // the cells after the six are the kinds': empty here
+                    for (int y = 0; y < h / rows; y++) for (int x = AtlasW / FarSpecies * (VegetationSetSO.FirstKinds % FarSpecies); x < AtlasW; x++) { a[y * AtlasW + x] = Color.clear; n[y * AtlasW + x] = new Color(0.5f, 0.5f, 1f, 1f); }
+                int size = Mathf.Max(AtlasW, h);
+                // Frame-space normals are data, not a tangent-space normal map: linear, uncompressed-ish, no NormalMap packing.
+                return (ProcTex.SavePng($"{dir}/{name}.png", a, AtlasW, h, imp => ProcTex.Colour(imp, size, cutout: true, clamp: true)),
+                        ProcTex.SavePng($"{dir}/{name}_n.png", n, AtlasW, h, imp => { ProcTex.Colour(imp, size, clamp: true); imp.sRGBTexture = false; }));
+            }
+            var (six, sixN) = Save("far_six", 2); (kinds.Far, kinds.FarNormal) = Save("far_sixteen", FarSpecies);
             var path = $"{dir}/far_trees.mat"; var shader = Shader.Find("Rally/Tree");
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (m == null) { m = new Material(shader); AssetDatabase.CreateAsset(m, path); }
-            m.shader = shader; m.SetFloat("_Billboard", 1); m.SetTexture("_ImpostorMap", alb); m.SetTexture("_ImpostorNormal", nrm);
-            m.SetVector("_ImpostorFrames", new Vector4(FrameCols, FrameRows, Frames, 0)); m.enableInstancing = true;
+            m.shader = shader; m.SetFloat("_Billboard", 1); m.enableInstancing = true;
+            VegetationSetSO.FarAtlas(m, six, sixN, 2);
             EditorUtility.SetDirty(m);
             set.FarMaterial = m;
         }

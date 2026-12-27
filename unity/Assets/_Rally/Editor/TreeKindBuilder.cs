@@ -20,34 +20,48 @@ namespace Rally.Editor
             return new Quaternion(axis.x, axis.y, axis.z, Mathf.Cos(a));
         }
 
-        /// <summary>The kinds after the first six: meshes and materials, their leaf atlas and bark.</summary>
-        static void Kinds(Rally.World.VegetationSetSO set, string dir)
+        /// <summary>The kinds after the first six: meshes, their leaf atlas and bark, into the file phones do not fetch (TreeKindsSO).</summary>
+        static void Kinds(Rally.World.TreeKindsSO file, string dir)
         {
             var leaf = new Canvas(KindLeaves.Size, KindLeaves.Size);
             KindLeaves.Paint(leaf);
             var leafN = ProcTex.NormalsFromHeight(leaf.Height, leaf.W, leaf.H, 3f, wrap: false);
             ProcTex.Dilate(leaf.Px, leaf.W, leaf.H, 8);
-            var leaves = ProcTex.SavePng($"{dir}/kinds_foliage.png", leaf.Px, leaf.W, leaf.H, imp => ProcTex.Colour(imp, KindLeaves.Size, cutout: true, clamp: true));
-            var leavesN = ProcTex.SavePng($"{dir}/kinds_foliage_n.png", leafN, leaf.W, leaf.H, imp => ProcTex.Normal(imp, KindLeaves.Size / 2, clamp: true));
+            file.Leaves = ProcTex.SavePng($"{dir}/kinds_foliage.png", leaf.Px, leaf.W, leaf.H, imp => ProcTex.Colour(imp, KindLeaves.Size, cutout: true, clamp: true));
+            file.LeavesNormal = ProcTex.SavePng($"{dir}/kinds_foliage_n.png", leafN, leaf.W, leaf.H, imp => ProcTex.Normal(imp, KindLeaves.Size / 2, clamp: true));
             var bark = KindLeaves.Bark(out var height);
-            var old = (ProcTex.SavePng($"{dir}/oldtree_bark.png", bark, Tex, Tex, imp => ProcTex.Colour(imp, Tex)), ProcTex.SavePng($"{dir}/oldtree_bark_n.png", BarkNormals(height), Tex, Tex, imp => ProcTex.Normal(imp, Tex)));
-            var birch = Textures("birch", dir, false); var broad = Textures("broadleaf", dir, false); var spruce = Textures("spruce", dir, false); var pine = Textures("pine", dir, false);
+            file.Bark = ProcTex.SavePng($"{dir}/oldtree_bark.png", bark, Tex, Tex, imp => ProcTex.Colour(imp, Tex));
+            file.BarkNormal = ProcTex.SavePng($"{dir}/oldtree_bark_n.png", BarkNormals(height), Tex, Tex, imp => ProcTex.Normal(imp, Tex));
+            if (file.Kinds.Length != Forms.Length + 2) file.Kinds = new Rally.World.TreeKindsSO.Kind[Forms.Length + 2];
             // The bark's tint, silver birch to maple; the first five on the birch's or the smooth broadleaf bark, the big old trees on their own.
             var tint = new[] { Color.white, new Color(0.95f, 1f, 0.86f), new Color(0.90f, 0.86f, 0.80f), new Color(0.80f, 0.80f, 0.72f), new Color(0.85f, 0.88f, 0.85f), Color.white, Color.white, new Color(0.95f, 0.90f, 0.85f) };
             for (int i = 0; i < Forms.Length; i++)
             {
                 var f = Forms[i];
-                var b = i == 0 ? (birch.Item3, birch.Item4) : i < 5 ? (broad.Item3, broad.Item4) : old;
-                MakePrototype(set, Rally.World.VegetationSetSO.FirstKinds + i, new Spec
+                Kind(i, new Spec
                 {
-                    Name = f.Name, File = "kind_" + f.Name.Replace(' ', '_'), Height = f.H, TrunkRadius = f.Foot, Lods = f.H > 10f ? new Vector4(60, 150, 150, 900) : new Vector4(45, 110, 110, 700),
+                    Name = f.Name, Height = f.H, TrunkRadius = f.Foot, Lods = f.H > 10f ? new Vector4(60, 150, 150, 900) : new Vector4(45, 110, 110, 700),
                     Bark = tint[i], Translucency = new Color(0.55f, 0.7f, 0.2f), Build = l => Leafy(f, l),
-                }, (leaves, leavesN, b.Item1, b.Item2), dir);
+                }, -1, i == 0 ? Rally.World.VegetationSetSO.Birch : i < 5 ? Rally.World.VegetationSetSO.Broadleaf : -1);
             }
-            MakePrototype(set, Rally.World.VegetationSetSO.SpireSpruce, new Spec { Name = "mountain spruce", File = "kind_mountain_spruce", Height = 14f, TrunkRadius = 0.17f, Lods = new Vector4(60, 150, 150, 1000),
-                Translucency = new Color(0.35f, 0.45f, 0.15f), Build = SpireSpruce }, spruce, dir);
-            MakePrototype(set, Rally.World.VegetationSetSO.GnarledPine, new Spec { Name = "twisted pine", File = "kind_twisted_pine", Height = 6f, TrunkRadius = 0.17f, Lods = new Vector4(45, 110, 110, 700),
-                Translucency = new Color(0.45f, 0.55f, 0.2f), Build = GnarledPine }, pine, dir);
+            Kind(8, new Spec { Name = "mountain spruce", Height = 14f, TrunkRadius = 0.17f, Lods = new Vector4(60, 150, 150, 1000), Translucency = new Color(0.35f, 0.45f, 0.15f), Build = SpireSpruce },
+                Rally.World.VegetationSetSO.Spruce, Rally.World.VegetationSetSO.Spruce);
+            Kind(9, new Spec { Name = "twisted pine", Height = 6f, TrunkRadius = 0.17f, Lods = new Vector4(45, 110, 110, 700), Translucency = new Color(0.45f, 0.55f, 0.2f), Build = GnarledPine },
+                Rally.World.VegetationSetSO.Pine, Rally.World.VegetationSetSO.Pine);
+
+            void Kind(int k, Spec sp, int leavesOf, int barkOf)
+            {
+                sp.File = "kind_" + sp.Name.Replace(' ', '_');
+                string[] names = { "spruce", "pine", "birch", "birch", "shrub", "broadleaf" };
+                var own = leavesOf >= 0 ? Textures(names[leavesOf], dir, false) : (file.Leaves, file.LeavesNormal, file.Bark, file.BarkNormal);
+                var stem = barkOf >= 0 ? Textures(names[barkOf], dir, false) : own;
+                var m = new Material(Shader.Find("Rally/Tree"));   // for the bake only
+                Dress(m, sp, (own.Item1, own.Item2, stem.Item3, stem.Item4));
+                var to = file.Kinds[k] ?? (file.Kinds[k] = new Rally.World.TreeKindsSO.Kind());
+                to.Name = sp.Name; to.Height = sp.Height; to.TrunkRadius = sp.TrunkRadius; to.LodDistances = sp.Lods; to.Bark = sp.Bark; to.Translucency = sp.Translucency; to.LeavesOf = leavesOf; to.BarkOf = barkOf;
+                to.Lods = Meshes(Rally.World.VegetationSetSO.FirstKinds + k, sp, dir, m, ref to.Far);
+                UnityEngine.Object.DestroyImmediate(m);
+            }
         }
 
         /// <summary>A broadleaf tree's build, in metres at scale 1.</summary>

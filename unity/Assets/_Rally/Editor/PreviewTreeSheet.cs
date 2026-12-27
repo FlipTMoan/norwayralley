@@ -18,7 +18,7 @@ namespace Rally.Editor
         {
             var veg = world.Vegetation;
             var materials = (Material[])typeof(VegetationRenderer).GetField("materials", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(veg);
-            var set = game.Style.Vegetation;
+            var set = (VegetationSetSO)typeof(VegetationRenderer).GetField("set", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(veg);
             bool first = true;
             foreach (var one in spec.Split(';'))
             {

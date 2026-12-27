@@ -458,6 +458,7 @@ namespace Rally.Editor
             game.Style = style;
             game.CarveShader = AssetDatabase.LoadAssetAtPath<ComputeShader>(CarveCompute);
             game.CarPrefab = car;
+            game.TreeKinds = AssetDatabase.LoadAssetAtPath<TreeKindsSO>(TreeBuilder.KindsPath);
             game.CarPrefabs = garage;
             game.TarmacMaterial = tarmac; game.GravelMaterial = gravel;
             game.MainCamera = cam; game.Rig = rig; game.Sky = sky; game.Hud = hud; game.Ghosts = ghosts;

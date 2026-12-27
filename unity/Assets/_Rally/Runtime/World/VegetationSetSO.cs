@@ -7,7 +7,7 @@ namespace Rally.World
     /// Index order is fixed because the scatter writes it into every instance:
     ///   0 spruce, 1 pine, 2 birch, 3 mountain birch (fjellbjørk, near the tree line), 4 shrub (above it), 5 broadleaf (aspen,
     ///   grey alder, rowan and garden trees, 2026-12-12), since 2026-12-26 on phones and in cemeteries only; 6 to 15 the kinds of 2026-12-26 (TreeKinds, TreeHabitat): silver birch, aspen,
-    ///   rowan, goat willow, grey alder, oak, ash, maple, the mountain's narrow spruce, the bog's and coast's twisted pine. Phones draw the first six only.
+    ///   rowan, goat willow, grey alder, oak, ash, maple, the mountain's narrow spruce, the bog's and coast's twisted pine. Phones draw the first six only, and the others' art is a file they do not fetch (TreeKindsSO).
     /// Each prototype has three LOD meshes and a billboard impostor for LOD 3 (Editor/TreeBuilder generates all of
     /// them, with their own LOD distances); the materials use Rally/Tree (wind, per-instance tint and snow) — see
     /// unity/README-world.md.
@@ -40,6 +40,15 @@ namespace Rally.World
         [Tooltip("LOD switch distances in metres: LOD0 below x, LOD1 below y, LOD2 below z, the far picture beyond up to the draw distance")]
         public Vector3 LodDistances = new Vector3(60, 180, 450);
         [Tooltip("Shadows only from LOD 0 and 1 (near trees)")] public bool FarShadows = false;
+
+        /// <summary>How far a tree of a height sways at its top (m).</summary>
+        public static float Wind(float height) => height > 10f ? 0.35f : 0.12f;
+
+        /// <summary>The far trees' pictures on their material: four species a row, <paramref name="rows"/> rows (2 for the first six, 4 for all), 4 × 4 views each (Tree.shader _ImpostorFrames).</summary>
+        public static void FarAtlas(Material m, Texture2D albedo, Texture2D normals, int rows)
+        {
+            m.SetTexture("_ImpostorMap", albedo); m.SetTexture("_ImpostorNormal", normals); m.SetVector("_ImpostorFrames", new Vector4(4, 4, 16, rows));
+        }
 
         /// <summary>LOD switches (xyz) and draw distance (w) of a prototype, falling back to the set and <paramref name="drawDistance"/>.</summary>
         public Vector4 LodFor(int prototype, float drawDistance)

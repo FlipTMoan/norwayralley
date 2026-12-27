@@ -32,9 +32,9 @@ Shader "Rally/Tree"
         _LeafNormal ("Foliage normal", 2D) = "bump" {}
         _BarkMap ("Bark albedo: left half lower trunk, right half upper", 2D) = "white" {}
         _BarkNormal ("Bark normal (same layout)", 2D) = "bump" {}
-        _ImpostorMap ("Far trees' albedo atlas: 4 x 4 species of 4 x 4 views (A = cutout)", 2D) = "white" {}
+        _ImpostorMap ("Far trees' albedo atlas: four species a row, 4 x 4 views each (A = cutout)", 2D) = "white" {}
         _ImpostorNormal ("Far trees' frame-space normals, same layout", 2D) = "bump" {}
-        _ImpostorFrames ("Impostor columns, rows, frames", Vector) = (4, 4, 16, 0)
+        _ImpostorFrames ("Impostor columns, rows, frames, rows of species in the atlas", Vector) = (4, 4, 16, 4)
         _Color ("Foliage tint", Color) = (1, 1, 1, 1)
         _BarkColor ("Bark tint", Color) = (1, 1, 1, 1)
         _Cutoff ("Alpha cutoff", Range(0, 1)) = 0.4
@@ -321,10 +321,10 @@ Shader "Rally/Tree"
             // The picture's height is twice its width (a frame's shape); a tree lower than that uses the lower part of it.
             float2 size = _FarSize[(uint)clamp(species + 0.5, 0, 15.5)].xy, q = float2(v.uv.x, v.uv.y * size.y / max(2 * size.x, 0.01));
             float sp = floor(clamp(species + 0.5, 0, 15.5));
-            float2 cell = float2(fmod(sp, 4), 3 - floor(sp / 4)) / 4;
-            uv = cell + float2((col + q.x) / _ImpostorFrames.x, 1 - (row + 1 - q.y) / _ImpostorFrames.y) / 4;
+            float2 each = float2(0.25, 1 / max(_ImpostorFrames.w, 1)), cell = float2(fmod(sp, 4), _ImpostorFrames.w - 1 - floor(sp / 4)) * each;
+            uv = cell + float2((col + q.x) / _ImpostorFrames.x, 1 - (row + 1 - q.y) / _ImpostorFrames.y) * each;
             col = fmod(k1, _ImpostorFrames.x); row = floor(k1 / _ImpostorFrames.x);
-            uvB = cell + float2((col + q.x) / _ImpostorFrames.x, 1 - (row + 1 - q.y) / _ImpostorFrames.y) / 4;
+            uvB = cell + float2((col + q.x) / _ImpostorFrames.x, 1 - (row + 1 - q.y) / _ImpostorFrames.y) * each;
         }
         else
         {
