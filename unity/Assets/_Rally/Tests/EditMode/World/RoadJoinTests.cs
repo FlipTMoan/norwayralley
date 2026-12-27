@@ -225,13 +225,13 @@ namespace Rally.Tests.World
 
         // ---- Two roads drawn over each other -------------------------------------------------------------------
 
-        /// <summary>Two streets side by side on a slope lie on each other 25 cm apart: what the mesh hands the car's ground (IRoadOverlaps) is the topmost drawn surface there,
+        /// <summary>A road and a street side by side on a slope lie on each other some 25 cm apart: what the mesh hands the car's ground (IRoadOverlaps) is the topmost drawn surface there,
         /// not the nearest road's (the car stood inside the asphalt, Oslo 2026-12-27).</summary>
         [Test]
         public void WhereTwoRoadsLieOnEachOther_TheTopmostDrawnIsHandedOver()
         {
             float Slope(Utm33 p) => 100f + (float)(p.N - 500) * 0.05f;
-            var a = Way(1, "residential", 300, 500, 700, 500); var b = Way(2, "residential", 300, 505, 700, 505); a.Tags["width"] = b.Tags["width"] = "8";
+            var a = Way(1, "secondary", 300, 500, 700, 500); var b = Way(2, "residential", 300, 505, 700, 505); a.Tags["width"] = b.Tags["width"] = "8";
             var graph = new RoadGraph(); var lines = graph.SetTile(Key, Data(a, b), Slope);
             var mesh = RibbonMesh.Build(lines, Key.Origin);
             try
