@@ -44,6 +44,16 @@ Not published yet.
 - A station's shop has the station's name on its wall when no shop is mapped in it: up to 1,069 more signs. The shop is the building the station stands in on the map, or the nearest one within 45 m
   that the building register calls a petrol station. Tests: `ShopTests`.
 
+## 2026-12-27 — Unity: a bridge no longer pulls the car into its railing; LEARNER's car never stands still at speed
+
+Not published yet.
+
+- **Bridges, all cars, with and without LEARNER**: nearer than 1.8 m to the deck's side (the right-hand lane of most bridges) the car took the drop to the river for a steep hillside. It was pulled to
+  the railing and braked, all the time it was there; without a railing it was off the deck in three seconds. Now it rolls as in the middle of the road. Hillsides beside a road are as before
+  (`CarSim.Slope`, `DeckEdgeTests`).
+- **LEARNER**: at a notch in the road's edge the car could stand still for up to 1.6 s with 70 km/h on the clock. While the road goes on it now makes the way its speed says (from 43 km/h up).
+- Found by a new survey that drives the game's roads by itself, outside Unity (`unity/Tools/drivescan`).
+
 ## 2026-12-27 — Unity: much less memory on phones
 
 **Published 2026-12-27**: the game (release `unity-web`, build c13e9f60) and the map data (release `data-bundle`, folder surfaces-data: the surface of small country roads, 0.5 MB more), live 13:36 UTC, with

@@ -2692,3 +2692,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Rule: a list by type says how much, not who. Add up by owner on real data before promising a number.
 - Rule: "keep fewer" gets a count of what is then made twice, on simulated drives (straight, winding, town blocks, to and fro over a border), before the number is chosen. 16 ground tiles looked fine and fetched the same ground
   twice on a straight road: the networks round one tile read 5 x 5.
+## 2026-12-27 — drivability: measure the way the car makes, not only its speed
+- Two faults had been in every drive and in no test: beside a bridge's railing the car was pulled and braked (the slope under it was measured 1.8 m to each side, over the edge of the deck), and LEARNER's car stood
+  still at a notch with its speed on the clock. The tests of "the roadside never takes the speed" read the speedometer. Rule: a test about being stopped checks the position, frame by frame.
+- One changed frame sends a drive another way at the next junction: three drives before and after say nothing. Rule: fixed starts, some hundred runs, and the spread next to every number.
