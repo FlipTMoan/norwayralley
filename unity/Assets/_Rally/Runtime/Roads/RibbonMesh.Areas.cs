@@ -254,12 +254,9 @@ namespace Rally.Roads
             {
                 if (under == null || under.Count == 0) return false;
                 var d = math.normalizesafe(pb - pa); var p = P64((pa + pb) * 0.5 + new double2(d.y, -d.x) * 0.1 + o);
-                foreach (var t in under)
-                {
-                    long x0 = System.Math.Min(t[0].X, System.Math.Min(t[1].X, t[2].X)), x1 = System.Math.Max(t[0].X, System.Math.Max(t[1].X, t[2].X));
-                    if (p.X < x0 || p.X > x1 || p.Y < System.Math.Min(t[0].Y, System.Math.Min(t[1].Y, t[2].Y)) || p.Y > System.Math.Max(t[0].Y, System.Math.Max(t[1].Y, t[2].Y))) continue;
-                    if (Clipper.PointInPolygon(p, t) != PointInPolygonResult.IsOutside) return true;
-                }
+                int winding = 0;   // outlines run counter-clockwise, their holes clockwise
+                foreach (var t in under) if (Clipper.PointInPolygon(p, t) != PointInPolygonResult.IsOutside) winding += Clipper.IsPositive(t) ? 1 : -1;
+                if (winding > 0) return true;
                 return false;
             }
             // Heights and the kerb distance (to outline edges that are not a carriageway's edge).
@@ -490,16 +487,16 @@ namespace Rally.Roads
         /// next tile's part meets it with the same heights: the same roads within reach, the same ground): the strips merged where they cross or
         /// run side by side, less the carriageways (a tram bed less a carriageway widened by <see cref="TramStreetPad"/>: none in its street).
         /// </summary>
-        static List<JPoly> LinePolys(List<Strip> strips, List<LineArea> lines, bool rails, Bounds25833 own, System.Func<Utm33, float> ground, out float layer,
+        static IEnumerable<(JPoly poly, float layer)> LinePolys(List<Strip> strips, List<LineArea> lines, bool rails, Bounds25833 own, System.Func<Utm33, float> ground,
             Dictionary<long, List<(int s, int i)>> grid = null)
         {
             // One polygon per line (no union over all lines: a 512 m square of Oslo's paths as one ring with holes cost the ear clipping
-            // hundreds of ms); where two lines cross, the same height function draws both at one height.
-            var polys = new List<JPoly>();
+            // hundreds of ms); where two lines cross, the same height function draws both at one height. Line by line, so the build can take a break after each (2026-12-27: a square's
+            // paths in one go took a third of a second at Fetsund).
             double2 o = new double2(own.MinE, own.MinN);
             Point64 P64(double2 p) => new Point64((long)math.round((p.x - o.x) * UScale), (long)math.round((p.y - o.y) * UScale));
             var segs = SegsNear(strips, new double2(own.MinE, own.MinN), new double2(own.MaxE, own.MaxN), out float maxLayer);
-            layer = maxLayer + 1;
+            float layer = maxLayer + 1;
             var clip = new Rect64(0, 0, (long)math.round((own.MaxE - own.MinE) * UScale), (long)math.round((own.MaxN - own.MinN) * UScale));
             var at = new double2((own.MinE + own.MinE + (own.MaxE - own.MinE)) * 0.5, (own.MinN + own.MinN + (own.MaxN - own.MinN)) * 0.5);
             Paths64 streets = null;
@@ -549,9 +546,8 @@ namespace Rally.Roads
                 var poly = WriteArea(strips, mySegs, shape, o, ground, !rails && la.Paved, la.Code, clip, at, out _, strip: true, grid: grid, under: PathsLeaveRoadsWhole ? under : null, rail: la.Trains ? new RailTracks.Bed(la.Points, lo0, hi0) : null);
                 // Its outline is carved at its own width (owner 2026-12-18, option 1): the junction kerb's 8.75 m flat either side cut a
                 // shelf 20 m wide into the hill along every path on a slope (Bergen South: pit holes).
-                if (poly != null) { if (StripKerbOwnWidth) poly.KerbFlat = la.Width * 0.5f + StripKerbApron; polys.Add(poly); }
+                if (poly != null) { if (StripKerbOwnWidth) poly.KerbFlat = la.Width * 0.5f + StripKerbApron; yield return (poly, layer); }
             }
-            return polys;
         }
 
         /// <summary>The kerb distance (UV0.x) a strip's outline vertices carry: inside the edge band, so the surface shades as surface.</summary>
@@ -563,14 +559,12 @@ namespace Rally.Roads
         /// <summary>A/B (PreviewShots -previewTramsOff): false draws railway beds over junction pieces and car parks as before 2026-12-17.</summary>
         public static bool RoadWinsOverBeds = true;
 
-        /// <summary>Foot and cycle paths and squares too leave junction pieces and car parks whole. OFF (2026-12-27): on a tile with many junctions one step of it took a third of a second and more
-        /// (Coarse(136,3247), Fetsund: 47 ms of paths became 1,069); on again when it is cheap.</summary>
-        public static bool PathsLeaveRoadsWhole = false;
+        /// <summary>Foot and cycle paths and squares too leave junction pieces and car parks whole (A/B).</summary>
+        public static bool PathsLeaveRoadsWhole = true;
 
         /// <summary>The triangles (counter-clockwise) of the junction pieces and car parks this build has written so far (<see cref="LastJunctionSurfaces"/>:
         /// the build's own list while it steps) that reach into the box: what a railway bed must leave whole.</summary>
-        /// <param name="line">a path or bed: only the triangles within <paramref name="pad"/> m of the box of one of its pieces. A path winding through a town has a box that holds hundreds of
-        /// junctions; all of them went into the cut and the edge test, a third of a second in one step (Fetsund, 2026-12-27).</param>
+        /// <param name="line">a path or bed: only the pieces within <paramref name="pad"/> m of the box of one of its stretches.</param>
         static Paths64 DrivableUnder(double2 lo, double2 hi, System.Func<double2, Point64> p64, IReadOnlyList<double2> line = null, double pad = 0)
         {
             var q = new Paths64(); underSegs.Clear();
@@ -589,21 +583,7 @@ namespace Rally.Roads
                     }
                     if (underSegs.Count == 0) continue;
                 }
-                for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
-                {
-                    double2 a = jp.TriP[jp.Tri[t]], b = jp.TriP[jp.Tri[t + 1]], c = jp.TriP[jp.Tri[t + 2]];
-                    double2 tlo = math.min(a, math.min(b, c)), thi = math.max(a, math.max(b, c));
-                    if (thi.x < lo.x || tlo.x > hi.x || thi.y < lo.y || tlo.y > hi.y) continue;
-                    if (line != null)
-                    {
-                        bool near = false;
-                        foreach (var (sl, sh) in underSegs) if (!(thi.x < sl.x || tlo.x > sh.x || thi.y < sl.y || tlo.y > sh.y)) { near = true; break; }
-                        if (!near) continue;
-                    }
-                    double cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-                    if (math.abs(cross) < 1e-9) continue;
-                    q.Add(cross > 0 ? new Path64(3) { p64(a), p64(b), p64(c) } : new Path64(3) { p64(a), p64(c), p64(b) });
-                }
+                foreach (var ring in jp.Outline()) { var path = new Path64(ring.Length); foreach (var c in ring) path.Add(p64(c)); q.Add(path); }
             }
             return q;
         }

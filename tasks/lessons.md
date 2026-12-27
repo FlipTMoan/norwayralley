@@ -2263,6 +2263,12 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - Stopped my own http.server with `pkill -f "http.server 4321"` (it hit only mine, but the rule is never `pkill -f`).
   Rule: note the PID when starting a helper (`echo $!`) and `kill <pid>`.
 
+## 2026-12-21 — the data scripts' default folder is not the live bundle
+`~/rally-bake/data` (the default of bake_wildlife.py, bake_global.py and publish_data.sh) holds the 2026-12-12 bundle; the live
+one (2026-12-18 + building types 2026-12-20) was published from `~/rally-bake/work/types-norge/data`. An agent's publish recipe
+("bake into ~/rally-bake/data, then publish_data.sh") would have rolled the live map back a week. Rule: before a data publish,
+md5 the live `data/manifest.bin` against the folder, work on a copy of the matching folder, pass it explicitly.
+
 ## 2026-12-21 — slow start: a baseline of other code, and a wait loop that waited on itself
 - Measured the "before" on the live build (dbd8810) while the change sat on tonight's release candidate (rel3: ships, planes,
   birds, traffic): its free start never waited for roads, both rel3 builds did, so the first comparison flattered nothing and
@@ -2715,3 +2721,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Mistake pattern:** `internal` members of Rally.World were read from Rally.Gameplay. The check outside Unity compiles all of Runtime as one assembly and said 0 errors; Unity's test run stopped at once, and
   the build script went on to a build that could not work.
 - **Rule:** nothing `internal` is used across the folders of two asmdefs; after a new class, look which assembly its callers are in.
+
+## 2026-12-27 — The web heap keeps every peak
+- **Mistake pattern:** memory was judged by what the game holds. The web player's managed heap never shrinks, so it is as large as the worst second since the start: one array of megabytes that
+  did not fit a hole, or lists that double, set the page's size for good (300 MB in use lay in 563-811).
+- **Rule:** no growing array or list of megabytes in streaming code: blocks (`Core/ChunkList`, `RibbonMesh.VertexBuffer`), count first and allocate once, or read straight from the source without
+  an object per point. Look with `&memlog=gc`: it names the section that makes the heap grow.
+- **Rule:** a value that must reach the shader is read back from the finished mesh in a test (road-sand's edge value rode on the normals' length and RecalculateNormals wiped it; its pictures
+  looked right for another reason).
+- **Rule:** an "it frees X" fix is measured (the start files' fix of 26 Dec gave back a copy, not the original).

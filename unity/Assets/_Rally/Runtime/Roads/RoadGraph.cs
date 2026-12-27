@@ -91,6 +91,34 @@ namespace Rally.Roads
             }
             l = lo; h = hi;
         }
+        double2[][] outline;
+        /// <summary>Its outline, counter-clockwise, and its holes, clockwise: the triangles' edges no other triangle shares. Kept until <see cref="DropOutline"/>. (A path was cut at every triangle
+        /// of a piece: 12 s in one step on a tile at Fetsund, 2026-12-27.)</summary>
+        public double2[][] Outline()
+        {
+            if (outline != null) return outline;
+            var open = new HashSet<long>(LongKeys.Comparer);
+            void Edge(int a, int b) { if (!open.Remove(((long)b << 32) | (uint)a)) open.Add(((long)a << 32) | (uint)b); }
+            for (int t = 0; t + 2 < Tri.Length; t += 3)
+            {
+                int a = Tri[t], b = Tri[t + 1], c = Tri[t + 2]; double2 pa = TriP[a], u = TriP[b] - pa, v = TriP[c] - pa; double cross = u.x * v.y - u.y * v.x;
+                if (math.abs(cross) < 1e-9) continue;
+                if (cross < 0) (b, c) = (c, b);
+                Edge(a, b); Edge(b, c); Edge(c, a);
+            }
+            var next = new Dictionary<int, List<int>>();
+            foreach (long e in open) { int a = (int)(e >> 32); if (!next.TryGetValue(a, out var l)) next[a] = l = new List<int>(1); l.Add((int)(e & 0xffffffff)); }
+            var rings = new List<double2[]>(); var ring = new List<double2>();
+            foreach (int first in new List<int>(next.Keys))
+                while (next[first].Count > 0)
+                {
+                    ring.Clear(); int at = first;
+                    do { ring.Add(TriP[at]); if (!next.TryGetValue(at, out var l) || l.Count == 0) break; int to = l[l.Count - 1]; l.RemoveAt(l.Count - 1); at = to; } while (at != first);
+                    if (ring.Count >= 3) rings.Add(ring.ToArray());
+                }
+            return outline = rings.ToArray();
+        }
+        public void DropOutline() => outline = null;
         public double2[][] KerbP; public float[][] KerbY;
     }
 
