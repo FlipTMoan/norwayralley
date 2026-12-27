@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Checks the 50 sights of CHOOSE ROUTE (unity/Assets/WebGLTemplates/Rally/sights.json, written by hand: the one place they are kept),
+Checks the sights of CHOOSE ROUTE (unity/Assets/WebGLTemplates/Rally/sights.json, written by hand: the one place they are kept),
 and with --birds the 25 bird sites (birdsites.json beside it: best and quiet months and birds to look for in place of look).
 
 One object a sight: id (never changed: the stamps on players' devices are kept by it), name, region, text (what one sees), look (true once

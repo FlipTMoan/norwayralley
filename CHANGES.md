@@ -25,6 +25,25 @@ Not published yet.
 - They were half as tall again as they should be: the map's height is the blade tip's, the game took it for the hub's. A 150 m turbine now reaches 150 m, not 232. The four without a height are small ones.
 - `World/Sights/WindParks.cs`, a table of 1,430 turbines (`bake/bake_wind.py`, OSM, 17 kB); at most 300 drawn (120 on phones), 36 corners each. `SightTests`.
 
+## 2026-12-27 — Unity: Espa Bolleland, buns and all
+
+Not published yet.
+
+- Owner: "The famous [Espa] boller gas station and bun sales must be included. Look for images to get signs and color right". The St1 station at Espa by the E6 looks like itself: white shop with a red strip along the
+  roof, BOLLELAND in fat red letters on yellow, the big board on the north wall, "24t" on the pump roof, yellow pumps, posters and bins, windows full of buns and a stand with trays of them. The signs are lit at night.
+- **Stop by the shop** for two seconds and you have bought a bun: "ESPA BOLLER: BUN NO. 3". The count is kept on this device. No time is added. One bun a visit.
+- **SIGHTS** in CHOOSE ROUTE has it (DRIVE THERE starts on the E6, 2 km south). The tabs now count their lists: 51 SIGHTS.
+- From pictures (visitnorway.com, looked at 2026-12-27, not kept): the front and the 24t sign. Worked out from the ground's shape: the board's wall. Not known: where the price pylon stands. Tests: `EspaTests`.
+
+## 2026-12-27 — Unity: petrol stations in their chain's colours, with their name on the shop
+
+Not published yet.
+
+- The pump roofs that are on the map were plain grey; only the ones the game makes itself had a coloured edge. Now 845 of Norway's 2,286 stations have the edge in their chain's colours on the real
+  roof. A bus shelter, a car wash or a roof more than 30 m from the station gets nothing.
+- A station's shop has the station's name on its wall when no shop is mapped in it: up to 1,069 more signs. The shop is the building the station stands in on the map, or the nearest one within 45 m
+  that the building register calls a petrol station. Tests: `ShopTests`.
+
 ## 2026-12-27 — Unity: much less memory on phones
 
 **Published 2026-12-27**: the game (release `unity-web`, build c13e9f60) and the map data (release `data-bundle`, folder surfaces-data: the surface of small country roads, 0.5 MB more), live 13:36 UTC, with

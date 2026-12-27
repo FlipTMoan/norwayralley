@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Rally.Tests.Gameplay
 {
-    /// <summary>The National Tourist Routes and the 50 sights of CHOOSE ROUTE, as committed (owner 2026-12-24): bake/make_tourist_routes.py, sights.json.</summary>
+    /// <summary>The National Tourist Routes and the sights of CHOOSE ROUTE, as committed (owner 2026-12-24): bake/make_tourist_routes.py, sights.json.</summary>
     public class TouristStagesTests
     {
         static string Template(string file) => File.ReadAllText(Path.Combine(Application.dataPath, "WebGLTemplates/Rally", file));
@@ -63,11 +63,11 @@ namespace Rally.Tests.Gameplay
         }
 
         [Test]
-        public void TheFiftySightsStartOneToThreeKilometresBeforeAndOutOfSight()
+        public void TheSightsStartOneToThreeKilometresBeforeAndOutOfSight()
         {
             var ids = new HashSet<string>();
             var sights = (List<object>)Json.Parse(Template("sights.json"));
-            Assert.AreEqual(50, sights.Count);
+            Assert.AreEqual(51, sights.Count, "the 50 of 2026-12-24 and Espa Bolleland");
             foreach (Dictionary<string, object> s in sights)
             {
                 string id = s.Str("id");
