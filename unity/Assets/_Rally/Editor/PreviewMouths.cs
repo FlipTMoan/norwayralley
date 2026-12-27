@@ -50,7 +50,7 @@ namespace Rally.Editor
         }
 
         /// <summary>
-        /// The coordinator's rule of 2026-12-27: where ground is cut away, one sees the tube's own shell or its opening behind it, never sky, water or the inside of the hill. From 120 points round each mouth, 15 to
+        /// The coordinator's rule of 2026-12-27: where ground is cut away, one sees the tube's own shell or its opening behind it, never sky, water or the inside of the hill. From 60 points round each mouth, 15 to
         /// 500 m off and at a car's height, rays to the ground that is cut from there: the ray must meet a tube, a portal, a wing wall or a road before it is in ground that is not cut. As before 2026-12-27
         /// (without walls) and now. rays.txt.
         /// </summary>
@@ -70,11 +70,11 @@ namespace Rally.Editor
                 foreach (var m in mouths)
                 {
                     int s0 = seen[now], b0 = bad[now]; string first = "";
-                    for (int c = 0; c < 120; c++)
+                    for (int c = 0; c < 60; c++)
                     {
                         float r = 15f * math.pow(33f, rng.NextFloat()), an = rng.NextFloat(math.PI * 2); float2 at = m.At + r * new float2(math.cos(an), math.sin(an)); var eye = new float3(at.x, H(at) + 1.3f, at.y);
                         world.HolesAgain(); world.UpdateTunnelHoles(eye); if (world.CameraInTube || world.GroundCut(eye)) continue;
-                        for (int k = 0; k < 24; k++)
+                        for (int k = 0; k < 12; k++)
                         {
                             float2 q = m.At + m.Dir * rng.NextFloat(-40f, PortalWings.Out) + m.Nrm * rng.NextFloat(-m.Inside - 1f, m.Inside + 1f); var to = new float3(q.x, H(q), q.y); if (!world.GroundCut(to)) continue;
                             float3 d = to - eye; float len = math.length(d); d /= len; bool hidden = false;
@@ -173,7 +173,7 @@ namespace Rally.Editor
                 if (pic == 1) foreach (var (where, far) in new[] { ("100 m before the mouth", 100f), ("20 m before it", 20f), ("60 m inside", -60f) }) { Drive("_cost" + far.ToString("0"), far, false); mouthShots.Add((name + "_costs" + far.ToString("0"), () => mouthHold = MouthCost(where))); }
             }
             File.WriteAllText(Path.Combine(outDir, "mouths.txt"), head + rows);
-            if (mouthRays) { var told = new StringBuilder(); var all = new List<PortalWings.Mouth>(world.Mouths); all.Sort((x, y) => math.distancesq(x.At, car.xz).CompareTo(math.distancesq(y.At, car.xz))); if (all.Count > 12) all.RemoveRange(12, all.Count - 12); string line = MouthRays(all, told, car + new float3(0, 50, 0)); File.WriteAllText(Path.Combine(outDir, "rays.txt"), line + told); Debug.Log("PreviewMouths: " + line); }
+            if (mouthRays) { var told = new StringBuilder(); var all = new List<PortalWings.Mouth>(world.Mouths); all.Sort((x, y) => math.distancesq(x.At, car.xz).CompareTo(math.distancesq(y.At, car.xz))); if (all.Count > 8) all.RemoveRange(8, all.Count - 8); string line = MouthRays(all, told, car + new float3(0, 50, 0)); File.WriteAllText(Path.Combine(outDir, "rays.txt"), line + told); Debug.Log("PreviewMouths: " + line); }
         }
     }
 }

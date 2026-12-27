@@ -475,6 +475,14 @@ namespace Rally.World
             return top;
         }
 
+        /// <summary>
+        /// Is the tunnel of a coarse tile on screen (null: all)? No ground is cut for one that is not: a tile's roads and tubes come after its ground, on a phone the far ones not at all, and until
+        /// 2026-12-27 the holes for them were there from the first moment: blue patches of sky in the Ekeberg hillside, 200 to 400 m from the road (owner's phone, Ring 1).
+        /// </summary>
+        public Func<TileKey, bool> TubeDrawn;
+        /// <summary>The tile that draws a piece holds its middle (Roads.RibbonMesh.Owns).</summary>
+        bool NotDrawn(TunnelPiece p) { var m = (p.A + p.B) / 2; return !TubeDrawn(TileKey.At(TileKind.Coarse, new Utm33(m.x, m.y))); }
+
         /// <summary>From this far (m) before a portal a driver looks into the tube.</summary>
         const float LooksInFrom = 250f;
         bool wholeTubes;
@@ -518,13 +526,14 @@ namespace Rally.World
             if (inTube != camInTube) { camInTube = inTube; tunnelHoleSegs = -1; }
             if (segCount == tunnelHoleSegs && math.distancesq(camera, tunnelHoleCam) < 400f && now - tunnelHoleTime < 0.5f) return;
             tunnelHoleSegs = segCount; tunnelHoleCam = camera; tunnelHoleTime = now;
-            Dry.Update(Roads, camera, BaseHeightAt);   // no water in the tubes (Rally/Water)
+            Dry.Update(Roads, camera, BaseHeightAt, TubeDrawn != null && WholeTubes ? NotDrawn : (Predicate<TunnelPiece>)null);   // no water in the tubes (Rally/Water)
             tunnelHoles.Clear(); mouths.Clear();
             if (segCount > 0)
             {
                 tunnelPieces.Clear();
                 var cam = FloatingOrigin.ToUtm(camera);
                 Roads.TunnelSegmentsNear(cam, TunnelHoleRadius, tunnelPieces);
+                if (TubeDrawn != null && WholeTubes) tunnelPieces.RemoveAll(NotDrawn);
                 tunnelPortals.Clear();
                 foreach (var piece in tunnelPieces) { if (piece.PortalA) tunnelPortals.Add(piece.A); if (piece.PortalB) tunnelPortals.Add(piece.B); }
                 bool looksIn = camInTube || WholeTubes && LooksIn(camera, tunnelPieces);

@@ -328,6 +328,9 @@ namespace Rally.Tests.World
                             else { walls++; Assert.GreaterOrEqual(top, math.min(g, road + m.Top) - 0.01f, "as high as the ground it stands in"); }
                         }
                     }
+                // A tube that is not on screen (its tile's roads come later, or not at all on a phone): no hole for it, or one sees through the hill.
+                Assert.Greater(world.TunnelHoleCount, 0); world.TubeDrawn = _ => false; world.HolesAgain(); world.UpdateTunnelHoles(new float3((float)RoadE, 60f, 1000f));
+                Assert.AreEqual(0, world.TunnelHoleCount); Assert.AreEqual(0, world.Mouths.Count); world.TubeDrawn = _ => true; world.HolesAgain(); world.UpdateTunnelHoles(new float3((float)RoadE, 60f, 1000f)); Assert.AreEqual(2, world.Mouths.Count);
                 Assert.Greater(walls, 3, "ground is cut here (else this shows nothing)"); Assert.Greater(none, 3, "and further out there is none");
             }
             finally { world.Dispose(); }

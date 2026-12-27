@@ -369,6 +369,7 @@ namespace Rally.Gameplay
             FrameProbe.Stop(".cw.tileworld", tc); tc = FrameProbe.Start();
             roads = new RoadGraph { Shown = k => roadsShown.Contains(k) };
             world.Roads = roads;
+            world.TubeDrawn = k => tunnelObjects.TryGetValue(k, out var tube) && tube.go.activeSelf;
             world.PathsOf = PathLinesOf;
             CreateTrains();   // GameController.Trains.cs: before any tile's roads are drawn
             if (Style != null)
