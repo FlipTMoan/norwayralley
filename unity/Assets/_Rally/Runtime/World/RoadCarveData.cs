@@ -40,13 +40,15 @@ namespace Rally.World
         public const uint DeckOnly = 1, TunnelOnly = 2, Layer = DeckOnly | TunnelOnly;
         /// <summary>A junction's or car park's kerb line: it is carved flat <see cref="HalfWidth"/> to either side where nothing is nearer, but keeps the ground down (<see cref="Keeps"/>) only <see cref="KerbKeep"/> m from it.</summary>
         public const uint Kerb = 256;
+        /// <summary>A path's line (a pavement, a cycle way, a railway bed): its band is its own width and the apron.</summary>
+        public const uint Path = 512;
         /// <summary>A kerb line's shoulder and the apron past it (m).</summary>
         public const float KerbKeep = 3.5f;
         /// <summary>
         /// How far from its line a road on the ground keeps the ground down to its own height, whichever line is nearer (owner 2026-12-27, "part of a sloping hill w grass or rock that goes into the road"): its flat band. The nearest line
         /// alone gave a slip road's lane to the higher road or junction it had just left (59.90262, 10.75935: 2.4 m of ground on it). 0: a deck, a tube, a pad, a stream.
         /// </summary>
-        public float Keeps => (Flags & (Layer | RoadBody.Stream)) != 0 ? 0f : (Flags & RoadBody.Body) != 0 ? HalfWidth : (Flags & Kerb) != 0 ? KerbKeep : 0f;
+        public float Keeps => (Flags & (Layer | RoadBody.Stream)) != 0 ? 0f : (Flags & (RoadBody.Body | Path)) != 0 ? HalfWidth : (Flags & Kerb) != 0 ? KerbKeep : 0f;
         /// <summary>… and only beside it, this far (m) past its ends: an end's round cap reached into the hill over a portal and off a bridge's abutment.</summary>
         public const float KeepPast = 0.5f;
         /// <summary>A tunnel footprint is masked where the natural ground is less than this above its road (portals, thin cover).</summary>

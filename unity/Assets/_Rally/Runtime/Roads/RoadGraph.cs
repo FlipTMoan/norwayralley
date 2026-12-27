@@ -1932,8 +1932,8 @@ namespace Rally.Roads
                         if (!pt.KerbIn(bx, bz)) continue; int ci = Array.BinarySearch(pt.KerbCells, key); if (ci < 0) continue;
                         for (int e = pt.KerbStart[ci]; e < pt.KerbStart[ci + 1]; e++)
                         {
-                            var jp = pt.Patches[pt.KerbPatch[e]]; if (jp.KerbFlat > 0) continue; int c = pt.KerbChain[e], k = pt.KerbK[e];
-                            Ask(jp.KerbP[c][k], jp.KerbP[c][k + 1], KerbTerrace(jp.KerbY[c][k]), KerbTerrace(jp.KerbY[c][k + 1]), 0, 0, CarveSegment.KerbKeep, 0);
+                            var jp = pt.Patches[pt.KerbPatch[e]]; int c = pt.KerbChain[e], k = pt.KerbK[e];
+                            Ask(jp.KerbP[c][k], jp.KerbP[c][k + 1], KerbTerrace(jp.KerbY[c][k]), KerbTerrace(jp.KerbY[c][k + 1]), 0, 0, jp.KerbFlat > 0 ? jp.KerbFlat : CarveSegment.KerbKeep, 0);
                         }
                     }
                 }
@@ -2095,7 +2095,7 @@ namespace Rally.Roads
                                 {
                                     A = (float2)(a - new double2(origin.E, origin.N)), B = (float2)(b - new double2(origin.E, origin.N)),
                                     Ha = KerbTerrace(jp.KerbY[c][k]), Hb = KerbTerrace(jp.KerbY[c][k + 1]),
-                                    HalfWidth = jp.KerbFlat > 0 ? jp.KerbFlat : RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder, Flags = jp.KerbFlat > 0 ? 0 : CarveSegment.Kerb,
+                                    HalfWidth = jp.KerbFlat > 0 ? jp.KerbFlat : RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder, Flags = jp.KerbFlat > 0 ? CarveSegment.Path : CarveSegment.Kerb,
                                 });
                             }
                         }

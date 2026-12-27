@@ -63,6 +63,7 @@ float _CellM;
 #define DECK_THICKNESS 0.9    // RoadConstants.DeckThickness
 #define FEATHER 1.5           // RoadConstants.Feather
 #define KERB_FLAG 256u        // CarveSegment.Kerb
+#define PATH_FLAG 512u        // CarveSegment.Path
 #define KERB_KEEP 3.5         // CarveSegment.KerbKeep
 #define KEEP_PAST 0.5         // CarveSegment.KeepPast
 
@@ -115,7 +116,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
             if (d < layD) { layD = d; layY = roadY; layFlat = seg.halfWidth; layFlags = seg.flags; layNew = true; }
             continue;
         }
-        float len = sqrt(len2), keeps = (seg.flags & BODY_FLAG) != 0u ? seg.halfWidth : (seg.flags & KERB_FLAG) != 0u ? KERB_KEEP : 0.0;
+        float len = sqrt(len2), keeps = (seg.flags & (BODY_FLAG | PATH_FLAG)) != 0u ? seg.halfWidth : (seg.flags & KERB_FLAG) != 0u ? KERB_KEEP : 0.0;
         if (d >= bestD && d > keeps) continue;
         // Banked bend (RoadProfile.BankedY / RoadConstants.BankHeight): the signed offset to the left of a->b, held at crossHalf.
         float u = 0.0;                                         // RoadProfile.Lateral
