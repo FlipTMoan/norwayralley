@@ -1,0 +1,17 @@
+<!-- The game's own code is kept whole when the web build leaves out library code nothing calls (Editor/BuildWeb.cs, managed stripping):
+     JsonUtility and the memlog census read fields by reflection. -->
+<linker>
+  <assembly fullname="Rally.Core" preserve="all" />
+  <assembly fullname="Rally.Geo" preserve="all" />
+  <assembly fullname="Rally.Roads" preserve="all" />
+  <assembly fullname="Rally.World" preserve="all" />
+  <assembly fullname="Rally.Track" preserve="all" />
+  <assembly fullname="Rally.Traffic" preserve="all" />
+  <assembly fullname="Rally.Vehicle" preserve="all" />
+  <assembly fullname="Rally.Actors" preserve="all" />
+  <assembly fullname="Rally.Opponents" preserve="all" />
+  <assembly fullname="Rally.Net" preserve="all" />
+  <assembly fullname="Rally.UI" preserve="all" />
+  <assembly fullname="Rally.Presentation" preserve="all" />
+  <assembly fullname="Rally.Gameplay" preserve="all" />
+</linker>

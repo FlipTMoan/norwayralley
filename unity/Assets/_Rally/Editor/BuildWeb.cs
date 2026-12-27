@@ -158,6 +158,7 @@ namespace Rally.Editor
             // One shared body for the generic methods instead of one per type: a smaller program, which the browser keeps three ways (the file, its own
             // copy, the machine code; tasks/plan_20261227_phone_memory.md).
             PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, Il2CppCodeGeneration.OptimizeSize);
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL, ManagedStrippingLevel.Medium);   // library code nothing calls stays out (Assets/_Rally/link.xml keeps the game's own)
             PlayerSettings.runInBackground = true;
             AssetDatabase.SaveAssets();
         }
