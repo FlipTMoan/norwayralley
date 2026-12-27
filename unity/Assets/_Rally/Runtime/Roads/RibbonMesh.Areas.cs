@@ -68,7 +68,7 @@ namespace Rally.Roads
         public static int LastLineParts;
         public static double LastAreaMs, LastAreaMaxMs, LastLineMs, LastLineMaxMs;
         /// <summary>Diagnostics: vertices the last build wrote for its areas and for its paths / beds.</summary>
-        public static int LastAreaVerts, LastLineVerts;
+        public static int LastAreaVerts, LastLineVerts, LastRunVerts, LastJunctionVerts, LastUnionVerts;
         /// <summary>Paths and beds are written per square of a tile, LineSquares × LineSquares (512 m in a coarse tile).</summary>
         public const int LineSquares = 4;
 

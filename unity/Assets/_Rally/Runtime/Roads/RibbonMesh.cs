@@ -478,7 +478,7 @@ namespace Rally.Roads
             LastJunctionSurfaces = new List<JunctionPatch>();
             var verts = scratchVerts; int nv = 0;
             IndexBuffer tarmac = scratchTarmac, gravel = scratchGravel;
-            tarmac.N = gravel.N = 0;
+            tarmac.N = gravel.N = 0; LastStations = LastStationsKept = 0;
             List<Station> stations = scratchStations, extra = scratchExtra;
             // Per run, by row: the offset from the centre, its sign, the skirt's extra reach and drop, the surface lift, u.
             float[] rowOff = new float[Rows], rowSign = new float[Rows], rowOut = new float[Rows], rowDrop = new float[Rows], rowLift = new float[Rows], rowU = new float[Rows];
@@ -511,7 +511,8 @@ namespace Rally.Roads
                     System.Array.Resize(ref verts, More(verts.Length, nv + stations.Count * Rows * 2));
                     scratchVerts = verts;
                 }
-                int seg = 0, prevCode = -1, prevOut = -1;
+                int seg = 0, prevCode = -1, runAt = nv;
+                tN = 0;
                 wNear = 0;
                 SortMouths(st);
                 lastSignNeg = lastSignPos = -1;   // before the first mouth d < 0
@@ -544,24 +545,18 @@ namespace Rally.Roads
                     int outBase = nv;
                     WriteStation(st, q, code, half, along, i, rowOff, rowSign, rowOut, rowDrop, rowLift, rowU, origin, verts, ref nv);
                     if (i == 0 || code == prevCode) inBase = outBase;
+                    int quad = -1;
                     if (i > 0)
                     {
                         var p = stations[i - 1];
-                        if (IsDrawn(st.Drawn, (p.S + q.S) * 0.5f) && Owns(own, (p.P + q.P) * 0.5))
-                        {
-                            uint a = (uint)prevOut, b = (uint)inBase;
-                            int gap = GapSides(st, (p.S + q.S) * 0.5f);
-                            for (uint k = 0; k < Rows - 1; k++)
-                            {
-                                if ((gap & 1) != 0 && k <= 1 || (gap & 2) != 0 && k >= 3) continue;   // a side road's surface is there
-                                idx.Quad(a + k, b + k);
-                            }
-                        }
+                        if (IsDrawn(st.Drawn, (p.S + q.S) * 0.5f) && Owns(own, (p.P + q.P) * 0.5)) quad = GapSides(st, (p.S + q.S) * 0.5f);
                     }
-                    prevOut = outBase; prevCode = code;
+                    ThinAdd(inBase, outBase, quad);
+                    prevCode = code;
                 }
+                ThinRun(verts, runAt, ref nv, idx);
             }
-            wStrips = null;
+            wStrips = null; int nvRuns = nv;
             EmitGaps(bp.Gaps, bp.Unions, own, origin, ref verts, ref nv, tarmac, gravel);
             // The junction polygons and merged surfaces node by node, a frame apart when a step is full.
             for (int k = 0; k < plans.Count; k++)
@@ -569,6 +564,7 @@ namespace Rally.Roads
                 EmitJunction(plans[k], strips, own, origin, ref verts, ref nv, tarmac, gravel);
                 if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
             }
+            int nvJunctions = nv;
             var flat = new List<(int a, int b)>();
             if (bp.Unions != null)
                 foreach (var u in bp.Unions)
@@ -579,6 +575,7 @@ namespace Rally.Roads
                     if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
                 }
             // Car parks and pedestrian squares (RibbonMesh.Areas), one by one: written into the scratch, emitted, the scratch given back.
+            LastRunVerts = nvRuns; LastJunctionVerts = nvJunctions - nvRuns; LastUnionVerts = nv - nvJunctions;
             LastAreas = LastAreasSkipped = 0; LastAreaMs = LastAreaMaxMs = LastLineMs = LastLineMaxMs = 0; LastAreaVerts = LastLineVerts = 0;
             latticeGround.Clear(); latticeMean.Clear(); stripBoxes.Clear();
             var areaWatch = new System.Diagnostics.Stopwatch();

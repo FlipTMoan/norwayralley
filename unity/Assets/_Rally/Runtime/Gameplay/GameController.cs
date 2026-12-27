@@ -1151,7 +1151,7 @@ namespace Rally.Gameplay
             FrameProbe.Stop(".rb.junctions", tp);
             if (areas != null && areas.Count > 0 || lineAreas != null && lineAreas.Count > 0)
                 RallyLog.Info($"overlay: {key} areas: {RibbonMesh.LastAreas} car parks and squares drawn, {RibbonMesh.LastAreasSkipped} left out (too big or reaching past the tile's roads), {areasDropped} over the dense-tile budget; {RibbonMesh.LastLineParts} path / railway-bed polygons from {lineAreas?.Count ?? 0} lines ({lineMetres / 1000:0.0} km{(lineAreas == null && lineMetres > 0 ? ", too many: left out" : "")}); "
-                    + FormattableString.Invariant($"areas {RibbonMesh.LastAreaMs:0} ms (longest {RibbonMesh.LastAreaMaxMs:0.0}), paths and beds {RibbonMesh.LastLineMs:0} ms (longest {RibbonMesh.LastLineMaxMs:0.0}); vertices {RibbonMesh.LastAreaVerts} + {RibbonMesh.LastLineVerts}"));
+                    + FormattableString.Invariant($"areas {RibbonMesh.LastAreaMs:0} ms (longest {RibbonMesh.LastAreaMaxMs:0.0}), paths and beds {RibbonMesh.LastLineMs:0} ms (longest {RibbonMesh.LastLineMaxMs:0.0}); stations {RibbonMesh.LastStationsKept} of {RibbonMesh.LastStations}, vertices runs {RibbonMesh.LastRunVerts} junctions {RibbonMesh.LastJunctionVerts} merged {RibbonMesh.LastUnionVerts}; vertices {RibbonMesh.LastAreaVerts} + {RibbonMesh.LastLineVerts}"));
             // The rails and the kerbs before the swap, in steps: the old ribbon stays until everything of the new one is made.
             Mesh rails = null, kerbs = null;
             if (mesh != null)
