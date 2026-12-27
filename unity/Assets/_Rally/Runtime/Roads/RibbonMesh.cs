@@ -537,7 +537,8 @@ namespace Rally.Roads
                         wDeep = math.saturate((run > 1e-3f ? math.lerp(smp[seg].Depth, smp[on].Depth, math.saturate((q.S - smp[seg].S) / run)) : smp[seg].Depth) / 5f);
                     }
                     bool shortSight = smp[seg].ShortSight || smp[math.min(seg + 1, smp.Count - 1)].ShortSight;
-                    int code = RoadMarkings.RibbonCode(RoadMarkings.Centre(kmh, shortSight, oneway), wide) | st.Line.Style;
+                    bool onDeck = line.Paved && smp[seg].Bridge && smp[math.min(seg + 1, smp.Count - 1)].Bridge;
+                    int code = RoadMarkings.RibbonCode(RoadMarkings.Centre(kmh, shortSight, oneway), wide) | st.Line.Style | (onDeck ? RoadMarkings.DeckBit : 0);
                     // Where the line changes the station is written twice, so each quad has one code (Rally/Road interpolates UV1).
                     int inBase = nv;
                     if (i > 0 && code != prevCode) WriteStation(st, q, prevCode, half, along, i, rowOff, rowSign, rowOut, rowDrop, rowLift, rowU, origin, verts, ref nv);
