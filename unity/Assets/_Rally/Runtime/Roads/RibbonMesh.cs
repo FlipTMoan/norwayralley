@@ -842,7 +842,7 @@ namespace Rally.Roads
         /// <summary>The natural ground (NaN: unknown) while a run is written, else null.</summary>
         static System.Func<Utm33, float> wGround;
         /// <summary>The skirt goes this far under the natural ground (m; the coarse ground is carved some 0.4 m lower), at most so far under the edge.</summary>
-        const float SkirtUnder = 1f, SkirtMost = 4f;
+        const float SkirtUnder = 1f, SkirtMost = 4f, SkirtLevel = 0.45f;
         /// <summary>A junction piece's, car park's or path's skirt follows the ground only so far down (m): higher up it is on a bridge.</summary>
         const float PolySkirtMost = 2f;
 
@@ -851,7 +851,10 @@ namespace Rally.Roads
         {
             float g = wGround(new Utm33(origin.E + foot.x, origin.N + foot.z));
             if (float.IsNaN(g)) return;
-            float depth = edge.y - foot.y, need = edge.y - g + SkirtUnder;
+            // On level ground the edge lies 28 cm over it (RoadLift, RoadRibbonLift) and the skirt reaches it as it is: nothing moves, so a straight stretch stays thin (RibbonMesh.Thin).
+            float depth = edge.y - foot.y, fall = edge.y - g;
+            if (fall < SkirtLevel) return;
+            float need = fall + 0.1f + (SkirtUnder - 0.1f) * math.saturate((fall - SkirtLevel) * 2f);
             if (need <= depth) return;
             // Down at about the skirt's own slope, a metre further out at most: a bank of gravel, not a wall.
             var o = foot.xz - edge.xz; float l = math.length(o);
