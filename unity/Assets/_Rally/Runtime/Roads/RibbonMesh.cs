@@ -512,7 +512,7 @@ namespace Rally.Roads
                 Stations(st, stations, extra);
                 Folds(stations);
                 verts.Room(nv + stations.Count * Rows * 2);
-                int seg = 0, prevCode = -1, runAt = nv;
+                int seg = 0, prevCode = -1, runAt = nv, nextQuad = -1;
                 tN = 0;
                 wGround = CloseEnds ? bp.Ground : null;
                 quadsAt.Clear(); rowsAt.Clear();
@@ -544,17 +544,24 @@ namespace Rally.Roads
                     bool onDeck = line.Paved && smp[seg].Bridge && smp[math.min(seg + 1, smp.Count - 1)].Bridge;
                     int code = RoadMarkings.RibbonCode(RoadMarkings.Centre(kmh, shortSight, oneway), wide) | st.Line.Style | (onDeck ? RoadMarkings.DeckBit : 0);
                     // Where the line changes the station is written twice, so each quad has one code (Rally/Road interpolates UV1).
-                    int inBase = nv;
+                    int inBase = nv, quad = nextQuad;
+                    nextQuad = -1;
+                    if (i + 1 < stations.Count)
+                    {
+                        var p = stations[i + 1];
+                        if (IsDrawn(st.Drawn, (p.S + q.S) * 0.5f) && Owns(own, (p.P + q.P) * 0.5)) nextQuad = GapSides(st, (p.S + q.S) * 0.5f);
+                    }
+                    if (quad < 0 && nextQuad < 0)
+                    {
+                        // No quad on either side: another tile's part of the run, or inside a junction (half of a town tile's stations). Only the mouths go on.
+                        MouthsAt(st, q.S, out _, out _);
+                        ThinAdd(-1, -1, -1); prevCode = code; quadsAt.Add(false); rowsAt.Add(-1);
+                        continue;
+                    }
                     if (i > 0 && code != prevCode) WriteStation(st, q, prevCode, half, along, i, rowOff, rowSign, rowOut, rowDrop, rowLift, rowU, origin, verts, ref nv);
                     int outBase = nv;
                     WriteStation(st, q, code, half, along, i, rowOff, rowSign, rowOut, rowDrop, rowLift, rowU, origin, verts, ref nv);
                     if (i == 0 || code == prevCode) inBase = outBase;
-                    int quad = -1;
-                    if (i > 0)
-                    {
-                        var p = stations[i - 1];
-                        if (IsDrawn(st.Drawn, (p.S + q.S) * 0.5f) && Owns(own, (p.P + q.P) * 0.5)) quad = GapSides(st, (p.S + q.S) * 0.5f);
-                    }
                     ThinAdd(inBase, outBase, quad);
                     prevCode = code;
                     quadsAt.Add(quad >= 0); rowsAt.Add(-1);
@@ -745,21 +752,27 @@ namespace Rally.Roads
             }
         }
 
-        /// <summary>One station's six vertices with marking <paramref name="code"/> (UV1.x = half + 16 × code, <see cref="RoadMarkings.RibbonCode"/>).</summary>
-        static void WriteStation(Strip st, Station q, int code, float half, float along, int i, float[] rowOff, float[] rowSign, float[] rowOut, float[] rowDrop, float[] rowLift, float[] rowU,
-            Utm33 origin, VertexBuffer verts, ref int nv)
+        /// <summary>The mouths' values at a station (UV2), the stations asked in order.</summary>
+        static void MouthsAt(Strip st, float s, out float mouthNeg, out float mouthPos)
         {
-            float mouthNeg = NoMouth, mouthPos = NoMouth;
+            mouthNeg = NoMouth; mouthPos = NoMouth;
             if (st.Mouths != null)
             {
                 // The nearest mouth on each side by centre (stations come in S order: the per-side lists, sorted by centre, are walked).
                 // The mode rides on UV2 in steps of MouthModeStep (Rally/Road: m − step × round(m / step)); |d / h| is kept under 60. Past a
                 // mouth (|d / h| > 1.05) a far value with the sign of the last one written on that side.
-                mouthNeg = NearestMouth(mouthsNeg, ref mNegAt, q.S, lastSignNeg);
-                mouthPos = NearestMouth(mouthsPos, ref mPosAt, q.S, lastSignPos);
+                mouthNeg = NearestMouth(mouthsNeg, ref mNegAt, s, lastSignNeg);
+                mouthPos = NearestMouth(mouthsPos, ref mPosAt, s, lastSignPos);
             }
             if (mouthNeg != NoMouth) lastSignNeg = MouthOffset(mouthNeg) < 0 ? -1 : 1;
             if (mouthPos != NoMouth) lastSignPos = MouthOffset(mouthPos) < 0 ? -1 : 1;
+        }
+
+        /// <summary>One station's six vertices with marking <paramref name="code"/> (UV1.x = half + 16 × code, <see cref="RoadMarkings.RibbonCode"/>).</summary>
+        static void WriteStation(Strip st, Station q, int code, float half, float along, int i, float[] rowOff, float[] rowSign, float[] rowOut, float[] rowDrop, float[] rowLift, float[] rowU,
+            Utm33 origin, VertexBuffer verts, ref int nv)
+        {
+            MouthsAt(st, q.S, out float mouthNeg, out float mouthPos);
             var uv1 = new float2(half + 16 * code, q.Inside); var uv2 = new float2(mouthNeg, mouthPos);
             float v = q.S * along / 4f;
             bool clamp = q.RowP == null && !NearGap(st, q.S);

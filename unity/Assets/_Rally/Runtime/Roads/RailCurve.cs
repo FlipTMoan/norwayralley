@@ -80,11 +80,11 @@ namespace Rally.Roads
                 if (loop && line.Count > 4) { pre = new List<double2> { line[line.Count - 2], line[line.Count - 3] }; post = new List<double2> { line[1], line[2] }; }
                 else { stem.TryGetValue((at.Way, at.Last), out pre); stem.TryGetValue((tail.Way, !tail.Last), out post); }
                 int lead = pre?.Count ?? 0; var all = new List<double2>(line.Count + 4); for (int k = lead - 1; k >= 0; k--) all.Add(pre[k]); all.AddRange(line); if (post != null) all.AddRange(post);
-                var curve = Smooth(all, out var mid, out var from, out var to);
+                bool a0 = lead > 0 && !loop, a1 = post != null && !loop; var curve = Smooth(all, out var mid, out var from, out var to, a0 ? lead : -1, a1 ? all.Count - 1 - post.Count : -1);
                 for (int c = 0; c < chain.Count; c++)
                 {
                     int i0 = starts[c] + lead, i1 = starts[c + 1] + lead, a = mid[i0], b = mid[i1];
-                    if (c == 0 && lead > 0 && !loop) a = from[i0]; if (c == chain.Count - 1 && post != null && !loop) b = to[i1];   // a branch is drawn from where it leaves its stem
+                    if (c == 0 && a0) a = from[i0]; if (c == chain.Count - 1 && a1) b = to[i1];   // a branch is drawn from where it leaves its stem
                     var l = curve.GetRange(a, b - a + 1); if (chain[c].Last) l.Reverse(); curves[ways[chain[c].Way].Id] = l;
                 }
             }
@@ -92,16 +92,17 @@ namespace Rally.Roads
 
         /// <summary>
         /// A line with its corners rounded. For every point of <paramref name="p"/> the index in the result of its arc's middle, beginning and end (the point itself where it has no arc). The first and last
-        /// point stay.
+        /// point stay, and so do <paramref name="switchA"/> and <paramref name="switchB"/> (indices; -1 none): a switch lies on the track the branch leaves, so its arc begins on that track.
         /// </summary>
-        public static List<double2> Smooth(List<double2> p, out int[] mid, out int[] from, out int[] to)
+        public static List<double2> Smooth(List<double2> p, out int[] mid, out int[] from, out int[] to, int switchA = -1, int switchB = -1)
         {
             int n = p.Count; mid = new int[n]; from = new int[n]; to = new int[n]; var q = new double2[n]; for (int i = 0; i < n; i++) q[i] = p[i];
-            for (int i = 1; i + 1 < n; i++) if (Corner(p[i - 1], p[i], p[i + 1], out var u, out var v, out double turn, out double t)) q[i] = p[i] + math.normalizesafe(u - v) * (0.5 * t * math.tan(turn * 0.25));
+            for (int i = 1; i + 1 < n; i++) if (i != switchA && i != switchB && Corner(p[i - 1], p[i], p[i + 1], out var u, out var v, out double turn, out double t)) q[i] = p[i] + math.normalizesafe(u - v) * (0.5 * t * math.tan(turn * 0.25));
             var r = new List<double2>(n * 3) { q[0] }; to[0] = mid[0] = from[0] = 0;
             for (int i = 1; i + 1 < n; i++)
             {
                 if (!Corner(q[i - 1], q[i], q[i + 1], out var u, out var v, out double turn, out double t)) { r.Add(q[i]); from[i] = mid[i] = to[i] = r.Count - 1; continue; }
+                if (i == switchA || i == switchB) t = math.min(t, Most / math.tan(turn * 0.25));   // all of the arc lies inside the corner here
                 double radius = t / math.tan(turn * 0.5), step = 2 * math.acos(math.max(0.5, 1 - Chord / radius)); int half = math.max(1, (int)math.ceil(turn * 0.5 / step));
                 double2 a = q[i] - u * t, side = math.normalizesafe(v - u * math.dot(u, v));
                 for (int k = 0; k <= 2 * half; k++)
