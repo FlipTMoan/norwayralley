@@ -20,7 +20,7 @@ namespace Rally.World
         /// <summary>A water surface this near under a tube's floor or over its crown counts as in it (m: the swell, a lake against the DTM).</summary>
         public const float Margin = 1f;
         /// <summary>A run is this much wider and higher than the tube inside (m): its wall, and what a tube that changes width differs from its piece; only rock is there.</summary>
-        const float Rock = RoadConstants.TunnelWallThick + 1f;
+        public const float Rock = RoadConstants.TunnelWallThick + 1f;
         /// <summary>Pieces are one run while every joint lies within this of its straight line (m, sideways and up).</summary>
         const float RunSide = 0.4f, RunUp = 0.2f;
 

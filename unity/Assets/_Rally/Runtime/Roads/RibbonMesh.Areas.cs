@@ -499,7 +499,7 @@ namespace Rally.Roads
             float layer = maxLayer + 1;
             var clip = new Rect64(0, 0, (long)math.round((own.MaxE - own.MinE) * UScale), (long)math.round((own.MaxN - own.MinN) * UScale));
             var at = new double2((own.MinE + own.MinE + (own.MaxE - own.MinE)) * 0.5, (own.MinN + own.MinN + (own.MaxN - own.MinN)) * 0.5);
-            Paths64 streets = null;
+            Paths64 streets = null, tubes = null;
             foreach (var la in lines)
             {
                 if ((la.Kind != 0) != rails) continue;
@@ -510,6 +510,12 @@ namespace Rally.Roads
                 var shape = Clipper.InflatePaths(new Paths64 { path }, la.Width * 0.5 * UScale, JoinType.Round, EndType.Butt, 2, 50);
                 shape = Clipper.RectClip(clip, shape);
                 if (shape.Count == 0) continue;
+                if (!rails)
+                {
+                    tubes ??= TubesInTheOpen(strips, ground, P64);
+                    if (tubes.Count > 0) shape = Clipper.Difference(shape, tubes, FillRule.NonZero);
+                    if (shape.Count == 0) continue;
+                }
                 if (la.Kind == 2)
                 {
                     // A tram bed only off the streets: less each carriageway widened by TramStreetPad.
@@ -548,6 +554,26 @@ namespace Rally.Roads
                 // shelf 20 m wide into the hill along every path on a slope (Bergen South: pit holes).
                 if (poly != null) { if (StripKerbOwnWidth) poly.KerbFlat = la.Width * 0.5f + StripKerbApron; yield return (poly, layer); }
             }
+        }
+
+        /// <summary>
+        /// The plan of the road tubes where the ground over them lies lower than their roof: the shell stands out of the ground there and hides what lies on it, and from inside a path hung across the
+        /// tube under its ceiling (59.31435, 10.37010, Gulli miljøtunnel, 2026-12-27). No path is drawn there. Owner: "tunnels smooth and empty".
+        /// </summary>
+        static Paths64 TubesInTheOpen(List<Strip> strips, System.Func<Utm33, float> ground, System.Func<double2, Point64> p64)
+        {
+            var q = new Paths64();
+            foreach (var st in strips)
+                for (int i = 0; i + 1 < st.Smp.Count; i++)
+                {
+                    if (!st.Smp[i].Tunnel || !st.Smp[i + 1].Tunnel) continue;
+                    var lanes = st.Line.Lanes; double2 p0 = st.P[i], p1 = st.P[i + 1], mid = (p0 + p1) / 2;
+                    float over = ground(new Utm33(mid.x, mid.y)) - 0.5f * (st.Smp[i].RoadY + st.Smp[i + 1].RoadY);
+                    if (over < 1f || over > RoadConstants.TunnelCrown(lanes.Half, lanes.Tube) + RoadConstants.TunnelRoofThick(lanes.Tube)) continue;
+                    double half = RoadConstants.TunnelHalf(lanes.Half, lanes.Tube) + RoadConstants.TunnelWallThick; double2 n0 = st.N[i] * half, n1 = st.N[i + 1] * half;
+                    q.Add(new Path64(4) { p64(p0 - n0), p64(p1 - n1), p64(p1 + n1), p64(p0 + n0) });
+                }
+            return q.Count > 1 ? Clipper.Union(q, FillRule.NonZero) : q;
         }
 
         /// <summary>The kerb distance (UV0.x) a strip's outline vertices carry: inside the edge band, so the surface shades as surface.</summary>

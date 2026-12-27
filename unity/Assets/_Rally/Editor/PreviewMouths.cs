@@ -33,15 +33,13 @@ namespace Rally.Editor
                 float o = 0, l = 0, u = 0, long1 = 0, high1 = 0, all1 = 0; int touch = 0, openSide = 1; string who = "";
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    PortalWings.Points(m, side, Ground, Mask, pts); float run = 0;
+                    PortalWings.Points(m, side, Ground, Mask, pts, world.OnRoad); float run = 0;
                     for (int i = 0; i < pts.Count; i++)
                     {
                         bool wall = !float.IsNaN(pts[i].top); if (!wall) { run = 0; continue; }
                         if (i > 0) { float d = math.distance(pts[i].at, pts[i - 1].at); run += d; all1 += d; } long1 = math.max(long1, run); high1 = math.max(high1, pts[i].top - pts[i].road);
-                        // On a road: in its carriageway or on its shoulder, at its level or standing up through it. On a path or a square: in its drawn surface.
                         var w = FloatingOrigin.ToUtm(pts[i].at + m.Nrm * side * (PortalWings.Thick / 2)); float top = pts[i].top, foot = pts[i].road;
-                        bool on = world.Roads.Nearest(w, 12, RoadLayer.Ground, out var near) && near.Distance < RoadConstants.FlatHalf(near.Half) - 0.1f && near.RoadY < top - 0.3f && near.RoadY > foot - 2f;
-                        on |= world.Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(w, out float jy, out _) && jy < top - 0.3f && jy > foot - 2f;
+                        world.Roads.Nearest(w, 12, RoadLayer.Ground, out var near); bool on = world.OnRoad(pts[i].at, foot, top) || world.OnRoad(pts[i].at + m.Nrm * side * PortalWings.Thick, foot, top);
                         if (on) { touch++; if (touch == 1) who = FormattableString.Invariant($"{near.Id} {near.Distance:0.0} of {RoadConstants.FlatHalf(near.Half):0.0} m, {near.RoadY - foot:0.0} up"); }
                     }
                     for (int i = 0; i + 1 < pts.Count; i++)

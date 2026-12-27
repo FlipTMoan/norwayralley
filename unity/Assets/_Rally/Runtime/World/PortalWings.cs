@@ -20,14 +20,14 @@ namespace Rally.World
         public const float Out = TileWorld.PortalHoleOut + TileWorld.TunnelHoleOverlap, Step = 1f, Lip = 0.15f, Thick = 0.3f;
         /// <summary>A wall stands this far off the road's shoulder, and at most this far outside the tube's inside: the face (2.5 m) covers it there.</summary>
         public const float Clear = 0.15f, Wider = 2f;
-        /// <summary>The terrain shader cuts from this far over a hole's floor (TunnelClip). Over the approach that left the ground's last hand's breadth as a green line across the road: there the cut begins
-        /// <see cref="LowCut"/> over it, more on a banked road, whose ribbon is that much higher at one edge.</summary>
-        public const float ShaderCut = 0.25f, LowCut = 0.08f;
+        /// <summary>The terrain shader cuts from this far over a hole's floor (TunnelClip); beside the road's surface, up to the wall, the cut begins <see cref="LowCut"/> over the road, more on a banked one,
+        /// whose edge is that much higher: no knee-high kerb where the ground is as good as level. Under the surface itself it begins well below (<see cref="Mouth.UnderRoad"/>).</summary>
+        public const float ShaderCut = 0.25f, LowCut = 0.2f;
 
         /// <summary>A portal's cut over its approach: the portal and the way out (world xz), the road there and its rise per metre out, how far the cut goes to the left and right of the way out, the tube's inside, the cut's top.</summary>
         public struct Mouth
         {
-            public float2 At, Dir; public float Y, Rise, Left, Right, Inside, Top, Cut;
+            public float2 At, Dir; public float Y, Rise, Left, Right, Inside, Top, Cut, Ribbon;
             public float2 Nrm => new float2(-Dir.y, Dir.x);
             /// <summary>The road's surface height <paramref name="t"/> m out.</summary>
             public float Road(float t) => Y + Rise * t + RoadConstants.RoadLift;
@@ -35,6 +35,8 @@ namespace Rally.World
             /// from the face out to where the cut ends.</summary>
             public (Vector4 a, Vector4 b) MouthHole => (Piece(0, 0.01f, 0), new Vector4(Road(0), Road(0), Inside, Top));
             public (Vector4 a, Vector4 b) RoadHole => (Piece(2 * TileWorld.TunnelHoleOverlap, TileWorld.PortalHoleOut, (Left - Right) / 2), new Vector4(Road(2 * TileWorld.TunnelHoleOverlap) + Cut - ShaderCut, Road(TileWorld.PortalHoleOut) + Cut - ShaderCut, (Left + Right) / 2, Top + ShaderCut - Cut));
+            /// <summary>Under the road's own surface out there, from well below it: the ground's last few centimetres over it showed as a green line across the lane.</summary>
+            public (Vector4 a, Vector4 b) UnderRoad => (Piece(2 * TileWorld.TunnelHoleOverlap, TileWorld.PortalHoleOut, 0), new Vector4(Road(2 * TileWorld.TunnelHoleOverlap) - 0.6f, Road(TileWorld.PortalHoleOut) - 0.6f, Ribbon, 1.2f));
             Vector4 Piece(float from, float to, float lat) { float2 a = At + Nrm * lat + Dir * from, b = At + Nrm * lat + Dir * to; return new Vector4(a.x, a.y, b.x, b.y); }
         }
 
@@ -44,16 +46,19 @@ namespace Rally.World
         /// </summary>
         public static Mouth MouthAt(IRoadQuery roads, float2 at, float2 dir, float y, float inside, float flat, float top)
         {
-            var m = new Mouth { At = at, Dir = dir, Y = y, Inside = inside, Left = inside, Right = inside, Top = top, Cut = LowCut };
+            var m = new Mouth { At = at, Dir = dir, Y = y, Inside = inside, Left = inside, Right = inside, Top = top, Cut = LowCut, Ribbon = 0.1f };
             if (roads == null) return m;
             long own = 0;
             if (roads.Nearest(FloatingOrigin.ToUtm(at + dir * Out), 4, RoadLayer.Ground, out var road) && math.abs(road.RoadY - y) < RoadConstants.PassOver) { m.Rise = (road.RoadY - y) / Out; own = road.Id; m.Cut += math.abs(road.Bank) * inside; }
+            float ribbon = float.PositiveInfinity;
             for (float t = TileWorld.TunnelHoleOverlap; t <= Out + 0.01f; t += 2f)
                 if (roads.Nearest(FloatingOrigin.ToUtm(at + dir * t), 4, RoadLayer.Ground, out var r) && math.abs(r.RoadY - (y + m.Rise * t)) < 1f)
                 {
                     float mid = math.dot(FloatingOrigin.ToWorldXZ(new Utm33(r.Point.x, r.Point.y)) - at, m.Nrm), half = RoadConstants.FlatHalf(r.Half) + Clear;
                     m.Left = math.clamp(mid + half, m.Left, inside + Wider); m.Right = math.clamp(half - mid, m.Right, inside + Wider);
+                    ribbon = math.min(ribbon, half - Clear - math.abs(mid));
                 }
+            if (ribbon < 100f) m.Ribbon = math.max(0.1f, ribbon - 0.2f);
             for (int side = -1; side <= 1; side += 2)
                 for (float t = 0.5f; t <= Out; t += 2f)
                 {
@@ -68,9 +73,9 @@ namespace Rally.World
         /// <summary>
         /// The wall's points along one side (+1 left of the way out, −1 right): from the collar's inner wall in to the cut's edge where that is nearer, then out along it, and at the cut's end in over the
         /// road's edge as far as ground is cut there; each with the road beside it and
-        /// the wall's top, the drawn ground just behind (the higher of the 2 and the 4 m ring's; <paramref name="mask"/>: the carve's, 1 on a road, where the wall has no lip). Top NaN: no wall there.
+        /// the wall's top, the drawn ground just behind (the higher of the 2 and the 4 m ring's; <paramref name="mask"/>: the carve's, 1 on a road, where the wall has no lip). Top NaN: no wall there; none on a road or a path (<paramref name="onRoad"/>: point, foot, top).
         /// </summary>
-        public static void Points(in Mouth m, int side, Func<float2, float> ground, Func<float2, float> mask, List<(float2 at, float road, float top)> into)
+        public static void Points(in Mouth m, int side, Func<float2, float> ground, Func<float2, float> mask, List<(float2 at, float road, float top)> into, Func<float2, float, float, bool> onRoad = null)
         {
             into.Clear();
             float edge = side > 0 ? m.Left : m.Right, from = TileWorld.TunnelHoleOverlap;
@@ -80,7 +85,9 @@ namespace Rally.World
                 float2 at = mouth.At + mouth.Dir * t + mouth.Nrm * side * lat, b = at + behind * 0.2f;
                 float road = mouth.Road(t), g = math.max(Clipmap.DrawnHeight(b, 2f, ground, mask), Clipmap.DrawnHeight(b, 4f, ground, mask));
                 g = math.max(g, Clipmap.DrawnHeight(at, 2f, ground, mask));
-                into.Add((at, road, g <= road + mouth.Cut - 0.02f ? float.NaN : math.min(g + (mask(b) > 0.9f ? 0f : Lip), road + mouth.Top)));
+                float top = g <= road + mouth.Cut - 0.02f ? float.NaN : math.min(g + (mask(b) > 0.9f ? 0f : Lip), road + mouth.Top);
+                if (!float.IsNaN(top) && onRoad != null && onRoad(at + behind * Thick, road, top)) top = float.NaN;
+                into.Add((at, road, top));
             }
             for (float lat = m.Inside; lat > edge + 0.05f; lat -= Step) Add(from, lat, m.Dir);
             for (float t = from; t < Out + 0.01f; t += Step) Add(t, edge, m.Nrm * side);
@@ -96,14 +103,14 @@ namespace Rally.World
         /// <summary>As the portal's collar and face (Roads.TunnelMesh); alpha 0: lit as outside.</summary>
         static readonly Color32 Concrete = new Color32(0x74, 0x72, 0x6d, 0);
 
-        public void Update(List<Mouth> mouths, Func<float2, float> ground, Func<float2, float> mask)
+        public void Update(List<Mouth> mouths, Func<float2, float> ground, Func<float2, float> mask, Func<float2, float, float, bool> onRoad)
         {
             if (mouths.Count == 0) { any = false; return; }
             v.Clear(); n.Clear(); c.Clear(); uv.Clear(); tris.Clear();
             foreach (var m in mouths)
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    Points(m, side, ground, mask, points);
+                    Points(m, side, ground, mask, points, onRoad);
                     for (int i = 0; i + 1 < points.Count; i++)
                     {
                         var (a, ra, ta) = points[i]; var (b, rb, tb) = points[i + 1];

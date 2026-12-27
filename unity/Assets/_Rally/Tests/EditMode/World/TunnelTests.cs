@@ -348,6 +348,16 @@ namespace Rally.Tests.World
             Assert.AreEqual(RoadConstants.FlatHalf(5.5f) + PortalWings.Clear, wide.Left, 0.01f); Assert.AreEqual(wide.Left, wide.Right, 0.01f);
         }
 
+        /// <summary>Who stands on the road before a portal, lower than its face, sees into the tube: it is whole for him. Not from above, from beside, or from behind.</summary>
+        [Test]
+        public void ADriverBeforeThePortalLooksIntoTheTube()
+        {
+            FloatingOrigin.Set(new Utm33(0, 0)); var pieces = new List<TunnelPiece> { new TunnelPiece { A = new double2(0, 100), B = new double2(0, 105), Ya = 50, Yb = 50, Half = 3.5f, PortalA = true } };
+            bool At(float x, float y, float z) => TileWorld.LooksIn(new float3(x, y, z), pieces);
+            Assert.IsTrue(At(0, 51.5f, 60)); Assert.IsTrue(At(2, 52, -100)); Assert.IsFalse(At(0, 62, 60), "from a hill he would see the shells of all tubes round about"); Assert.IsFalse(At(60, 51.5f, 60));
+            Assert.IsFalse(At(0, 51.5f, 130), "behind the portal, on the mountain's side"); Assert.IsFalse(At(0, 51.5f, -200), "too far");
+        }
+
         /// <summary>Two straight roads north, at <see cref="OwnE"/> and <see cref="OtherE"/>.</summary>
         sealed class TwoRoads : IRoadQuery
         {
