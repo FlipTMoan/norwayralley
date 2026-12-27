@@ -176,6 +176,7 @@ namespace Rally.Roads
                 if (wGround == null) continue;
                 float whole = WholeEdge(sh, ref verts[ring + 2].Pos, k > 0 && k < EndArc, origin);
                 for (int j = 0; j < 3; j++) verts[ring + j].Normal.y = 1 + whole;
+                verts[ring + 2].Pos.y -= 0.5f * sin;   // the ground between two of the turn's feet
             }
             var up = new float3(0, 1, 0);
             Tri(verts, idx, c, c + 1, c + 1 + 3 * EndArc, up);   // between the row and the fan's middle: next to nothing, but no crack where a taper has moved the row

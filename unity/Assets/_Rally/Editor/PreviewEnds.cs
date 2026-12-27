@@ -139,8 +139,15 @@ namespace Rally.Editor
                     string Tag(int i) => uv3.Count > 0 ? uv3[i].y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "";
                     string Along(Vector3 w) { var d = ((float3)w).xz - FloatingOrigin.ToWorldXZ(new Utm33(ends[best].at.x, ends[best].at.y)); var e2 = (float2)ends[best].outward; return FormattableString.Invariant($"({math.dot(d, e2):0.00} out {Cross(e2, d):0.00} left {w.y - world.CarvedHeightAt(FloatingOrigin.ToUtm(((float3)w).xz)):0.00} up)"); }
                     if (best >= 0) { if (gap > gapAt[best]) { gapAt[best] = gap; edgeAt[best] = $"{Along(pa)} {Along(pb)} third {Along(pc)} tags {Tag(e.a)} {Tag(e.b)} {Tag(e.c)}"; } }
-                    else { side++; sideWorst = math.max(sideWorst, gap); sides.Add((gap, up, uv3.Count > 0 ? uv3[e.a].y.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : "")); }
+                    else { side++; sideWorst = math.max(sideWorst, gap); sides.Add((gap, up, Tag(e.a) + Why(at, y, pa, pb, pc))); }
                 }
+            }
+            // What the ground is there: natural and carved, how steep the face is, the nearest road and its distance.
+            string Why(float2 q, float y, Vector3 a, Vector3 b, Vector3 c)
+            {
+                var u = FloatingOrigin.ToUtm(q); var n = Vector3.Cross(b - a, c - a).normalized; string by = "";
+                if ((world.Roads as RoadGraph)?.Nearest(u, 30, out var h) == true) by = FormattableString.Invariant($", nearest way {h.Id} {h.Distance:0.0} m off, its road {y - h.RoadY:0.0} m under");
+                return FormattableString.Invariant($", natural ground {y - world.BaseHeightAt(u):0.0} m under, carved {y - world.CarvedHeightAt(u):0.0}, face {math.abs(n.y):0.00}{by}");
             }
             string LL(double2 p) { var ll = Proj.ToLatLon(new Utm33(p.x, p.y)); return FormattableString.Invariant($"{ll.Lat:0.00000},{ll.Lon:0.00000}"); }
             int blind = ends.Count(e => e.round), open = gapAt.Count(g => g > 0.02f), openBlind = 0;

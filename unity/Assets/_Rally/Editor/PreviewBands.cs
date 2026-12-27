@@ -29,10 +29,9 @@ namespace Rally.Editor
             {
                 if (!mf.name.StartsWith("Ribbon") || mf.sharedMesh == null) continue;
                 var m = mf.sharedMesh; var v = m.vertices; float3 o = mf.transform.position; var u0 = m.uv; var u1 = m.uv2; var u2 = m.uv3; var u3 = m.uv4;
-                var mats = mf.GetComponent<MeshRenderer>().sharedMaterials;
                 for (int s = 0; s < m.subMeshCount; s++)
                 {
-                    bool paved = mats.Length > s && !mats[s].name.ToLowerInvariant().Contains("gravel"); var t = m.GetTriangles(s);
+                    bool paved = s == 0; var t = m.GetTriangles(s);
                     for (int i = 0; i < t.Length; i += 3)
                     {
                         int a = t[i], b = t[i + 1], c = t[i + 2]; float3 pa = (float3)v[a] + o, pb = (float3)v[b] + o, pc = (float3)v[c] + o;
