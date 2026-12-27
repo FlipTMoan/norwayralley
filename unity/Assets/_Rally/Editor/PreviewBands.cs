@@ -82,8 +82,30 @@ namespace Rally.Editor
                 var key = ((int)math.floor(x / 12), (int)math.floor(z / 12), Name(g) + " over " + on);
                 spots[key] = spots.TryGetValue(key, out var was) ? (was.n + 1, was.at) : (1, q);
             }
-            float m2 = BandStep * BandStep;
             string LL(float2 p) { var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(p)); return FormattableString.Invariant($"{ll.Lat:0.00000},{ll.Lon:0.00000}"); }
+            // -previewBandProbe lat,lon,lat,lon: every road surface along the line, a metre apart (DIR/probe.txt).
+            string line = Arg(Environment.GetCommandLineArgs(), "-previewBandProbe");
+            if (line != null)
+            {
+                var w = line.Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); var ps = new StringBuilder();
+                float2 p0 = FloatingOrigin.ToWorldXZ(Proj.ToUtm(new LatLon(w[0], w[1]))), p1 = FloatingOrigin.ToWorldXZ(Proj.ToUtm(new LatLon(w[2], w[3]))); int n = (int)math.ceil(math.distance(p0, p1));
+                for (int k = 0; k <= n; k++)
+                {
+                    var q = math.lerp(p0, p1, (float)k / n); ps.Append(FormattableString.Invariant($"{k} m {LL(q)}"));
+                    if (graph != null && graph.Nearest(FloatingOrigin.ToUtm(q), 16, RoadLayer.Ground, out var h)) ps.Append(FormattableString.Invariant($" | way {h.Id} {graph.KindOf(h.Id)} {h.Distance:0.0} of {h.Half:0.0} m, y {h.RoadY:0.00}"));
+                    ps.Append(FormattableString.Invariant($" | ground {world.CarvedHeightAt(FloatingOrigin.ToUtm(q)):0.00}\n"));
+                    if (!square.TryGetValue(((int)math.floor(q.x / 4), (int)math.floor(q.y / 4)), out var l)) continue;
+                    foreach (int i in l)
+                    {
+                        var r = tris[i]; float area = Cross(r.B.xz - r.A.xz, r.C.xz - r.A.xz), wb = Cross(q - r.A.xz, r.C.xz - r.A.xz) / area, wc = Cross(r.B.xz - r.A.xz, q - r.A.xz) / area, wa = 1 - wb - wc;
+                        if (wb < 0 || wc < 0 || wa < 0) continue;
+                        var u = r.Ua * wa + r.Ub * wb + r.Uc * wc; var mo = r.Ma * wa + r.Mb * wb + r.Mc * wc;
+                        ps.Append(FormattableString.Invariant($"      y {r.A.y * wa + r.B.y * wb + r.C.y * wc:0.00} {(r.Poly ? "polygon" : "ribbon")} tag {r.Tag:0.0} half {r.Half:0.0} layer {r.Layer:0} {(r.Paved ? "paved" : "GRAVEL")} code {r.Code} past edge {(r.Poly ? -u.x : math.abs(u.x - 0.5f) * 2 * r.Half - r.Half):0.00} cover {r.Ca * wa + r.Cb * wb + r.Cc * wc:0.00} mouth {mo.x:0.0} {mo.y:0.0}\n"));
+                    }
+                }
+                File.WriteAllText(Path.Combine(outDir, "probe.txt"), ps.ToString());
+            }
+            float m2 = BandStep * BandStep;
             var sb = new StringBuilder(FormattableString.Invariant($"shoulder on a paved carriageway: {bad * m2:0} m2 ({across * m2:0} with no road drawn under it) in {spots.Keys.Select(k => (k.Item1, k.Item2)).Distinct().Count()} places, of {road * m2:0} m2 of road surface within {BandR:0} m\n"));
             foreach (var s in spots.OrderByDescending(s => s.Value.n).Take(60)) sb.Append(FormattableString.Invariant($"  {s.Value.n * m2:0.0} m2 at {LL(s.Value.at)} {s.Key.Item3}\n"));
             File.WriteAllText(Path.Combine(outDir, "bands.txt"), sb.ToString());
