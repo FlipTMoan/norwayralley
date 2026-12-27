@@ -6,6 +6,7 @@ using System.Text;
 using Rally.Core;
 using Rally.Geo;
 using Rally.Roads;
+using Rally.World;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -13,7 +14,7 @@ namespace Rally.Editor
 {
     /// <summary>
     /// Gravel on asphalt (2026-12-27, pale gravel bands right across Ring 3's carriageway, 59.95218,10.76111): on a half metre grid within 300 m of the start, the places where the topmost
-    /// drawn road surface is a shoulder and a paved carriageway lies within 35 cm of it, at least 25 cm inside its edge. Rally/Road's rules for what is left out (EdgeKeep) are followed. DIR/bands.txt: the area
+    /// drawn road surface is a shoulder and a paved carriageway lies within 35 cm of it (drawn, at least 25 cm inside its edge; or a street's own by the road graph). Rally/Road's rules for what is left out (EdgeKeep) are followed. DIR/bands.txt: the area
     /// (goal 0) and the worst places. Runs with <c>-previewEnds</c>.
     /// </summary>
     public static partial class PreviewShots
@@ -44,7 +45,7 @@ namespace Rally.Editor
                     }
                 }
             }
-            var spots = new Dictionary<(int, int, string), (int n, float2 at)>(); int bad = 0, road = 0;
+            var spots = new Dictionary<(int, int, string), (int n, float2 at)>(); int bad = 0, road = 0, across = 0; var graph = world.Roads as RoadGraph;
             for (float x = -BandR; x <= BandR; x += BandStep) for (float z = -BandR; z <= BandR; z += BandStep)
             {
                 var q = new float2(x, z); if (math.lengthsq(q) > BandR * BandR || !square.TryGetValue(((int)math.floor(x / 4), (int)math.floor(z / 4)), out var l)) continue;
@@ -67,20 +68,23 @@ namespace Rally.Editor
                 }
                 if (hits.Count == 0) continue;
                 road++;
-                if (hits.Count < 2) continue;
                 foreach (var h in hits) if (h.past < -0.25f && tris[h.i].Paved) lanes.Add((h.y, h.i));
-                if (lanes.Count == 0) continue;
-                foreach (var h in hits) { float y = h.y + tris[h.i].Layer * 1e-3f; if (y > topY && lanes.Any(k => math.abs(k.y - h.y) < 0.35f)) { topY = y; top = h.i; topShoulder = h.past > 0.05f; } }
+                foreach (var h in hits) { float y = h.y + tris[h.i].Layer * 1e-3f; if (y > topY) { topY = y; top = h.i; topShoulder = h.past > 0.05f; } }
                 if (top < 0 || !topShoulder) continue;
+                // On a drawn paved carriageway, or where a paved road's own carriageway should be (two junction polygons that meet with a shoulder each).
+                var under = lanes.Where(k => math.abs(k.y - topY) < 0.35f).ToList(); string on = null;
+                if (under.Count > 0) on = Name(tris[under.OrderBy(k => math.abs(k.y - topY)).First().i]);
+                else if (graph != null && graph.Nearest(FloatingOrigin.ToUtm(q), 16, RoadLayer.Ground, out var h) && h.Distance < h.Half - 0.4 && math.abs(h.RoadY + RoadConstants.RoadLift - topY) < 0.5f && (graph.KindOf(h.Id) is var kind) && kind != "track" && kind != "service") { on = $"NO ROAD DRAWN, way {h.Id} {kind}"; across++; }
+                if (on == null) continue;
                 bad++;
-                var lane = tris[lanes.OrderBy(k => math.abs(k.y - topY)).First().i]; var g = tris[top];
+                var g = tris[top];
                 string Name(RoadTri r) => (r.Poly ? $"polygon {r.Tag:0}" : "ribbon") + $" half {r.Half:0.0} layer {r.Layer:0}" + ((r.Code & RoadMarkings.KerbBit) != 0 ? " kerbed" : "") + (r.Paved ? "" : " gravel");
-                var key = ((int)math.floor(x / 12), (int)math.floor(z / 12), Name(g) + " over " + Name(lane));
+                var key = ((int)math.floor(x / 12), (int)math.floor(z / 12), Name(g) + " over " + on);
                 spots[key] = spots.TryGetValue(key, out var was) ? (was.n + 1, was.at) : (1, q);
             }
             float m2 = BandStep * BandStep;
             string LL(float2 p) { var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(p)); return FormattableString.Invariant($"{ll.Lat:0.00000},{ll.Lon:0.00000}"); }
-            var sb = new StringBuilder(FormattableString.Invariant($"shoulder on a paved carriageway: {bad * m2:0} m2 in {spots.Keys.Select(k => (k.Item1, k.Item2)).Distinct().Count()} places, of {road * m2:0} m2 of road surface within {BandR:0} m\n"));
+            var sb = new StringBuilder(FormattableString.Invariant($"shoulder on a paved carriageway: {bad * m2:0} m2 ({across * m2:0} with no road drawn under it) in {spots.Keys.Select(k => (k.Item1, k.Item2)).Distinct().Count()} places, of {road * m2:0} m2 of road surface within {BandR:0} m\n"));
             foreach (var s in spots.OrderByDescending(s => s.Value.n).Take(60)) sb.Append(FormattableString.Invariant($"  {s.Value.n * m2:0.0} m2 at {LL(s.Value.at)} {s.Key.Item3}\n"));
             File.WriteAllText(Path.Combine(outDir, "bands.txt"), sb.ToString());
             Debug.Log("PreviewShots " + sb.ToString().Split('\n')[0]);
