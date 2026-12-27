@@ -38,7 +38,7 @@ namespace Rally.Roads
 
         /// <summary>The run's quads into <paramref name="idx"/>, its vertices from <paramref name="v0"/> on moved together over those no quad uses; <paramref name="rowsAt"/>
         /// gets where the rows of the stations that stay begin (every end of a drawn stretch stays: RibbonMesh.Ends closes it).</summary>
-        static void ThinRun(VertexBuffer verts, int v0, ref int nv, IndexBuffer idx, List<int> rowsAt, HashSet<long> over, Utm33 origin, bool paved)
+        static void ThinRun(VertexBuffer verts, int v0, ref int nv, IndexBuffer idx, List<int> rowsAt, Strip st, List<Station> stations, byte[] over, Utm33 origin)
         {
             LastStations += tN;
             int w = v0, lastFrom = -1, lastAt = -1;
@@ -68,11 +68,11 @@ namespace Rally.Roads
                     if ((gap & 1) != 0 && k <= 1 || (gap & 2) != 0 && k >= 3) continue;   // a side road's surface is there
                     idx.Quad((uint)(a + k), (uint)(b + k));
                 }
-                if (over != null) OverlapQuad(verts, a, b, gap, over, origin);
+                if (over != null) OverlapQuad(verts, a, b, stations[i].S, stations[c].S, gap, st, over, origin);
                 i = c;
             }
             nv = w; tN = 0;
-            OverlapsDone(paved);
+            OverlapsDone(st.Line.Paved);
         }
 
         /// <summary>
