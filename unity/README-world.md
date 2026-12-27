@@ -1632,13 +1632,16 @@ which reads per-instance SH arrays under instancing.
 - How it is decided (the bake script's head has the order and the features): a gradient-boosted estimate learnt from tagged and registered roads, one answer per road. Checked with whole 40 km squares hidden: country roads 87 % right by km
   (21 % when all were asphalt), built-up 89 %. By NVDB's category the tagged country roads are gravel to 49 % (municipal), 83 % (private), 98 % (forest).
 - **Ends closed** (`RibbonMesh.Ends`): a blind end (`MarkBlindEnds`: the way's own end on the ground, no other run ends there, not in a car park or square) gets the ribbon's cross section turned about the end point,
-  the surface `TileWorld.HeightAt` and the carve have there (they go by the distance to the end point), at most `EndReach` 2.5 m out plus the shoulder; 28 vertices. Any other place where a run's quads begin or stop (a tile's border, a cut without a junction
+  the surface `TileWorld.HeightAt` and the carve have there (they go by the distance to the end point), at most `EndReach` 2.5 m out plus the shoulder, then a slope of `EndRamp` 3 m, 1:3; 28 vertices. It stops at another road's carriageway or junction piece (`CoverDepth`). Any other place where a run's quads begin or stop (a tile's border, a cut without a junction
   piece, a deck, a car park) a face `EndDrop` 3 m down, 0.55 m on a deck, with a triangle to the foot of either side's sloping skirt; 10 vertices. `KerbMesh` closes its strips' ends.
 - **Edges closed** (owner 2026-12-26, "Road hanging air", Gamvik): Rally/Road leaves a ragged rim out of the shoulder's last 0.45 m; where the ground lies lower one saw between it and the skirt. The rim is whole
   where the natural ground beside it is 8-20 cm lower (`RibbonMesh.WholeEdge`, on the length of the vertex normal, no more memory) and, where no fine terrain is in, everywhere (`_RoadRim` = 1 - `TileWorld.FineCover`
-  at the car): the coarse ground is carved some 0.4 m under every edge; past 100 m too. The side skirts' feet follow falling natural ground 0.6 m under it, at most 4 m (not on bridges or in tubes).
+  at the car): the coarse ground is carved some 0.4 m under every edge; past 100 m too. The skirts' feet, of roads, junction pieces, car parks and paths, follow falling natural ground 1 m under it, sloping up to a metre further out; at most 4 m down, 2 m for polygons (higher up those are on a bridge), not on bridges or in tubes. A path or car park beside a lower carriageway has a face down to it.
 - Survey `PreviewShots -previewEnds [N]` (`-previewEndsOpen`: as before), 600 m round the start: open edges over 2 cm per road end (must be 0) and elsewhere, shoulder edges with a gap to the skirt (must be 0),
-  vertices, and pictures of N ends from beyond, the side and along, summer and winter.
+  vertices, and pictures of N ends from beyond, the side and along, summer and winter. `PreviewBands` (same run, bands.txt): m2 of shoulder on top of a paved carriageway within 300 m (goal 0);
+  `-previewBandProbe lat,lon,lat,lon` lists every road surface along a line.
+- **Junction polygons without a measure inside** (`RibbonMesh.Lined`: half width up to 3 m) have UV0.x = 0 all over; Rally/Road takes that as 1 m inside the kerb. Before 2026-12-27 it drew them as one ragged edge:
+  gravel bands across the carriageway and dark spots.
 
 ### Sand and dirt (2026-12-26, `tasks/plan_20261226_natural_look.md` R6)
 One pure rule, `Core/RoadGrit`, by date, place, height and maintenance class (`WinterRoads.ClassFor`), for the look, the grip and the dust; the same for every player in a room.

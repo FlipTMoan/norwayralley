@@ -15,7 +15,8 @@ Not published yet. The first part needs new map data (`bake/bake_surfaces.py`, 0
 - Owner: "Also at en of road make sure we dont see underneath rendered planes." Every end of a drawn road now goes down into the ground: a blind end is rounded off, with shoulder and skirt all the way round,
   exactly where the car's ground has been all the time (no step); every other end has a face straight down. Kerb stones are closed at their ends too. Tests: `DeadEndTests`; survey: `PreviewShots -previewEnds`.
 - Owner, phone at Gamvik: "Road hanging air". Along a road over lower ground one saw between the ragged gravel edge and the slope under it; on phones, which often have only the coarse terrain, along every road. The edge is
-  whole there now.
+  whole there now, and the bank under it reaches the ground, however steep it is. A road's end slopes down 1:3 like a real gravel end and stops at the edge of another road beside it.
+- "Pale gravel bands right across the road" at a junction by Ring 3: small junction surfaces were drawn as one ragged asphalt edge, with bands of gravel and dark spots. They are asphalt all over now, everywhere.
 
 ## 2026-12-26 — Unity: sand on the roads in winter and spring, and winter roads that look dirty
 
