@@ -319,7 +319,7 @@ namespace Rally.Roads
         /// the station along the bridge, the ground there and how far along the bridge the road under it reaches (its half width +
         /// a 1.5 m shoulder, over the sine of the crossing angle).
         /// </summary>
-        public static List<(double s, double ground, double reach)> UnderPasses(List<double2> raw, double[] rawSt, HashSet<long> bridgeNodes, IEnumerable<(RoadWay way, int seg)> candidates, Func<Utm33, float> ground, double selfHalf = 0, DeckShadows shadows = null)
+        public static List<(double s, double ground, double reach)> UnderPasses(List<double2> raw, double[] rawSt, HashSet<long> bridgeNodes, IEnumerable<(RoadWay way, int seg)> candidates, Func<Utm33, float> ground, double selfHalf = 0, Func<RoadWay, int, double, double, double> under = null)
         {
             var list = new List<(double, double, double)>();
             var seen = new HashSet<(long, int)>();
@@ -347,7 +347,7 @@ namespace Rally.Roads
                 }
             }
             return list;
-            double Low(RoadWay w, int k, double along, double g) => shadows != null ? shadows.At(w, k, along, g) : g;   // the road, not the bridge the terrain model has there
+            double Low(RoadWay w, int k, double along, double g) => under != null ? under(w, k, along, g) : g;   // the road, not the bridge the terrain model has there
         }
 
         /// <summary>

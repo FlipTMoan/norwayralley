@@ -40,18 +40,25 @@ namespace Rally.Roads
         }
 
         /// <summary>The ground of a way at a station (raw arc length) where the model has <paramref name="g"/>.</summary>
-        public double At(RoadWay way, double s, double g)
+        /// <param name="pin">a region border's station (NaN: none): only shadows that lie on the way and within <see cref="Known"/> of it count, those both regions know</param>
+        public double At(RoadWay way, double s, double g, double pin = double.NaN)
         {
             if (decks.Count == 0) return g;
-            foreach (var (a, b, ga, gb) in Of(way).under) if (s > a && s < b) g = math.min(g, math.lerp(ga, gb, (s - a) / (b - a)));
+            var (st, under) = Of(way);
+            foreach (var (a, b, ga, gb) in under) if (s > a && s < b && Counts(a, b, st, pin)) g = math.min(g, math.lerp(ga, gb, (s - a) / (b - a)));
             return g;
         }
 
+        /// <summary>A region has the ways within <see cref="RoadGraph.TilePad"/> of it: a deck farther from the border than this (m) may be known to one of the two regions only, and the road stepped there.</summary>
+        const double Known = RoadGraph.TilePad - 5;
+        static bool Counts(double a, double b, double[] st, double pin) => double.IsNaN(pin) || a >= 0 && b <= st[st.Length - 1] && math.abs(a - pin) < Known && math.abs(b - pin) < Known;
+
         /// <summary>How much of a road's body stands over the ground at a station: none under a deck (it lies in the ground there, or it took 0.3-0.5 m of the headroom), all of it past the shadow.</summary>
-        public double Body(RoadWay way, double s)
+        public double Body(RoadWay way, double s, double pin = double.NaN)
         {
             double b0 = 1; if (decks.Count == 0) return b0;
-            foreach (var (a, b, _, _) in Of(way).under) if (s > a && s < b) b0 = math.min(b0, 1 - math.smoothstep(0, 1, math.min(s - a, b - s) / Smear));
+            var (st, under) = Of(way);
+            foreach (var (a, b, _, _) in under) if (s > a && s < b && Counts(a, b, st, pin)) b0 = math.min(b0, 1 - math.smoothstep(0, 1, math.min(s - a, b - s) / Smear));
             return b0;
         }
 

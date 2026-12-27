@@ -24,6 +24,7 @@ ed('Core/HeightGrid.cs',(r'public NativeArray<float> Heights;','public GridMem H
 '''))
 ed('Geo/Http/ParseBudget.cs',(r'if \(!Application\.isPlaying\) return;',''),(r'int f = Time\.frameCount;','int f = 0; if (f == 0) return;'))
 ed('Roads/BridgePiers.cs',(r'if \(byWay == null\) \{[^\n]*\}\n','if (byWay == null) byWay = Read(System.IO.File.ReadAllBytes("'+R+'/Roads/Resources/Bridges/Piers.bytes"));\n'))
+if os.path.exists(R+'/Roads/BridgeHeights.cs'): ed('Roads/BridgeHeights.cs',(r'if \(byWay == null\) \{[^\n]*\}\n','if (byWay == null) byWay = Read(System.IO.File.ReadAllBytes("'+R+'/Roads/Resources/Bridges/Heights.bytes"));\n'))
 ed('World/TerrainTile.cs',(r'UploadSlice\(Atlas\.Heights, Grid\.Heights','UploadSlice<float>(Atlas.Heights, Grid.Heights'))
 for d,_,fs in os.walk(R):
     for f in fs:
