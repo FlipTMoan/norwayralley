@@ -153,6 +153,7 @@ namespace Rally.Gameplay
                 }
             var hour = Sky != null ? (float)OsloTime.ToLocal(Sky.Utc).TimeOfDay.TotalHours : 12f;
             trafficSim.Density = TrafficSim.HourFactor(hour);
+            trafficSim.Dark = SceneState.Current.ExposureEv < HeadlightRule.HighBelowEv;
             // The signals the AI obeys (plan P2): the plants within the ring, on the signals' own clock.
             trafficSim.Plants.Clear();
             if (trafficSignals != null) { trafficSignals.PlantsNear(new double2(me.E, me.N), trafficSim.SpawnRadius + 200f, trafficSim.Plants); trafficSim.SignalTime = trafficSignals.Clock(); }
@@ -212,6 +213,7 @@ namespace Rally.Gameplay
             trafficView.NearM = lim.nearM; trafficView.FarM = lim.farM;
             trafficView.Detailed = TrafficDetailed(near, step) && trafficLevel != TrafficLevel.Off;   // TRAFFIC: OFF: the parked cars with the small skins, a quarter of the memory
             trafficView.Lod0M = math.min(TrafficLod0M(near, step), lim.nearM);
+            trafficView.Dark = WindowLights.Darkness(SceneState.Current.ExposureEv);
             trafficView.Shadows = QualitySettings.shadows != ShadowQuality.Disable;
             trafficView.Draw(trafficSim, MainCamera, Time.timeAsDouble, null, still ? parked.Still : null, still ? parked.Count : 0, still ? parked.Reach : 0f);   // every camera, like the boats
             FrameProbe.Stop(".traffic.draw", t1);

@@ -1498,7 +1498,7 @@ south — green curtains with the odd red top, low in the north or overhead in t
 around 23:00, hidden by cloud; **NORTHERN LIGHTS** under WEATHER: AUTO, ON (every dark, clear night, everywhere) or OFF; saved in `rally.aurora`, link `&aurora=1|0`, 2026-12-24), a post exposure keeps the night dark but
 readable, and by day the exposure adapts like an eye or a camera (2026-12-14): an overcast day or civil twilight is lifted up
 to about 2.7 stops, a clear day not at all, the night rule unchanged, and the dipped headlights (always on, as Norwegian law asks) light the road about 90 m ahead once it is dark; when it
-is properly dark the high beam (langlys) comes on by itself and lights the road about 200 m ahead, fading out beyond (B turns it
+is properly dark the high beam (langlys) comes on by itself and lights the road about 200 m ahead, fading out beyond; it dips by itself for a car that comes (300 m) and behind one (200 m), as the others do for you (B turns it
 off and back to automatic). Houses, trees, animals, signs and tunnel walls catch the light too. In winter the snow poles' reflective bands
 shine back as bright points out to about 400 m on high beam (160 m dipped) in clear weather, less in fog, snow and rain. The street lights
 (NVDB) switch on at dusk (the sun under about half a degree, or earlier under a dark overcast sky), one after another over

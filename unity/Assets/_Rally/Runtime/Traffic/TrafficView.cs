@@ -10,7 +10,7 @@ namespace Rally.Traffic
     /// present with the per-instance paint and lamps in a MaterialPropertyBlock, plus a draw for the wheels. Levels (<see cref="VehicleMesh"/>):
     /// <see cref="Detailed"/> Near to <see cref="Lod0M"/>, Body to <see cref="NearM"/>, Far to <see cref="FarM"/>; on a phone's budget or once
     /// QUALITY turns full traffic off, one step coarser: Body, Mid, Far. Meshes and skins (<see cref="VehicleSkin"/>) are made when a type is
-    /// first drawn at that level, a skin over a few frames (the type is its Far body until then). Headlights (dipped) always on, brake lights
+    /// first drawn at that level, a skin over a few frames (the type is its Far body until then). Headlights always on (dipped; high on a dark, empty road: TrafficSim.Beams), brake lights
     /// under −0.5 m/s², indicators by the planned turn, hazards when crashed; wheels roll with the speed and the front ones steer into the
     /// bend. The sim's EPSG:25833 poses become world positions through <see cref="FloatingOrigin"/> only here. The parked
     /// cars (<see cref="ParkedCars"/>) go into the same batches. No per-frame allocation.
@@ -19,6 +19,8 @@ namespace Rally.Traffic
     {
         public float Lod0M = 60f, NearM = 300f, FarM = 1000f;
         public bool Shadows = true;
+        /// <summary>How dark it is, 0..1 (WindowLights.Darkness): the dipped lamps are <see cref="DippedAt"/> of a high beam's then.</summary>
+        public float Dark;
         /// <summary>The full bodies, wheels and skins; off on a phone's budget and once QUALITY turns full traffic off.</summary>
         public bool Detailed = true;
         /// <summary>Draw calls issued last frame (FrameProbe / the probe log).</summary>
@@ -48,7 +50,7 @@ namespace Rally.Traffic
         readonly MaterialPropertyBlock[] mpbs;
         readonly Vector3[] centres = new Vector3[4];
         static readonly int PaintId = Shader.PropertyToID("_Paint"), LampsId = Shader.PropertyToID("_Lamps"), SkinId = Shader.PropertyToID("_Skin"),
-            DirtId = Shader.PropertyToID("_Dirt"), PlainId = Shader.PropertyToID("_Plain"), RoadWinterId = Shader.PropertyToID("_RoadWinter");
+            DirtId = Shader.PropertyToID("_Dirt"), PlainId = Shader.PropertyToID("_Plain"), RoadWinterId = Shader.PropertyToID("_RoadWinter"), HeadDipId = Shader.PropertyToID("_HeadDip");
         const int Levels = 4, FarLevel = 3;
         const float WheelsTurnM = 100f;
 
@@ -69,6 +71,9 @@ namespace Rally.Traffic
             for (int b = 0; b < batches; b++) { mats[b] = new Matrix4x4[TrafficSim.Capacity]; paints[b] = new Vector4[TrafficSim.Capacity]; lamps[b] = new Vector4[TrafficSim.Capacity]; }
             for (int i = 0; i < wheelPaint.Length; i++) { wheelPaint[i] = new Vector4(1, 1, 1, 0.6f); wheelLamps[i] = Vector4.zero; }
         }
+
+        /// <summary>A dipped lamp seen from in front, of the high beam's brightness: by day the glass is as bright as the light about it, at night a driver must see the road beside a meeting car (owner 2026-12-27). Pure, for tests.</summary>
+        public static float DippedAt(float dark) => math.lerp(1f, 0.2f, math.saturate(dark));
 
         /// <summary>The level drawn at <paramref name="d"/> metres: 0 Near, 1 Body, 2 Mid, 3 Far. Pure, for tests.</summary>
         public static int Level(float d, float lod0M, float nearM, bool detailed) => d >= nearM ? FarLevel : (d < lod0M ? 0 : 1) + (detailed ? 0 : 1);
@@ -108,13 +113,13 @@ namespace Rally.Traffic
             if (System.Array.TrueForAll(skins, x => x != null)) pixels = null;
         }
 
-        /// <summary>The lamp state of a vehicle at time <paramref name="t"/> (s): (dipped + tail, brake, left, right); indicators blink at 1.5 Hz.</summary>
+        /// <summary>The lamp state of a vehicle at time <paramref name="t"/> (s): (dipped + tail: 2 with the high beam, brake, left, right); indicators blink at 1.5 Hz.</summary>
         public static Vector4 Lamps(in TrafficCar c, double t)
         {
             float blink = math.frac((float)(t * 1.5)) < 0.5f ? 1f : 0f;
             if (c.State == CarState.Crashed) return new Vector4(1, 0, blink, blink);
             if (c.State == CarState.Parked) return Vector4.zero;
-            return new Vector4(1, c.A < -0.5f || c.V < 0.2f ? 1 : 0, c.Indicator < 0 ? blink : 0, c.Indicator > 0 ? blink : 0);
+            return new Vector4(c.High ? 2 : 1, c.A < -0.5f || c.V < 0.2f ? 1 : 0, c.Indicator < 0 ? blink : 0, c.Indicator > 0 ? blink : 0);
         }
 
         /// <summary>Queues this frame's instanced draws of the live vehicles within FarM of <paramref name="camera"/>.</summary>
@@ -178,6 +183,7 @@ namespace Rally.Traffic
             if (stillCount > 0) AddStill(still, stillCount, stillM, camera, ref wheelCount, ref wantSkin);
             Paint(wantSkin);
             material.SetFloat(PlainId, Detailed ? 0f : 1f);
+            material.SetFloat(HeadDipId, DippedAt(Dark));
             material.SetVector(DirtId, Dirt(Shader.GetGlobalVector(RoadWinterId), cam.y));
             var rp = new RenderParams(material)
             {

@@ -205,7 +205,7 @@
           <ui:VisualElement class="helpRow"><ui:Label text="Look around" class="helpCell helpKey helpCol0" /><ui:Label text="drag with the left mouse button; the wheel zooms. With the engine off it stays where you turn it, and you hear the birds near by" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="C, or 1 2 3" class="helpCell helpKey helpCol0" /><ui:Label text="camera: from above, behind, driver&apos;s seat" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="U / V" class="helpCell helpKey helpCol0" /><ui:Label text="time of day / weather" class="helpCell helpKey helpCol1" /></ui:VisualElement>
-          <ui:VisualElement class="helpRow"><ui:Label text="B" class="helpCell helpKey helpCol0" /><ui:Label text="high beam off / automatic" class="helpCell helpKey helpCol1" /></ui:VisualElement>
+          <ui:VisualElement class="helpRow"><ui:Label text="B" class="helpCell helpKey helpCol0" /><ui:Label text="high beam off / automatic (dips for other cars)" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="K" class="helpCell helpKey helpCol0" /><ui:Label text="map of where you are" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="N" class="helpCell helpKey helpCol0" /><ui:Label text="a new endless route from here" class="helpCell helpKey helpCol1" /></ui:VisualElement>
           <ui:VisualElement class="helpRow"><ui:Label text="M" class="helpCell helpKey helpCol0" /><ui:Label text="sound on / off" class="helpCell helpKey helpCol1" /></ui:VisualElement>

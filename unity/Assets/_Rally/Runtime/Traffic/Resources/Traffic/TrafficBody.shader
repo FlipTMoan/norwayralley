@@ -3,7 +3,7 @@
 // Vertex colour rgb is the part colour, a = 1 where the paint multiplies it. TEXCOORD0 = (lamp channel, 1 where the skin applies, skin uv).
 // _Skin (VehicleSkin, painted in code, one per type): colour = paint × r + g, b gloss, a lamp lens (b 1 the lamp, 0 its indicator).
 // Lamp channels (VehicleMesh.LampChannel): 1 head, 2 tail, 3 brake (tail + brake), 4 high brake lamp. _Lamps = (dipped beams and tail
-// lamps, brake, left, right indicator); an indicator is left or right by its side of the car. _Paint.w = how dirty the car is (0..1).
+// lamps: 2 the high beam, brake, left, right indicator), _HeadDip the dipped lamp's share of it (night: less, owner 2026-12-27); an indicator is left or right by its side of the car. _Paint.w = how dirty the car is (0..1).
 // A parked car (ParkedCars) has _Lamps.x under 0: lamps off, and that much snow on what faces up.
 // Lit like Rally/Boats: sun with shadows, ambient probe, street lamps, fog and height fog; on top of it a clear coat: the sky and the
 // ground of the ambient probe mirrored by Fresnel over a horizon line, and the sun's glint. Road dirt from the sill up (_Dirt, from
@@ -12,7 +12,7 @@
 // what the flat shaded one before 2026-12-22 did (the texture read pays for the probe, the matrix and the fogs it no longer works out).
 Shader "Rally/TrafficBody"
 {
-    Properties { [NoScaleOffset] _Skin ("Skin", 2D) = "white" {} _Dirt ("Dirt (rgb, amount)", Vector) = (0.13, 0.115, 0.09, 0.35) _Plain ("Plain", Float) = 0 }
+    Properties { [NoScaleOffset] _Skin ("Skin", 2D) = "white" {} _Dirt ("Dirt (rgb, amount)", Vector) = (0.13, 0.115, 0.09, 0.35) _Plain ("Plain", Float) = 0 _HeadDip ("Dipped head lamp", Float) = 1 }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -22,6 +22,7 @@ Shader "Rally/TrafficBody"
     CBUFFER_START(UnityPerMaterial)
         float4 _Dirt;
         float _Plain;
+        float _HeadDip;
     CBUFFER_END
     struct Attributes
     {
@@ -68,9 +69,15 @@ Shader "Rally/TrafficBody"
         bool coated = v.color.a > 0.5, skinned = v.uv.y > 0.5;
         o.color = float4(coated ? v.color.rgb * paint.rgb : v.color.rgb, (coated ? 1 : 0) + (skinned ? 2 : 0));
         float ch = v.uv.x, e = 0;
-        if (ch > 0.5 && ch < 1.5) e = 2.5 * lamps.x;
-        else if (ch > 1.5 && ch < 2.5) e = -0.8 * lamps.x;
-        else if (ch > 2.5 && ch < 3.5) e = -(0.8 * lamps.x + 2.2 * lamps.y);
+        float on = min(lamps.x, 1);
+        if (ch > 0.5 && ch < 1.5)
+        {
+            // Dipped it throws its light down on the road: from in front a lamp, from beside a pale glass. High beam (2): straight in the eyes.
+            float ahead = dot(TransformObjectToWorldDir(float3(0, 0, 1)), normalize(_WorldSpaceCameraPos - p));
+            e = 2.5 * on * (lamps.x > 1.5 ? 1 : _HeadDip * lerp(0.35, 1, smoothstep(0.3, 0.95, ahead)));
+        }
+        else if (ch > 1.5 && ch < 2.5) e = -0.8 * on;
+        else if (ch > 2.5 && ch < 3.5) e = -(0.8 * on + 2.2 * lamps.y);
         else if (ch > 3.5) e = -3.0 * lamps.y;
         // A lens is a few pixels of the skin: far away it is brighter instead of smaller, as a lamp in the night is seen (up to ×4 at 100 m).
         if (skinned) e *= 1 + min(distance(p, _WorldSpaceCameraPos) * 0.03, 3);
