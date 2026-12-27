@@ -27,9 +27,9 @@ namespace Rally.World
         /// <summary>The price pylon's foot: this far (m) beyond the shoulder edge; its size (width, depth, height).</summary>
         public const float PylonGap = 1.5f;
         public static readonly float3 PylonSize = new float3(1.6f, 0.35f, 5.2f);
-        /// <summary>A pump island: length, width, kerb height; a dispenser: width, depth, height.</summary>
+        /// <summary>A pump island: length, width, kerb height; a dispenser: width, height, depth.</summary>
         public const float IslandLength = 6f, IslandWidth = 1.2f, IslandKerb = 0.15f;
-        public static readonly float3 PumpSize = new float3(0.6f, 0.9f, 1.9f);
+        public static readonly float3 PumpSize = new float3(0.6f, 1.9f, 0.9f);
         /// <summary>Clearance (m) of a solid's footprint from a road's shoulder edge, and from a house.</summary>
         public const float SolidClear = 0.5f, HouseClear = 0.5f;
         /// <summary>A shop sign plate: its height (m), the text's cap height on it, and the face's scale (design mm per real mm).</summary>
