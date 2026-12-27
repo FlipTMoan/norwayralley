@@ -66,32 +66,43 @@ namespace Rally.Tests.World
             Object.DestroyImmediate(t);
         }
 
-        /// <summary>Per frame of the 4 × 4 atlas (TreeBuilder.Frames 16): alpha cover of the upper 60 % of the tree's bounding box (the crown).</summary>
-        [TestCase("birch_impostor.png", 0.45f)]            // was 0.28, now ~0.57
-        [TestCase("mountain_birch_impostor.png", 0.32f)]   // was 0.10, now ~0.43
-        [TestCase("broadleaf_impostor.png", 0.33f)]        // 2026-12-12: 0.37–0.47 per frame, a round crown with gaps
-        public void ImpostorCrownIsCovered(string file, float minCover)
+        /// <summary>Per frame of a species' 4 × 4 pictures in the far trees' atlas (TreeBuilder.Far: four species a row from the top, 64 × 128 a frame): alpha cover of the upper 60 % of the tree's bounding box (the crown).</summary>
+        [TestCase("far_six.png", VegetationSetSO.Birch, 0.5f)]
+        [TestCase("far_six.png", VegetationSetSO.MountainBirch, 0.4f)]
+        [TestCase("far_six.png", VegetationSetSO.Broadleaf, 0.33f)]
+        [TestCase("far_sixteen.png", VegetationSetSO.SilverBirch, 0.5f)]
+        [TestCase("far_sixteen.png", VegetationSetSO.Oak, 0.5f)]
+        public void TheFarCrownIsCovered(string file, int species, float minCover)
         {
             var t = Png(file);
-            const int cols = 4, rows = 4;
-            int W = t.width, fw = W / cols, fh = t.height / rows;
+            const int cols = 4, rows = 4, fw = 64, fh = 128;
+            int W = t.width, left = species % 4 * cols * fw, top = t.height - species / 4 * rows * fh;
             var px = t.GetPixels32();
             for (int k = 0; k < cols * rows; k++)
             {
-                int x0 = (k % cols) * fw, y0 = (rows - 1 - k / cols) * fh;
+                int x0 = left + k % cols * fw, y0 = top - (k / cols + 1) * fh;
                 int xmin = int.MaxValue, xmax = -1, ymin = int.MaxValue, ymax = -1;
                 for (int y = 0; y < fh; y++)
                     for (int x = 0; x < fw; x++)
                         if (px[(y0 + y) * W + x0 + x].a >= 102) { xmin = Mathf.Min(xmin, x); xmax = Mathf.Max(xmax, x); ymin = Mathf.Min(ymin, y); ymax = Mathf.Max(ymax, y); }
-                Assert.GreaterOrEqual(ymax, 0, $"{file} frame {k} is empty");
+                Assert.GreaterOrEqual(ymax, 0, $"{file} species {species} frame {k} is empty");
                 int yc = ymin + (int)(0.4f * (ymax - ymin)), n = 0, all = 0;
                 for (int y = yc; y <= ymax; y++)
                     for (int x = xmin; x <= xmax; x++) { all++; if (px[(y0 + y) * W + x0 + x].a >= 102) n++; }
                 float cover = n / (float)all;
-                TestContext.WriteLine($"{file} frame {k}: crown cover {cover:0.000}");
-                Assert.Greater(cover, minCover, $"{file} frame {k}");
+                TestContext.WriteLine($"{file} species {species} frame {k}: crown cover {cover:0.000}");
+                Assert.Greater(cover, minCover, $"{file} species {species} frame {k}");
             }
             Object.DestroyImmediate(t);
+        }
+
+        /// <summary>A tree vertex takes 32 bytes, not 64 (TreeBuilder.Pack): the web build packs these files badly, and phones carry the six.</summary>
+        [Test]
+        public void TreeVerticesArePacked()
+        {
+            foreach (var p in Set().Prototypes)
+                if (p?.Lods != null) foreach (var m in p.Lods) Assert.AreEqual(32, m.GetVertexBufferStride(0), m.name);
+            foreach (var k in AssetDatabase.LoadAssetAtPath<TreeKindsSO>("Assets/_Rally/Settings/TreeKinds.asset").Kinds) foreach (var m in k.Lods) Assert.AreEqual(32, m.GetVertexBufferStride(0), m.name);
         }
     }
 }
