@@ -69,6 +69,8 @@ namespace Rally.Roads
     public sealed class JunctionPatch
     {
         public double2 At; public bool Paved;
+        /// <summary>No polygon: a road's own drawn surface where it lies over another's (RibbonMesh.Overlaps; <see cref="IRoadOverlaps"/>).</summary>
+        public bool Road;
         /// <summary>A car park, square, path or railway bed (RibbonMesh.AreaTag), not a junction piece.</summary>
         public bool Area;
         /// <summary>Closed to cars (learner mode, IDrivableRoads): a path, a railway bed or a pedestrian square; car parks and junction pieces are not.</summary>
@@ -78,6 +80,17 @@ namespace Rally.Roads
         /// <summary>Indexed since 2026-12-12: three points and heights per triangle took ~60 bytes a triangle, and a car park's 3 m mesh shares
         /// each corner among ~6 triangles (Oslo centre: 1.7–2.3 M triangles, ~0.1 GB of the heap; tasks/road_types_20261211.md).</summary>
         public NearPoints TriP; public float[] TriY; public Corners Tri;
+        double2 lo, hi; bool boxed;
+        /// <summary>Its triangles' box, worked out when first asked for.</summary>
+        public void Box(out double2 l, out double2 h)
+        {
+            if (!boxed)
+            {
+                lo = new double2(double.MaxValue); hi = new double2(double.MinValue); boxed = true;
+                for (int i = 0; i < TriP.Length; i++) { var p = TriP[i]; lo = math.min(lo, p); hi = math.max(hi, p); }
+            }
+            l = lo; h = hi;
+        }
         public double2[][] KerbP; public float[][] KerbY;
     }
 
@@ -172,7 +185,7 @@ namespace Rally.Roads
     /// route: <see cref="Nearest"/>, <see cref="RoadWidth"/>, <see cref="StartPose"/> and the HUD fields are what
     /// car.js / stage.js read from a StageRoute.
     /// </summary>
-    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads, ITubeLevels
+    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads, ITubeLevels, IRoadOverlaps
     {
         public const double Cell = 48;          // roads.js RoadNetwork cell
         /// <summary>A segment is bucketed by its middle and is at most 1.25 sample steps long (ResampleEven): its points lie within this of it.</summary>
@@ -575,6 +588,11 @@ namespace Rally.Roads
             return RoadAccess.Public;
         }
 
+        /// <summary>A lane of its own for buses and trams: <c>highway=busway</c>, or as OSM also has it a service way closed to cars but not to buses
+        /// (Henrik Ibsens gate, 682896323: retagged so in 2026; at the street's 18 m it lay a metre high over both carriageways, the car sunk under it).</summary>
+        public static bool BusLane(Dictionary<string, string> tags)
+            => tags != null && tags.TryGetValue("highway", out var k) && (k == "busway" || k == "service" && AccessOf(tags) == RoadAccess.PsvOnly);
+
         /// <summary>A way's one-way for traffic: <see cref="OnewayOf"/>, a ring along the way, and a motorway one-way unless tagged <c>oneway=no</c>.</summary>
         public static int TrafficOnewayOf(RoadWay way, bool ring)
         {
@@ -689,6 +707,16 @@ namespace Rally.Roads
             if (widthIndex != null)
                 foreach (var group in groups) foreach (var pc in group) if (RoadWidths.IsOneway(pc.Raw.Tags) && !IsRoundabout(pc.Raw)) onewayPts.Add((pc.Way, pc.Points));
             var splitLines = RoadWidths.SplitLines(onewayPts, widthIndex);
+            RoadWidths.StreetPoints streets = null;
+            bool Street(double2 p, double2 dir)
+            {
+                if (streets == null)
+                {
+                    streets = new RoadWidths.StreetPoints();
+                    foreach (var group in groups) foreach (var pc in group) if (pc.Raw.Kind != "service" && pc.Raw.Kind != "track" && pc.Raw.Kind != "busway" && pc.Raw.Kind != "pedestrian") streets.Add(pc.Points);
+                }
+                return streets.Beside(p, dir);
+            }
             var beside = new TubeWalls.Pieces();
             foreach (var group in groups)
                 foreach (var pc in group)
@@ -741,7 +769,7 @@ namespace Rally.Roads
                     var widthSource = new WidthSource[n];
                     // A busway (bus and tram lanes) keeps its own width: NVDB registers the whole street's cross section on its line (Henrik Ibsens
                     // gate, Oslo: 18 m on the tram and bus lanes between the two carriageways, drawn over both; owner 2026-12-17).
-                    var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, split: IsRoundabout(way) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
+                    var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, most: BuswayOwnWidth ? RoadWidths.MostOf(way.Tags, ownWidth) : float.PositiveInfinity, street: Street, split: IsRoundabout(way) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
                     LeaveRoom(pc, width, ownWidth, beside, 0);
                     AbsorbShortRuns(width, MinWidthRun);
                     // In a registered tube the road gives way to the walls (TubeShape.Round), and before its mouth it narrows to it.
@@ -1825,6 +1853,9 @@ namespace Rally.Roads
         /// <summary>A paved town street: a kerb at its side, not a gravel shoulder.</summary>
         public bool Kerbed(long way) => IsStreet(WayOf(way));
 
+        /// <summary>A loaded way is a roundabout's ring (driven along the way: anticlockwise in Norway).</summary>
+        public bool Ring(long way) => WayOf(way) is RoadWay w && IsRoundabout(w);
+
         /// <summary>A loaded way's one-way sense (OSM <c>oneway</c>: +1 along the way, −1 against it), 0 two-way or unknown (SignalPlacement: exit-only arms).</summary>
         public int WayOneway(long way)
         {
@@ -2168,7 +2199,7 @@ namespace Rally.Roads
         public bool CarWay(long way)
         {
             var kind = KindOf(way);
-            return kind != "pedestrian" && kind != "busway";
+            return kind != "pedestrian" && kind != "busway" && !(kind == "service" && BusLane(WayOf(way)?.Tags));
         }
 
         /// <summary>A loaded way's tag; null without it.</summary>
@@ -2181,7 +2212,12 @@ namespace Rally.Roads
         public static bool IsStreet(RoadWay w) => w != null && RoadMarkings.IsTownStreet(w.Tags);
 
         /// <summary>The junction or area polygon drawn on top at a point (the higher where two lie on each other), with its height; null outside every one.</summary>
-        JunctionPatch TopPatchAt(Utm33 p, out float y)
+        JunctionPatch TopPatchAt(Utm33 p, out float y) => TopPatchAt(p, false, out y);
+
+        /// <summary>IRoadOverlaps.</summary>
+        public bool OverlapTop(Utm33 p, out float y) => TopPatchAt(p, true, out y) != null;
+
+        JunctionPatch TopPatchAt(Utm33 p, bool road, out float y)
         {
             y = 0;
             if (patchTiles.Count == 0) return null;
@@ -2196,6 +2232,7 @@ namespace Rally.Roads
                 for (int e = pt.TriStart[ci]; e < pt.TriStart[ci + 1]; e++)
                 {
                     uint at = pt.TriAt[e]; var jp = pt.Patches[at & (1u << pt.PatchBits) - 1]; int t = (int)(at >> pt.PatchBits) * 3;
+                    if (jp.Road != road) continue;
                     int c0 = jp.Tri[t], c1 = jp.Tri[t + 1], c2 = jp.Tri[t + 2];
                     double2 a = jp.TriP[c0], v0 = jp.TriP[c1] - a, v1 = jp.TriP[c2] - a, v2 = q - a;
                     double den = v0.x * v1.y - v1.x * v0.y;

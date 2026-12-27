@@ -83,7 +83,6 @@ namespace Rally.Tests.World
             for (int k = 0; k < 5; k++) f.Shops.Add(new ShopPlace { Id = 10 + k, Kind = ShopKind.Shop, Pos = At(105 + k, 110), Name = "Butikk " + (k % 4) });
             f.Shops.Add(new ShopPlace { Id = 20, Kind = ShopKind.Shop, Pos = At(150, 110), Name = "Ute" });        // in no building
             f.Shops.Add(new ShopPlace { Id = 21, Kind = ShopKind.Shop, Pos = At(205, 110) });                     // no name: no sign
-            f.Shops.Add(new ShopPlace { Id = 22, Kind = ShopKind.Fuel, Pos = At(210, 110), Name = "Stasjon" });   // a station is not a shopfront
             ShopParse.TagBuildings(f);
             var names = inside.Tags[ShopParse.ShopTag].Split('\n');
             Assert.AreEqual(ShopParse.MaxPerBuilding, names.Length, "at most three names a building");
@@ -91,6 +90,34 @@ namespace Rally.Tests.World
             Assert.IsFalse(other.Tags.ContainsKey(ShopParse.ShopTag));
             ShopParse.TagBuildings(f);
             Assert.AreEqual(ShopParse.MaxPerBuilding, inside.Tags[ShopParse.ShopTag].Split('\n').Length, "tagging twice changes nothing");
+        }
+
+        [Test]
+        public void AStationsShopGetsTheStationsNameWhenItHasNone()
+        {
+            Dictionary<string, string> Tags(string building, string type = null)
+            {
+                var t = new Dictionary<string, string> { { "building", building } };
+                if (type != null) t[BundleSource.TypeTag] = type + " G 0 0";
+                return t;
+            }
+            var f = new Features();
+            var roof = Square(1, At(100, 100), 20, Tags("roof"));                 // the pumps' roof: the point lies under it
+            var shop = Square(2, At(125, 100), 15, Tags("retail", "323"));        // the register: a petrol station
+            var house = Square(3, At(100, 125), 10, Tags("house", "111"));
+            var named = Square(4, At(300, 100), 15, Tags("retail"));              // the point in a building with a mapped shop
+            var alone = Square(5, At(500, 100), 15, Tags("retail"));              // a shop near a station: nobody says it is the station's
+            f.Buildings.AddRange(new[] { roof, shop, house, named, alone });
+            var st1 = Fuel(At(110, 110), 10, "St1 Nord"); st1.Brand = "St1"; st1.Hours = "24/7";
+            f.Shops.Add(st1);
+            f.Shops.Add(Fuel(At(305, 105), 11, "Stasjonen"));
+            f.Shops.Add(new ShopPlace { Id = 12, Kind = ShopKind.Shop, Pos = At(310, 110), Name = "Kiosken" });
+            f.Shops.Add(Fuel(At(490, 105), 13, "Automat"));
+            f.Shops.Add(new ShopPlace { Id = 14, Kind = ShopKind.Charging, Pos = At(505, 105), Name = "Lader" });
+            Assert.AreEqual(2, ShopParse.TagBuildings(f));
+            Assert.AreEqual("St1 Nord", shop.Tags[ShopParse.ShopTag]); Assert.AreEqual("St1", shop.Tags[ShopParse.BrandTag]); Assert.AreEqual("24/7", shop.Tags[ShopParse.HoursTag]);
+            Assert.AreEqual("Kiosken", named.Tags[ShopParse.ShopTag], "a shop with a name keeps it");
+            foreach (var b in new[] { roof, house, alone }) Assert.IsFalse(b.Tags.ContainsKey(ShopParse.ShopTag), "building " + b.Id);
         }
 
         [Test]
@@ -224,6 +251,51 @@ namespace Rally.Tests.World
             Assert.AreEqual(1, st.MappedCanopies);
             Assert.AreEqual(0, st.GeneratedCanopies);
             Assert.AreEqual(0, st.CountOnRoads(w));
+            Assert.AreEqual(0, st.MappedBands, "no roof drawn, no edge in the air");
+        }
+
+        [Test]
+        public void AMappedCanopyHasItsChainsEdgeAndOtherRoofsHaveNone()
+        {
+            var tags = new Dictionary<string, string> { { "building", "roof" } };
+            var w = new World();
+            w.Features.Buildings.Add(Square(77, At(500, World.RoadN + 15), 12, tags));
+            w.Features.Buildings.Add(Square(78, At(700, World.RoadN + 15), 12, tags));   // a roof with no station: a warehouse's, a bus shelter's
+            foreach (var id in new long[] { 77, 78 }) w.Set.Landmarks.Add(new StaveChurchPiece { Id = id, Top = 105.1f });
+            var s = Fuel(At(505, World.RoadN + 30)); s.Brand = "Circle K";
+            w.Features.Shops.Add(s);
+            var under = Fuel(At(550, World.RoadN + 30), 2); under.Brand = "Esso";   // another station by the same roof: one edge
+            w.Features.Shops.Add(under);
+            var bands = new List<string>();
+            SignAtlas.Face Face(SignDesign d) { if (d.Key.StartsWith("fuel:band")) bands.Add(d.Key); return new SignAtlas.Face { Design = d, Page = 0 }; }
+            var m = new ShopMesh(); var st = new ShopStats();
+            ShopLayer.Build(Key, w.Features, w.Set, w, w.Boxes, Face, m, st, 400, Key.Origin);
+            Assert.AreEqual(1, st.MappedBands);
+            CollectionAssert.AreEqual(new[] { "fuel:band|Circle K" }, bands, "one face for all its sides");
+            int faces = 0;
+            for (int i = 0; i < m.V.Count; i += 4)
+            {
+                if (m.C[i].a < 0.5f || m.V[i].z < 1015 - 0.1f || m.V[i].z > 1027.1f) continue;
+                var mid = (m.V[i] + m.V[i + 2]) / 2;
+                if (math.abs(mid.y - (105.1f - Buildings.CanopySlab + ShopRules.CanopySlab / 2)) > 1e-3f) continue;
+                faces++;
+                var outward = new UnityEngine.Vector3(mid.x - 506, 0, mid.z - 1021);
+                Assert.Greater(UnityEngine.Vector3.Dot(outward, m.N[i]), 5.9f, "faces out, on the roof's side");
+            }
+            Assert.AreEqual(4, faces);
+
+            Building Roof(double e, string amenity = null)
+            {
+                var r = Square(9, At(e, 1000), 10, new Dictionary<string, string>(tags));
+                if (amenity != null) r.Tags["amenity"] = amenity;
+                return r;
+            }
+            var at = Fuel(At(500, 1005));
+            Assert.IsTrue(ShopRules.OwnRoof(at, Roof(495))); Assert.IsTrue(ShopRules.OwnRoof(at, Roof(520, "fuel")));
+            Assert.IsFalse(ShopRules.OwnRoof(at, Roof(535)), "35 m away: perhaps the neighbour's");
+            Assert.IsFalse(ShopRules.OwnRoof(at, Roof(495, "shelter"))); Assert.IsFalse(ShopRules.OwnRoof(at, Roof(495, "car_wash")));
+            at.Outline = new List<Utm33> { At(480, 980), At(560, 980), At(560, 1030), At(480, 1030) };
+            Assert.IsTrue(ShopRules.OwnRoof(at, Roof(535)), "in its forecourt");
         }
 
         [Test]
@@ -257,6 +329,16 @@ namespace Rally.Tests.World
             Assert.AreEqual(3, st.Signs);
             Assert.AreEqual(2, st.SignsOverBudget);
             Assert.LessOrEqual(ShopRules.SignLength("Et svært langt butikknavn med mange ord", 12f), 12f * ShopRules.SignWallShare, "never longer than the wall allows");
+        }
+
+        [Test]
+        public void ANameTooLongForItsWallGivesWayToItsChain()
+        {
+            Assert.AreEqual("Esso", ShopRules.SignText("Esso Express Tigerplassen", "Esso", 3.4f));
+            Assert.AreEqual("Esso Express Tigerplassen", ShopRules.SignText("Esso Express Tigerplassen", "Esso", 12f), "room for it");
+            Assert.AreEqual("Farsund & Naustheller AS, bensin og diesel", ShopRules.SignText("Farsund & Naustheller AS, bensin og diesel", "", 8.1f), "no chain: its own name, squeezed");
+            Assert.AreEqual("Volkswagen", ShopRules.SignText("Møller Bil Alnabru, avdeling verksted", "Volkswagen;Skoda", 4f));
+            foreach (float wall in new[] { 3f, 5f, 8f, 30f }) Assert.LessOrEqual(ShopRules.SignLength("Circle K Automat Rossfjordstraumen", wall), wall * ShopRules.SignWallShare, "never longer than its wall");
         }
 
         [Test]

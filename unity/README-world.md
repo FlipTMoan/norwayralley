@@ -386,7 +386,9 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   to it; none where it would stand on a lane. A paved deck is asphalt from railing to railing (`RoadMarkings.DeckBit` 1024 in
   the ribbon's marking code, `OnDeck` in Rally/Road): no gravel shoulder, no ragged edge.
 - **The ground under a deck** (`DeckShadows`, 2026-12-27): the terrain model has many bridges in it (Ring 3: 121.2 m under the deck, 115.7 m to both sides).
-  A road under a tagged bridge takes its ground from both sides of it (the deck's half width + 22 m), and has no mound there; the deck's headroom counts from the same. - A road meeting a deck is never `Covered`
+  A road under a tagged bridge takes its ground from both sides of it (the deck's half width + 22 m), and has no mound there; the deck's headroom counts from the road's own line there (`LineUnder`). After the first fit a road
+  that still leaves less than 4.7 m goes down as a whole (`RoadNetwork.DigTargets`, 3 m at most), with ramps of 50 m per metre along every road that goes on; near a fixed height only as far as a gentle ramp allows, for 3 m of room a steeper one.
+  Three bridges keep the rules of before (`DeckShadows.AsBefore`). - A road meeting a deck is never `Covered`
   by it (its ribbon runs to the abutment).
 - **Car:** `TileWorld` is an `ILayeredGround`: `CarController` sets `ReferenceY` to the car's height around its step.
   Within `DeckHalf` and no more than `DeckCatch` (1 m) under the deck top the ground is the deck (ribbon on the
@@ -480,6 +482,12 @@ stood over the deck and the deck fell 26 m across the fjord. NVDB 69 surveyed th
   - NVDB 69 heights agree with nearby NVDB sign heights (median 0.00 m) and lie a median 6.5 m under the 20 m DTM at the portal
     point. The bundle's NVDB 67 runs have heights since the December bake, but `RoadStubs.Prune` drops them: undersea tunnels stop at −40 m.
     `Tunnels.RegisterFloors` (off) takes the floors, and only those, from them (scan 2026-12-27).
+- **Surveyed heights** (2026-12-27, all off until the pit survey is done; `-previewTubeSurvey`, `-previewDeckSurvey`):
+  - tunnel floors from NVDB 67, 3 % at the mouth and at most 8 % from 50 m in; where no such road joins two mouths, the old floor;
+  - `MouthHeights` (`Mouths.bytes`, bake/gen_mouth_heights.py): the mouth and the road outside at their surveyed height, faded into the terrain's within 200 m, so the mouth stands in a cutting;
+  - `BridgeHeights` (`Heights.bytes`, bake/gen_bridge_heights.py): ordinary decks at their surveyed height, not where that leaves no room for what they cross; `RoadNetwork.HoldUnder` holds the road beneath
+    where the headroom was counted from and digs it down by 3 m at most.
+  - Checked with `unity/Tools/roadscan` over the whole country.
   - NVDB heights are used at joints only: given to every portal, they cut the approaches deeper into the 20 m DTM (pit holes +8 at
     Hardanger, +3 at Granvin).
 - **Paths and railway beds near structures** (`RibbonMesh.Areas`):
@@ -1716,13 +1724,13 @@ stats.json); sheets beside the references in `~/rally-bake/review/stavechurch/` 
 
 ### Famous landmarks (2026-12-14, `tasks/plan_20261214_landmarks.md`)
 
-26 landmarks look like themselves (Nidarosdomen, Akershus, Ishavskatedralen, the Opera, Holmenkollbakken, Slottet, Rådhuset,
+27 landmarks look like themselves (the shop of Espa Bolleland since 2026-12-27; Nidarosdomen, Akershus, Ishavskatedralen, the Opera, Holmenkollbakken, Slottet, Rådhuset,
 Stortinget, Nordkapp, Lindesnes, Stavanger domkirke, Bergenhus, Stegastein, Fredriksten, Vikingskipet, Røros kirke, Vardøhus,
 Domkirkeodden, The Twist, Fram/Gjøa, since 2026-12-15 Munkholmen (kastell + walls) and the Olav Tryggvason column on Torvet, and since 2026-12-17 the Vigeland installation in Frognerparken (below); Bryggen, Stiftsgården, Eidsvollsbygningen and Kristiansten restyled). `LandmarkTable.All`
 holds a `LandmarkSpec` per landmark, keyed by OSM type and id (`Landmarks.TypeOf`: a bundle/Overpass polygon tagged
 `type=multipolygon` is a relation), anchored at the footprint's centroid in EPSG:25833. Parts are OSM `building:part` outlines
 with height, min_height, roof shape/height (copied once from the extract into `LandmarkTable.Osm.g.cs`, ODbL), corrected by hand
-(Nidaros spire 87 m, Akershus 10 m rock base, colours) with a source string per record. `Buildings.BuildSteps` hands a matched
+(Nidaros spire 87 m, colours) with a source string per record. `Buildings.BuildSteps` hands a matched
 building to `AddLandmark` before the 90 × 60 m clamp and the road/fjord/cliff skips (and past the tile's house cap); each part
 stands on the ground at its own centroid (walls down to the lowest corner), roofs flat / gable / hipped / pyramid / skillion /
 dome / onion (any outline gets an inset roof), LODs by part size. Bespoke shapes: `Inrun` (Holmenkollen), `Hull` (Vikingskipet),
@@ -1733,6 +1741,13 @@ a 4 m wall ring round the footprint; none for The Twist and Stegastein; no carve
 points. Review: `-executeMethod Rally.Editor.PreviewLandmarks.Run -previewLandmarks -previewOut DIR`; sheets in
 `~/rally-bake/review/landmarks/` beside the references in `~/rally-bake/raw/landmark-refs/` (never shipped). Nothing about the
 landmarks is fetched at run time: the shapes ship in the code, footprints come with the cached map data.
+
+**Akershus festning and the Royal Palace with measured heights** (2026-12-27, `tasks/plan_20261227_akershus.md`): `LandmarkSpec.Asl` = every height is metres above the sea, read in Kartverket's
+1 m surface and terrain models, so nothing depends on the 8 m ground the builder samples; such a record levels no pad. Records: `LandmarkTable.Fortress.cs` (castle, ramparts, Munks tårn, Det
+dobbelte batteri) and `LandmarkTable.Palace.cs` (Slottet, Slottsplassen). `Buildings.Landmark.Masonry.cs` adds `StoneTo` (rough stone below, worn plaster above; Rally/House facade use 4),
+crow-stepped gables (`Steps`), `LandmarkTurn` (tower caps, spires, vanes), `LandmarkOpenings` (rows of single windows, LOD0 only) and ramparts with a foot and a crown per point
+(`LandmarkWall.Foot/Crown`, `LandmarkTable.Akershus.g.cs` from `bake/measure_landmarks.py --walls`): the face stands on OSM's line with the outside on its right and leans out 1:10. Gates are still cut by
+`Buildings.OpenAtRoads`.
 
 **Vigelandsparken** (2026-12-17, `World/VigelandPark.cs`, `tasks/plan_20261217_vigeland.md`): a point record (`LandmarkShape.Park`)
 with `LandmarkSpec.Reach` 800 m, so both coarse tiles its 850 m axis crosses get it from `Landmarks.PointsIn`; each builds the

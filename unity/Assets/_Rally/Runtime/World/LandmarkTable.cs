@@ -85,30 +85,6 @@ namespace Rally.World
             };
         }
 
-        static LandmarkSpec Akershus()
-        {
-            // OSM measures the castle from the quay below its rock (a 10 m base part); the terrain model already holds the rock, so the
-            // parts on it stand 10 m lower. The parts at the quay level (min 0) stay.
-            var ps = AkershusParts();
-            for (int i = 0; i < ps.Length; i++)
-                if (ps[i].MinH >= 9.9f) { ps[i].MinH -= 10; ps[i].H -= 10; }
-            return new LandmarkSpec
-            {
-                Name = "Akershus slott", Slug = "akershus", Type = 'r', Id = 13931023, Anchor = AkershusCentroid, Footprint = Ring(AkershusFootprint), Parts = ps,
-                Cladding = Cladding.Render, Cover = HouseStyles.RedTile,
-                Src = "OSM r13931023 (building=castle, stone) 117 × 54 + 24 building:part: wings 19–31 m and Blåtårnet/Romeriketårnet 31 m "
-                    + "with copper spires to 36 m, all over a 10 m base (dropped: the DTM holds the rock); WP no: grey stone, rendered brick "
-                    + "wings; colours refs 04–06",
-            };
-        }
-
-        static LandmarkSpec AkershusWalls() => new LandmarkSpec
-        {
-            Name = "Akershus festning", Slug = "akershus-festning", Type = 'p', Anchor = AkershusWallsAnchor,
-            Walls = Walls(AkershusWallsLines, 7f, 7f, 3f),
-            Src = "OSM barrier=city_wall lines (29, material=stone) of r12391390; height 7 m est. from refs 04–06 (no published wall height)",
-        };
-
         static LandmarkSpec Ishavskatedralen() => new LandmarkSpec
         {
             Name = "Ishavskatedralen", Slug = "ishavskatedralen", Type = 'r', Id = 21003810, Anchor = IshavskatedralenCentroid, Footprint = Ring(IshavskatedralenFootprint),
@@ -148,36 +124,6 @@ namespace Rally.World
             Src = "OSM w173145217 (ski_jump, steel) + 14 building:part (the tower stacked 10 → 60 m); WP en: 64 m superstructure, in-run "
                 + "97 m at up to 36°; steel mesh screen est. light grey from refs 13–14; the King Olav statue is an artwork, not copied",
         };
-
-        static LandmarkSpec Slottet()
-        {
-            var ps = Recolour(SlottetParts(), wall: 0xeadfc0, roof: 0x6f7472);
-            for (int i = 0; i < ps.Length; i++)
-            {
-                // The wings: low hipped roofs, not flat (refs 15–16 and the view from above).
-                if (ps[i].Roof == LandmarkRoof.Flat && ps[i].MinH > 7) { ps[i].Roof = LandmarkRoof.Hipped; ps[i].RoofH = 2.5f; }
-                // The main wing: OSM's 8-corner outline (a 3 m step at the back) made the generic roof fold in on itself; the 101 × 25 m
-                // block (WP no 100.8 × 24.1) under one low hipped roof.
-                if (ps[i].Roof == LandmarkRoof.Hipped && ps[i].Ring.Length == 8) ps[i].Ring = Block(8.1f, -5.2f, 100.6f, 25.4f, 33.7f, LandmarkRoof.Flat, 0, 0, 0, 0, 0).Ring;
-            }
-            // The portico's six columns (WP no) under its pediment (OSM 19–25 m), at the main wing's east front (facing Karl Johan),
-            // 1.2 m in from the outer edge (17.4, −26.6) → (31.6, −5.5), from the terrace (8 m) up; spacing est. from ref 15.
-            var cols = new LandmarkPart[6];
-            float2 e0 = new float2(17.43f, -26.63f), e1 = new float2(31.59f, -5.52f), inward = math.normalize(new float2(-(e1 - e0).y, (e1 - e0).x));
-            for (int i = 0; i < 6; i++)
-            {
-                var q = math.lerp(e0, e1, (i + 0.5f) / 6f) + inward * 1.2f;
-                cols[i] = Round(q.x, q.y, 0.65f, 8, LandmarkRoof.Flat, 8f, 19f, 0, 0xf4f0e6, 0xf4f0e6, 1);
-            }
-            ps = Join(ps, cols);
-            return new LandmarkSpec
-            {
-                Name = "Det kongelige slott", Slug = "slottet", Type = 'r', Id = 12267199, Anchor = SlottetCentroid, Footprint = Ring(SlottetFootprint), Parts = ps,
-                Windows = 3.6f, Storey = 5.5f, Cladding = Cladding.Render, Cover = HouseStyles.MetalGrey, Trim = 0xf4f0e6,
-                Src = "OSM r12267199 + building:part relations (main wing 101 × 28, 25 m, drawn as a 101 × 25 m block; wings 41 × 15, 16 m with low hipped roofs; portico 25 m on six columns; base 8 m); "
-                    + "WP no 100.8 × 24.1 × 23 m, wings 40.7 × 14.3 × 16 m; colour cream from refs 15–16 (not in the text sources)",
-            };
-        }
 
         static LandmarkSpec Stortinget() => new LandmarkSpec
         {
@@ -413,12 +359,35 @@ namespace Rally.World
                 + "cave_entrance / peak point in the extract",
         };
 
-        public static readonly LandmarkSpec[] All =
+        /// <summary>The shop of Espa Bolleland (World/Shops/EspaBolleland has the place, its signs and buns): white ribbed metal, a red strip along the roof's edge.</summary>
+        static LandmarkSpec Espa()
         {
-            Nidarosdomen(), Akershus(), AkershusWalls(), Ishavskatedralen(), Operahuset(), Holmenkollbakken(), Slottet(), Radhuset(),
+            LandmarkPart Part(float2[] ring, float minH, float h, uint wall, byte mat) => new LandmarkPart { Roof = LandmarkRoof.Flat, MinH = minH, H = h, DirDeg = -1, Wall = wall, RoofRgb = 0xb4b7b8, Mat = mat, MaxLod = 2, Ring = ring };
+            // The strip stands 6 cm out from the walls.
+            var r = EspaBolleland.Outline; var strip = new float2[r.Length];
+            for (int i = 0; i < r.Length; i++)
+            {
+                float2 a = math.normalize(r[i] - r[(i + r.Length - 1) % r.Length]), b = math.normalize(r[(i + 1) % r.Length] - r[i]);
+                float2 na = new float2(a.y, -a.x), nb = new float2(b.y, -b.x);
+                strip[i] = r[i] + (na + nb) / (1f + math.dot(na, nb)) * 0.06f;
+            }
+            return new LandmarkSpec
+            {
+                Name = "Espa Bolleland", Slug = "espa-bolleland", Type = 'w', Id = EspaBolleland.Shop, Anchor = EspaBolleland.Anchor, Footprint = r, NoPad = true, OneBase = true,
+                Parts = new[] { Part(r, 0f, EspaBolleland.WallH, 0xf0f0ed, 2), Part(strip, EspaBolleland.StripFrom, EspaBolleland.StripTo, 0xc8202a, 0) },
+                Src = "OSM w130345758 (retail, 1 level, flat roof) 504 m2; 4.0 m walls from Kartverket's DOM - DTM (bundle osmh); white ribbed walls and the red strip from "
+                    + "pictures seen 2026-12-27 (visitnorway.com listing 271138, Hamar Arbeiderblad; looked at, not kept)",
+            };
+        }
+
+        static LandmarkSpec[] all;
+        /// <summary>Made at the first use: the measured tables stand in other files of this class, and which file's fields are set first is not fixed (2026-12-27).</summary>
+        public static LandmarkSpec[] All => all ??= new[]
+        {
+            Nidarosdomen(), Akershus(), AkershusWalls(), MunksTarn(), DetDobbelteBatteri(), Ishavskatedralen(), Operahuset(), Holmenkollbakken(), Slottet(), Slottsplassen(), Radhuset(),
             Stortinget(), Nordkapphallen(), NordkappGlobe(), LindesnesFyr(), StavangerDomkirke(), Hakonshallen(), Rosenkrantztarnet(),
             Stegastein(), FredrikstenWalls(), Vikingskipet(), RorosKirke(), VardohusWalls(), Domkirkeodden(), TheTwist(), Frammuseet(), Gjoa(),
-            Munkholmen(), MunkholmenWalls(), OlavTryggvason(), Vigelandsparken(), Torghatten(),
+            Munkholmen(), MunkholmenWalls(), OlavTryggvason(), Vigelandsparken(), Torghatten(), Espa(),
         };
 
         // ---- Tier S: ordinary houses with their landmark's look -----------------------------------------------------------------

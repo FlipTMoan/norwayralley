@@ -87,6 +87,28 @@ namespace Rally.Tests.World
         static Color At(SignCanvas c, float xMm, float yMm)
             => c.Pixels[(Mathf.FloorToInt(yMm * c.PxPerMm) + c.Gutter) * c.Width + Mathf.FloorToInt(xMm * c.PxPerMm) + c.Gutter];
 
+        [Test]
+        public void NoSliversOfOtherLettersRoundAWord([Values("95", "DIESEL", "St1 Espa", "BOLLELAND")] string text)
+        {
+            // As a phone paints a station's price sign (0.16 px a mm), squeezed to 200 mm.
+            const float px = SignAtlas.PxPerMm * SignAtlas.PhoneDensity;
+            var c = new SignCanvas(500, 300, px, 0);
+            c.Fill(Color.black);
+            float w = c.Text(text, 250, 150, 90, Color.white, true, 200);
+            // A squeezed letter's own edge is softer up and down: its distances are taken at the narrow scale, so half a pixel (3.1 mm) becomes that much more. BOLLELAND, squeezed to
+            // about 0.27, has an O with 2 % of its colour 14 mm under it: its own edge, inside its own padding, no neighbour.
+            float soft = Mathf.Max(12f, 4f + 3.5f * SignCanvas.TextWidth(text, 90) / w);
+            int lit = 0;
+            for (int y = 0; y < c.Height; y++)
+                for (int x = 0; x < c.Width; x++)
+                {
+                    float mx = (x + 0.5f) / px - 250, my = (y + 0.5f) / px - 150;
+                    bool near = Mathf.Abs(mx) < w / 2 + 8 && my > -45 - soft && my < 45 + (text.Contains("p") ? 35 : soft);
+                    if (c.Pixels[y * c.Width + x].r > 0.02f) { lit++; Assert.IsTrue(near, $"{text}: a speck at {mx:0},{my:0} mm"); }
+                }
+            Assert.Greater(lit, 20, "the word itself");
+        }
+
         static Color Paint(SignDesign d, out SignCanvas c) { c = new SignCanvas(d.WidthMm, d.HeightMm, SignAtlas.PxPerMm, SignAtlas.Gutter); d.Paint(c); return default; }
 
         static bool Near(Color a, Color b, float tol = 0.08f) => Mathf.Abs(a.r - b.r) < tol && Mathf.Abs(a.g - b.g) < tol && Mathf.Abs(a.b - b.b) < tol;
@@ -583,7 +605,8 @@ namespace Rally.Tests.World
                 Paint(d, out _);
             }
             Assert.IsTrue(SignCatalog.For(Plate("828.1")).Supplementary);
-            Assert.AreEqual("570.2H|150 m", SignCatalog.For(Plate("570.2H", "150m")).Key);
+            var exit = SignCatalog.For(Plate("570.2H", "150m"));   // one face for every distance, the distance beside it (2026-12-27)
+            Assert.AreEqual("570.2H", exit.Key); StringAssert.Contains("150", exit.Letters);
             Paint(SignCatalog.For(Plate("552")), out var pk);
             Assert.IsTrue(Near(At(pk, 60, 60), SignCatalog.Blue), "552 is blue");
         }

@@ -385,7 +385,7 @@
     #map-list-search { flex: none; width: 100%; margin-bottom: 6px; }
     #map-list-search:focus, #map-name:focus { outline: none; border-color: #f0ce58; }
     #map-name { flex: 1 1 220px; min-width: 0; }
-    /* Right of the map one list at a time, under its tab (owner 2026-12-24): MY ROUTES (with FRIENDS' ROUTES), NATIONAL TOURIST ROUTES, 50 SIGHTS, 25 BIRD SITES. */
+    /* Right of the map one list at a time, under its tab (owner 2026-12-24): MY ROUTES (with FRIENDS' ROUTES), NATIONAL TOURIST ROUTES, SIGHTS, BIRD SITES. */
     #map-tabs { flex: none; display: flex; gap: 4px; }
     #map-tabs button { flex: 1 1 0; min-height: 40px; border-radius: 4px 4px 0 0; border-bottom: 2px solid transparent; color: #a9b3ad; letter-spacing: .08em; line-height: 1.25; }
     #map-tabs button.wide { flex-grow: 1.5; }
@@ -526,8 +526,8 @@
       <div id="map-tabs" role="tablist" aria-label="Routes and sights">
         <button id="map-tab-mine" role="tab" aria-controls="map-panel">MY ROUTES</button>
         <button id="map-tab-tourist" class="wide" role="tab" aria-controls="map-panel">NATIONAL TOURIST ROUTES</button>
-        <button id="map-tab-sight" role="tab" aria-controls="map-panel">50 SIGHTS</button>
-        <button id="map-tab-bird" role="tab" aria-controls="map-panel">25 BIRD SITES</button>
+        <button id="map-tab-sight" role="tab" aria-controls="map-panel">SIGHTS</button>
+        <button id="map-tab-bird" role="tab" aria-controls="map-panel">BIRD SITES</button>
       </div>
       <div id="map-panel" role="tabpanel">
       <div id="map-list-note" aria-live="polite"></div>
@@ -915,7 +915,7 @@
     // same ?route=osrm: link with the ends swapped, so share links and rooms need no new field.
     // Arrows along the drawn route and the selected tourist route point the way it will be driven.
     // One screen (CHOOSE ROUTE) holds the map, the place search and one list right of the map at a time, under its tab: MY ROUTES (rows
-    // { id, name, info, a, b } from C#), the national tourist routes (tourist/routes.json) the 50 sights (sights.json) and the 25 bird sites (birdsites.json): page files.
+    // { id, name, info, a, b } from C#), the national tourist routes (tourist/routes.json) the sights (sights.json) and the bird sites (birdsites.json): page files.
     // 'generate' and 'save' carry names: [start, finish] — the place names picked in the boxes ('' for a clicked pin).
     // and name: the route name typed under the map ('' = none; a name keeps the route in MY ROUTES under it).
     // OpenStreetMap's tile servers answer "403 Access blocked" to a request that does not say which site it comes from (their tile
@@ -1213,13 +1213,13 @@
 
       // ---- The lists right of the map, one tab each (owner 2026-12-24) -------------------------------------------------
       // MY ROUTES (kept by C# in localStorage rally.routes; setRoutes) with FRIENDS' ROUTES under it; the NATIONAL TOURIST ROUTES and
-      // the 50 SIGHTS and 25 BIRD SITES come from files beside this page, so they show without the game, the map data or any other server. The search
+      // the SIGHTS and BIRD SITES (their tabs say how many) come from files beside this page, so they show without the game, the map data or any other server. The search
       // looks in the tab in view and says when another tab has matches. Own routes also RENAME and DELETE, asked in the row itself
       // (no browser dialogs). A progress update only rewrites the info lines.
       var listRows = document.getElementById('map-list-rows'), listSearch = document.getElementById('map-list-search');
       var sideEl = document.getElementById('map-side'), noteEl = document.getElementById('map-list-note'), panelEl = document.getElementById('map-panel');
       var routes = [], routesNote = '', friends = [], editing = null, asking = null, renameInput = null;
-      var TABS = ['mine', 'tourist', 'sight', 'bird'], TITLES = { mine: 'MY ROUTES', tourist: 'NATIONAL TOURIST ROUTES', sight: '50 SIGHTS', bird: '25 BIRD SITES' };
+      var TABS = ['mine', 'tourist', 'sight', 'bird'], TITLES = { mine: 'MY ROUTES', tourist: 'NATIONAL TOURIST ROUTES', sight: 'SIGHTS', bird: 'BIRD SITES' };
       var tabEls = TABS.map(function (t) { return document.getElementById('map-tab-' + t); });
       var tab = null, files = { tourist: null, sight: null, bird: null }, failed = {}, stageOf = {}, stageLines = {};
       // Keyed '<kind>:<id>': ⇄ state, the selected row and its line; own routes' saved lines by id (setRouteLine).
@@ -1231,7 +1231,7 @@
         if (files[kind]) return;
         failed[kind] = false;
         fetch(file).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-          .then(function (list) { files[kind] = list; }, function () { failed[kind] = true; }).then(function () { if (tab) drawList(); });
+          .then(function (list) { files[kind] = list; if (STAMPS[kind]) TITLES[kind] = tabEls[TABS.indexOf(kind)].textContent = list.length + ' ' + TITLES[kind]; }, function () { failed[kind] = true; }).then(function () { if (tab) drawList(); });
       }
       function loadLists() { load('tourist', 'tourist/routes.json'); load('sight', 'sights.json'); load('bird', 'birdsites.json'); }
       function showTab(t, focus) {
@@ -1391,7 +1391,7 @@
         });
         if (!keepView) map.fitBounds(selLine.line.getBounds(), { padding: fitPad(), maxZoom: 12 });
       }
-      // ---- 50 SIGHTS and 25 BIRD SITES: a pin each while their tab is in view; a stamp (kept under these names, C# GameController.SightStamps.cs)
+      // ---- SIGHTS and BIRD SITES: a pin each while their tab is in view; a stamp (kept under these names, C# GameController.SightStamps.cs)
       // when the car has been within sight of one.
       var sightPins = null, STAMPS = { sight: 'rally.sights', bird: 'rally.birdsites' };
       function stamps(kind) { try { return JSON.parse(stored(STAMPS[kind])).s || {}; } catch (e) { return {}; } }

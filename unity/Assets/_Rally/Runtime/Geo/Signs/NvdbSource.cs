@@ -315,7 +315,7 @@ namespace Rally.Geo
             if (!names.TryGetValue(verdi, out var name))
             {
                 if (names.Count >= 1024) names.Clear();
-                string nr = SignNumber(verdi);
+                string nr = SignNumber(verdi) ?? (CodeOf(verdi) == "U604" ? "U604" : null);   // the older telephone sign, in tunnels; the other U plates have no design
                 names[verdi] = name = (nr, CodeOf(verdi), LabelOf(verdi, nr));
             }
             var number = name.number;

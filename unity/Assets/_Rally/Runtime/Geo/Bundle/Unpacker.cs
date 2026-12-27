@@ -146,10 +146,14 @@ namespace Rally.Geo
         }
 
         /// <summary>A deflate-raw block of <paramref name="rawLength"/> bytes; null: not done.</summary>
-        public static async Task<byte[]> Inflate(byte[] bytes, int from, int length, int rawLength)
+        public static async Task<Pieces<byte>> Inflate(byte[] bytes, int from, int length, int rawLength)
         {
-            byte[] raw = null;
-            bool ok = await Ask("inflate", new double[] { rawLength }, bytes, from, length, (ptr, got) => { raw = new byte[got]; Marshal.Copy(ptr, raw, 0, got); });
+            Pieces<byte> raw = null;
+            bool ok = await Ask("inflate", new double[] { rawLength }, bytes, from, length, (ptr, got) =>
+            {
+                raw = new Pieces<byte>(got); int at = 0;
+                raw.Fill((into, o, n) => { Marshal.Copy(ptr + at, into, o, n); at += n; return n; });
+            });
             return ok && raw != null && raw.Length == rawLength ? raw : null;
         }
 

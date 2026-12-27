@@ -309,7 +309,7 @@ namespace Rally.World
                 var key = tile.Key; var origin = tile.Key.Origin;
                 AsyncGPUReadback.Request(tileCopy, r =>
                 {
-                    if (bySlot[slot] != tile) return;
+                    if (!zero.IsCreated || bySlot[slot] != tile) return;   // the world is gone (another stage while the card answered), or another tile has the slot
                     if (r.hasError) { Rally.Core.RallyLog.Warn($"trees: {key} not read back: no collisions with them"); return; }
                     var trees = r.GetData<TreeInstance>();
                     int n = math.min((int)trees[Capacity].Species, Capacity);

@@ -577,7 +577,7 @@ namespace Rally.Roads
                     prevCode = code;
                     quadsAt.Add(quad >= 0); rowsAt.Add(-1);
                 }
-                ThinRun(verts, runAt, ref nv, idx, rowsAt);
+                ThinRun(verts, runAt, ref nv, idx, rowsAt, st, stations, OverlapMask(strips, st), origin);
                 WriteEnds(st, stations, quadsAt, rowsAt, bp.Areas, origin, ref verts, ref nv, idx);
             }
             int nvRuns = nv;
@@ -763,6 +763,14 @@ namespace Rally.Roads
             }
         }
 
+        /// <summary><see cref="RoadMarkings.DeckBit"/> for a junction's surface where its road is on a bridge there (406 junctions in Norway are).</summary>
+        internal static int DeckCode(RoadPolyline line, double2 at)
+        {
+            var s = line.Samples; if (!line.Paved || s == null || s.Count < 2) return 0;
+            int k = 0; double best = double.PositiveInfinity; for (int i = 0; i < s.Count; i++) { double d = math.distancesq(s[i].P, at); if (d < best) { best = d; k = i; } }
+            return s[k].Bridge && s[math.max(0, k - 1)].Bridge && s[math.min(s.Count - 1, k + 1)].Bridge ? RoadMarkings.DeckBit : 0;
+        }
+
         /// <summary>The mouths' values at a station (UV2), the stations asked in order.</summary>
         static void MouthsAt(Strip st, float s, out float mouthNeg, out float mouthPos)
         {
@@ -853,7 +861,7 @@ namespace Rally.Roads
         /// <summary>The natural ground (NaN: unknown) while a run is written, else null.</summary>
         static System.Func<Utm33, float> wGround;
         /// <summary>The skirt goes this far under the natural ground (m; the coarse ground is carved some 0.4 m lower), at most so far under the edge.</summary>
-        const float SkirtUnder = 1f, SkirtMost = 4f, SkirtLevel = 0.45f;
+        const float SkirtUnder = 1f, SkirtMost = 4f, SkirtLevel = 0.45f, SkirtBank = 1.8f;
         /// <summary>A junction piece's, car park's or path's skirt follows the ground only so far down (m): higher up it is on a bridge.</summary>
         const float PolySkirtMost = 2f;
 
@@ -871,6 +879,7 @@ namespace Rally.Roads
             var o = foot.xz - edge.xz; float l = math.length(o);
             if (l > 1e-3f)
             {
+                if (need > SkirtBank) { foot.y = edge.y - math.min(need, SkirtMost); return; }   // a drop: straight down, out of the way of a road below
                 foot.xz += o / l * math.min(1f, (need - depth) * 0.9f);
                 float g2 = wGround(new Utm33(origin.E + foot.x, origin.N + foot.z));
                 if (!float.IsNaN(g2)) need = math.max(need, edge.y - g2 + SkirtUnder);

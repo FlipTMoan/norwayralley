@@ -57,15 +57,24 @@ namespace Rally.World
         /// <summary>A landmark's walls (ramparts) as a collider mesh: the LOD1 wall faces, tile-local.</summary>
         public static Mesh LandmarkWallCollider(LandmarkSpec spec, float2 anchor, Func<float2, float> ground)
         {
-            if (spec.Walls.Length == 0) return null;
-            var c = new LmCtx(spec, anchor, ground, null, 1);
-            c.EmitWalls();
-            if (c.B.Idx.Count == 0) return null;
-            var pos = new Vector3[c.B.Verts.Count];
-            for (int i = 0; i < pos.Length; i++) pos[i] = c.B.Verts[i].Pos;
+            if (!LandmarkWallFaces(spec, anchor, ground, out var pos, out var tris)) return null;
             var m = new Mesh { name = "LandmarkWallCollider", indexFormat = pos.Length > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
-            m.SetVertices(pos); m.SetTriangles(c.B.Idx.ToArray(), 0);
+            m.SetVertices(pos); m.SetTriangles(tris, 0);
             return m;
+        }
+
+        /// <summary>The faces <see cref="LandmarkWallCollider"/> is made of; false when the landmark has no wall.</summary>
+        public static bool LandmarkWallFaces(LandmarkSpec spec, float2 anchor, Func<float2, float> ground, out Vector3[] pos, out int[] tris)
+        {
+            pos = null; tris = null;
+            if (spec.Walls.Length == 0) return false;
+            var c = new LmCtx(spec, anchor, ground, null, 1) { Solid = true };
+            c.EmitWalls();
+            if (c.B.Idx.Count == 0) return false;
+            pos = new Vector3[c.B.Verts.Count];
+            for (int i = 0; i < pos.Length; i++) pos[i] = c.B.Verts[i].Pos;
+            tris = c.B.Idx.ToArray();
+            return true;
         }
 
         /// <summary>
@@ -94,24 +103,30 @@ namespace Rally.World
             for (int i = 0; i < ring.Count; i++) rr[i] = ring[i] - fc;
             set.Rings.Add(rr);
             set.Styles.Add(HouseStyles.For(poly.Id, poly.Tags, HouseKind.Church, region, length, length * width));
-            if (!spec.NoPad) set.Pads.Add(new CarveSegment { A = fc, B = fc, Ha = h, Hb = h, HalfWidth = math.min(math.max(length, width) / 2 + 1f, 60f), Shoulder = 6f });
+            // The pad follows the footprint: a round one as wide as the building is long levelled the ground 40 m out beside it (Akershus: over its ramparts and the cliff, 2026-12-27).
+            if (!spec.NoPad)
+            {
+                float2 to = axis * math.max(length / 2 - width / 4, 0);
+                set.Pads.Add(new CarveSegment { A = fc - to, B = fc + to, Ha = h, Hb = h, HalfWidth = width / 2 + 1f, Shoulder = 6f });
+            }
             set.Count++;
         }
 
         /// <summary>
         /// Ramparts are open where a car road goes through them (Akershus, 59.90666, 10.73787: the gate road ran into an unbroken wall, 2026-12-24): a wall whose centre line crosses a road's
         /// carriageway on the ground, or a road tube that comes out of the ground there, leaves out the stretch that would stand on it (<see cref="GateClearM"/> free on either side). A road
-        /// along its foot opens nothing.
+        /// along its foot opens nothing. A measured wall (<see cref="LandmarkWall.Crown"/>) is open wherever any of its thickness would stand on a carriageway.
         /// </summary>
         public static LandmarkWall[] OpenAtRoads(LandmarkWall[] walls, double2 anchor, Func<Rally.Core.Utm33, float> ground, IRoadQuery roads)
         {
             if (roads == null || walls.Length == 0) return walls;
             var cars = roads as IDrivableRoads; var open = new List<LandmarkWall>();
             // How far inside the road's free width a point is (m; negative: outside), and whether it is on the carriageway itself.
-            float On(float2 q, out bool lane)
+            // crown: the top of a measured wall there (NaN: a bank): a bridge that comes in under it needs its gate too, a bridge over it does not.
+            float On(float2 q, float crown, out bool lane)
             {
                 var p = new Rally.Core.Utm33(anchor.x + q.x, anchor.y + q.y); float best = -99f; lane = false;
-                if (roads.Nearest(p, 12, RoadLayer.Ground, out var g) && !g.Bridge && !g.Tunnel && (cars == null || cars.CarWay(g.Id))) { best = g.Half + GateClearM - (float)g.Distance; lane = g.Distance < g.Half; }
+                if (roads.Nearest(p, 12, RoadLayer.Ground, out var g) && (!g.Bridge || g.RoadY < crown) && !g.Tunnel && (cars == null || cars.CarWay(g.Id))) { best = g.Half + GateClearM - (float)g.Distance; lane = g.Distance < g.Half; }
                 if (roads.TunnelSegmentCount > 0 && roads.Nearest(p, 12, RoadLayer.Tunnel, out var t) && (cars == null || cars.CarWay(t.Id)) && t.RoadY + Rally.Core.RoadConstants.TunnelCrown(t.Half, t.Tube) > ground(p) - 1f)
                 {
                     best = math.max(best, t.TubeHalf + Rally.Core.RoadConstants.TunnelWallThick - (float)t.Distance); lane |= t.Distance < t.Half;
@@ -122,14 +137,24 @@ namespace Rally.World
             {
                 if (w.Line == null || w.Line.Length < 2) { open.Add(w); continue; }
                 // Along the line every half metre: free of the road over the whole foot, and crossing it.
-                var at = new List<float2>(); var shut = new List<bool>(); var gate = new List<bool>();
+                var at = new List<float2>(); var along = new List<float>(); var shut = new List<bool>(); var gate = new List<bool>();
                 for (int i = 0; i + 1 < w.Line.Length; i++)
                 {
-                    float2 a = w.Line[i], b = w.Line[i + 1], n = math.normalizesafe(b - a); n = new float2(n.y, -n.x) * (w.Base * 0.5f); int k = math.max(1, (int)math.ceil(math.distance(a, b) / 0.5f));
+                    float2 a = w.Line[i], b = w.Line[i + 1], n = math.normalizesafe(b - a), n2 = i + 2 < w.Line.Length ? math.normalizesafe(w.Line[i + 2] - b) : n; n = new float2(n.y, -n.x); n2 = new float2(n2.y, -n2.x); int k = math.max(1, (int)math.ceil(math.distance(a, b) / 0.5f));
                     for (int j = i == 0 ? 0 : 1; j <= k; j++)
                     {
-                        var p = math.lerp(a, b, j / (float)k); float on = On(p, out bool lane);
-                        at.Add(p); gate.Add(lane); shut.Add(math.max(on, math.max(On(p + n, out _), On(p - n, out _))) <= 0f);
+                        var p = math.lerp(a, b, j / (float)k); float up = w.Crown != null ? math.lerp(w.Crown[i], w.Crown[i + 1], j / (float)k) : float.NaN, on = On(p, up, out bool lane);
+                        // A sloped bank reaches Base / 2 to both sides. A measured wall goes from its leaning foot outside to the back of its crown: no part of that body on a carriageway. At a corner across both its walls.
+                        float front = w.Base * 0.5f, back = front;
+                        if (w.Crown != null) { front = WallLean * (up - math.lerp(w.Foot[i], w.Foot[i + 1], j / (float)k)); back = w.Top; }
+                        int m = w.Crown != null ? (int)math.ceil((front + back) / 0.5f) : 1;
+                        bool near = on > -math.max(front, back) - 4f;   // else no road reaches any of it (4 m: a wider road may be the nearest there)
+                        for (int q = 0; near && q < (j == k ? 2 * m + 2 : m + 1); q++)
+                        {
+                            on = math.max(on, On(p + (q > m ? n2 : n) * math.lerp(front, -back, q % (m + 1) / (float)m), up, out bool body));
+                            lane |= w.Crown != null && (body || on > GateClearM - 0.25f);
+                        }
+                        at.Add(p); along.Add(i + j / (float)k); gate.Add(lane); shut.Add(on <= 0f);
                     }
                 }
                 if (!gate.Contains(true)) { open.Add(w); continue; }
@@ -143,13 +168,24 @@ namespace Rally.World
                 for (int i = 0; i < cut.Length; i++)
                 {
                     if (cut[i]) continue;
-                    var line = new List<float2>(); int from = i; while (i < cut.Length && !cut[i]) i++;
-                    for (int j = from; j < i; j++) if (j == from || j == i - 1 || math.lengthsq(math.normalizesafe(at[j] - at[j - 1]) - math.normalizesafe(at[j + 1] - at[j])) > 1e-6f) line.Add(at[j]);   // its corners
-                    if (i - from > 3) open.Add(new LandmarkWall { Line = line.ToArray(), Height = w.Height, Base = w.Base, Top = w.Top });
+                    var line = new List<float2>(); var pos = new List<float>(); int from = i; while (i < cut.Length && !cut[i]) i++;
+                    for (int j = from; j < i; j++) if (j == from || j == i - 1 || math.lengthsq(math.normalizesafe(at[j] - at[j - 1]) - math.normalizesafe(at[j + 1] - at[j])) > 1e-6f) { line.Add(at[j]); pos.Add(along[j]); }   // its corners
+                    if (i - from > 3) open.Add(new LandmarkWall { Line = line.ToArray(), Height = w.Height, Base = w.Base, Top = w.Top, Foot = At(w.Foot, pos), Crown = At(w.Crown, pos) });
                 }
+            }
+            // A measured wall's heights at places along it (whole numbers: its own points).
+            static float[] At(float[] y, List<float> pos)
+            {
+                if (y == null) return null;
+                var r = new float[pos.Count];
+                for (int i = 0; i < r.Length; i++) { int k = math.min((int)pos[i], y.Length - 2); r[i] = math.lerp(y[k], y[k + 1], pos[i] - k); }
+                return r;
             }
             return open.ToArray();
         }
+
+        /// <summary>A measured rampart's face leans out this much per metre of its height.</summary>
+        const float WallLean = 0.1f;
 
         /// <summary>Free width beside a carriageway in a rampart's gate (m).</summary>
         public const float GateClearM = 0.75f;
@@ -171,7 +207,7 @@ namespace Rally.World
             set.Landmarks.Add(piece);
             var wc = LandmarkWallCollider(spec, anchor, G);
             if (wc != null) set.ColliderMeshes.Add(wc);
-            else if (!spec.NoCollider && spec.Shape != LandmarkShape.None)
+            else if (!spec.NoCollider && (spec.Shape != LandmarkShape.None || spec.Parts.Length > 0))
             {
                 var sq = new List<float2>(8);
                 for (int i = 0; i < 8; i++) { float a = 2 * math.PI * i / 8; sq.Add(anchor + 3f * new float2(math.cos(a), math.sin(a))); }
@@ -180,7 +216,7 @@ namespace Rally.World
         }
 
         /// <summary>One LOD of one landmark. Local frame: x east, z north (metres from the anchor), y up (world metres).</summary>
-        sealed class LmCtx
+        sealed partial class LmCtx
         {
             public readonly Builder B = new Builder();
             public float Top;
@@ -235,6 +271,13 @@ namespace Rally.World
                 if (len < 0.05f || math.max(t0, t1) <= y0 + 0.01f) return;
                 var d = (a1 - a0) / len;
                 var n = new float3(d.y, 0, -d.x);   // the ring is counter-clockwise: the right of each edge is outside
+                if (arcade)
+                {
+                    B.P1 = new float4(WallCode(0) + 32 * 3, trim, t0 - y0, 0); B.P2 = new half4((half)3f, (half)0f, (half)len, (half)(-1f));
+                    Quad(P(a0, y0), P(a1, y0), P(a1, t1), P(a0, t0), 0, new float2(len, 0), new float2(len, t1 - y0), new float2(0, t0 - y0), n, rgb);
+                    return;
+                }
+                if (stoneTo > 0) { OldWall(a0, a1, y0, t0, t1, n, len, rgb); return; }
                 B.P1 = new float4(WallCode(mat), trim, eave, rise);
                 B.P2 = new half4((half)s.Storey, (half)(windows ? s.Windows : 0f), (half)len, (half)(-1f));
                 Quad(P(a0, y0), P(a1, y0), P(a1, t1), P(a0, t0), new float2(0, y0 - gBase), new float2(len, y0 - gBase), new float2(len, t1 - gBase), new float2(0, t0 - gBase), n, rgb);
@@ -258,6 +301,8 @@ namespace Rally.World
             {
                 foreach (var p in s.Parts) if (lod <= p.MaxLod) Part(p);
                 foreach (var p in BespokeParts()) if (lod <= p.MaxLod) Part(p);
+                foreach (var t in s.Turns) if (lod <= t.MaxLod) Turned(t);
+                if (lod < 2) foreach (var o in s.Openings) Opening(o);
                 EmitWalls();
                 switch (s.Shape)
                 {
@@ -285,13 +330,19 @@ namespace Rally.World
                 for (int i = 0; i < r.Length; i++) { var q0 = r[i]; var q1 = r[(i + 1) % r.Length]; area2 += q0.x * q1.y - q1.x * q0.y; }
                 if (area2 < 0) { r = (float2[])r.Clone(); Array.Reverse(r); }
                 var c = Centroid(r);
-                float g = s.OneBase ? BaseG() : Gl(c);
+                float g = s.Asl ? 0 : s.OneBase ? BaseG() : Gl(c);
                 float y0;
-                if (p.MinH > 0.3f) y0 = g + p.MinH;
+                if (s.Asl)
+                {
+                    y0 = p.MinH;
+                    if (p.StoneTo > 0) foreach (var q in r) y0 = math.min(y0, Gl(q) - 0.5f);   // stands on the ground: never a gap under it, however coarse the ground drawn there is
+                }
+                else if (p.MinH > 0.3f) y0 = g + p.MinH;
                 else { y0 = g; foreach (var q in r) y0 = math.min(y0, Gl(q)); y0 -= 0.5f; }
                 float yTop = g + p.H, rh = p.Roof == LandmarkRoof.Flat ? 0 : math.clamp(p.RoofH, 0, p.H - p.MinH), yE = yTop - rh;
                 int n = r.Length;
                 bool four = n == 4;
+                stoneTo = p.StoneTo; arcade = p.Arcade;
                 // Skillion: per-vertex tops on one plane sloping down towards DirDeg.
                 if (p.Roof == LandmarkRoof.Skillion && rh > 0.05f)
                 {
@@ -318,8 +369,11 @@ namespace Rally.World
                     for (int i = 0; i < 4; i++)
                     {
                         bool gable = i % 2 == k;
+                        bool steps = gable && (p.Steps & (math.csum((i == k ? m0 : m1) - (i == k ? m1 : m0)) < 0 ? 1 : 2)) != 0;
+                        stoneTo = steps ? math.min(p.StoneTo, yE - 8) : p.StoneTo;   // a stepped gable is brick from well under the eaves
                         Wall(r[i], r[(i + 1) % 4], y0, yE, yE, g, yE - g, 0, p.Mat, p.Wall, win && !gable);
-                        if (gable && rh > 0.05f)
+                        if (steps && rh > 0.05f && lod < 2) SteppedGable(r[i], r[(i + 1) % 4], yE, yTop, p.Wall);
+                        else if (gable && rh > 0.05f)
                         {
                             float len = math.distance(r[i], r[(i + 1) % 4]);
                             var mid = (r[i] + r[(i + 1) % 4]) * 0.5f;
@@ -515,6 +569,7 @@ namespace Rally.World
                 {
                     var line = w.Line;
                     if (line == null || line.Length < 2) continue;
+                    if (w.Crown != null) { MeasuredWall(w); continue; }
                     int step = lod == 2 ? 2 : 1;
                     var pts = new List<float2>();
                     for (int i = 0; i < line.Length; i += step) pts.Add(line[i]);
