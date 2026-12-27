@@ -2746,3 +2746,10 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Rule:** a value that must reach the shader is read back from the finished mesh in a test (road-sand's edge value rode on the normals' length and RecalculateNormals wiped it; its pictures
   looked right for another reason).
 - **Rule:** an "it frees X" fix is measured (the start files' fix of 26 Dec gave back a copy, not the original).
+
+## 2026-12-27 — sizes promised from estimates, and other lessons of the tree job
+- "Site +2.4 MB" was an estimate from raw sizes. The first build said +3.7 MB: the web build packs an asset file in LZ4, not LZMA. Rule: open the built file (`bundle.py`) and measure before promising; say "estimate" until then.
+- Two builds were compared by driving: LEARNER had changed between them, one car stood behind traffic after 1.3 km, the other drove on. Rule: compare memory standing at fixed places, or on one road for all (FOLLOW MY GPS
+  fed with a line), several rounds in turn, and give both.
+- A test class that reads files a branch removed (`TreeCrownTests`) was not in my list of tests and failed a day later. Rule: after removing an asset, search the tests for its name.
+- Trees "popped" because each mesh level was judged alone. Rule: photograph one tree from 150 to 12 m with the picture angle narrowed so that it keeps its size.

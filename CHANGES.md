@@ -18,7 +18,7 @@ Not published yet; seen in pictures of Gamvik and Vardø, frame time not measure
 
 ## 2026-12-27 — Unity: ten more kinds of trees, each where it grows in Norway
 
-Not published yet. Frame time, web build and phones not measured yet. Group 1 of `tasks/plan_20261226_vegetation_types.md`; heather, bilberry, juniper, bog plants, ferns, beech and orchards come later.
+Not published yet. Site +2.2 MB; frame time and real phones not measured yet. Group 1 of `tasks/plan_20261226_vegetation_types.md`; heather, bilberry, juniper, bog plants, ferns, beech and orchards come later.
 
 - Owner: "Work out more common tree and vegetation types in Norway. Render them in characteristic ways and include them accordingly in the right biotipes"
 - **New trees**, drawn in code: silver birch with hanging twigs, aspen, rowan with red berries from August, goat willow, grey alder, oak, ash, maple, the narrow spruce of the mountains and the
@@ -26,6 +26,7 @@ Not published yet. Frame time, web build and phones not measured yet. Group 1 of
 - **Each where it grows** (`tasks/report_20261226_tree_habitats.md`, from Store norske leksikon and NIBIO): the forest map still says spruce, pine or broadleaf; climate zone, latitude, height under the
   tree line, slope, rivers and lakes, bogs and gardens say which kind. Oaks on the Skagerrak coast, alder along rivers, aspen on sunny slopes, no silver birch on the west coast.
 - **Each in its own time**: rowan and ash turn first, oak late and brown, grey alder drops its leaves green, aspen gold.
+- **No jump on the way**: birches and broadleaved trees swelled at 60-150 m, crowns up to 46 % too wide, and spruces turned light; now each keeps its size and shade.
 - **The lowland spruce and the pine** keep their crowns at every distance; from 60 m on the spruce was a stack of discs and the pine a few tufts.
 - Far trees of all kinds are one draw: 30 draws for the trees of a lowland wood (24 before with six kinds; 52 with one a kind and level). What it does to the frame time is not measured.
 - Phones draw each new kind with the nearest of the six old trees, in the kind's own height, width, leaf colour and autumn, at the same places, the twisted pine as a bent, low form of the tall one, and do not load the others: these are a file of their own that only PCs fetch. The six's far pictures take a third of the memory they did.

@@ -1660,7 +1660,10 @@ which reads per-instance SH arrays under instancing.
 - **Phones carry none of it** (2026-12-27, the page under 1,000 MB): the ten kinds' meshes, leaves, old bark and the atlas of all sixteen (`far_sixteen.png`, 1024 × 2048) are `Settings/TreeKinds.asset`
   (`TreeKindsSO`), in the web build a file of its own beside the cars (`CarFiles.TreesId`, `CarBundles`), fetched on START where DETAIL RANGE is FULL (`GameController.TreeKinds.cs`, at most 8 s, then the
   six trees). `VegetationSet.asset` has the six and `far_six.png` (1024 × 1024). The kinds' materials are made at run time from the broadleaf's (`Join`), so the file has no shader. Measured outside
-  Unity: site +2.4 MB; phones −4 MB (PC texture format) to −22 MB (unpacked). `TreeKindsFileTests` hold the six free of the others' art.
+  Unity: site +2.2 MB (measured against the release of 27 December: the kinds' file 3.55 MB, the data file 1.3 MB smaller). `TreeKindsFileTests` hold the six free of the others' art. The web build packs such a file with
+  LZ4, badly: a tree vertex is 32 bytes, not 64 (`TreeBuilder.Pack`), the far normal maps are at half size.
+  **Mesh levels** (2026-12-27): the lower levels are as dark as the near tree (`LeafShade`), and those of birch, mountain birch and broadleaf as wide (`Visible`, `Fit`): they were up to 46 % wider, and the spruce turned light
+  at 85 m. `TreeCrownTests` hold size and shade. The pines' lower levels are still a quarter wider.
   What a phone draws for them (2026-12-27): the nearest of the six (`TreeKinds.Nearest`: the birch for silver birch, the broadleaf for aspen to maple, spruce and pine for their mountain forms) at the
   kind's own height and crown width (`Taller`, `Wider`), leaf colour (`Leaf`) and autumn; no draw and no memory more, because every tree there carries its species in its matrix (`TreeCullJob.Six`, Rally/Tree
   `_BySpecies`). The twisted pine is the tall pine's mesh with a short crooked stem under a deep crown (`TreeKinds.Bent`, `_TreeShape2`). Not its own: branching, bark, leaf shape, berries. `-previewTreeSheet` with `&detail=near` shows them.
