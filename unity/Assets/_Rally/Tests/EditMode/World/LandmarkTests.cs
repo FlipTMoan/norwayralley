@@ -30,11 +30,7 @@ namespace Rally.Tests.World
         public void EveryRecordIsKeyedOnceSourcedAndHasAShape()
         {
             var keys = new HashSet<(char, long)>(); var slugs = new HashSet<string>();
-<<<<<<< HEAD
-            Assert.AreEqual(30, LandmarkTable.All.Length, "the shop of Espa Bolleland (2026-12-27); the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
-=======
-            Assert.AreEqual(31, LandmarkTable.All.Length, "the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
->>>>>>> 3beb4523
+            Assert.AreEqual(32, LandmarkTable.All.Length, "the shop of Espa Bolleland (2026-12-27); the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
                 + "Stiftsgården, Eidsvoll and Kristiansten are restyled houses; 2026-12-15 Munkholmen (kastell + walls) and the Olav Tryggvason column; "
                 + "2026-12-17 Vigelandsparken and Torghatten; 2026-12-27 Munks tårn and Det dobbelte batteri");
             foreach (var s in LandmarkTable.All)
