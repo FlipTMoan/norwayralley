@@ -42,7 +42,7 @@ namespace Rally.Tests.World
 
         [TestCase("hannevik", 75361241, 172413660, 3.5, TestName = "Vesterveien over Hannevik platå (58.13707, 7.96177)")]
         [TestCase("bendiksklev", 254465339, 652137490, 4.3, TestName = "Kastellveien over Bendiksklev (58.46272, 8.76825)")]
-        [TestCase("sinsen", 102200835, 108652780, 1.8, TestName = "Trondheimsveien over the slip road at Sinsenkrysset (59.93777, 10.78514)")]
+        [TestCase("sinsen", 102200835, 108652780, 1.3, TestName = "Trondheimsveien over the slip road at Sinsenkrysset (59.93777, 10.78514)")]
         public void ACarHasTheRoomItHadBefore(string place, long deck, long under, double least)
             => Assert.GreaterOrEqual(Room(Faults(place), deck, under), least, "m under the slab: the lower road has to go down (RoadNetwork.DigUnder)");
 

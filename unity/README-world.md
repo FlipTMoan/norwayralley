@@ -386,7 +386,9 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   to it; none where it would stand on a lane. A paved deck is asphalt from railing to railing (`RoadMarkings.DeckBit` 1024 in
   the ribbon's marking code, `OnDeck` in Rally/Road): no gravel shoulder, no ragged edge.
 - **The ground under a deck** (`DeckShadows`, 2026-12-27): the terrain model has many bridges in it (Ring 3: 121.2 m under the deck, 115.7 m to both sides).
-  A road under a tagged bridge takes its ground from both sides of it (the deck's half width + 22 m), and has no mound there; the deck's headroom counts from the same. - A road meeting a deck is never `Covered`
+  A road under a tagged bridge takes its ground from both sides of it (the deck's half width + 22 m), and has no mound there; the deck's headroom counts from the road's own line there (`LineUnder`). After the first fit a road
+  that still leaves less than 4.7 m goes down as a whole (`RoadNetwork.DigTargets`, 3 m at most), with ramps of 50 m per metre along every road that goes on; near a fixed height only as far as a gentle ramp allows, for 3 m of room a steeper one.
+  Three bridges keep the rules of before (`DeckShadows.AsBefore`). - A road meeting a deck is never `Covered`
   by it (its ribbon runs to the abutment).
 - **Car:** `TileWorld` is an `ILayeredGround`: `CarController` sets `ReferenceY` to the car's height around its step.
   Within `DeckHalf` and no more than `DeckCatch` (1 m) under the deck top the ground is the deck (ribbon on the

@@ -29,6 +29,7 @@ Not published yet.
 - Owner: "Bridge at point is a mess" (Ring 3 over Gjerdrums vei, Oslo), "Tunnels and bridges are still creating problems. A criterion to detect one fault is the steepness of the road."
 - A road under a bridge lies as high as the ground on both sides of it, not on the bridge that the terrain model has there; the bridge is no longer lifted over that.
 - Bridges are paved from railing to railing, without a gravel edge. One railing along each outer side, following the slope and running on past the bridge's end; one, not two, between two carriageways.
+- Next release: where a bridge leaves too little room for a car, the road underneath goes down, as real underpasses are dug, instead of the bridge standing on a hump. Vesterveien in Kristiansand loses the 2.8 m drop at its end.
 - `RoadLaws`: the rules for a road's height in numbers, and `unity/Tools/roadscan`, which builds every road in Norway outside Unity and counts where they are broken.
 
 ## 2026-12-27 — Unity: cars dip their lights for each other
