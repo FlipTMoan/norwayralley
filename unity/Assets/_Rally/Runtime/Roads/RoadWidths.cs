@@ -115,6 +115,10 @@ namespace Rally.Roads
         public static float FromNvdb(RoadSurfaceLine line, bool oneway, double distance, float own = float.PositiveInfinity, HashSet<RoadSurfaceLine> split = null)
             => oneway && line.BothWays && (distance >= SplitOffset || line.Width >= SplitRatio * own || split != null && split.Contains(line)) ? line.Width * 0.5f : line.Width;
 
+        /// <summary>The widest NVDB line a way takes for its own: a service way or a track beside a street is not as wide as the street (over 8 m and twice its own width).</summary>
+        public static float MostOf(Dictionary<string, string> tags, float own)
+            => tags != null && tags.TryGetValue("highway", out var k) && (k == "service" || k == "track") ? math.max(8f, 2f * own) : float.PositiveInfinity;
+
         /// <summary>A way in a tube takes no width line further than this (m) from it: that is the next tube's road (a ramp beside Bjørvika's main tubes got their 12.5 m;
         /// 2026-12-24). OSM's two halves of one tube lie up to 6 m off its line (Nibetunnelen).</summary>
         public const double TubeReach = 7;
@@ -157,7 +161,7 @@ namespace Rally.Roads
         /// "width" of a 10 m stretch at an island), then the widths are rounded (<see cref="Quantum"/>). <paramref name="source"/> per sample.
         /// </summary>
         public static float[] PerSample(IReadOnlyList<double2> points, RoadWidthIndex index, float own, WidthSource ownSource, bool oneway,
-            WidthSource[] source, int window = 2, HashSet<RoadSurfaceLine> split = null, double reach = RoadWidthIndex.MaxDist)
+            WidthSource[] source, int window = 2, HashSet<RoadSurfaceLine> split = null, double reach = RoadWidthIndex.MaxDist, float most = float.PositiveInfinity)
         {
             int n = points.Count;
             var raw = new float[n];
@@ -168,7 +172,9 @@ namespace Rally.Roads
                 var dir = math.normalizesafe(points[math.min(i + 1, n - 1)] - points[math.max(i - 1, 0)]);
                 var line = index.Nearest(points[i], dir, out var d, reach);
                 if (line == null) continue;
-                raw[i] = FromNvdb(line, oneway, d, own, split); source[i] = WidthSource.Nvdb;
+                float nvdb = FromNvdb(line, oneway, d, own, split);
+                if (nvdb > most) continue;   // the street's beside it
+                raw[i] = nvdb; source[i] = WidthSource.Nvdb;
             }
             var w = new float[n];
             var buf = new List<float>(2 * window + 1);

@@ -533,6 +533,11 @@ namespace Rally.Roads
             return RoadAccess.Public;
         }
 
+        /// <summary>A lane of its own for buses and trams: <c>highway=busway</c>, or as OSM also has it a service way closed to cars but not to buses
+        /// (Henrik Ibsens gate, 682896323: retagged so in 2026; at the street's 18 m it lay a metre high over both carriageways, the car sunk under it).</summary>
+        public static bool BusLane(Dictionary<string, string> tags)
+            => tags != null && tags.TryGetValue("highway", out var k) && (k == "busway" || k == "service" && AccessOf(tags) == RoadAccess.PsvOnly);
+
         /// <summary>A way's one-way for traffic: <see cref="OnewayOf"/>, a ring along the way, and a motorway one-way unless tagged <c>oneway=no</c>.</summary>
         public static int TrafficOnewayOf(RoadWay way, bool ring)
         {
@@ -691,7 +696,7 @@ namespace Rally.Roads
                     var widthSource = new WidthSource[n];
                     // A busway (bus and tram lanes) keeps its own width: NVDB registers the whole street's cross section on its line (Henrik Ibsens
                     // gate, Oslo: 18 m on the tram and bus lanes between the two carriageways, drawn over both; owner 2026-12-17).
-                    var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, split: IsRoundabout(way) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
+                    var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && BusLane(way.Tags) ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, most: RoadWidths.MostOf(way.Tags, ownWidth), split: IsRoundabout(way) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
                     LeaveRoom(pc, width, ownWidth, beside, 0);
                     AbsorbShortRuns(width, MinWidthRun);
                     // In a registered tube the road gives way to the walls (TubeShape.Round), and before its mouth it narrows to it.
@@ -2111,7 +2116,7 @@ namespace Rally.Roads
         public bool CarWay(long way)
         {
             var kind = KindOf(way);
-            return kind != "pedestrian" && kind != "busway";
+            return kind != "pedestrian" && kind != "busway" && !(kind == "service" && piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && BusLane(l[0].Raw?.Tags));
         }
 
         /// <summary>A loaded way's tag; null without it.</summary>
