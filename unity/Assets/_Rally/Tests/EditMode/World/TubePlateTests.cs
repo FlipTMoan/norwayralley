@@ -156,5 +156,16 @@ namespace Rally.Tests.World
             Assert.AreEqual(outside, lit == 0); UnityEngine.Object.DestroyImmediate(mesh);
             foreach (float taken in new[] { 0f, 0.75f, 0.85f, 1f }) Assert.IsFalse(taken > 0.6f && taken < 0.7f, "the shader's range is its own");
         }
+
+        /// <summary>One phone at a station, however often the register has it; the other wall, another reader and the next station have their own.</summary>
+        [Test]
+        public void ASignHangsOnceAtAPlace()
+        {
+            SignPlate At(long id, double e, SignFacing f, double side = 4) { var p = Registered("605", f, side, SignSize.Medium, null, id); p.Position = new Utm33(e, TubeN + side); return p; }
+            int Count(params SignPlate[] p) { int n = 0; foreach (var post in SignPlacement.Place(new List<SignPlate>(p), new OneTube(), x => SignCatalog.For(x), Tile, out _, out _)) n += post.Plates.Count; return n; }
+            Assert.AreEqual(1, Count(At(1, 257040, SignFacing.Both), At(2, 257041.5, SignFacing.Both), At(3, 257044, SignFacing.With)), "two-sided: both readers have it");
+            Assert.AreEqual(2, Count(At(1, 257040, SignFacing.With), At(2, 257042, SignFacing.Against)), "one for each way"); Assert.AreEqual(2, Count(At(1, 257040, SignFacing.Both), At(2, 257040, SignFacing.Both, -4)), "one on each wall");
+            Assert.AreEqual(2, Count(At(1, 257040, SignFacing.Both), At(2, 257050, SignFacing.Both)));
+        }
     }
 }

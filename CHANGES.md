@@ -33,6 +33,7 @@ Not published yet.
   the road over the cars' roofs (2 m), smaller where there is no room beside the lane; the way to the exits flat on the wall at 1.1 m, left and right side by side with the distance.
 - **Readable whichever way they face**: a sign on a tunnel's wall is lit evenly, as bright as the tunnel's lamps make a white wall, by day and by night; before, one turned away from the sun outside was a dark square
   (Tåsentunnelen). Signs in the open are as they were.
+- One sign of a kind at a place: the register often has the phone of one station two or three times, 1 to 4 m apart.
 - **New faces**: breakdown bay (SOS), emergency station (phone and extinguisher on one plate), radio, telephone, no overtaking for lorries, tunnel markers (black and white bars), kilometres to the two mouths.
   The figure on an exit sign runs towards the wall it hangs on.
 - **Speed limits** in tunnels say what the game holds there, the number in your display: 226 registered signs name another one (variable limits, old ones) and get it, or go where the right one hangs near by.
