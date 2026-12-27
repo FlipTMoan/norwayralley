@@ -88,6 +88,7 @@ namespace Rally.World
                 if (groups.Count == 0) continue;
                 float y0 = ground(post.Position, post.Level);
                 float3 basePos = new float3((float)(post.Position.E - origin.E), y0, (float)(post.Position.N - origin.N));
+                if (post.OnWall) { OnWall(b, faceOf, post, groups, basePos, plates); continue; }
                 bool markersOnly = true, barrier = true; float widest = 0; double2 wideFace = groups[0].face;
                 foreach (var g in groups)
                     foreach (var it in g.items)
@@ -185,7 +186,46 @@ namespace Rally.World
             done(mesh);
         }
 
-        static void Plate(Builder b, SignAtlas.Face f, SignDesign d, float3 centre, float3 n, bool twoSided)
+        /// <summary>
+        /// Plates on a tunnel's wall, whose face <paramref name="at"/> is on, <paramref name="at"/>.y the road beside it: those across the road from <see cref="AcrossBottom"/> m up (N500: 2 m
+        /// free under a sign at the side, over any car's roof), a marker (914) from 0.5 m; those flat on it lower down, a distance to the exit left and right side by side 1.0 to 1.5 m up (N300).
+        /// </summary>
+        static void OnWall(Builder b, Func<SignDesign, SignAtlas.Face> faceOf, SignPost post, List<(double2 face, List<(PostPlate p, SignAtlas.Face f)> items)> groups, float3 at, List<PlateInfo> plates)
+        {
+            var room = -new float3((float)post.Wall.x, 0, (float)post.Wall.y); var up = new float3(0, 1, 0);
+            foreach (var g in groups)
+            {
+                bool flat = math.abs(math.dot(g.face, post.RoadTangent)) < 0.7;
+                var n = flat ? room : new float3((float)g.face.x, 0, (float)g.face.y);
+                bool Exit(int i) => flat && g.items[i].p.Design.Key.StartsWith("570.2", StringComparison.Ordinal);
+                bool Pair(int i) => i + 1 < g.items.Count && Exit(i) && Exit(i + 1) && g.items[i].p.Design.Key != g.items[i + 1].p.Design.Key;
+                float H(int i) => g.items[i].p.Design.HeightMm / 1000f * Scaled(g.items[i].p);
+                float total = -PlateGap; bool low = true, marker = true;
+                for (int i = 0; i < g.items.Count; i++) { low &= Exit(i); marker &= g.items[i].p.Design.Key.StartsWith("914", StringComparison.Ordinal); total += (Pair(i) ? math.max(H(i), H(++i)) : H(i)) + PlateGap; }
+                float bottom = low ? ExitBottom : flat ? FlatBottom : marker ? MarkerOnWall : AcrossBottom, fit = math.min(1, (StackTop - bottom) / total), y = bottom + total * fit;   // (a tall stack is drawn smaller, under the arch)
+                for (int i = 0; i < g.items.Count; i++)
+                {
+                    int m = Pair(i) ? 2 : 1; float h = fit * (m == 2 ? math.max(H(i), H(i + 1)) : H(i));
+                    for (int k = 0; k < m; k++)
+                    {
+                        var it = g.items[i + k]; var d = it.p.Design; float s = Scaled(it.p) * fit, w = d.WidthMm / 1000f * s, gap = (float)SignPlacement.WallGap;
+                        // A pair: the arrow to the left on the left, tail to tail.
+                        float beside = m == 1 ? 0 : (w / 2 + 0.01f) * (d.Key.EndsWith("V", StringComparison.Ordinal) ? -1 : 1);
+                        var c = at + up * (y - h / 2) + (flat ? n * (Standoff + Thickness / 2) + math.cross(up, -n) * beside : room * (gap + w / 2));
+                        Plate(b, it.f, d, c, n, !flat && it.p.TwoSided, s, d.Letters != null ? faceOf(SignCatalog.Digits) : null);
+                        if (!flat && !marker) foreach (float dy in new[] { -0.25f, 0.25f }) Box(b, it.f.Page, at + up * (y - h / 2 + dy * h) + room * (gap / 2 + 0.02f), room * (gap / 2 + 0.02f), up * 0.02f, n * 0.004f, BracketColour);
+                        plates?.Add(new PlateInfo { Centre = c + n * Thickness / 2, Normal = n, Width = w, Height = d.HeightMm / 1000f * s, Key = d.Key });
+                    }
+                    y -= h + PlateGap * fit; i += m - 1;
+                }
+            }
+        }
+
+        static float Scaled(in PostPlate p) => p.Scale > 0 ? p.Scale : 1;
+        /// <summary>The lower edge of a tunnel's plates over the road: across it, flat on the wall, the way to the exit, and a marker (914).</summary>
+        public const float AcrossBottom = 2f, FlatBottom = 1.5f, ExitBottom = 1.1f, MarkerOnWall = 0.5f, StackTop = 4.1f;
+
+        static void Plate(Builder b, SignAtlas.Face f, SignDesign d, float3 centre, float3 n, bool twoSided, float scale = 1, SignAtlas.Face digits = null)
         {
             var outline = d.Outline();
             var up = new float3(0, 1, 0);
@@ -195,7 +235,7 @@ namespace Rally.World
             float area = 0;
             for (int i = 0; i < outline.Count; i++) { var a = outline[i]; var c = outline[(i + 1) % outline.Count]; area += a.x * -c.y - c.x * -a.y; }
             bool ccw = area > 0;
-            float3 Pos(float2 mm, float side) => centre + right * ((mm.x - w / 2) / 1000f) + up * ((h / 2 - mm.y) / 1000f) + n * (side * Thickness / 2);
+            float3 Pos(float2 mm, float side) => centre + right * ((mm.x - w / 2) / 1000f * scale) + up * ((h / 2 - mm.y) / 1000f * scale) + n * (side * Thickness / 2);
             Vector2 Uv(float2 mm, bool mirror) => new Vector2(f.UvOrigin.x + (mirror ? w - mm.x : mm.x) * f.UvPerMm.x, f.UvOrigin.y + mm.y * f.UvPerMm.y);
             var tris = b.T(f.Page);
             float2 mid = new float2(w / 2, h / 2);
@@ -210,13 +250,34 @@ namespace Rally.World
             }
             // back: aluminium, or the same face again on a two-sided plate (mirrored so it reads right from behind)
             var backCol = twoSided ? Color.white : BackColour;
-            int c1 = b.Add(Pos(mid, -1), -n, backCol, Uv(mid, true));
+            int c1 = b.Add(Pos(mid, -1), -n, backCol, Uv(mid, true));   // (the middle: the same either way)
             start = b.V.Count;
-            foreach (var p in outline) b.Add(Pos(p, -1), -n, backCol, Uv(p, true));
+            bool mirror = !SignCatalog.HasWallSide(d);   // an exit's figure runs towards its door from either side
+            foreach (var p in outline) b.Add(Pos(p, -1), -n, backCol, Uv(p, mirror));
             for (int i = 0; i < outline.Count; i++)
             {
                 int a = start + i, c = start + (i + 1) % outline.Count;
                 if (ccw) { tris.Add(c1); tris.Add(a); tris.Add(c); } else { tris.Add(c1); tris.Add(c); tris.Add(a); }
+            }
+            if (digits != null)
+            {
+                // The plate's own lettering, a quad a character a few millimetres before its face.
+                float cw = d.LetterMm * SignCatalog.CellW, ch = d.LetterMm * SignCatalog.CellH, pitch = d.LetterMm * 0.8f, x = d.LettersAt.x - (d.Letters.Length - 1) * pitch / 2;
+                var strip = SignCatalog.Digits; var dt = b.T(digits.Page);
+                foreach (char letter in d.Letters)
+                {
+                    int cell = SignCatalog.DigitChars.IndexOf(letter);
+                    if (cell >= 0)
+                    {
+                        // The quad is a letter's pitch wide, so that neighbours do not cover each other.
+                        float half = pitch / 2, u0 = (cell + 0.5f - half / cw) * strip.WidthMm / SignCatalog.DigitChars.Length, u1 = (cell + 0.5f + half / cw) * strip.WidthMm / SignCatalog.DigitChars.Length; int k = b.V.Count;
+                        foreach (var (qx, qy) in new[] { (0, 0), (1, 0), (1, 1), (0, 1) })
+                            b.Add(Pos(new float2(x + (qx - 0.5f) * 2 * half, d.LettersAt.y + (qy - 0.5f) * ch), 1) + n * 0.004f, n, Color.white,
+                                new Vector2(digits.UvOrigin.x + (qx == 0 ? u0 : u1) * digits.UvPerMm.x, digits.UvOrigin.y + qy * strip.HeightMm * digits.UvPerMm.y));
+                        dt.Add(k); dt.Add(k + 1); dt.Add(k + 2); dt.Add(k); dt.Add(k + 2); dt.Add(k + 3);
+                    }
+                    x += pitch;
+                }
             }
             // rim
             for (int i = 0; i < outline.Count; i++)

@@ -19,6 +19,11 @@ namespace Rally.World
         /// <summary>Underskilt (8xx): hangs directly under the sign above it.</summary>
         public bool Supplementary;
         public Action<SignCanvas> Paint;
+        /// <summary>
+        /// Lettering that is no part of the face (570.2, the distance to an exit): the characters, each a cell of <see cref="SignCatalog.Digits"/>, centred at (x, y) mm and
+        /// <see cref="LetterMm"/> tall. A long tunnel has up to 306 different distances within 2 km: a face each was three pages of 21 MB, so all share two faces and one strip.
+        /// </summary>
+        public string Letters; public float2 LettersAt; public float LetterMm;
 
         /// <summary>The plate outline in millimetres, y down from the top-left of its box, counter-clockwise on the face.</summary>
         public List<float2> Outline()
@@ -109,6 +114,8 @@ namespace Rally.World
             ("512", null, null), ("516", null, null), ("518", null, null), ("520", null, null), ("522", null, null), ("524", null, null),
             ("526.1", null, null), ("526.2", null, null), ("527.1", null, null), ("527.3", null, null), ("552", null, null), ("556.1", null, null),
             ("570.1H", null, null), ("570.1V", null, null), ("570.2H", "150m", null), ("570.2V", "250 m", null), ("605", null, null), ("606", null, null),
+            ("335", null, null), ("555", null, null), ("600", "@605@@606@", null), ("600", "@606@605", null), ("601", "Radio P1 88,7", null), ("601", null, null), ("U604", null, null),
+            ("914V", null, null), ("914H", null, null), ("916", "@34@9@@km@@44@2", null),
             ("711.H90", "Knarrlagsund@31@", null), ("711.V90", "@723.15@$714$Fillan", null), ("711.R", "Sandstad", null),
             ("713.H", "@723.15@$520$Sauda 3@31@", null), ("713.V", "@650.40@Fjord & Fjell@610.1@Bunker Oil@31@", null), ("713.H", "Åbødalen @31@", null),
             ("723.15", "@723.15@$520$", "Vegnummer for nummerert fylkesveg"), ("723.11", "@E134@", "Vegnummer for europaveg"), ("723.15", "714", null),
@@ -130,12 +137,12 @@ namespace Rally.World
             // hundred faces, each plate's own design, key and painter were ~3 MB in central Oslo (2026-12-27).
             var d = Make(p, zoneKmh);
             if (d == null) return null;
-            var look = (d.Key, d.WidthMm, d.HeightMm, d.CornerMm, d.Shape, d.Supplementary);
+            var look = (d.Key, d.WidthMm, d.HeightMm, d.CornerMm, d.Shape, d.Supplementary, d.Letters);
             if (made.TryGetValue(look, out var same)) return same;
             if (made.Count >= 4096) made.Clear();
             return made[look] = d;
         }
-        static readonly Dictionary<(string, float, float, float, PlateShape, bool), SignDesign> made = new Dictionary<(string, float, float, float, PlateShape, bool), SignDesign>();
+        static readonly Dictionary<(string, float, float, float, PlateShape, bool, string), SignDesign> made = new Dictionary<(string, float, float, float, PlateShape, bool, string), SignDesign>();
 
         static SignDesign Make(SignPlate p, int zoneKmh)
         {
@@ -143,6 +150,7 @@ namespace Rally.World
             if (string.IsNullOrEmpty(code)) return null;
             float k = SizeFactor(p.Size);
             string family = code.Split('.')[0];
+            if (family == "U604") return Square("U604", 600 * k, c => Service(c, 604));   // the older telephone sign
             string sub = code.Length > family.Length + 1 ? code.Substring(family.Length + 1) : "";
             if (!int.TryParse(family.TrimEnd('V', 'H', 'E', 'M'), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) return null;
             string side = family.Length > 0 && !char.IsDigit(family[family.Length - 1]) ? family.Substring(3) : "";
@@ -187,6 +195,7 @@ namespace Rally.World
                     return Disc($"{n}|{t}", 600 * k, c => Limit(c, t, n == 314));
                 }
                 case 334: return Disc("334", 600 * k, NoOvertaking);
+                case 335: return Disc("335", 600 * k, NoOvertakingByLorries);
                 case 370: case 372: return Disc(n.ToString(), 600 * k, c => NoStopping(c, n == 370));
                 case 404: return sub == "1" || sub == "2" ? Disc($"404.{sub}", 600 * k, c => KeepSide(c, sub == "2")) : null;
                 case 406: return Disc("406", 600 * k, Roundabout);
@@ -203,15 +212,23 @@ namespace Rally.World
                     return new SignDesign { Key = "526.2", Shape = PlateShape.Rect, WidthMm = 800 * k, HeightMm = 500 * k, CornerMm = 20 * k, Paint = OneWayAcross };
                 case 527: return sub == "1" || sub == "3" ? Square($"527.{sub}", 600 * k, c => DeadEnd(c, sub == "3")) : null;
                 case 552: return Square("552", 600 * k, c => { BlueField(c); c.Text("P", c.WidthMm / 2, c.HeightMm / 2, c.WidthMm * 0.62f, White); });
+                case 555: return new SignDesign { Key = "555", Shape = PlateShape.Rect, WidthMm = 600 * k, HeightMm = 800 * k, CornerMm = 30 * k, Paint = Bay };
                 case 556: return Square("556", 600 * k, SpeedCamera);
                 case 570:
                 {
                     // tunnel emergency exit: 570.1 a square at the exit, 570.2 a wide arrow plate with the distance
                     bool left = sub.EndsWith("V", System.StringComparison.Ordinal);
                     if (sub.StartsWith("1", System.StringComparison.Ordinal)) return Square($"570.1{(left ? "V" : "H")}", 600 * k, c => EmergencyExit(c, left));
-                    string dist = Distance(p.Text);
-                    return new SignDesign { Key = $"570.2{(left ? "V" : "H")}|{dist}", Shape = left ? PlateShape.ArrowLeft : PlateShape.ArrowRight, WidthMm = 1000 * k, HeightMm = 300 * k, CornerMm = 15 * k, Paint = c => ExitDistance(c, left, dist) };
+                    // N300 figure 3.21: 715 x 208, 825 x 240 and 1100 x 320 mm.
+                    float h = p.Size == SignSize.Small ? 208 : p.Size == SignSize.Large ? 320 : 240, w = h * 825 / 240;
+                    return new SignDesign
+                    {
+                        Key = $"570.2{(left ? "V" : "H")}", Shape = left ? PlateShape.ArrowLeft : PlateShape.ArrowRight, WidthMm = w, HeightMm = h, CornerMm = h * 0.05f, Paint = c => ExitDistance(c, left),
+                        Letters = Distance(p.Text), LettersAt = new float2(w * (left ? 0.61f : 0.39f), h * 0.73f), LetterMm = h * 0.25f,
+                    };
                 }
+                case 600: return Services(p.Text, k);
+                case 601: return Radio(text, k);
                 case 605: case 606: return Square(n.ToString(), 600 * k, c => Service(c, n));
                 case 711:
                 {
@@ -250,6 +267,19 @@ namespace Rally.World
                     var d = NamePlate($"{n}|{t}", t, White, Black, PlateCap);
                     d.Supplementary = true;
                     return d;
+                }
+                case 914:
+                {
+                    bool left = side.StartsWith("V", System.StringComparison.Ordinal);
+                    return new SignDesign { Key = $"914{(left ? "V" : "H")}", Shape = PlateShape.Rect, WidthMm = 150, HeightMm = 1000, Paint = c => TunnelMarker(c, left) };
+                }
+                case 916:
+                {
+                    // "3 km 1", "@34@3@@km@@44@1" (34 and 44 are the arrows): the way ahead and the way back; a third have no figures registered, and none are made up.
+                    var km = System.Text.RegularExpressions.Regex.Match(p.Text ?? "", @"^\s*(?:@34@)?\s*(\d{1,2})\s*@*\s*km\s*@*\s*(?:44@)?\s*(\d{1,2})\D*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (!km.Success) return null;
+                    string on = km.Groups[1].Value, back = km.Groups[2].Value;
+                    return new SignDesign { Key = $"916|{on}|{back}", Shape = PlateShape.Rect, WidthMm = 600 * k, HeightMm = 780 * k, CornerMm = 40 * k, Paint = c => TunnelDistances(c, on, back) };
                 }
                 case 902: case 904:
                 {
@@ -534,6 +564,15 @@ namespace Rally.World
             CarFront(f, 162, Black);
         }
 
+        /// <summary>335: a red lorry beside a black car.</summary>
+        static void NoOvertakingByLorries(SignCanvas c)
+        {
+            RedDisc(c, White);
+            var f = DiscFrame(c);
+            f.Rect(62, 78, 60, 88, 6, Red); f.Rect(68, 118, 48, 20, 3, White); f.Rect(62, 162, 13, 14, 2, Red); f.Rect(109, 162, 13, 14, 2, Red);
+            CarFront(f, 164, Black);
+        }
+
         static void NoStopping(SignCanvas c, bool cross)
         {
             float d = c.WidthMm, r = d / 2;
@@ -652,8 +691,8 @@ namespace Rally.World
             Figure(new Frame(c, sc, s * 0.36f - 128 * sc, s * 0.22f - 30 * sc, left), 128, 40, 1f, true, White);
         }
 
-        /// <summary>570.2: the distance to the nearest exit on a green arrow plate: figure, arrow, door, "150 m".</summary>
-        static void ExitDistance(SignCanvas c, bool left, string dist)
+        /// <summary>570.2: the way to the nearest exit on a green arrow plate: figure, arrow, door; the distance under the arrow is <see cref="SignDesign.Letters"/>.</summary>
+        static void ExitDistance(SignCanvas c, bool left)
         {
             float w = c.WidthMm, h = c.HeightMm;
             c.Fill(White);
@@ -664,38 +703,132 @@ namespace Rally.World
             Figure(new Frame(c, sc, w * 0.1f - 128 * sc, h * 0.15f - 30 * sc, left), 128, 40, 1f, true, White);
             c.Arrow(new[] { new float2(X(w * 0.2f), h * 0.3f), new float2(X(w * 0.52f), h * 0.3f) }, h * 0.07f, h * 0.17f, White);
             c.Rect(math.min(X(w * 0.58f), X(w * 0.64f)), h * 0.16f, w * 0.06f, h * 0.68f, 0, White);
-            if (!string.IsNullOrEmpty(dist)) c.Text(dist, X(w * 0.33f), h * 0.7f, h * 0.24f, White, true, w * 0.3f);
         }
 
         /// <summary>"xx M til utgang", "150m", "@150 m@" → "150 m"; null without a number of metres.</summary>
         static string Distance(string text)
         {
             if (text == null) return null;
-            var m = System.Text.RegularExpressions.Regex.Match(text, @"(\d+)\s*[mM]\b");
-            return m.Success ? m.Groups[1].Value + " m" : null;
+            var m = System.Text.RegularExpressions.Regex.Match(text, @"(\d+)\s*[mM](?:[VH]?\b)|^\s*@?(\d{2,4})@?\s*$");   // "150mV" too, and a bare number
+            return m.Success ? (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value) + " m" : null;
         }
 
-        /// <summary>605 emergency phone, 606 fire extinguisher: a white field on a blue square, the symbol black / red.</summary>
+        /// <summary>The characters of <see cref="SignDesign.Letters"/> in white on the exit signs' green, a cell each: <see cref="CellW"/> x <see cref="CellH"/> of the letter's height.</summary>
+        public static readonly SignDesign Digits = new SignDesign { Key = "570.2 digits", Shape = PlateShape.Rect, WidthMm = 11 * 80 * CellW, HeightMm = 80 * CellH, Paint = c =>
+        {
+            c.Fill(ExitGreen);
+            for (int i = 0; i < DigitChars.Length; i++) c.Text(DigitChars[i].ToString(), (i + 0.5f) * 80 * CellW, 40 * CellH, 80, White, true, 80 * 0.94f);
+        } };
+        public const string DigitChars = "0123456789m";
+        public const float CellW = 1.05f, CellH = 1.3f;
+
+        /// <summary>
+        /// The designs that have a wall side, for a plate across the road with the wall to the reader's left or right: 570.1 runs towards the door in the wall it hangs on, 914's bars fall from
+        /// the wall towards the road. (NVDB's V and H disagree with the plate's own side at 592 of 1 877 exit signs.) Seen from behind such a plate is the same shape, not a second front.
+        /// </summary>
+        public static SignDesign ForWall(SignDesign d, bool wallLeft)
+        {
+            if (!HasWallSide(d)) return d;
+            bool exit = d.Key.StartsWith("570.1", StringComparison.Ordinal);
+            return new SignDesign { Key = $"{(exit ? "570.1" : "914")}{(wallLeft ? "V" : "H")}", Shape = d.Shape, WidthMm = d.WidthMm, HeightMm = d.HeightMm, CornerMm = d.CornerMm, Paint = c => { if (exit) EmergencyExit(c, wallLeft); else TunnelMarker(c, wallLeft); } };
+        }
+        public static bool HasWallSide(SignDesign d) => d.Key.StartsWith("570.1", StringComparison.Ordinal) || d.Key.StartsWith("914", StringComparison.Ordinal);
+
+        /// <summary>600: a blue plate with the symbols its text names ("@605@@606@", "SOS - SA", "600.21"): the emergency phone, the extinguisher and first aid; stacked, or side by side
+        /// where the extinguisher comes first (N300 600.21V and H). Null for any other service sign: its places and distances have no design.</summary>
+        static SignDesign Services(string text, float k)
+        {
+            var at = new List<(int at, int n)>();
+            foreach (int n in new[] { 605, 606, 602 }) { int i = text?.IndexOf(n.ToString(), StringComparison.Ordinal) ?? -1; if (i >= 0) at.Add((i, n)); }
+            if (at.Count == 0 && text != null && (text.StartsWith("SOS", StringComparison.OrdinalIgnoreCase) || text.StartsWith("600.21", StringComparison.Ordinal))) at.AddRange(new[] { (0, 605), (1, 606) });
+            if (!at.Exists(a => a.n != 602)) return null;
+            at.Sort();
+            var ns = at.ConvertAll(a => a.n).ToArray(); bool wide = ns[0] == 606 && ns.Length > 1; float s = 400 * k;
+            return new SignDesign { Key = "600|" + string.Join(",", ns), Shape = PlateShape.Rect, WidthMm = wide ? s * ns.Length : s, HeightMm = wide ? s : s * ns.Length, CornerMm = 20 * k, Paint = c =>
+            {
+                c.Fill(White); c.Rect(s * 0.02f, s * 0.02f, c.WidthMm - s * 0.04f, c.HeightMm - s * 0.04f, s * 0.05f, Blue);
+                for (int i = 0; i < ns.Length; i++) ServiceSymbol(c, ns[i], wide ? i * s : 0, wide ? 0 : i * s, s);
+            } };
+        }
+
+        /// <summary>The service plate of an emergency station whose register entry has no text.</summary>
+        public static SignDesign Station(SignSize size) => Services("@605@@606@", SizeFactor(size));
+
+        /// <summary>601 listen to the radio: the channel black on white over its frequency, where the plate has them.</summary>
+        static SignDesign Radio(string text, float k)
+        {
+            var hz = System.Text.RegularExpressions.Regex.Match(text ?? "", @"\b(\d{2,3})[.,](\d)"); var ch = System.Text.RegularExpressions.Regex.Match(text ?? "", @"\bP\s?(\d)\b");
+            string f = hz.Success ? hz.Groups[1].Value + "," + hz.Groups[2].Value : null, p = ch.Success ? "P" + ch.Groups[1].Value : null;
+            float w = 700 * k, h = f != null ? 1050 * k : w;
+            return new SignDesign { Key = $"601|{p}|{f}", Shape = PlateShape.Rect, WidthMm = w, HeightMm = h, CornerMm = 35 * k, Paint = c =>
+            {
+                c.Fill(White); c.Rect(w * 0.035f, w * 0.035f, w * 0.93f, h - w * 0.07f, w * 0.03f, Blue);
+                c.Rect(w * 0.143f, w * 0.143f, w * 0.714f, w * 0.714f, w * 0.06f, White);
+                c.Text("Radio", w / 2, p != null ? w * 0.36f : w / 2, w * 0.18f, Black, true, w * 0.62f);
+                if (p != null) c.Text(p, w / 2, w * 0.65f, w * 0.2f, Black);
+                if (f != null) c.Text(f, w / 2, w * 1.16f, w * 0.25f, White, true, w * 0.8f);
+            } };
+        }
+
+        /// <summary>555 breakdown bay: the road and, past its broken edge line, the bay with SOS, white on blue.</summary>
+        static void Bay(SignCanvas c)
+        {
+            float w = c.WidthMm, h = c.HeightMm;
+            c.Fill(White); c.Rect(w * 0.024f, w * 0.024f, w * 0.952f, h - w * 0.048f, w * 0.05f, Blue);
+            c.Rect(w * 0.2f, h * 0.08f, w * 0.28f, h * 0.84f, 0, White);
+            for (int i = 0; i < 8; i++) c.Rect(w * 0.48f, h * (0.08f + i * 0.1125f), w * 0.05f, h * 0.0525f, 0, Black);
+            c.Polygon(new[] { new float2(w * 0.55f, h * 0.2f), new float2(w * 0.55f, h * 0.8f), new float2(w * 0.8f, h * 0.68f), new float2(w * 0.8f, h * 0.32f) }, White);
+            for (int i = 0; i < 3; i++) c.Text("SOS"[i].ToString(), w * 0.68f, h * (0.38f + i * 0.12f), h * 0.085f, Black);
+        }
+
+        /// <summary>914 tunnel marker: white bars on black that fall towards the road.</summary>
+        static void TunnelMarker(SignCanvas c, bool left)
+        {
+            float w = c.WidthMm; c.Fill(Black);
+            for (int i = 0; i < 2; i++)
+            {
+                float y = 200 + i * 500; float a = left ? 0 : w, b = left ? w : 0;   // the upper end at the wall
+                c.Polygon(new[] { new float2(a, y), new float2(b, y + w), new float2(b, y + w + 250), new float2(a, y + 250) }, White);
+            }
+        }
+
+        /// <summary>916: the kilometres to the mouth ahead (arrow up) and to the one behind (arrow down).</summary>
+        static void TunnelDistances(SignCanvas c, string on, string back)
+        {
+            float w = c.WidthMm, h = c.HeightMm;
+            c.Fill(White); c.Rect(w * 0.013f, w * 0.013f, w * 0.974f, h - w * 0.026f, w * 0.06f, Black); c.Rect(w * 0.038f, w * 0.038f, w * 0.924f, h - w * 0.076f, w * 0.045f, White);
+            c.Arrow(new[] { new float2(w * 0.3f, h * 0.42f), new float2(w * 0.3f, h * 0.1f) }, w * 0.1f, w * 0.3f, Black);
+            c.Arrow(new[] { new float2(w * 0.3f, h * 0.58f), new float2(w * 0.3f, h * 0.9f) }, w * 0.1f, w * 0.3f, Black);
+            c.Text(on, w * 0.7f, h * 0.24f, h * 0.23f, Black, true, w * 0.36f); c.Text("km", w * 0.7f, h * 0.5f, h * 0.13f, Black); c.Text(back, w * 0.7f, h * 0.76f, h * 0.23f, Black, true, w * 0.36f);
+        }
+
+        /// <summary>604 telephone, 605 emergency phone, 606 fire extinguisher: a white field on a blue square, the symbol black / red.</summary>
         static void Service(SignCanvas c, int n)
         {
-            float s = c.WidthMm;
             BlueField(c);
-            c.Rect(s * 0.15f, s * 0.15f, s * 0.7f, s * 0.7f, s * 0.07f, White);
-            if (n == 605)
+            ServiceSymbol(c, n, 0, 0, c.WidthMm);
+        }
+
+        /// <summary>A service symbol's white field in a cell of <paramref name="s"/> mm at (x, y): 602 a red cross, 604 a handset, 605 one over "SOS", 606 a red extinguisher.</summary>
+        static void ServiceSymbol(SignCanvas c, int n, float x, float y, float s)
+        {
+            c.Rect(x + s * 0.15f, y + s * 0.15f, s * 0.7f, s * 0.7f, s * 0.07f, White);
+            if (n == 602) { c.Rect(x + s * 0.41f, y + s * 0.25f, s * 0.18f, s * 0.5f, 0, Red); c.Rect(x + s * 0.25f, y + s * 0.41f, s * 0.5f, s * 0.18f, 0, Red); }
+            else if (n != 606)
             {
-                // a handset from the ear (upper left) to the mouth (lower right), bulging to the upper right; "SOS" under it
-                var arc = SignCanvas.Arc(s * 0.36f, s * 0.6f, s * 0.3f, -math.PI * 0.5f, 0f, 16);
-                c.Stroke(arc, s * 0.06f, Black);
-                c.Circle(s * 0.36f, s * 0.31f, s * 0.065f, Black);
-                c.Circle(s * 0.65f, s * 0.6f, s * 0.065f, Black);
-                c.Text("SOS", s * 0.37f, s * 0.72f, s * 0.11f, Black, true, s * 0.4f);
+                // a handset from the ear (upper left) to the mouth (lower right), bulging to the upper right
+                var arc = SignCanvas.Arc(x + s * 0.36f, y + s * 0.62f, s * 0.3f, -math.PI * 0.5f, 0f, 16);
+                c.Stroke(arc, s * 0.11f, Black);
+                c.Line(x + s * 0.31f, y + s * 0.3f, x + s * 0.34f, y + s * 0.4f, s * 0.13f, Black);
+                c.Line(x + s * 0.56f, y + s * 0.63f, x + s * 0.67f, y + s * 0.66f, s * 0.13f, Black);
+                if (n == 605) c.Text("SOS", x + s * 0.37f, y + s * 0.72f, s * 0.11f, Black, true, s * 0.4f);
             }
             else
             {
-                c.Rect(s * 0.46f, s * 0.35f, s * 0.16f, s * 0.42f, s * 0.05f, Red);
-                c.Rect(s * 0.5f, s * 0.27f, s * 0.08f, s * 0.1f, s * 0.01f, Red);
-                c.Line(s * 0.52f, s * 0.29f, s * 0.3f, s * 0.27f, s * 0.05f, Red);
-                c.Line(s * 0.6f, s * 0.3f, s * 0.7f, s * 0.42f, s * 0.025f, Red);
+                c.Rect(x + s * 0.46f, y + s * 0.35f, s * 0.16f, s * 0.42f, s * 0.05f, Red);
+                c.Rect(x + s * 0.5f, y + s * 0.27f, s * 0.08f, s * 0.1f, s * 0.01f, Red);
+                c.Line(x + s * 0.52f, y + s * 0.29f, x + s * 0.3f, y + s * 0.27f, s * 0.05f, Red);
+                c.Line(x + s * 0.6f, y + s * 0.3f, x + s * 0.7f, y + s * 0.42f, s * 0.025f, Red);
             }
         }
 
