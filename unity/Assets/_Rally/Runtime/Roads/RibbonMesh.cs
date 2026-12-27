@@ -479,6 +479,7 @@ namespace Rally.Roads
             var strips = bp.Strips; var plans = bp.Plans; var zoneKmh = bp.Zone;
             wStrips = strips;
             LastJunctionSurfaces = new List<JunctionPatch>();
+            var over = OverlapCells(strips);
             var verts = scratchVerts; int nv = 0;
             IndexBuffer tarmac = scratchTarmac, gravel = scratchGravel;
             tarmac.N = gravel.N = 0; LastStations = LastStationsKept = 0;
@@ -566,7 +567,7 @@ namespace Rally.Roads
                     prevCode = code;
                     quadsAt.Add(quad >= 0); rowsAt.Add(-1);
                 }
-                ThinRun(verts, runAt, ref nv, idx, rowsAt);
+                ThinRun(verts, runAt, ref nv, idx, rowsAt, over, origin, line.Paved);
                 WriteEnds(st, stations, quadsAt, rowsAt, bp.Areas, origin, ref verts, ref nv, idx);
             }
             int nvRuns = nv;

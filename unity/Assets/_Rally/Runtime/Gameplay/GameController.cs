@@ -1148,7 +1148,7 @@ namespace Rally.Gameplay
             // Its junction polygons are the car's ground and are carved (their kerbs): again now if the tile's carve is out already.
             roads.SetJunctionSurfaces(key, RibbonMesh.LastJunctionSurfaces);
             if (lineAreas != null && lineAreas.Count > 0 || areas != null && areas.Count > 0) verges?.Invalidate(key.Bounds);   // no plants on a cycle path or a car park
-            if (RibbonMesh.LastJunctionSurfaces.Count > 0 && roadsShown.Contains(key))
+            if (RibbonMesh.LastJunctionSurfaces.Exists(j => !j.Road) && roadsShown.Contains(key))
             {
                 var kb = key.Bounds;
                 world.QueueRecarveWithin(new Bounds25833(kb.MinE - 20, kb.MinN - 20, kb.MaxE + 20, kb.MaxN + 20));

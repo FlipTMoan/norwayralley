@@ -183,7 +183,7 @@ namespace Rally.Editor
             var patches = (IDictionary)Field(roads, "patchesByTile");
             int patchTris = 0;
             foreach (DictionaryEntry e in patches)
-                foreach (JunctionPatch jp in (IEnumerable)e.Value)
+                foreach (JunctionPatch jp in ((IEnumerable)e.Value).Cast<JunctionPatch>().Where(j => !j.Road))
                     for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
                     {
                         double2 a = jp.TriP[jp.Tri[t]], b = jp.TriP[jp.Tri[t + 1]], c = jp.TriP[jp.Tri[t + 2]];
