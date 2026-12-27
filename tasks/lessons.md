@@ -2753,3 +2753,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   fed with a line), several rounds in turn, and give both.
 - A test class that reads files a branch removed (`TreeCrownTests`) was not in my list of tests and failed a day later. Rule: after removing an asset, search the tests for its name.
 - Trees "popped" because each mesh level was judged alone. Rule: photograph one tree from 150 to 12 m with the picture angle narrowed so that it keeps its size.
+
+## 2026-12-27 — "only timing" was wrong: the heap's steps have a cause
+- Four drives of four had a higher memory peak with the new trees; the logs showed equal use, and I called the difference chance. Three starts each said otherwise: the web heap at the engine's start 526, 489 and 537 MB against 448, 452 and 447.
+- How it was found: `&memlog=gc` (which section allocated how much in every frame the heap grew), a hook on `WebAssembly.Memory.prototype.grow` with the call chain (plantkinds-runs/pagemem_grow.py), and a build with function names
+  (`BuildWeb.BuildDevReleaseLike`). The steps come from `List.AddWithResize` in `RoadGraph.CollectCarveSegments`: a list of 65 000 road segments doubling in one frame, 6 MB in pieces, once for carving a tile and once for planting it.
+- Rule: a difference that has the same sign every time is not chance; count starts before saying so. Used memory is not the web heap: large arrays in one frame decide its steps, and small long-lived ones fill the holes.

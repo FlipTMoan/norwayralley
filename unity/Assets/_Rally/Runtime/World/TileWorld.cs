@@ -74,7 +74,8 @@ namespace Rally.World
         }
 
         readonly ICarver carver;
-        readonly List<CarveSegment> segs = new List<CarveSegment>(4096), layerScratch = new List<CarveSegment>(256), streamScratch = new List<CarveSegment>(256);
+        // segs at its full size from the start (3 MB; a dense Oslo tile has over 32 000): doubling up to it in one frame of the drive left holes and cost the web heap a step of 37 to 47 MB (2026-12-27).
+        readonly List<CarveSegment> segs = new List<CarveSegment>(65536), layerScratch = new List<CarveSegment>(256), streamScratch = new List<CarveSegment>(256);
         /// <summary>A drawn stream keeps road faces off this far past its half width (its banks).</summary>
         public const float StreamBank = 1f;
         /// <summary>A/B switch (PreviewShots -previewNoStreams): drawn streams in the carve (always on in the game).</summary>
