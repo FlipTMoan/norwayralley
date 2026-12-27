@@ -23,8 +23,8 @@ namespace Rally.Roads
         public const float EndDrop = 3f;
         /// <summary>A rounded end reaches at most this far past the way's end before its shoulder begins (m); a narrow road's is a half circle.</summary>
         public const float EndReach = 2.5f;
-        /// <summary>Past a rounded end the gravel slopes down this far out (m), 1:2 (owner's phone 2026-12-26: straight down it was a blunt wall half a metre high where the ground lies lower).</summary>
-        public const float EndRamp = 2.4f;
+        /// <summary>Past a rounded end the gravel slopes down this far out (m), 1:3 (owner's phone 2026-12-26: straight down it was a blunt wall half a metre high where the ground lies lower).</summary>
+        public const float EndRamp = 3f;
         /// <summary>Pieces of the half turn.</summary>
         public const int EndArc = 8;
         /// <summary>A/B (PreviewShots -previewEndsOpen): false leaves the ends open, as before 2026-12-26.</summary>
@@ -172,7 +172,7 @@ namespace Rally.Roads
                 V(ref verts[nv++], kerb, 0);
                 V(ref verts[nv++], sh, -shoulder);
                 // The turn's first and last foot are the side skirts' own, so nothing stands open between them.
-                V(ref verts[nv++], k == 0 ? verts[row + 5].Pos : k == EndArc ? verts[row].Pos : sh + (shut ? new float3(0, -SkirtDrop, 0) : new float3(dir.x, 0, dir.y) * math.lerp(SkirtOut, EndRamp, sin) - new float3(0, math.lerp(SkirtDrop, EndRamp / 2, sin), 0)), -shoulder - SkirtOut);
+                V(ref verts[nv++], k == 0 ? verts[row + 5].Pos : k == EndArc ? verts[row].Pos : sh + (shut ? new float3(0, -SkirtDrop, 0) : new float3(dir.x, 0, dir.y) * math.lerp(SkirtOut, EndRamp, sin) - new float3(0, math.lerp(SkirtDrop, EndRamp / 3, sin), 0)), -shoulder - SkirtOut);
                 if (wGround == null) continue;
                 float whole = WholeEdge(sh, ref verts[ring + 2].Pos, k > 0 && k < EndArc, origin);
                 for (int j = 0; j < 3; j++) verts[ring + j].Normal.y = 1 + whole;

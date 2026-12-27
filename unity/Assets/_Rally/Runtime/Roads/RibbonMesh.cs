@@ -571,10 +571,9 @@ namespace Rally.Roads
                     prevOut = outBase; prevCode = code;
                     quadsAt.Add(quad); rowsAt.Add(outBase);
                 }
-                wGround = CloseEnds ? bp.Ground : null; wKerbed = kerbed;
                 WriteEnds(st, stations, quadsAt, rowsAt, bp.Areas, origin, ref verts, ref nv, idx);
             }
-            wStrips = null; wGround = null;
+            wStrips = null; wGround = CloseEnds ? bp.Ground : null;   // the junctions' and car parks' skirts; left set (another tile's build may be between two of its steps, with the same ground)
             EmitGaps(bp.Gaps, bp.Unions, own, origin, ref verts, ref nv, tarmac, gravel);
             // The junction polygons and merged surfaces node by node, a frame apart when a step is full.
             for (int k = 0; k < plans.Count; k++)
@@ -824,7 +823,9 @@ namespace Rally.Roads
         /// <summary>The natural ground (NaN: unknown) while a run is written, else null; a run with kerbs has a straight edge already.</summary>
         static System.Func<Utm33, float> wGround; static bool wKerbed;
         /// <summary>The skirt goes this far under the natural ground (m; the coarse ground is carved some 0.4 m lower), at most so far under the edge.</summary>
-        const float SkirtUnder = 0.6f, SkirtMost = 4f;
+        const float SkirtUnder = 1f, SkirtMost = 4f;
+        /// <summary>A junction piece's, car park's or path's skirt follows the ground only so far down (m): higher up it is on a bridge.</summary>
+        const float PolySkirtMost = 2f;
 
         /// <summary>
         /// 1 where the ground falls away beside the shoulder's edge, 0 where it meets it. Rally/Road leaves a ragged outer edge out of the shoulder; over falling ground the skirt stands
@@ -834,8 +835,18 @@ namespace Rally.Roads
         {
             float g = wGround(new Utm33(origin.E + foot.x, origin.N + foot.z));
             if (float.IsNaN(g)) return 0f;
-            if (deep) foot.y = math.min(foot.y, math.max(g - SkirtUnder, edge.y - SkirtMost));
-            return wKerbed ? 0f : math.smoothstep(0.08f, 0.2f, edge.y - g);
+            float whole = wKerbed ? 0f : math.smoothstep(0.08f, 0.2f, edge.y - g), depth = edge.y - foot.y, need = edge.y - g + SkirtUnder;
+            if (!deep || need <= depth) return whole;
+            // Down at about the skirt's own slope, a metre further out at most: a bank of gravel, not a wall.
+            var o = foot.xz - edge.xz; float l = math.length(o);
+            if (l > 1e-3f)
+            {
+                foot.xz += o / l * math.min(1f, (need - depth) * 0.9f);
+                float g2 = wGround(new Utm33(origin.E + foot.x, origin.N + foot.z));
+                if (!float.IsNaN(g2)) need = math.max(need, edge.y - g2 + SkirtUnder);
+            }
+            foot.y = edge.y - math.min(need, SkirtMost);
+            return whole;
         }
 
         /// <summary>The build's strips and segment grid while its stations are written (<see cref="MakeMesh"/>), and the strip being written.</summary>
