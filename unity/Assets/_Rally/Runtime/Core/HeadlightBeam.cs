@@ -24,12 +24,12 @@ namespace Rally.Core
             { Intensity = intensity; Range = range; SpotAngle = spot; InnerAngle = inner; Pitch = pitch; Toe = toe; }
         }
 
-        /// <summary>Dipped beam (nærlys): wide, aimed 2.5° down, the road visible to about 90 m.</summary>
-        public static readonly Setting Dipped = new Setting(185f, 130f, 80f, 30f, 2.5f, 4f);
+        /// <summary>Dipped beam (nærlys): wide, aimed 2.1° down, the road visible to about 100 m. A little longer since 2026-12-27 (185, 130 m, 2.5°), when it became the light one meets others with: the road beside a meeting car at 50 m must be seen.</summary>
+        public static readonly Setting Dipped = new Setting(205f, 150f, 80f, 30f, 2.1f, 4f);
         /// <summary>High beam (fjernlys/langlys): narrower, aimed almost level, the road visible to about 200 m and fading out by 300 m.</summary>
         public static readonly Setting High = new Setting(230f, 300f, 62f, 22f, 0.6f, 2f);
 
-        /// <summary>Half brightness at this fraction of the range (dipped ~43 m, high 100 m).</summary>
+        /// <summary>Half brightness at this fraction of the range (dipped 50 m, high 100 m).</summary>
         public const float ReachFraction = 1f / 3f;
         /// <summary>The light fades out from this fraction of the range to the range.</summary>
         public const float FadeFrom = 0.7f;

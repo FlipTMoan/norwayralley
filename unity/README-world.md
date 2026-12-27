@@ -2535,13 +2535,13 @@ Log lines: `free drive: N road sectors planned ahead (… km, … animals)`, the
   `SceneState.Current`. The terrain's valley fog uses the scene fog colour (`unity_FogColor`) instead of its fixed day grey.
 - **Headlights** (2026-12-10: "light up the road a couple of hundred meters"): `CarEffects` gives each car two spots at
   the front corners of its body box when the prefab has none (no shadows), set from `Core/HeadlightBeam` (every number in
-  one place): dipped 80°, 130 m range, aimed 2.5° down; high beam (`HeadlightRule`: below exposure value 5, B turns it off)
+  one place): dipped 80°, 150 m range, aimed 2.1° down (130 m and 2.5° until 2026-12-27); high beam (`HeadlightRule`: below exposure value 5, B turns it off)
   62°, 300 m, 0.6° down. Every world shader (Rally/Road, TerrainClipmap, Verge, Sign, House, Tree, Fur, Tunnel) adds them
   through `Shaders/AdditionalLights.hlsl` (Forward+ cluster loop or per-object lights), which shapes every *spot* light
   as a headlight instead of URP's 1/d² and Lambert: on the road the lamp sits 0.7 m up, the light comes in grazing
   (cos ≈ 0.7/d) and fell as 1/d³, gone by ~25 m. Now: half brightness at a third of the range, a softened grazing term
   (wrap 0.35), a smooth end from 70 % of the range, a cut above the beam axis (3°: the dipped beam stops at about the
-  horizon), never brighter than at the car. The road is visible to about 90 m on dipped beam and 200 m on high beam,
+  horizon), never brighter than at the car. The road is visible to about 100 m on dipped beam and 200 m on high beam,
   fading out by 300 m; sign faces send the light back from 200 m. `HeadlightBeam.Lit` is the C# twin of the shader
   (EditMode `HeadlightBeamTests`); `Publish` hands the shaping to the shaders as `_RallyHeadlight` / `_RallyHeadlightCut`.
   Point lights (exhaust flashes) keep the physical falloff. Car paint (URP Lit) keeps Unity's 1/d², equal to the world at
@@ -2553,7 +2553,7 @@ Log lines: `free drive: N road sectors planned ahead (… km, … animals)`, the
 - **Street lights** switch on at dusk and throw light pools on the road (see "Street lights", "At night").
 - **Dipping** (2026-12-27, owner: "Make them tune down lights when approaching other vehicles"): `HeadlightRule.Meets` (300 m for who comes or crosses, 200 m for who is followed, within 60° of the nose; 15 % further to let go) and `BeamDip` (down at once, up
   after 1.2 s of empty road), one rule for the player (`CarEffects.Meeting`), the opponents, friends' cars (`GameController.CarLamps`) and the traffic (`TrafficSim.Beams`: eight vehicles a step look at the places the contact test has just worked out; dipped in
-  streets up to 50 km/h). Seen from in front: `TrafficView.DippedAt` and `CarLamps.HeadLamp` make a dipped lamp a fifth of before in the dark, as bright as before by day. Pictures: `PreviewShots -previewMeet` (a car at 200, 100, 50 and 20 m).
+  streets up to 50 km/h). Seen from in front: `TrafficView.DippedAt` and `CarLamps.HeadLamp` make a dipped lamp a fifth to an eighth of before in the dark, as bright as before by day. Pictures: `PreviewShots -previewMeet` (a car at 200, 100, 50 and 20 m).
 - Not yet (phase 1 item 4 and later phases): lit windows, seasons, rooms sharing the host's time.
 - **Weather and clouds** (phase 2, clouds only; see README.md "Weather"): `WeatherChoice.Resolve(mode, forecast, utc, lat)` →
   `WeatherState` (cloud total and low / medium / high, fog, precipitation, temperature, wind); SkyAndTime eases it over ~2 s
