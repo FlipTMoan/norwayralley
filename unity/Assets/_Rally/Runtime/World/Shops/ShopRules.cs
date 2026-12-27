@@ -53,6 +53,8 @@ namespace Rally.World
             public double2 Axis;
             public float HalfLength, HalfDepth;
             public bool Mapped;
+            /// <summary>The mapped roof (null: generated).</summary>
+            public Building Roof;
         }
 
         /// <summary>The stations to draw: one per <see cref="SameStationM"/> (an outline before a point, then by id).</summary>
@@ -107,9 +109,24 @@ namespace Rally.World
                 if (area <= bestArea || area < 20) continue;
                 bestArea = area;
                 var centre = new Utm33(mid.E + axis.x * (u0 + u1) / 2 + side.x * (v0 + v1) / 2, mid.N + axis.y * (u0 + u1) / 2 + side.y * (v0 + v1) / 2);
-                c = new Canopy { Centre = centre, Axis = axis, HalfLength = (float)(u1 - u0) / 2, HalfDepth = (float)(v1 - v0) / 2, Mapped = true };
+                c = new Canopy { Centre = centre, Axis = axis, HalfLength = (float)(u1 - u0) / 2, HalfDepth = (float)(v1 - v0) / 2, Mapped = true, Roof = b };
             }
             return bestArea > 0;
+        }
+
+        /// <summary>A mapped roof further (m) from the station's point than this, and not in its outline, has no edge in the chain's colours: it may be somebody else's.</summary>
+        public const float RoofEdgeM = 30f;
+        /// <summary>
+        /// The mapped roof is the station's own, so it wears the chain's edge (owner 2026-12-27): within <see cref="RoofEdgeM"/> of its point or in its outline, and not
+        /// mapped as something else (a bus shelter, a car wash). Of 2,286 stations 853 have a mapped roof near, 845 of them their own.
+        /// </summary>
+        public static bool OwnRoof(ShopPlace s, Building roof)
+        {
+            if (roof.Tags != null && roof.Tags.TryGetValue("amenity", out var a) && a != "fuel") return false;
+            var ring = new float2[roof.Polygon.Count];
+            for (int i = 0; i < ring.Length; i++) ring[i] = new float2((float)(roof.Polygon[i].E - s.Pos.E), (float)(roof.Polygon[i].N - s.Pos.N));
+            if (SignCanvas.PolygonDistance(ring, float2.zero) <= RoofEdgeM) return true;
+            return s.Outline != null && !s.OutlineIsBuilding && ShopParse.Inside(s.Outline, roof.Polygon[0]);
         }
 
         /// <summary>Points of a canopy's footprint grown by <paramref name="grow"/>: corners, edge middles and the middle.</summary>

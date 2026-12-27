@@ -25,7 +25,7 @@ namespace Rally.World
     /// <summary>Counts of one tile's (or all tiles') shops and stations, for the log, the tests and the surveys.</summary>
     public sealed class ShopStats
     {
-        public int HoursKnown, Closed, Forecourts, Kiosks, NoFace, Stations, MappedCanopies, GeneratedCanopies, NoRoom, NoRoad, Duplicates, Islands, Pylons, Chargers, Signs, SignsOverBudget, Vertices;
+        public int HoursKnown, Closed, Forecourts, Kiosks, NoFace, Stations, MappedCanopies, MappedBands, GeneratedCanopies, NoRoom, NoRoad, Duplicates, Islands, Pylons, Chargers, Signs, SignsOverBudget, Vertices;
         /// <summary>Every solid's foot (EPSG:25833) and radius, for <see cref="SightStats"/>-style road surveys (must be 0 on roads).</summary>
         public readonly List<(Utm33 p, float r)> Placed = new List<(Utm33, float)>();
         /// <summary>Generated canopies' footprints in houses (must be 0).</summary>
@@ -41,15 +41,15 @@ namespace Rally.World
                 if (roads.Nearest(p, 60, out var hit) && hit.Distance - r < hit.Half + RoadConstants.ShoulderOf(hit.Half) && !hit.Tunnel) n++;
             return n;
         }
-        public void Clear() { Placed.Clear(); Solids.Clear(); At.Clear(); HoursKnown = Closed = Forecourts = Kiosks = NoFace = Stations = MappedCanopies = GeneratedCanopies = NoRoom = NoRoad = Duplicates = Islands = Pylons = Chargers = Signs = SignsOverBudget = Vertices = CanopiesInHouses = 0; }
+        public void Clear() { Placed.Clear(); Solids.Clear(); At.Clear(); HoursKnown = Closed = Forecourts = Kiosks = NoFace = Stations = MappedCanopies = MappedBands = GeneratedCanopies = NoRoom = NoRoad = Duplicates = Islands = Pylons = Chargers = Signs = SignsOverBudget = Vertices = CanopiesInHouses = 0; }
         public void Add(ShopStats o)
         {
-            Stations += o.Stations; MappedCanopies += o.MappedCanopies; GeneratedCanopies += o.GeneratedCanopies; NoRoom += o.NoRoom; NoRoad += o.NoRoad;
+            Stations += o.Stations; MappedCanopies += o.MappedCanopies; MappedBands += o.MappedBands; GeneratedCanopies += o.GeneratedCanopies; NoRoom += o.NoRoom; NoRoad += o.NoRoad;
             Duplicates += o.Duplicates; Islands += o.Islands; Pylons += o.Pylons; Chargers += o.Chargers; Signs += o.Signs; SignsOverBudget += o.SignsOverBudget;
             Vertices += o.Vertices; NoFace += o.NoFace; HoursKnown += o.HoursKnown; Closed += o.Closed; Forecourts += o.Forecourts; Kiosks += o.Kiosks; CanopiesInHouses += o.CanopiesInHouses; Placed.AddRange(o.Placed); Solids.AddRange(o.Solids);
         }
         public override string ToString() => FormattableString.Invariant(
-            $"stations {Stations} (canopies mapped {MappedCanopies}, generated {GeneratedCanopies}, no room {NoRoom}, no road {NoRoad}, duplicates {Duplicates}), islands {Islands}, pylons {Pylons}, chargers {Chargers}, forecourts {Forecourts}, kiosks {Kiosks}, shop signs {Signs} (over budget {SignsOverBudget}, no face {NoFace}, hours known {HoursKnown}, closed {Closed}), {Vertices} vertices{Where()}");
+            $"stations {Stations} (canopies mapped {MappedCanopies}, with the chain's edge {MappedBands}, generated {GeneratedCanopies}, no room {NoRoom}, no road {NoRoad}, duplicates {Duplicates}), islands {Islands}, pylons {Pylons}, chargers {Chargers}, forecourts {Forecourts}, kiosks {Kiosks}, shop signs {Signs} (over budget {SignsOverBudget}, no face {NoFace}, hours known {HoursKnown}, closed {Closed}), {Vertices} vertices{Where()}");
 
         string Where()
         {
@@ -134,7 +134,7 @@ namespace Rally.World
     /// <summary>
     /// Petrol stations, EV chargers and shop signs from OSM (tasks/plan_20261221_shops_fuel.md; bundle group <c>shop</c>, bake/bake_shops.py) on
     /// the coarse tiles within <see cref="ShopRules.NearRadius"/> × <see cref="RadiusScale"/> of the camera, one tile a frame while the
-    /// streaming budget lasts. A station: its mapped canopy (Buildings.Canopy draws it) or a generated one beside the road with a lit band,
+    /// streaming budget lasts. A station: its mapped canopy (Buildings.Canopy draws it) or a generated one beside the road, both with a lit band,
     /// pump islands under it, and a price pylon at the road with the station's name; chargers where mapped; and the name of every mapped shop
     /// on its building's shopfront (<see cref="BuildingSet.ShopSigns"/>). Names are the game's own lettering, a known chain's in its colours (<see cref="ShopBrands"/>; no logos),
     /// painted into the road signs' atlas (<see cref="SignAtlas"/>). Nothing solid on a road or its shoulder, nothing in a house, nothing twice;
@@ -299,6 +299,7 @@ namespace Rally.World
             int fuelCount = 0;
             foreach (var s in f.Shops) if (s.Kind == ShopKind.Fuel) fuelCount++;
             st.Duplicates += fuelCount - stations.Count;
+            var edged = new HashSet<long>();   // the roofs with an edge: two stations under one roof (3 in Norway) give it one
             foreach (var s in stations)
             {
                 if (!bounds.Contains(s.Pos)) continue;
@@ -345,6 +346,7 @@ namespace Rally.World
                     foreach (var p in ShopRules.Footprint(canopy, ShopRules.HouseClear)) if (!SightRules.ClearOfHouses(houses, p, 0)) st.CanopiesInHouses++;
                     if (roads.Nearest(canopy.Centre, ShopRules.StationRoadM, out var rh)) Forecourt(s, canopy, rh, world, roads, houses, m, st, origin, Face, closed);
                 }
+                else if (mapped && ShopRules.OwnRoof(s, canopy.Roof) && edged.Add(canopy.Roof.Id)) MappedBand(canopy.Roof, world.BuildingsAt(canopy.Centre) ?? set, Face(ShopRules.CanopyBand(ShopBrands.Of(s.Brand, s.Name))), closed, origin, m, st);
                 foreach (var isl in islands)
                 {
                     float g = world.Ground(isl);
@@ -433,6 +435,31 @@ namespace Rally.World
                     st.Signs++;
                 }
             }
+        }
+
+        /// <summary>
+        /// The chain's lit edge round a mapped canopy (owner 2026-12-27; the grey slab is Buildings.AddCanopy's): the generated canopy's band (<see cref="ShopRules.CanopyBand"/>)
+        /// on every side of the roof's outline from the slab's underside up, its back closed. Nothing where the houses did not draw the roof.
+        /// </summary>
+        static void MappedBand(Building roof, BuildingSet set, SignAtlas.Face band, bool closed, Utm33 origin, ShopMesh m, ShopStats st)
+        {
+            var drawn = set?.Landmarks.Find(p => p.Id == roof.Id);
+            if (band == null || drawn == null) return;
+            var ring = new List<float2>(roof.Polygon.Count);
+            foreach (var p in roof.Polygon) ring.Add(new float2((float)(p.E - origin.E), (float)(p.N - origin.N)));
+            float turn = Geometry2D.SignedArea2(ring) > 0 ? 1f : -1f, y = drawn.Top - Buildings.CanopySlab + ShopRules.CanopySlab / 2;
+            for (int i = 0; i < ring.Count; i++)
+            {
+                float2 a = ring[i], b = ring[(i + 1) % ring.Count], e = b - a;
+                float len = math.length(e);
+                if (len < 0.3f) continue;
+                var n = new float3(e.y, 0, -e.x) / len * turn;   // outward
+                var c = new float3((a.x + b.x) / 2, y, (a.y + b.y) / 2);
+                m.Face(band, c + n * 0.01f, n, len, ShopRules.CanopySlab, true, closed);
+                float3 x = new float3(e.x, 0, e.y) / 2, h = new float3(0, ShopRules.CanopySlab / 2, 0);
+                m.Quad(-1, c - x - h, c + x - h, c + x + h, c - x + h, -n, Under, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
+            }
+            st.MappedBands++;
         }
 
         static float Yaw(float3 ax) => math.atan2(ax.z, ax.x) * -1f;

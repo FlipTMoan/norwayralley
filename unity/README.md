@@ -686,8 +686,8 @@ tests `Tests/EditMode/World/SightTests.cs`; model sheet `-executeMethod Rally.Ed
 
 A building with a mapped shop (`shop=*` node inside it, or its outline tagged) gets a shopfront (glass ground storey, dark fascia,
 also over the building register's type) and a sign plate with the shop's name on the fascia of the wall facing the nearest road (at
-most three names a building); petrol stations (`amenity=fuel`) get pump islands under their mapped canopy (`building=roof`, drawn by
-`Buildings.Canopy`) or under a generated 14 × 9 m canopy beside the nearest road with a white band, on a paved forecourt (asphalt
+most three names a building; a station's own shop, `ShopParse.StationShop`, gets the station's name when it has none); petrol stations (`amenity=fuel`) get pump islands under their mapped canopy (`building=roof`, drawn by
+`Buildings.Canopy`, since 2026-12-27 with the chain's edge round it where `ShopRules.OwnRoof` says it is the station's) or under a generated 14 × 9 m canopy beside the nearest road with a white band, on a paved forecourt (asphalt
 cells from the shoulder's edge to 3 m beyond the canopy, each only clear of every road and house) with a 10 × 7 m kiosk behind it
 where no house stands within 30 m, and a pylon at the road with the station's name and its fuels (95, DIESEL, HVO100, EL when a
 charger is mapped within 40 m; owner 2026-12-21: types only, no prices); EV chargers (`amenity=charging_station`) a pillar. Names are plain
