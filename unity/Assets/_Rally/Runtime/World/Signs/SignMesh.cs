@@ -213,7 +213,7 @@ namespace Rally.World
                         // A pair: the arrow to the left on the left, tail to tail.
                         float beside = m == 1 ? 0 : (w / 2 + 0.01f) * (d.Key.EndsWith("V", StringComparison.Ordinal) ? -1 : 1);
                         var c = at + up * (y - h / 2) + (flat ? n * (Standoff + Thickness / 2) + math.cross(up, -n) * beside : room * (gap + w / 2));
-                        Plate(b, it.f, d, c, n, !flat && it.p.TwoSided, s, d.Letters != null ? faceOf(SignCatalog.Digits) : null, marker ? 1 : LitInside);
+                        Plate(b, it.f, d, c, n, !flat && it.p.TwoSided, s, d.Letters != null ? faceOf(SignCatalog.Digits) : null, marker ? 1 : LitInside, flat);
                         if (!flat && !marker) foreach (float dy in new[] { -0.25f, 0.25f }) Box(b, it.f.Page, at + up * (y - h / 2 + dy * h) + room * (gap / 2 + 0.02f), room * (gap / 2 + 0.02f), up * 0.02f, n * 0.004f, BracketColour);
                         plates?.Add(new PlateInfo { Centre = c + n * Thickness / 2, Normal = n, Width = w, Height = d.HeightMm / 1000f * s, Key = d.Key });
                     }
@@ -243,7 +243,7 @@ namespace Rally.World
         /// <summary>The lower edge of a tunnel's plates over the road: across it, flat on the wall, the way to the exit, and a marker (914).</summary>
         public const float AcrossBottom = 2f, FlatBottom = 1.5f, ExitBottom = 1.1f, MarkerOnWall = 0.5f, StackTop = 4.1f;
 
-        static void Plate(Builder b, SignAtlas.Face f, SignDesign d, float3 centre, float3 n, bool twoSided, float scale = 1, SignAtlas.Face digits = null, float lit = 1)
+        static void Plate(Builder b, SignAtlas.Face f, SignDesign d, float3 centre, float3 n, bool twoSided, float scale = 1, SignAtlas.Face digits = null, float lit = 1, bool onlyFront = false)
         {
             var face = new Color(1, 1, 1, lit);   // (vertex alpha: Rally/Sign's light from inside)
             var outline = d.Outline();
@@ -267,16 +267,20 @@ namespace Rally.World
                 int a = start + i, c = start + (i + 1) % outline.Count;
                 if (ccw) { tris.Add(c0); tris.Add(c); tris.Add(a); } else { tris.Add(c0); tris.Add(a); tris.Add(c); }
             }
-            // back: aluminium, or the same face again on a two-sided plate (mirrored so it reads right from behind)
-            var backCol = twoSided ? face : BackColour;
-            int c1 = b.Add(Pos(mid, -1), -n, backCol, Uv(mid, true));   // (the middle: the same either way)
-            start = b.V.Count;
-            bool mirror = !SignCatalog.HasWallSide(d);   // an exit's figure runs towards its door from either side
-            foreach (var p in outline) b.Add(Pos(p, -1), -n, backCol, Uv(p, mirror));
-            for (int i = 0; i < outline.Count; i++)
+            // (flat on a wall: a tunnel has a pair every 25 m, and a back and a rim nobody sees were 150 of a plate's 180 corners)
+            if (!onlyFront)
             {
-                int a = start + i, c = start + (i + 1) % outline.Count;
-                if (ccw) { tris.Add(c1); tris.Add(a); tris.Add(c); } else { tris.Add(c1); tris.Add(c); tris.Add(a); }
+                // back: aluminium, or the same face again on a two-sided plate (mirrored so it reads right from behind)
+                var backCol = twoSided ? face : BackColour;
+                int c1 = b.Add(Pos(mid, -1), -n, backCol, Uv(mid, true));   // (the middle: the same either way)
+                start = b.V.Count;
+                bool mirror = !SignCatalog.HasWallSide(d);   // an exit's figure runs towards its door from either side
+                foreach (var p in outline) b.Add(Pos(p, -1), -n, backCol, Uv(p, mirror));
+                for (int i = 0; i < outline.Count; i++)
+                {
+                    int a = start + i, c = start + (i + 1) % outline.Count;
+                    if (ccw) { tris.Add(c1); tris.Add(a); tris.Add(c); } else { tris.Add(c1); tris.Add(c); tris.Add(a); }
+                }
             }
             if (digits != null)
             {
@@ -299,7 +303,7 @@ namespace Rally.World
                 }
             }
             // rim
-            for (int i = 0; i < outline.Count; i++)
+            for (int i = 0; !onlyFront && i < outline.Count; i++)
             {
                 var p = outline[i]; var q = outline[(i + 1) % outline.Count];
                 float3 pf = Pos(p, 1), qf = Pos(q, 1), pb = Pos(p, -1), qb = Pos(q, -1);
