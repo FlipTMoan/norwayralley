@@ -1880,6 +1880,9 @@ namespace Rally.Roads
         /// <summary><see cref="ITubeLevels"/>: the nearest tunnel road that is not way <paramref name="exclude"/> (TileWorld.TubeAtLevel).</summary>
         public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit) => Nearest(p, limit, RoadLayer.Tunnel, exclude, out hit);
 
+        /// <summary>How far (m) past its end a way still answers for a point no other road's band covers (27 Dec 2026).</summary>
+        const double EndReach = 0.75;
+
         bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit)
         {
             var q = new double2(p.E, p.N);
@@ -1890,7 +1893,7 @@ namespace Rally.Roads
             // Ranked by the distance past the road's flat band, not to its centre line: where two roads overlap (a
             // junction) the point belongs to the road whose flat surface it is on, so a wide road's shoulder is not
             // handed to a narrow side road's falling verge. Away from junctions this is the nearest road as before.
-            int best = -1; double bestD = double.PositiveInfinity, bestT = 0, bestScore = double.PositiveInfinity;
+            int best = -1, bestEnd = -1; double bestD = double.PositiveInfinity, bestT = 0, bestScore = double.PositiveInfinity, bestEndD = double.PositiveInfinity, bestEndT = 0;
             var index = layer == RoadLayer.Deck ? deckBuckets : layer == RoadLayer.Tunnel ? tunnelBuckets : buckets;
             for (int bz = bz0; bz <= bz1; bz++)
                 for (int bx = bx0; bx <= bx1; bx++)
@@ -1913,9 +1916,13 @@ namespace Rally.Roads
                         // on the joint itself both runs keep it, or the segment before the joint won there by its head start).
                         double score = t <= 0 && seg.EndA || t >= 1 && seg.EndB || tRaw < -Seg.RunPast / math.sqrt(l2) && seg.RunA || tRaw > 1 + Seg.RunPast / math.sqrt(l2) && seg.RunB ? d : d - RoadConstants.FlatHalf(seg.Lanes.Half);
                         if (score < bestScore) { bestScore = score; bestD = d; best = list[i]; bestT = t; }
+                        // At a joint of two ways that are asked for apart (ground and deck, ground and tube) or that meet at a small angle the point may lie a hand's breadth past the end of both. No road is under it
+                        // then by the rank above (a farther segment wins by its head start and is too far off): a slot across the outer part of the lane, metres deep at Hardangerbrua. The end reaches so far.
+                        if (d < bestEndD && d <= RoadConstants.FlatHalf(seg.Lanes.Half) && math.max(-tRaw, tRaw - 1) * math.sqrt(l2) < EndReach) { bestEndD = d; bestEnd = list[i]; bestEndT = t; }
                     }
                 }
             if (best < 0 || bestD > limit) { hit = default; return false; }
+            if (bestEnd >= 0 && bestD > RoadConstants.FlatHalf(SegAt(best).Lanes.Half)) return Hit(bestEnd, q, bestEndD, bestEndT, out hit);
             return Hit(best, q, bestD, bestT, out hit);
         }
 
