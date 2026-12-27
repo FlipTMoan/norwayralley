@@ -328,9 +328,14 @@ namespace Rally.Roads
                 for (int k = 0; k < m; k++)
                 {
                     // Along a carriageway's edge the ribbon is the surface past it: no shoulder (it would be the car's ground there, 6 cm low).
-                    if (!ringKerb[r][k]) continue;
                     int k1 = (k + 1) % m;
                     int kc = v0 + ring[k], kn = v0 + ring[k1], sc = s0 + 2 * k, sn = s0 + 2 * k1;
+                    if (!ringKerb[r][k])
+                    {
+                        // Straight to the skirt's foot, under that carriageway: seen only where the road lies lower than the path or car park.
+                        if (!OnClip(new double2(X[ring[k]], Y[ring[k]]), new double2(X[ring[k1]], Y[ring[k1]]))) { T(sc + 1, sn + 1, kn); T(sc + 1, kn, kc); }
+                        continue;
+                    }
                     T(sc, sn, kn); T(sc, kn, kc);
                     T(sc + 1, sn + 1, sn); T(sc + 1, sn, sc);
                 }
