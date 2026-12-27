@@ -438,6 +438,7 @@ namespace Rally.Roads
             // private service tunnel systems are left out (Tunnels.DroppedTubes, owner 2026-12-14).
             var nvdbTubes = shared != null ? shared.Nvdb : data?.TubeRuns != null && data.TubeRuns.Count > 0 || data?.TubePortalMids != null && data.TubePortalMids.Count > 0
                 ? new NvdbTubes(data.TubeRuns, data.TubePortals, data.TubePortalMids) : null;
+            if (Tunnels.RegisterFloors && shared == null && data?.TaggedFrom != null && data.TaggedFrom.Count > 0) (nvdbTubes ??= new NvdbTubes(null)).Floor = new NvdbTubes(data.TaggedFrom);
             net.NvdbPortals = nvdbTubes?.PortalHeights;
             var droppedTubes = Tunnels.DroppedTubes(tubeContext != null ? System.Linq.Enumerable.Concat(ways, tubeContext) : ways, nvdbTubes);
             if (droppedTubes.Count > 0) RallyLog.Info($"roads: region {key} leaves out {droppedTubes.Count} service / track tube ways (mines, private tunnel systems)");
@@ -696,12 +697,28 @@ namespace Rally.Roads
                 double own = Gc(new double2(p.E, p.N)), y = own; foreach (var (ey, d) in l) y = math.clamp(y, ey - ApproachGrade * d, ey + ApproachGrade * d);
                 return math.abs(y - own) > 0.01 ? y : double.NaN;
             }
+            // A deck at its surveyed heights (BridgeHeights): every way of it has them, and neither end is held by a tunnel's mouth. The survey's length is the way's.
+            (double[] st, double[] h)? Surveyed(RoadWay way)
+            {
+                if (!BridgeHeights.For(way.Id, out var mine)) return null;
+                foreach (var (w, _) in DeckChain(way, deckEnds, nodeCount))
+                    if (!BridgeHeights.For(w.Id, out var _) || !double.IsNaN(JoinAt(w.Nodes[0])) || !double.IsNaN(JoinAt(w.Nodes[w.Nodes.Count - 1])) || !double.IsNaN(BridgeTable.InsideY(new double2(w.Nodes[0].E, w.Nodes[0].N)))) return null;
+                return mine;
+            }
+            // Where a surveyed deck ends on another one, the other comes to it.
+            double SurveyedEnd(long k)
+            {
+                if (BridgeHeights.On && deckEnds.TryGetValue(k, out var l)) foreach (var w in l) if (Surveyed(w) is (double[], double[]) v) return RoadGraph.NodeKey(w.Nodes[0]) == k ? v.Item2[0] : v.Item2[v.Item2.Length - 1];
+                return double.NaN;
+            }
             (double[] st, double[] h) DeckOf(RoadWay way, List<double2> raw, bool splits = true)
             {
+                if (Surveyed(way) is (double[], double[]) known) return known;
                 double EndAt(Utm33 p)
                 {
                     double y = JoinAt(p); long k = RoadGraph.NodeKey(p);
                     if (!double.IsNaN(y)) return y;
+                    y = SurveyedEnd(k); if (!double.IsNaN(y)) return y;
                     if (!splits) { y = BridgeTable.InsideY(new double2(p.E, p.N)); return double.IsNaN(y) ? NearLarge(p, k) : y; }   // a split on a large bridge: its surveyed height
                     return DeckSplit(k, deckEnds, nodeCount) ? SplitY(k) : NearLarge(p, k);
                 }
@@ -931,7 +948,7 @@ namespace Rally.Roads
                     // The mound (plan_20261212_embankment §3.2): the road is fitted to the ground plus its body's height, so it stands
                     // 0.3–0.5 m over flat land (0 for town streets); decks and tubes keep their fixed heights.
                     float mound = MoundOf(way);
-                    if (mound > 0f) for (int i = 0; i < n; i++) g[i] += mound;
+                    if (mound > 0f) for (int i = 0; i < n; i++) g[i] += tube || tagged ? mound : mound * shadows.Body(way, S[i]);
                     net.Pieces.Add(piece); fixedH.Add(fx); target.Add(g); along.Add(arc); layered.Add(lay);
                     if (Over()) { Mark(); yield return null; sw.Restart(); }
                 }
@@ -1772,7 +1789,7 @@ namespace Rally.Roads
                 double t = math.saturate((s - rawSt[seg]) / math.max(1e-9, rawSt[seg + 1] - rawSt[seg]));
                 var p = math.lerp(raw[seg], raw[seg + 1], t);
                 double own = math.max(RoadGraph.MinGradeGround, ground(new Utm33(p.x, p.y))); if (shadows != null) own = shadows.At(way, s, own);
-                g.Add(Approach(own + mound, s, len, approach)); at.Add(k * step);
+                g.Add(Approach(own + (shadows != null ? mound * shadows.Body(way, s) : mound), s, len, approach)); at.Add(k * step);
             }
             if (g.Count < 3) return g[zero];
             return NetworkFit.FitLine(g, at, Lambda(cls), GroundWeight)[zero];

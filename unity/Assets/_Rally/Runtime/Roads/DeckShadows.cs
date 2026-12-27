@@ -47,6 +47,14 @@ namespace Rally.Roads
             return g;
         }
 
+        /// <summary>How much of a road's body stands over the ground at a station: none under a deck (it lies in the ground there, or it took 0.3-0.5 m of the headroom), all of it past the shadow.</summary>
+        public double Body(RoadWay way, double s)
+        {
+            double b0 = 1; if (decks.Count == 0) return b0;
+            foreach (var (a, b, _, _) in Of(way).under) if (s > a && s < b) b0 = math.min(b0, 1 - math.smoothstep(0, 1, math.min(s - a, b - s) / Smear));
+            return b0;
+        }
+
         /// <summary>The same on a segment of the way, <paramref name="u"/> of it along.</summary>
         public double At(RoadWay way, int seg, double u, double g)
         {

@@ -2624,3 +2624,11 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   "fixes" on top of it changed nothing for a player who starts with LEARNER on, which is everybody. The car stood at the same house corner in every test drive.
 - Rule: a new hook is wired in the one method that makes the object (`GuideCar`, called by `SpawnCar` and by the switch), and the game's own log says whether it works (`goes on 1/0/NOT WIRED`).
 - Rule: when a fix leaves a test drive's fault unchanged, first prove that the new code runs there, before improving it.
+
+## 2026-12-27 — the data was there, and a comment said it was not
+- Undersea tunnels lay up to 250 m too shallow. README and a code comment said "the bundle's NVDB 67 runs carry no heights"; the bake had put them in two weeks before, and `RoadStubs.Prune` dropped the lines. Nobody saw it, because
+  no check compared the generated heights with the surveyed ones.
+- Rule: before planning new data, read what the live bundle holds (decode one cell), and put a trace where the value should arrive.
+- Rule: a claim about the data in a comment gets its date and how it was read; check it again when the bake changes.
+- A change that takes away one fault can make another: lowering the roads under bridges took away 600 sudden breaks but left 570 more decks a few decimetres too low, since the road's own body (0.3-0.5 m) was not
+  counted in the headroom. Only the count of every law side by side showed it.
