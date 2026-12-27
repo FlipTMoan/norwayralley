@@ -1849,7 +1849,11 @@ namespace Rally.Roads
                             if (math.abs(pc.S[i] - at) > 40) continue; var q = pc.Points[i] - a; if (math.abs(q.x * t.y - q.y * t.x) > half) continue;   // under its width
                             if (i0 < 0) i0 = i; i1 = i; dig = math.max(dig, x[vars[pi][i]] - need);
                         }
-                        if (dig < 0.05) continue; dig = math.min(dig, DigMost); double run = math.max(20, dig * DigRun);
+                        if (dig < 0.05) continue; dig = math.min(dig, DigMost);
+                        // A height that is fixed (a region's border, a bridge of its own) stays: none in the dug stretch, and near one only as deep as the road climbs back at 10 %.
+                        double room = double.MaxValue;
+                        for (int i = 0; i < n; i++) if (fit.IsFixed(vars[pi][i])) room = math.min(room, i < i0 ? pc.S[i0] - pc.S[i] : i > i1 ? pc.S[i] - pc.S[i1] : 0);
+                        dig = math.min(dig, room * 0.1); if (dig < 0.05) continue; double run = math.min(room, math.max(20, dig * DigRun));
                         for (int i = 0; i < n; i++)
                         {
                             int v = vars[pi][i]; if (fit.IsFixed(v)) continue; double off = i < i0 ? pc.S[i0] - pc.S[i] : i > i1 ? pc.S[i] - pc.S[i1] : 0; if (off >= run) continue;

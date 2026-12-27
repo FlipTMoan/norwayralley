@@ -2672,5 +2672,6 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-27 — a better total can hide a road that is closed
 - Step C of the road laws took 459 low places away under bridges and left 13 places, the motorway at 59.75236, 10.78451 and the E39 at Kvinesdal among them, with less than the 3 m they had. The total (70 -> 50 places under 3 m) looked
   like a pure gain. Rule: next to every count goes the list of places that were fine before and are not now, and what holds a release is that list, not the total.
-- **To remove:** `DeckShadows.AsBefore` (15 bridges on the rules of before) is a stopgap. It goes out when the change that lowers the road under a bridge is merged; then `RoomUnderBridgesTests` must still pass.
+- `DeckShadows.AsBefore` held 15 bridges on the rules of before for one release. The lower roads now go down (`RoadNetwork.DigUnder`), and 3 are left where a fixed height beside the road does not let it: Vinterbro and Lysaker.
+- The first digging also dug where a road joins a bridge in its middle: "shares a node" was asked only of the end nodes. Rule: when two parts of the code ask the same question (does this road pass under?), they ask it in one place.
 - Two explanations of mine for Vesterveien were wrong before the third was tested: with a small fixture every switch takes seconds. Rule: cut the place out and try the switches before explaining.

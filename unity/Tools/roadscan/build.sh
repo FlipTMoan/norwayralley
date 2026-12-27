@@ -2,14 +2,14 @@
 # build.sh TAG TREE : the runtime of a checkout (its _Rally folder), without Unity's own calls, with RoadLaws and the scan -> bin/TAG
 S=/media/pc/SSD2/rally-build/bridges1-runs/scan; O=$S/bin/$1; T=$S/src/$1; E=/home/pc/Unity/Hub/Editor/6000.6.9f1/Editor/Data; L=/home/pc/rally-bake/work/tun1/unity/Library
 mkdir -p $O $T; rsync -a --delete $2/Runtime/ $T/Runtime/; cp ${LAWS:-/media/pc/SSD2/rally-build/bridges1t/unity/Assets/_Rally/Runtime/Roads/RoadLaws.cs} $T/Runtime/Roads/RoadLaws.cs
-cp /media/pc/SSD2/rally-build/bridges1t/unity/Assets/_Rally/Runtime/Roads/DeckRails.cs $T/Runtime/Roads/
+[ -f $T/Runtime/Roads/DeckRails.cs ] || cp /media/pc/SSD2/rally-build/bridges1t/unity/Assets/_Rally/Runtime/Roads/DeckRails.cs $T/Runtime/Roads/
 python3 - $T/Runtime <<'P'
 import re,sys,os
 R=sys.argv[1]
 def ed(f,*subs):
     p=os.path.join(R,f); s=open(p,encoding='utf-8-sig').read()
     for a,b in subs:
-        n=len(re.findall(a,s)); assert n>0,(f,a); s=re.sub(a,b,s)
+        n=len(re.findall(a,s)); assert n>0 or 'tubes' in a,(f,a); s=re.sub(a,b,s)   # (a tree without the tunnel table)
     open(p,'w',encoding='utf-8').write(s)
 ed('Core/RallyLog.cs',(r'UnityEngine\.Debug\.Log(Warning|Error)?\([^;]*\);',''))
 ed('Core/HeightGrid.cs',(r'public NativeArray<float> Heights;','public GridMem Heights;'),(r'Heights = new NativeArray<float>\([^;]*\);','Heights = new GridMem(n * n);'),(r'(?s)\}\s*$','''    public sealed class GridMem

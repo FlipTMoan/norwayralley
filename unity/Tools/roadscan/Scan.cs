@@ -12,7 +12,7 @@ public class Scan
         if (V("SCAN_LOG") != null) RallyLog.Written += Console.WriteLine; var bundle = BundleSource.InDirectory(V("SCAN_DATA")); var osm = new OverpassSource(null, null) { Bundle = bundle }; var dem = new BundleDem(bundle, new NoTerrain()); var ct = CancellationToken.None;
         using var o = new StreamWriter(V("SCAN_OUT") + ".txt"); using var prof = new BinaryWriter(File.Create(V("SCAN_OUT") + ".bin")); using var cuts = new StreamWriter(V("SCAN_OUT") + ".cuts");
         var regions = new RoadRegions((b, c) => osm.FetchRoads(b, c)); var ground = new RoadGround((x, cell, c) => dem.Fetch(x, cell, c)); var tubes = new NeighbourTubes(); var wait = new object(); int done = 0; var sw = System.Diagnostics.Stopwatch.StartNew();
-        var km = new double[5]; var deckKm = 0.0; var rk = new double[6]; var tubeKm = 0.0;
+        var km = new double[5]; var deckKm = 0.0; var rk = new double[8]; var tubeKm = 0.0;
         for (int q = 0; q < list.Count; q++)
         {
             if (q / 30 % sh[1] != sh[0]) continue; var r = new RegionKey(list[q].i, list[q].j);
@@ -30,7 +30,7 @@ public class Scan
                 {
                     int rank = (int)RoadLaws.RankOf(p.Raw.Tags); double len = Math.Abs(p.S[p.S.Length - 1] - p.S[0]) / 1000; km[rank] += len; if (p.Tunnel != TunnelKind.None) tubeKm += len; else if (Bridges.IsBridgeTag(p.Raw.Tags)) deckKm += len;
                     if (!p.StartsWayEnd) cuts.WriteLine($"{p.Way} {p.S[0]:0.0} {p.Heights[0]:0.000} {rank} {p.Points[0].x:0} {p.Points[0].y:0}"); if (!p.EndsWayEnd) cuts.WriteLine($"{p.Way} {p.S[p.S.Length - 1]:0.0} {p.Heights[p.Heights.Length - 1]:0.000} {rank} {p.Points[p.Points.Count - 1].x:0} {p.Points[p.Points.Count - 1].y:0}");
-                    if (rank == 2 || rank == 3) continue; prof.Write(p.Way); prof.Write((byte)rank); prof.Write((byte)(p.Tunnel != TunnelKind.None ? 1 : 0)); int n = p.Points.Count; prof.Write(n);
+                    if ((rank == 2 || rank == 3) && V("SCAN_ALL") == null) continue; prof.Write(p.Way); prof.Write((byte)rank); prof.Write((byte)(p.Tunnel != TunnelKind.None ? 1 : 0)); int n = p.Points.Count; prof.Write(n);
                     for (int i = 0; i < n; i++) { prof.Write((float)(p.Points[i].x - 500000)); prof.Write((float)(p.Points[i].y - 7000000)); prof.Write((float)p.Heights[i]); prof.Write((byte)((p.Bridge != null && p.Bridge[i] ? 1 : 0) | (p.Covered != null && p.Covered[i] ? 2 : 0))); }
                 }
                 Railings(net, o, rk);
@@ -39,7 +39,7 @@ public class Scan
             }
             catch (Exception e) { o.WriteLine($"REGION {r.I} {r.J} FAILED {(e is AggregateException a ? a.InnerException : e).ToString().Replace('\n', '|')}"); }
         }
-        o.WriteLine($"RAILS doubleOld {rk[0]:0} doubleNew {rk[1]:0} railOld {rk[2]:0} railNew {rk[3]:0} gravelShoulderDeck {rk[4]:0} kerbedDeck {rk[5]:0}");
+        o.WriteLine($"RAILS doubleOld {rk[0]:0} doubleNew {rk[1]:0} railOld {rk[2]:0} railNew {rk[3]:0} gravelShoulderDeck {rk[4]:0} kerbedDeck {rk[5]:0} blocked {rk[6]:0} onDeck {rk[7]:0}");
         o.WriteLine($"KM {km[0]:0} {km[1]:0} {km[2]:0} {km[3]:0} {km[4]:0} decks {deckKm:0} tubes {tubeKm:0}"); Console.WriteLine($"{V("SCAN_SHARD")}: {done} regions in {sw.Elapsed.TotalMinutes:0.0} min");
     }
     // Railings (metres): two rails of different ways within 1 m of each other at about one height, by the old rule (each deck its own at both edges) and by DeckRails; paved decks with a gravel shoulder before the deck flag.
@@ -80,6 +80,23 @@ public class Scan
                 if (hit) m += math.distance(a.A, a.B);
             }
             return m / 2;
+        }
+        // A solid railing across another road's centre line at its height: the road is blocked.
+        foreach (var r in now)
+        {
+            if (math.min(r.Ha, r.Hb) <= 0.9f) continue; bool hit = false;
+            for (int li = 0; li < lines.Count && !hit; li++)
+            {
+                var m = lines[li].Samples; if (li == r.Line || m.Count < 2 || lines[li].Lanes.Half < 1) continue;
+                for (int i = 0; i + 1 < m.Count && !hit; i++)
+                {
+                    float2 a = (float2)(m[i].P - at), v = (float2)(m[i + 1].P - at) - a; if (m[i].Tunnel || math.distancesq(a, r.A) > 900) continue;
+                    float2 u = r.B - r.A, w = a - r.A; float den = u.x * v.y - u.y * v.x; if (math.abs(den) < 1e-6f) continue;
+                    float t = (w.x * v.y - w.y * v.x) / den, q = (w.x * u.y - w.y * u.x) / den; if (t < 0 || t > 1 || q < 0 || q > 1) continue;
+                    if (math.abs(math.lerp(m[i].RoadY, m[i + 1].RoadY, q) - math.lerp(r.Ya, r.Yb, t)) > 2) continue;
+                    hit = true; sum[6] += 1; if (r.OnDeck) sum[7] += 1; o.WriteLine($"# BLOCK {lines[r.Line].Id} {lines[li].Id} {at.x + a.x:0.0} {at.y + a.y:0.0} deck {r.OnDeck} shared {r.Shared} road over the deck top {math.lerp(m[i].RoadY, m[i + 1].RoadY, q) - math.lerp(r.Ya, r.Yb, t):0.00}");
+                }
+            }
         }
         sum[0] += Double(old, null); sum[1] += Double(now, "DOUBLE"); foreach (var r in old) sum[2] += math.distance(r.A, r.B); foreach (var r in now) sum[3] += math.distance(r.A, r.B);
     }
