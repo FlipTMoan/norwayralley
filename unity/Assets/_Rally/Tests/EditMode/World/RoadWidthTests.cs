@@ -202,6 +202,7 @@ namespace Rally.Tests.World
                 float sh = RoadConstants.ShoulderOf(half);
                 for (int i = 0; i < v.Length; i++)
                 {
+                    if (uv1[i].y < 0) continue;   // the faces that close the run's ends (RibbonMesh.Ends): no lines on them
                     float across = v[i].z + (float)Key.Origin.N - 500;
                     int code = CodeOf(uv1[i].x);
                     Assert.AreEqual(half, uv1[i].x - 16 * code, 1e-4, "UV1.x carries the run's half width (Rally/Road's markings and shoulder)");

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Mathematics;
 
 namespace Rally.Roads
@@ -33,8 +34,9 @@ namespace Rally.Roads
             tIn[tN] = inBase; tOut[tN] = outBase; tQuad[tN++] = quad;
         }
 
-        /// <summary>The run's quads into <paramref name="idx"/>, its vertices from <paramref name="v0"/> on moved together over those no quad uses.</summary>
-        static void ThinRun(VertexBuffer verts, int v0, ref int nv, IndexBuffer idx)
+        /// <summary>The run's quads into <paramref name="idx"/>, its vertices from <paramref name="v0"/> on moved together over those no quad uses; <paramref name="rowsAt"/>
+        /// gets where the rows of the stations that stay begin (every end of a drawn stretch stays: RibbonMesh.Ends closes it).</summary>
+        static void ThinRun(VertexBuffer verts, int v0, ref int nv, IndexBuffer idx, List<int> rowsAt)
         {
             LastStations += tN;
             int w = v0, lastFrom = -1, lastAt = -1;
@@ -51,9 +53,11 @@ namespace Rally.Roads
                 int gap = tQuad[i + 1];
                 if (gap < 0) { i++; continue; }
                 int a = Move(tOut[i]), c = i + 1;
+                rowsAt[i] = a;
                 if (ThinStations)
                     while (c + 1 < tN && tQuad[c + 1] == gap && tIn[c] == tOut[c] && c + 1 - i <= ThinReach && Straight(verts, a, i, c + 1)) c++;
                 int b = Move(tIn[c]);
+                rowsAt[c] = b;
                 for (int k = 0; k < Rows - 1; k++)
                 {
                     if ((gap & 1) != 0 && k <= 1 || (gap & 2) != 0 && k >= 3) continue;   // a side road's surface is there

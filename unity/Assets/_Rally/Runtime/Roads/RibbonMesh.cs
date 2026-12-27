@@ -113,6 +113,8 @@ namespace Rally.Roads
             public List<(int seg, int o, int oseg)> Near;
             /// <summary>The samples' positions and graded heights (copies, for the hot loops).</summary>
             public double2[] P; public float[] Y;
+            /// <summary>Its first / last sample is a road's blind end (<see cref="MarkBlindEnds"/>).</summary>
+            public bool BlindStart, BlindEnd;
         }
 
         /// <summary>
@@ -467,6 +469,7 @@ namespace Rally.Roads
                 var uit = UnionIt(strips, stripOf, plans, gaps, zoneKmh, unions);
                 while (uit.MoveNext()) yield return true;
             }
+            MarkBlindEnds(strips);
             JunctionsBuilt?.Invoke(own, junctions, lines);
             result.Value = new BuildPlan { Strips = strips, Plans = plans, Zone = zoneKmh, Gaps = gaps, Unions = unions.Value };
         }
@@ -480,6 +483,8 @@ namespace Rally.Roads
             IndexBuffer tarmac = scratchTarmac, gravel = scratchGravel;
             tarmac.N = gravel.N = 0; LastStations = LastStationsKept = 0;
             List<Station> stations = scratchStations, extra = scratchExtra;
+            var quadsAt = new List<bool>(); var rowsAt = new List<int>();   // for the ends (RibbonMesh.Ends)
+            LastRoundEnds = LastFlatEnds = LastEndVerts = 0;
             // Per run, by row: the offset from the centre, its sign, the skirt's extra reach and drop, the surface lift, u.
             float[] rowOff = new float[Rows], rowSign = new float[Rows], rowOut = new float[Rows], rowDrop = new float[Rows], rowLift = new float[Rows], rowU = new float[Rows];
             for (int si = 0; si < strips.Count; si++)
@@ -509,6 +514,9 @@ namespace Rally.Roads
                 verts.Room(nv + stations.Count * Rows * 2);
                 int seg = 0, prevCode = -1, runAt = nv;
                 tN = 0;
+                bool kerbed = (line.Style & RoadMarkings.KerbBit) != 0;   // its edge is straight already
+                wGround = CloseEnds ? bp.Ground : null; wKerbed = kerbed;
+                quadsAt.Clear(); rowsAt.Clear();
                 wNear = 0;
                 SortMouths(st);
                 lastSignNeg = lastSignPos = -1;   // before the first mouth d < 0
@@ -549,10 +557,13 @@ namespace Rally.Roads
                     }
                     ThinAdd(inBase, outBase, quad);
                     prevCode = code;
+                    quadsAt.Add(quad >= 0); rowsAt.Add(-1);
                 }
-                ThinRun(verts, runAt, ref nv, idx);
+                ThinRun(verts, runAt, ref nv, idx, rowsAt);
+                WriteEnds(st, stations, quadsAt, rowsAt, bp.Areas, origin, ref verts, ref nv, idx);
             }
-            wStrips = null; int nvRuns = nv;
+            int nvRuns = nv;
+            wStrips = null; wGround = CloseEnds ? bp.Ground : null;   // the junctions' and car parks' skirts; left set (another tile's build may be between two of its steps, with the same ground)
             EmitGaps(bp.Gaps, bp.Unions, own, origin, ref verts, ref nv, tarmac, gravel);
             // The junction polygons and merged surfaces node by node, a frame apart when a step is full.
             for (int k = 0; k < plans.Count; k++)
@@ -776,6 +787,7 @@ namespace Rally.Roads
                 coverPos = CoverDepth(st, pp, q.Y); if (coverPos > -CoverClamp) coverPos = math.min(coverPos, CoverDepth(st, pp2, q.Y));
             }
             float taper = TaperAt(st, q.S);
+            int v0 = nv;
             for (int k = 0; k < Rows; k++)
             {
                 double2 p;
@@ -806,6 +818,41 @@ namespace Rally.Roads
                 // value passes 0 follows that road's edge between two stations.
                 vx.UV3 = new float2(layer, k <= 2 ? coverNeg : coverPos);
             }
+            if (wGround == null) return;
+            // The skirts' feet follow falling ground down (not off a bridge, not in a tube).
+            var on = st.Smp[wSeg]; var to = st.Smp[math.min(wSeg + 1, st.Smp.Count - 1)];
+            bool deep = wLeft <= 0f && !on.Bridge && !to.Bridge && !on.Tunnel && !to.Tunnel;
+            float wholeNeg = WholeEdge(verts[v0 + 1].Pos, ref verts[v0].Pos, deep, origin), wholePos = WholeEdge(verts[v0 + 4].Pos, ref verts[v0 + 5].Pos, deep, origin);
+            for (int k = 0; k < Rows; k++) verts[v0 + k].Normal.y = 1 + (k <= 2 ? wholeNeg : wholePos);
+        }
+
+        /// <summary>The natural ground (NaN: unknown) while a run is written, else null; a run with kerbs has a straight edge already.</summary>
+        static System.Func<Utm33, float> wGround; static bool wKerbed;
+        /// <summary>The skirt goes this far under the natural ground (m; the coarse ground is carved some 0.4 m lower), at most so far under the edge.</summary>
+        const float SkirtUnder = 1f, SkirtMost = 4f;
+        /// <summary>A junction piece's, car park's or path's skirt follows the ground only so far down (m): higher up it is on a bridge.</summary>
+        const float PolySkirtMost = 2f;
+
+        /// <summary>
+        /// 1 where the ground falls away beside the shoulder's edge, 0 where it meets it. Rally/Road leaves a ragged outer edge out of the shoulder; over falling ground the skirt stands
+        /// free there and one saw through between them ("Road hanging air", Gamvik 2026-12-26), so the edge is whole. It rides on the length of the normal (1 + this): no more memory.
+        /// </summary>
+        static float WholeEdge(float3 edge, ref float3 foot, bool deep, Utm33 origin)
+        {
+            float g = wGround(new Utm33(origin.E + foot.x, origin.N + foot.z));
+            if (float.IsNaN(g)) return 0f;
+            float whole = wKerbed ? 0f : math.smoothstep(0.08f, 0.2f, edge.y - g), depth = edge.y - foot.y, need = edge.y - g + SkirtUnder;
+            if (!deep || need <= depth) return whole;
+            // Down at about the skirt's own slope, a metre further out at most: a bank of gravel, not a wall.
+            var o = foot.xz - edge.xz; float l = math.length(o);
+            if (l > 1e-3f)
+            {
+                foot.xz += o / l * math.min(1f, (need - depth) * 0.9f);
+                float g2 = wGround(new Utm33(origin.E + foot.x, origin.N + foot.z));
+                if (!float.IsNaN(g2)) need = math.max(need, edge.y - g2 + SkirtUnder);
+            }
+            foot.y = edge.y - math.min(need, SkirtMost);
+            return whole;
         }
 
         /// <summary>The build's strips and segment grid while its stations are written (<see cref="MakeMesh"/>), and the strip being written.</summary>
@@ -824,7 +871,8 @@ namespace Rally.Roads
         /// <summary>How far the point lies inside the drawn carriageway of another run near the segment being written (<see cref="Strip.Near"/>;
         /// within 0.6 m of <paramref name="y"/>): its half width minus the distance from its centre line, the deepest of them, clamped to
         /// ±<see cref="CoverClamp"/> (−CoverClamp: none near).</summary>
-        static float CoverDepth(Strip st, double2 p, float y)
+        /// <remarks>With <paramref name="cut"/> where the other run is left out too: a junction polygon is its surface there.</remarks>
+        static float CoverDepth(Strip st, double2 p, float y, bool cut = false)
         {
             float best = -CoverClamp;
             for (int k = wNear; k < st.Near.Count && st.Near[k].seg <= wSeg + 1; k++)
@@ -837,7 +885,7 @@ namespace Rally.Roads
                 float inside = o.Line.Lanes.Half - (float)math.distance(p, ap + ab * t);
                 if (inside <= best) continue;
                 if (math.abs(math.lerp(o.Y[oseg], o.Y[oseg + 1], (float)t) - y) > 0.6f) continue;
-                if (!IsDrawn(o.Drawn, math.lerp(o.Smp[oseg].S, o.Smp[oseg + 1].S, (float)t))) continue;
+                if (!cut && !IsDrawn(o.Drawn, math.lerp(o.Smp[oseg].S, o.Smp[oseg + 1].S, (float)t))) continue;
                 best = inside;
             }
             return math.clamp(best, -CoverClamp, CoverClamp);

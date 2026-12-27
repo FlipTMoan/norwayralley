@@ -1624,6 +1624,38 @@ which reads per-instance SH arrays under instancing.
   (2–4 together; not onto a road or a slope); in the shader a birch lacks up to 30 % of its leaf clusters all year (per tree),
   so its crown shows sky.
 
+### Dead ends and small roads' surface (2026-12-26, owner: short dead ends and small country roads gravel, no look under a road's end)
+- **Gravel** (`Roads/DeadEnds`, read in `RoadGraph.SetTileSteps`): the way tag `dead` in the bundle's `roads` layer, "1" or node ranges "i-j", with "<" / ">" where its start / end meets asphalt; baked by
+  `bake/bake_surfaces.py` over the whole country at once (so the answer never depends on what is loaded, nor on a cell's edge). Order per 5 m sample: NVDB's registered surface, the `surface` tag, the mark, else asphalt (a track:
+  gravel). Everything that asks the surface follows: style bits (no kerb, no lines, winter class DkD), links, grip, dust. Pieces under `MinSurfaceRun` at the end of a longer way keep the way's asphalt. `DeadEnds.Apron`: the asphalt runs on
+  10 m into the mouth, without kerb and lines. Live Overpass answers and older bundles have no mark.
+- How it is decided (the bake script's head has the order and the features): a gradient-boosted estimate learnt from tagged and registered roads, one answer per road. Checked with whole 40 km squares hidden: country roads 87 % right by km
+  (21 % when all were asphalt), built-up 89 %. By NVDB's category the tagged country roads are gravel to 49 % (municipal), 83 % (private), 98 % (forest).
+- **Ends closed** (`RibbonMesh.Ends`): a blind end (`MarkBlindEnds`: the way's own end on the ground, no other run ends there, not in a car park or square) gets the ribbon's cross section turned about the end point,
+  the surface `TileWorld.HeightAt` and the carve have there (they go by the distance to the end point), at most `EndReach` 2.5 m out plus the shoulder, then a slope of `EndRamp` 3 m, 1:3; 28 vertices. It stops at another road's carriageway or junction piece (`CoverDepth`). Any other place where a run's quads begin or stop (a tile's border, a cut without a junction
+  piece, a deck, a car park) a face `EndDrop` 3 m down, 0.55 m on a deck, with a triangle to the foot of either side's sloping skirt; 10 vertices. `KerbMesh` closes its strips' ends.
+- **Edges closed** (owner 2026-12-26, "Road hanging air", Gamvik): Rally/Road leaves a ragged rim out of the shoulder's last 0.45 m; where the ground lies lower one saw between it and the skirt. The rim is whole
+  where the natural ground beside it is 8-20 cm lower (`RibbonMesh.WholeEdge`, on the length of the vertex normal, no more memory) and, where no fine terrain is in, everywhere (`_RoadRim` = 1 - `TileWorld.FineCover`
+  at the car): the coarse ground is carved some 0.4 m under every edge; past 100 m too. The skirts' feet, of roads, junction pieces, car parks and paths, follow falling natural ground 1 m under it, sloping up to a metre further out; at most 4 m down, 2 m for polygons (higher up those are on a bridge), not on bridges or in tubes. A path or car park beside a lower carriageway has a face down to it.
+- Survey `PreviewShots -previewEnds [N]` (`-previewEndsOpen`: as before), 600 m round the start: open edges over 2 cm per road end (must be 0) and elsewhere, shoulder edges with a gap to the skirt (must be 0),
+  vertices, and pictures of N ends from beyond, the side and along, summer and winter. `PreviewBands` (same run, bands.txt): m2 of shoulder on top of a paved carriageway within 300 m (goal 0);
+  `-previewBandProbe lat,lon,lat,lon` lists every road surface along a line.
+- **Junction polygons without a measure inside** (`RibbonMesh.Lined`: half width up to 3 m) have UV0.x = 0 all over; Rally/Road takes that as 1 m inside the kerb. Before 2026-12-27 it drew them as one ragged edge:
+  gravel bands across the carriageway and dark spots.
+
+### Sand and dirt (2026-12-26, `tasks/plan_20261226_natural_look.md` R6)
+One pure rule, `Core/RoadGrit`, by date, place, height and maintenance class (`WinterRoads.ClassFor`), for the look, the grip and the dust; the same for every player in a room.
+- **Spring** (`Spring` = `Had` × `Left` × `Across`): days since the melt = the date against the road's own snow window (`WinterRoads.SnowCover`, spring's `HeightDays`): Oslo 2 April, Lillehammer 12 April,
+  Toten at 450 m 24 April, Hjerkinn 8 May. Full until 10 days after it in towns and on main roads and 15 on others, gone a week later. `Had`: none where the season is short (Stavanger). `Across`: a wheel track
+  a fifth of the lane, edges and kerbs all, junctions and hills more; DkA / DkB (salted) at the edges only.
+- **Winter**: `Sanded` on the snow and ice of DkC and DkD; `Dirt(SinceSnow)` greys the snow from 1.5 to 7.5 days after a snowfall, times `Busy` by class (trunk 1, town street 0.85, country road 0.5, gravel 0.3).
+  `SinceSnow`: snow in the scene's weather makes it 0 (`freshSnow`); else a seeded day by region (150 km cells, blended), one in 7.7 days, oftener up high, rarer on the coast.
+- **Drawn** by Rally/Road (`GritLeft`, `GritAcross`, `GritSanded`, `GritBusy`: twins, compared by `RoadGritTests`) and Rally/Roadside (the banks' road face to ~0.5 m up) from `_RoadGrit` (`GameController.RoadGrit`; the days since the
+  melt come per height from `_RoadWinter`: 15 − 30 t). Salted roads: dry and salt-grey between the snowfalls. Single grains only near the camera on PCs.
+- **Grip**: `TyreGrip.Apply(…, grit)`: on snow and ice up to +8 % and brakes +15 %, on dry asphalt −6 % and −8 %; the player by the front wheels' place, AI drivers by the wheel track at the player.
+- **Dust**: `CarPowder.Look(…, grit)` on dry asphalt; `Vehicle/DustTrails` for the 6 nearest other cars within 110 m (2 on phones and at QUALITY without full traffic), sand and gravel, one particle system.
+- `PreviewShots -previewRoadSand -previewRoadLook "NAME=TIME,WEATHER,FILM,PUDDLES,DAYS"`: pairs without and with it. `&sand=0`, `&snowed=DAYS`.
+
 ### Lit windows (2026-12-10)
 After dark `Rally/House` lights a share of the windows: `Core/WindowLights.Share(local time, exposure EV)` (0 above EV 10.5, full below EV 8; by hour 0.22 at midnight, 0.06 at 03:00, 0.35 at 06:30, 0.60 at 20:00), set by `SkyAndTime` as the global `_WindowLights`. Each window is on when its own hash (column, storey, the face's length, wall colour and trim, rounded to whole steps so interpolation noise cannot make static inside a window) is under the share; colour warm bulb / cool LED / blue TV; emissive 0.12 before fog, brought up by the night's post exposure.
 

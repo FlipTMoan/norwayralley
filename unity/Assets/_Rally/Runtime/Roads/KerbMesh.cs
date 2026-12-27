@@ -221,6 +221,15 @@ namespace Rally.Roads
                     }
                 }
             }
+            // The stone's two ends (2026-12-26: a kerb that stopped was hollow).
+            if (run.Count >= 2 && RibbonMesh.CloseEnds)
+                for (int e = 0; e < 2; e++)
+                {
+                    var st = run[e == 0 ? 0 : run.Count - 1]; float top = st.Inner + RoadConstants.KerbRise;
+                    float3 P(double off, float y) { var q = st.P + st.N * off; return new float3((float)q.x, y, (float)q.y); }
+                    double sign = e == 0 ? -1 : 1;
+                    b.Quad(P(inner, st.Inner - Foot), P(outer, st.Outer - Foot), P(outer, top), P(inner, top), new float3((float)(st.N.y * sign), 0, (float)(-st.N.x * sign)), Face);
+                }
             run.Clear();
         }
 

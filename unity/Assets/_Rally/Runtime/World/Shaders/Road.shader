@@ -71,7 +71,7 @@ Shader "Rally/Road"
         #endif
         o.cover = v.uv3.y;   // metres inside another carriageway (RibbonMesh.CoverDepth); junction polygons and old builds 0
         if (v.uv1.y < 0) o.cover = -1;
-        o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+        o.normalWS = TransformObjectToWorldNormal(v.normalOS) * length(v.normalOS);   // its length: 1, up to 2 where the ground falls away beside the edge (RibbonMesh.WholeEdge)
         // UV1.x = half + 16 × code (each triangle has one code: RibbonMesh writes a station twice where it changes).
         float code = floor(v.uv1.x / 16 + 1e-4);
         o.uv = v.uv; o.halfW = max(v.uv1.x - 16 * code, 1); o.mouth = v.uv2;
@@ -103,6 +103,7 @@ Shader "Rally/Road"
     bool InTube(Varyings i) { return i.inside > 0.002; }
     // The ragged outer edge of the shoulder: 1 = keep. Skirts (|across| past the shoulder) are kept; in a mouth nothing past
     // the carriageway edge is.
+    float _RoadRim;   // GameController.RoadGrit: 1 = the edge whole everywhere, the coarse ground lies far under it; 0 = as the ground beside it says
     float EdgeKeep(Varyings i)
     {
         float across = abs(AcrossOf(i)), outer = i.halfW + RALLY_SHOULDER_OF(i.halfW);
@@ -112,7 +113,7 @@ Shader "Rally/Road"
         if (!Junction(i) && across > i.halfW + 0.02 && i.cover > 0) return -1;
         if (across > outer + 0.01 || kerbed || InTube(i)) return 1;
         float ragged = VNoise(i.positionWS.xz * 2.3) * 0.65 + VNoise(i.positionWS.xz * 7.1) * 0.35;
-        return ragged - saturate((across - (outer - 0.45)) / 0.45) + 0.02;
+        return ragged - saturate((across - (outer - 0.45)) / 0.45) * saturate(2 - length(i.normalWS) - max(_RoadRim, saturate(distance(i.positionWS, _WorldSpaceCameraPos) / 50 - 1))) + 0.02;   // whole over falling ground, and past 100 m (the coarse ground again): no gap to the skirt
     }
     half4 DepthFrag(Varyings i) : SV_Target { clip(EdgeKeep(i)); return 0; }
     ENDHLSL
@@ -144,6 +145,7 @@ Shader "Rally/Road"
             #include "SkyMirror.hlsl"
 
             float4 _RoadLook;      // GameController.RoadsideWinter: x 1 = the look of 2026-12-26 (roughness, sun highlight, sky and land in the wet), 0 the plain one (&roadlook=0); y 1 = the land, the clouds, the lamps and the rings in the wet (PCs; off with QUALITY's water reflection)
+            float4 _RoadGrit;      // GameController.RoadGrit (Core/RoadGrit): x how much sand the winter left 0..1 (0 before the spring), y how dirty the snow is by the days since a snowfall, z 1 = on (&sand=0 off)
             float4 _RoadWater;     // x how full the puddles are 0..1 (Core/RoadWater.Fill), y rain falling on them 0..1 (the rings), z ice on them 0..1
             float4 _RoadWinter;    // RoadsideWinter.RoadShaderParams: the road's snow window (x + y·h capped at z), w = 1 on the oceanic coast
             float _RoadDebug;      // the link's &roaddbg=N (GameController.RoadsideWinter): 1 no stones, 2 no wear / cracks, 3 no winter / wet, 4 show onCarriage (R), junction (G), wheel track (B), 5 show the code / 512 (R), half width / 8 (G), frac(along / 40) (B), 6 ignore the winter bits, 7 show frac(u·4), frac(half·4), lane / 4, 8 albedo only, 9 no stones and no crazing, 10 _Gravel / plain / setts, 11 the detail texture, 12 frac(world xz / 2)
@@ -234,6 +236,22 @@ Shader "Rally/Road"
                 float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
                 return 0.04 * (-1.04 * a + r.z) + 1.04 * a + r.w;
             }
+
+            // Sand on the road (Core/RoadGrit: Left, Across, Sanded and Busy are the C# twins, RoadGritTests compares the numbers). The days since the melt at a height come
+            // from the road's snow window: 15 − 30 · t.
+            float GritLeft(float days, float sweep) { return smoothstep(-10, -2, days) * (1 - smoothstep(sweep - 4, sweep + 3, days)); }
+            float GritAcross(float track, float edge, float junction, float grade, bool salted, bool path)
+            {
+                if (path) return 0.8;
+                if (salted) return 0.6 * edge * (1 - 0.9 * track);
+                float lane = saturate(0.55 + 0.3 * junction + 0.25 * smoothstep(0.03, 0.07, abs(grade)));
+                return lerp(lane * (1 - 0.8 * track), 1, edge);
+            }
+            float GritSanded(float track, float junction, float grade, float dirt)
+            {
+                return saturate((0.55 + 0.3 * junction + 0.3 * smoothstep(0.03, 0.07, abs(grade))) * lerp(0.35, 1, dirt) * (1 - 0.3 * track));
+            }
+            float GritBusy(float wcls, bool town, bool paved) { return wcls > 2.5 ? 0.8 : wcls > 1.5 ? 0.95 : wcls > 0.5 ? 1 : !paved ? 0.3 : town ? 0.85 : 0.5; }
 
             // Depth of standing water (mm, under 0 none): the water's level over the road's own small hollows. Core/RoadWater.DepthMm is the C# twin
             // (its tests say where puddles may lie): place = how worn this part of the road is, fall = the cross slope towards this side's edge, out01 = 0 the middle … 1 the edge.
@@ -336,6 +354,9 @@ Shader "Rally/Road"
                 bool kerbed = fmod(styleCode, 1024) > 511.5 && !plain;  // RoadMarkings.KerbBit: a town street, kerb and pavement (KerbMesh)
                 float markCode = fmod(styleCode, 16);
                 float across = AcrossOf(i);                            // metres from the centre line
+                // A narrow junction polygon (half width up to 3 m, RibbonMesh.Lined) says 0 m inside its kerb all over: that is its inside, not one great edge. Drawn as an edge its asphalt
+                // broke into gravel bands right across the road and dark spots (Ring 3, 59.95218,10.76111, 2026-12-26).
+                if (jn && abs(i.uv.x) < 1e-3) across = max(i.halfW - 1, 0);
                 float side = abs(across);
                 float along = i.uv.y * 4;                              // metres along
                 float dist = distance(i.positionWS, _WorldSpaceCameraPos);
@@ -558,9 +579,14 @@ Shader "Rally/Road"
                 float trackSnow = tyre * (0.65 + 0.35 * snowN) * (gravel ? 0.95 : 0.6);   // how much the tyres have polished / cleared the track
                 float onSnow = onCarriage * saturate(max(packSnow * (1 - trackSnow) + snowRidge * 0.5 + fresh * (1 - 0.5 * tyre), fringe)
                                + ice * smoothstep(0.5, 0.8, snowN) * 0.6 * (1 - tyre) + bareTracks * saturate(1 - 1.4 * tyre) * 0.8);
+                // The dirt of the traffic, sand and grit in the snow (0 when &sand=0): full on the carriageway, less out over the shoulder; clean for a day or two after a snowfall.
+                float dirt = saturate(_RoadGrit.y) * GritBusy(wcls, kerbed, !gravel) * open;
+                float dirtHere = dirt * lerp(0.6 * (1 - 0.6 * smoothstep(i.halfW, outer, side)), 0.75, onCarriage) * (0.75 + 0.5 * snowN);
                 float3 snowC = lerp(float3(0.70, 0.72, 0.75), float3(0.86, 0.89, 0.93), saturate(fresh + 0.3 * snowN)) * (0.94 + 0.08 * snowN);
                 snowC = lerp(snowC, float3(0.50, 0.50, 0.49), onCarriage * salted * 0.8);   // a salted road's edge snow is grey slush
+                snowC = lerp(snowC, lerp(float3(0.34, 0.31, 0.27), float3(0.22, 0.20, 0.17), salted * onCarriage), saturate(dirtHere));
                 float3 trackC = gravel ? lerp(albedo, float3(0.30, 0.27, 0.23), 0.6) : lerp(albedo, float3(0.50, 0.52, 0.55), 0.5);
+                trackC = lerp(trackC, float3(0.19, 0.175, 0.15), 0.6 * dirt);
                 albedo = lerp(albedo, trackC, onCarriage * packSnow * trackSnow);
                 albedo = lerp(albedo, snowC, onSnow);
                 float groundSnow = saturate(groundC * 1.6 - 0.15 + 0.3 * (snowN - 0.5));
@@ -569,13 +595,38 @@ Shader "Rally/Road"
                 albedo = lerp(albedo, lerp(snowC, float3(0.46, 0.46, 0.45), slush * 0.7), shoulderSnow);
                 float snowy = max(onSnow, shoulderSnow);
                 strength *= 1 - 0.75 * snowy;
+                [branch] if (_RoadGrit.z > 0.5)
+                {
+                    float junction = jn ? 1 : 0, days = 15 - 30 * min(_RoadWinter.x + _RoadWinter.y * max(i.positionWS.y, 0), _RoadWinter.z);
+                    bool saltedRoad = wcls > 0.5 && wcls < 2.5;
+                    float gritEdge = 1 - smoothstep(0.1, 0.9, i.halfW - side);
+                    // The spring's layer on bare asphalt, blown and rolled into patches and streaks along the road; not on gravel (it is gravel already).
+                    float left = gravel ? 0 : saturate(_RoadGrit.x) * GritLeft(days, kerbed || saltedRoad ? 14 : 19) * open;
+                    left *= GritAcross(jn ? 0 : tyre, gritEdge, junction, grade, saltedRoad, plain) * (kerbed || plain ? 1 : 1 - 0.5 * (1 - onCarriage));
+                    // The winter's, strewn on the snow and ice of the roads that are not salted.
+                    float strewn = GritSanded(tyre, junction, grade, saturate(_RoadGrit.y)) * saturate(packSnow + ice) * onCarriage * (saltedRoad ? 0 : 1);
+                    [branch] if (left + strewn > 0.01)
+                    {
+                        float patchN = VNoise(wxz * 0.8 + 9.1) * 0.55 + (jn ? VNoise(wxz * 2.2) : VNoise(float2(along * 0.22, across * 2.4))) * 0.45;
+                        float grains = 0.5, nearGrain = saturate(1.4 - dist / 12) * saturate(2 - length(pX) * 47 - length(pY) * 47);
+                        [branch] if (_RoadLook.y > 0.5 && nearGrain > 0) grains = lerp(0.5, smoothstep(0.35, 0.65, VNoise(wxz * 47)), nearGrain);   // single grains near the camera (PCs)
+                        float3 sandC = float3(0.30, 0.265, 0.215) * (0.7 + 0.6 * patchN);   // crushed rock, grey-beige
+                        float cov = saturate(left * (0.25 + 1.3 * patchN)) * (0.45 + 0.55 * grains) * 0.85 * (1 - snowy);
+                        albedo = lerp(albedo, sandC, cov);
+                        rough = lerp(rough, 0.95, cov);
+                        albedo = lerp(albedo, sandC * 0.58, saturate(strewn * (0.3 + 0.9 * patchN)) * (0.25 + 0.75 * grains) * 0.55);
+                    }
+                }
                 macroH *= 1 - 0.85 * snowy;
                 // Wet: rain (drying in patches — the wheel tracks first, low spots and the edges last), meltwater in a thaw, the ice's glaze.
                 float dampN = VNoise(wxz * 0.17 + 5.3) * 0.7 + VNoise(wxz * 0.9) * 0.3 + tyre * 0.25 - smoothstep(i.halfW - 1, i.halfW, side) * 0.15;
                 float wet = saturate((saturate(_RoadWeather.x) * 1.3 - dampN) / 0.12) * open;
                 wet = max(wet, thaw * saturate((0.85 - dampN) / 0.25));
                 wet = max(wet, ice * 0.8);
-                wet = max(wet, max(salted * 0.85, bareTracks * tyre * 0.9) * onCarriage);
+                // A salted road dries between the snowfalls: grey with salt, the tracks darker.
+                float saltDry = dirt * (1 - saturate(_RoadWeather.x));
+                wet = max(wet, max(salted * 0.85, bareTracks * tyre * 0.9) * onCarriage * (1 - 0.8 * saltDry));
+                albedo = lerp(albedo, float3(0.21, 0.21, 0.205), 0.5 * saltDry * max(salted, bareTracks) * onCarriage * (1 - snowy) * (1 - 0.4 * tyre) * (0.7 + 0.6 * snowN));
                 // Standing water (Core/RoadWater): in the ruts, by the kerb, on the low side of a banked road and in the slow hollows of the surface; the
                 // stones break through its edge, and the road stays damp round it. None in a tunnel, under snow or on the shoulder.
                 float pool = 0, pudN = 0.5;

@@ -477,7 +477,7 @@ namespace Rally.Vehicle
             }
             int steps = math.clamp((int)math.ceil(dt / SubstepDt), 1, MaxSubsteps);
             float h = dt / steps;
-            var surface = TyreGrip.Apply(SurfaceModel.For(s.SurfaceKind), s.SurfaceKind, input.Winter, input.Tyres);   // winter road and tyres
+            var surface = TyreGrip.Apply(SurfaceModel.For(s.SurfaceKind), s.SurfaceKind, input.Winter, input.Tyres, s.OnRoad ? input.Grit : 0f);   // winter road, tyres, sand
             var drivetrain = UpdateDrivetrain(ref s, spec, input, dt);
             s.Throttle = drivetrain.Throttle;
             bool jumpRequested = false;

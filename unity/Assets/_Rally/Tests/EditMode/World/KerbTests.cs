@@ -55,8 +55,8 @@ namespace Rally.Tests.World
             // the 1 m pieces as separate quads 2 400; 4.7 M vertices on 4 Oslo tiles).
             var mesh = KerbMesh.Build(new List<RoadPolyline> { Street() }, new Utm33(1000, 2000), All, null, out float m);
             Assert.AreEqual(100, m, 0.01);
-            Assert.AreEqual(3 * 6 * 2, mesh.vertexCount);
-            Assert.AreEqual(2 * 3 * 2 * 6, mesh.triangles.Length, "two triangles a face a stretch");
+            Assert.AreEqual(3 * 6 * 2 + 2 * 2 * 4, mesh.vertexCount, "and a face at each end of each side");
+            Assert.AreEqual(2 * 3 * 2 * 6 + 2 * 2 * 6, mesh.triangles.Length, "two triangles a face a stretch");
             // A mouth splits the strip: its stations are its ends, the open metres are not drawn.
             KerbMesh.OpenFn mouth = (p, way) => p.y > 2000 && p.x > 1040 && p.x < 1050;
             var opened = KerbMesh.Build(new List<RoadPolyline> { Street() }, new Utm33(1000, 2000), All, mouth, out float om);
