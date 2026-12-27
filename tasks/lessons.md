@@ -2683,6 +2683,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - What was wrong at Espa (a grey pump roof, a shop without a name) was wrong at every mapped station. Rule: look at the ordinary case of a special place first.
 - "By the nearest road" put the price pylon 0.7 m from the shop's wall, because the nearest road was a loop on the forecourt. Found only because a test on the real outlines looked at every lettered face. Other stations may
   have the same (not surveyed).
+- The first plain drawing of the place's boxes, without textures and outside Unity, showed that the pumps of every station had been lying down since 2026-12-21 (a size written as width, depth, height and read as width, height,
+  depth). Counts and road surveys had passed. Rule: draw the geometry from a driver's eye once, also when only numbers are at hand.
 - `git stash` is one list for ALL worktrees of the repository. A drop could have taken another agent's work. Rule: no stash in a shared repository; commit on your own branch and amend.
 
 ## 2026-12-27 — phone memory: I estimated what the source data held, and was wrong by a factor of five
