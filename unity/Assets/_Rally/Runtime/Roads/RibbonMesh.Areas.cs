@@ -163,7 +163,7 @@ namespace Rally.Roads
             int code = RoadMarkings.PlainBit | (RoadMarkings.StyleOf(a.Tags, true) & RoadMarkings.SettsBit);
             // A pedestrian square is no more over a junction piece or car park than a path is (LinePolys).
             // A car park ends at a junction's kerb and meets it there: it lay over its asphalt at the height of its own roads (steps of 10 cm where the junction turns from one slope into the other, 2026-12-27).
-            var under = a.Kind == "parking" ? KeepThrough ? JunctionOutlines(lo, hi, P64) : null : RoadWinsOverBeds ? DrivableUnder(lo, hi, P64) : null;
+            var under = a.Kind == "parking" ? KeepThrough ? JunctionOutlines(lo, hi, P64) : null : PathsLeaveRoadsWhole && RoadWinsOverBeds ? DrivableUnder(lo, hi, P64) : null;
             if (under != null && under.Count > 0) { shape = Clipper.Difference(shape, under, FillRule.NonZero); if (shape.Count == 0) { why = "all on the road"; return null; } }
             return WriteArea(strips, segs, shape, o, ground, AreaPaved(a), code, null, o, out why, grid: grid, under: under);
         }
@@ -536,7 +536,7 @@ namespace Rally.Roads
                 // The road wins (owner 2026-12-17, Solli plass): no railway or tram bed over a junction piece or car park this build drew (a tram
                 // turning through a junction's corner, outside both streets' bands): their surface goes on, the rails lie flush in it (RailMesh.SurfaceY).
                 // Nor a foot or cycle path (2026-12-27): the car's ground is the road there, and the path drawn up to 0.4 m over it swallowed the wheels.
-                var under = RoadWinsOverBeds ? DrivableUnder(lo - la.Width, hi + la.Width, P64, la.Points, la.Width) : null;
+                var under = (rails || PathsLeaveRoadsWhole) && RoadWinsOverBeds ? DrivableUnder(lo - la.Width, hi + la.Width, P64, la.Points, la.Width) : null;
                 if (under != null && under.Count > 0) shape = Clipper.Difference(shape, under, FillRule.NonZero);
                 if (shape.Count == 0) continue;
                 // Only the runs near this line take part in its carriageway cut and heights.
@@ -549,7 +549,7 @@ namespace Rally.Roads
                     mySegs.Add((s, i));
                 }
                 double2 lo0 = new double2(own.MinE, own.MinN), hi0 = new double2(own.MaxE, own.MaxN);
-                var poly = WriteArea(strips, mySegs, shape, o, ground, !rails && la.Paved, la.Code, clip, at, out _, strip: true, grid: grid, under: under, rail: la.Trains ? new RailTracks.Bed(la.Points, lo0, hi0) : null);
+                var poly = WriteArea(strips, mySegs, shape, o, ground, !rails && la.Paved, la.Code, clip, at, out _, strip: true, grid: grid, under: PathsLeaveRoadsWhole ? under : null, rail: la.Trains ? new RailTracks.Bed(la.Points, lo0, hi0) : null);
                 // Its outline is carved at its own width (owner 2026-12-18, option 1): the junction kerb's 8.75 m flat either side cut a
                 // shelf 20 m wide into the hill along every path on a slope (Bergen South: pit holes).
                 if (poly != null) { if (StripKerbOwnWidth) poly.KerbFlat = la.Width * 0.5f + StripKerbApron; polys.Add(poly); }
@@ -565,6 +565,10 @@ namespace Rally.Roads
 
         /// <summary>A/B (PreviewShots -previewTramsOff): false draws railway beds over junction pieces and car parks as before 2026-12-17.</summary>
         public static bool RoadWinsOverBeds = true;
+
+        /// <summary>Foot and cycle paths and squares too leave junction pieces and car parks whole. OFF (2026-12-27): on a tile with many junctions one step of it took a third of a second and more
+        /// (Coarse(136,3247), Fetsund: 47 ms of paths became 1,069); on again when it is cheap.</summary>
+        public static bool PathsLeaveRoadsWhole = false;
 
         /// <summary>The triangles (counter-clockwise) of the junction pieces and car parks this build has written so far (<see cref="LastJunctionSurfaces"/>:
         /// the build's own list while it steps) that reach into the box: what a railway bed must leave whole.</summary>
