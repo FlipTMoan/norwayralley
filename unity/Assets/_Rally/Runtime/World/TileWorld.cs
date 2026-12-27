@@ -691,7 +691,7 @@ namespace Rally.World
             var centre = tile.Key.Origin + new double2(tile.Key.SizeM / 2, tile.Key.SizeM / 2);
             Bioclimate.At(centre, out var zone, out var section);
             tile.PlantLine = HeathLine.Line(tile.TreeLine, HeathLine.Share(centre));
-            tile.Kinds = TreeKinds.Table(zone, section, latitude, centre.E, tile.PlantLine);
+            tile.Kinds = TreeKinds.Shared(zone, section, latitude, centre.E, tile.PlantLine);
         }
 
         /// <summary>The tile's ground is in (built or restored): ready for the scheduler, in the clipmap tables from this frame on.</summary>
@@ -1102,9 +1102,15 @@ namespace Rally.World
             var lines = PathsOf?.Invoke(tile.Key) ?? new List<PathMask.Line>();
             if (Roads == null || Roads.BridgeSegmentCount == 0) return lines;
             var b = tile.Key.Bounds; const float r = 12f;
-            clearScratch.Clear();
-            Roads.CollectCarveSegments(new Bounds25833(b.MinE - r, b.MinN - r, b.MaxE + r, b.MaxN + r), tile.Key.Origin, clearScratch);
-            PathMask.AddDecks(clearScratch, lines);
+            // In strips (2026-12-27): all segments of a dense Oslo tile at once were 6 MB of doubling arrays in one frame, only to find the few on bridges, and the web heap never gives such a step back.
+            const int Strips = 8; float strip = tile.Key.SizeM / (float)Strips;
+            for (int k = 0; k < Strips; k++)
+            {
+                float lo = k == 0 ? -r : k * strip, hi = k == Strips - 1 ? tile.Key.SizeM + r : (k + 1) * strip;
+                clearScratch.Clear();
+                Roads.CollectCarveSegments(new Bounds25833(b.MinE - r, b.MinN + lo, b.MaxE + r, b.MinN + hi), tile.Key.Origin, clearScratch);
+                PathMask.AddDecks(clearScratch, lines, k == 0 ? float.NegativeInfinity : lo, k == Strips - 1 ? float.PositiveInfinity : hi);
+            }
             return lines;
         }
 

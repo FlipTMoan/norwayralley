@@ -122,5 +122,14 @@ namespace Rally.Tests.World
                 Assert.LessOrEqual((1 + pine.HeightVar) * TreeVariety.Remap(1f, b.y, b.z * age, b.w * age), TreeVariety.MaxHeightFactor(VegetationSetSO.GnarledPine) + 1e-3f, $"age {age}");
             foreach (var s in TreeVariety.Shapes) { Assert.Less(s.Lean, 0.15f); Assert.GreaterOrEqual(s.Stretch, 0f); }
         }
+
+        /// <summary>One table for a neighbourhood, close to a tile's own.</summary>
+        [Test]
+        public void NeighboursShareATable()
+        {
+            var a = TreeKinds.Shared(BioZone.SB, BioSection.OC, 59.951, 262100, 1172f); Assert.AreSame(a, TreeKinds.Shared(BioZone.SB, BioSection.OC, 59.962, 264100, 1175f));
+            var own = TreeKinds.Table(BioZone.SB, BioSection.OC, 59.951, 262100, 1172f); Assert.AreEqual(own.Length, a.Length);
+            for (int k = 0; k < TreeKinds.Shares; k++) Assert.AreEqual(own[k], a[k], 0.05f, $"row {k / TreeKinds.Kinds}");
+        }
     }
 }
