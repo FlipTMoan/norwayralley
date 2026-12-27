@@ -184,7 +184,7 @@ namespace Rally.Roads
             public struct Vertex { public float3 Pos; public uint Normal; public Color32 Color; public half2 Across; }
             public readonly List<Vertex> V = new List<Vertex>(4096); readonly List<int> I = new List<int>(8192);
             /// <summary>A straight piece at most this long (m); a point is left out when the piece passes it this near, to the side and in height (m).</summary>
-            const double Longest = 16, Aside = 0.012, Height = 0.008;
+            const double Longest = 16, Aside = 0.01, Height = 0.008;
             List<double2> pts; double2 o; float gauge; int first = -1, last; bool flush; readonly List<float> y = new List<float>();
 
             public void Begin(List<double2> line, double2 origin, float width) { pts = line; o = origin; gauge = width; first = -1; }
