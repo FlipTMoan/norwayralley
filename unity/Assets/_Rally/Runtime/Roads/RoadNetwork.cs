@@ -713,11 +713,21 @@ namespace Rally.Roads
                 return math.abs(y - own) > 0.01 ? y : double.NaN;
             }
             // A deck at its surveyed heights (BridgeHeights): every way of it has them, and neither end is held by a tunnel's mouth. The survey's length is the way's.
+            // A survey line that runs so low over a road, railway or path below that digging it down DigMost would not make room is that one's own line (74 decks, some under the road they cross): the whole deck is graded as before.
+            var fits = new Dictionary<long, bool>(LongKeys.Comparer);
+            bool Fits(RoadWay w, (double[] s, double[] h) e)
+            {
+                if (fits.TryGetValue(w.Id, out bool ok)) return ok;
+                var line = new List<double2>(w.Nodes.Count); foreach (var p in w.Nodes) line.Add(new double2(p.E, p.N));
+                ok = true; var under = UnderPasses(w, line);
+                if (under != null) foreach (var (s, g, _) in under) if (Interp(e.s, e.h, s) - RoadConstants.OverpassClearance - RoadConstants.DeckThickness < g - DigMost) { ok = false; break; }
+                return fits[w.Id] = ok;
+            }
             (double[] st, double[] h)? Surveyed(RoadWay way)
             {
                 if (!BridgeHeights.For(way.Id, out var mine)) return null;
                 foreach (var (w, _) in DeckChain(way, deckEnds, nodeCount))
-                    if (!BridgeHeights.For(w.Id, out var _) || !double.IsNaN(JoinAt(w.Nodes[0])) || !double.IsNaN(JoinAt(w.Nodes[w.Nodes.Count - 1])) || !double.IsNaN(BridgeTable.InsideY(new double2(w.Nodes[0].E, w.Nodes[0].N)))) return null;
+                    if (!BridgeHeights.For(w.Id, out var its) || !Fits(w, its) || !double.IsNaN(JoinAt(w.Nodes[0])) || !double.IsNaN(JoinAt(w.Nodes[w.Nodes.Count - 1])) || !double.IsNaN(BridgeTable.InsideY(new double2(w.Nodes[0].E, w.Nodes[0].N)))) return null;
                 return mine;
             }
             // Where a surveyed deck ends on another one, the other comes to it.
