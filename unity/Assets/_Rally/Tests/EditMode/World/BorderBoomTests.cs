@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Rally.Core;
 using Rally.Geo;
+using Rally.Gameplay;
 using Rally.Roads;
 using Rally.Traffic;
 using Rally.World;
@@ -94,6 +95,17 @@ namespace Rally.Tests.World
             foreach (long id in new long[] { 1, 2, 8 }) Assert.IsTrue(shut.Contains(id), "way " + id + " stays");
             var up = Driven(_ => true); Assert.IsTrue(up.Contains(6) && up.Contains(7), "raised: traffic as on any road");
             BorderBooms.Near(rows, O + 50_000, near); Assert.AreEqual(0, near.Count, "far away nothing is looked at");
+        }
+
+        [Test]
+        public void OnlyTheStageThatGoesThroughRaisesTheBoom()
+        {
+            FloatingOrigin.Set(new Utm33(O.x, O.y));
+            Rally.Track.StageRoute Stage(params double[] xy) { var l = new List<Utm33>(); for (int i = 0; i < xy.Length; i += 2) l.Add(new Utm33(O.x + xy[i], O.y + xy[i + 1])); return new Rally.Track.StageRoute(l, new FlatGround()); }
+            var row = BorderBooms.Parse(Line)[0];
+            Assert.IsTrue(GameController.StageThrough(Stage(0, -200, 0, 0, 0, 200, 0, 400), row.At, row.Out)); Assert.IsTrue(GameController.StageThrough(Stage(0, 400, 0, 200, 0, 0, 0, -200), row.At, row.Out), "the way in");
+            Assert.IsFalse(GameController.StageThrough(Stage(0, -300, 0, -100, 0, 60), row.At, row.Out), "it ends before the boom"); Assert.IsFalse(GameController.StageThrough(Stage(-200, 100, 0, 100, 200, 100), row.At, row.Out), "it crosses the road there");
+            Assert.IsFalse(GameController.StageThrough(Stage(30, -200, 30, 200), row.At, row.Out), "the other carriageway");
         }
 
         [Test]

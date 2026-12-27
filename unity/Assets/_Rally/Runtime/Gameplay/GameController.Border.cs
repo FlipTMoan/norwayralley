@@ -51,7 +51,7 @@ namespace Rally.Gameplay
         public static bool StageThrough(Rally.Track.StageRoute stage, double2 at, double2 way)
         {
             var q = stage.Nearest(FloatingOrigin.ToWorldXZ(new Utm33(at.x, at.y)), 12f);
-            return q.Distance < 7f && math.abs(math.dot(q.Tangent, (float2)way)) > 0.7f;
+            return q.Distance < 7f && q.S > 3f && q.S < stage.Length - 3f && math.abs(math.dot(q.Tangent, (float2)way)) > 0.7f;
         }
 
         /// <summary>LEARNER brakes for a closed boom (<see cref="LevelCrossings.Cap"/>); infinite with none ahead.</summary>
