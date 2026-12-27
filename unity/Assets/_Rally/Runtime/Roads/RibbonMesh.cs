@@ -944,7 +944,7 @@ namespace Rally.Roads
             }
         }
         static LowRoads lowRoads;
-        static float LowRoadAt(Utm33 p, float y) => lowRoads != null ? lowRoads.At(p, y) : float.PositiveInfinity;
+        static float LowRoadAt(Utm33 p, float y) => lowRoads != null && LowerRoads.KeepDown ? lowRoads.At(p, y) : float.PositiveInfinity;
 
         /// <summary>The build's strips and segment grid while its stations are written (<see cref="MakeMesh"/>), and the strip being written.</summary>
         static List<Strip> wStrips; static int wSi, wSeg, wNear;

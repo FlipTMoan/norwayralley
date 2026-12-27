@@ -1908,6 +1908,7 @@ namespace Rally.Roads
         /// <summary><see cref="ILowerRoads"/>: as CarveJob, over the same segments.</summary>
         public float LowestBand(Utm33 p)
         {
+            if (!LowerRoads.KeepDown) return float.PositiveInfinity;
             var q = new double2(p.E, p.N); float low = float.PositiveInfinity; const double most = RoadConstants.MaxHalf + 6;
             void Ask(double2 a, double2 b, float ya, float yb, float ba, float bb, double keeps, float cross)
             {
@@ -2073,6 +2074,7 @@ namespace Rally.Roads
 
         public void CollectCarveSegments(Bounds25833 bounds, Utm33 origin, List<CarveSegment> output)
         {
+            uint keep = LowerRoads.KeepDown ? 0u : CarveSegment.Yields;
             int bx0 = (int)math.floor((bounds.MinE - 32) / Cell), bx1 = (int)math.floor((bounds.MaxE + 32) / Cell);
             int bz0 = (int)math.floor((bounds.MinN - 32) / Cell), bz1 = (int)math.floor((bounds.MaxN + 32) / Cell);
             // Junction kerb lines (fillets): flat like a road's band either side, at the junction's height (P3: the fillets are carved, so
@@ -2095,7 +2097,7 @@ namespace Rally.Roads
                                 {
                                     A = (float2)(a - new double2(origin.E, origin.N)), B = (float2)(b - new double2(origin.E, origin.N)),
                                     Ha = KerbTerrace(jp.KerbY[c][k]), Hb = KerbTerrace(jp.KerbY[c][k + 1]),
-                                    HalfWidth = jp.KerbFlat > 0 ? jp.KerbFlat : RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder, Flags = jp.KerbFlat > 0 ? CarveSegment.Path : CarveSegment.Kerb,
+                                    HalfWidth = jp.KerbFlat > 0 ? jp.KerbFlat : RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder, Flags = (jp.KerbFlat > 0 ? CarveSegment.Path : CarveSegment.Kerb) | keep,
                                 });
                             }
                         }
@@ -2120,7 +2122,7 @@ namespace Rally.Roads
                             Ha = seg.Ya + RoadConstants.RoadLift + RoadConstants.CarveLift, Hb = seg.Yb + RoadConstants.RoadLift + RoadConstants.CarveLift,
                             HalfWidth = seg.Bridge ? RoadConstants.DeckHalf(seg.Lanes.Half) : seg.Tunnel ? RoadConstants.TunnelHalf(seg.Lanes.Half, seg.Lanes.Tube) + RoadConstants.TunnelWallThick : flat,
                             Shoulder = seg.Bridge || seg.Tunnel ? RoadConstants.MaxEarthwork : shoulder,
-                            Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : BodyFlags(h),
+                            Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : BodyFlags(h) | keep,
                             BankA = seg.Ba, BankB = seg.Bb, CrossHalf = seg.Bridge || seg.Tunnel ? 0f : flat,
                         });
                     }

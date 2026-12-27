@@ -45,6 +45,7 @@ namespace Rally.Editor
             if (Array.IndexOf(args, "-previewStripReachOff") >= 0) Rally.Roads.RibbonMesh.StripReach = false;   // strips pulled by every road near (before 2026-12-18)
             if (Array.IndexOf(args, "-previewStripKerbOff") >= 0) Rally.Roads.RibbonMesh.StripKerbOwnWidth = false;   // strips carved at the junction kerb width (before 2026-12-18)
             // The surveyed heights of step D (tasks/plan_20261226_road_laws.md): tunnel floors and mouths; bridges and the roads under them.
+            if (Array.IndexOf(args, "-previewNearestLine") >= 0) Rally.World.LowerRoads.KeepDown = false;   // before 2026-12-27: the ground by the nearest road alone
             if (Array.IndexOf(args, "-previewTubeSurvey") >= 0) Rally.Roads.Tunnels.RegisterFloors = Rally.Roads.MouthHeights.On = true;
             if (Array.IndexOf(args, "-previewDeckSurvey") >= 0) Rally.Roads.BridgeHeights.On = Rally.Roads.RoadNetwork.HoldUnder = true;
             if (Array.IndexOf(args, "-previewKeepNvdbOff") >= 0) Rally.Roads.RoadStubs.KeepNvdbTubes = false;   // the prune drops NVDB tube data again
