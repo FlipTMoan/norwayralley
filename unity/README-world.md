@@ -594,6 +594,8 @@ A way takes the run within 8 m and 30° beside most of it; walkers' tunnels (GS-
   - *Height:* the arch springs at 4.2 m and rises 0.45 × the half width as before; its area is the registered one (1367, medians: T5,5
     28.4 m² against 29.4, T8,5 48.5 against 49.7, T9,5 55.8 against 53.6).
   - *One tube as two one-way halves* (Nibetunnelen) and tubes with no profile (≈ 395 of 1 563) keep the width from the road.
+- **Speed limits** (2026-12-27): NVDB 105 has no heights here. `Gameplay/TubeLimits.Mark` cuts the limit lines at the ends of the register's tunnel lines (67, from the tile's `RoadGraphData.TaggedFrom`) and
+  marks what lies on them; `SpeedLimitRule.KmhAt(tube:)` asks the car's own level first, in a tunnel up to 30 m off (OSM's tubes lie beside the real ones), then any.
 - **Boxes:** "Rektangulært tverrsnitt", Lokk and Senketunnel (135 tubes), and every tube network under 60 m that NVDB does not have (1 700 underpasses):
   vertical walls, a flat roof at 10883's height or 4.9 m, a 0.4 m slab, a portal frame 0.8 m over the roof. An underpass so needs 1–2 m less depth under
   its road; a long box keeps the floor the arch gave it (`Tunnels.NetworkProfiles`: raised with the roof, Bjørvika's ramps met other roads' levels). The terrain is cut open only to the slab's top, so grass lies on it. No trough walls: tried, but beside the game's sloped cuts (soil 1:2,

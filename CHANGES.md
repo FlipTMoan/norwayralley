@@ -16,6 +16,14 @@ Not published yet.
 - Table of 43 kB in the build, nothing more to load. Spacing: Statens vegvesen N500 (hearing draft 2021) and N300 (hearing draft 2008); the editions in force were not at hand. Tests: `TubePlateTests`.
   `bake/gen_tube_objects.py`, `bake/gen_tube_stations.py`; `bake/download_nvdb.py` asks for packed answers and stops at `--max-mb`.
 
+## 2026-12-27 — Unity: a tunnel keeps its own speed limit
+
+Not published yet.
+
+- In Tåsentunnelen the limit in the display dropped from 70 to 40 under a street with 40. The register's limits have no height, so the nearest line won, also the street's; and where the map draws a tunnel
+  beside its real place there was no limit at all. Limits that run on the register's own tunnel line now count in the tunnel, the others on the road above.
+- Calculated along 1,509 km of tunnel: another limit or none on 25.9 km before (171 tunnels), 2.8 km now, most of it where two limits meet or the register has two on one line. `TubeLimits`, `HudAssistTests`.
+
 ## 2026-12-27 — Unity: the Royal Palace and its square
 
 **Published 2026-12-27, evening**: the game (release `unity-web`, build 50446e5d), live 17:39 UTC, with all entries down to "a bridge no longer pulls the car into its railing"; the map data is unchanged (surfaces-data).
