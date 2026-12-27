@@ -1261,7 +1261,9 @@ namespace Rally.World
             // into it, and the learner guide held it).
             if (TubeRules && !float.IsNaN(ReferenceY) && Roads.Nearest(p, 16, RoadLayer.Ground, out var beside) && beside.Distance <= RoadConstants.FlatHalf(beside.Half)
                 && beside.RoadY - t.RoadY > RoadConstants.PassOver && math.abs(ReferenceY - beside.RoadY) < math.abs(ReferenceY - t.RoadY)) return false;
-            return !(Roads.Nearest(p, t.Distance, RoadLayer.Ground, out var g) && g.Distance < t.Distance && math.abs(g.RoadY - t.RoadY) < RoadConstants.PassOver);
+            // The road outside is the one GroundRoad has there, or neither would answer: a side road ending at the portal's node was nearer than the tube, the main road ranked first and was farther, and the
+            // mountain stood 2.7 m up across the right lane (E18 59.31435, 10.37010: the car thrown up and out at 200 km/h; 27 Dec 2026, Tools/drivescan).
+            return !(Roads.Nearest(p, 16, RoadLayer.Ground, out var g) && g.Distance < t.Distance && math.abs(g.RoadY - t.RoadY) < RoadConstants.PassOver);
         }
 
         /// <summary>
@@ -1288,6 +1290,15 @@ namespace Rally.World
         /// camera, a car being placed): <paramref name="best"/>, as before.
         /// </summary>
         public RoadHit TubeAtLevel(Utm33 p, in RoadHit best)
+        {
+            var t = BestOfTwo(p, best);
+            // Three tubes over a point (an exit's loop under the fork it left, Kristiansand 58.15327, 7.99323: two ways of it 9 m below ranked first and second, and the car in the upper tube stood on
+            // the mountain, 34 m up; 27 Dec 2026, Tools/drivescan): with neither at the asker's level, the nearest that is.
+            if (!TubeRules || float.IsNaN(ReferenceY) || Roads.TunnelSegmentCount < 3 || math.abs(ReferenceY - t.RoadY) <= RoadConstants.TunnelWall || !(Roads is ITubeLevels tl)) return t;
+            return tl.NearestTubeNear(p, 16, ReferenceY, out var own) && own.Distance <= own.TubeHalf ? own : t;
+        }
+
+        RoadHit BestOfTwo(Utm33 p, in RoadHit best)
         {
             if (!TubeRules || float.IsNaN(ReferenceY) || !(Roads is ITubeLevels tl) || Roads.TunnelSegmentCount < 2) return best;
             if (!tl.NearestTubeExcept(p, 16, best.Id, out var other) || other.Distance > other.TubeHalf) return best;

@@ -252,12 +252,13 @@ public class Drive
         }
         Level(float.NaN); return m;
     }
-    /// DRIVE_MAP=E,N,headingdeg: where LEARNER may drive round a point, heading up (0.5 m a letter): # not, . a road's band, , a junction or car park.
+    /// DRIVE_MAP=E,N,headingdeg: where LEARNER may drive round a point, heading up (0.5 m a letter): # not, . a road's band, , a junction or car park. With DRIVE_LEVEL=y: the ground over that height for a car there (t: in a tube).
     static void Map(Place place, string at)
     {
         var v = at.Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var u = new Utm33(v[0], v[1]); place.Ensure(u); var c = FloatingOrigin.ToWorldXZ(u); float yaw = (float)(v[2] * Math.PI / 180); var f = CarSim.Forward(yaw); var r = CarSim.Right(yaw); float half = v.Length > 3 ? (float)v[3] : 14f;
         place.World.ReferenceY = float.NaN; place.World.ReferenceY = place.World.HeightAt(c); place.Rules.car.State.Pos = new float3(c.x, place.World.ReferenceY, c.y);
         if (V("DRIVE_AT") != null) foreach (var layer in new[] { RoadLayer.Ground, RoadLayer.Deck, RoadLayer.Tunnel }) for (float z = 1f; z >= -1f; z -= 0.25f) if (place.Roads.Nearest(FloatingOrigin.ToUtm(c + f * z), 16, layer, out var q)) Console.WriteLine(FormattableString.Invariant($"{z} {layer} way {q.Id} distance {q.Distance:0.00} half {q.Half:0.00} flat {q.Flat:0.00} y {q.RoadY:0.00} car {place.Roads.CarWay(q.Id)} surface {place.World.SurfaceAt(c + f * z)} may {place.World.CarMayDrive(c + f * z)}"));
+        if (V("DRIVE_LEVEL") is string lv) { place.World.ReferenceY = float.Parse(lv, Inv); for (float z = 12f; z >= -12f; z -= 1f) { var l = new System.Text.StringBuilder(); for (float x = -half; x <= half; x += 1f) { var p = c + f * z + r * x; l.Append(FormattableString.Invariant($"{(place.World.TunnelWayAt(p, out _) ? 't' : ' ')}{place.World.HeightAt(p) - place.World.ReferenceY,4:0.0}")); } Console.WriteLine($"{z,4} {l}"); } return; }
         for (float z = 40f; z >= -10f; z -= 1f) { var l = new System.Text.StringBuilder(); for (float x = -half; x <= half; x += 0.5f) { var p = c + f * z + r * x; bool ok = place.Rules.LearnerProbe(p) != LearnerGround.Blocked; bool road = place.Rules.CarRoadUnder(p, 8, out var h) && h.Distance <= h.Half; l.Append(math.abs(x) < 0.3f && math.abs(z) < 0.6f ? 'C' : !ok ? '#' : road ? h.Distance < 0.5 ? '|' : '.' : ','); } var w = place.Rules.CarRoadUnder(c + f * z, 8, out var g) ? FormattableString.Invariant($"  way {g.Id} off {g.Distance:0.0} half {g.Half:0.0} dir {math.degrees(math.atan2(g.Tangent.x, g.Tangent.y)):0} y {g.RoadY:0.0}") : ""; Console.WriteLine($"{z,4} {l}{w}"); }
     }
     /// DRIVE_STEPS=1: along the route as a car drives it (its own height carried on), where the ground under it steps by over 0.4 m in 0.5 m, and what each layer says there.

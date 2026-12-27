@@ -2719,3 +2719,5 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-27 — every surface asks at which height the car is
 - Decks and tubes asked for the car's height, junction surfaces did not: a flat question ("is there a polygon here?") in a world with floors. The car on a main road was lifted 7.3 m onto the bridge over it. Rule: a new kind of
   ground takes the asker's height from the first day, and its test has two floors.
+- The same at a tunnel's mouth: "am I in the tube" and "am I on the road before it" asked for the nearest road in two ways, and at one spot both said no. Rule: two questions that share a border use one and the same answer
+  for it; and a survey drives all lanes, not only the one the car kept to last week (the fault showed when LEARNER moved to the right).

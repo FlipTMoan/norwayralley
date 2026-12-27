@@ -1879,11 +1879,12 @@ namespace Rally.Roads
 
         /// <summary><see cref="ITubeLevels"/>: the nearest tunnel road that is not way <paramref name="exclude"/> (TileWorld.TubeAtLevel).</summary>
         public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit) => Nearest(p, limit, RoadLayer.Tunnel, exclude, out hit);
+        public bool NearestTubeNear(Utm33 p, double limit, float level, out RoadHit hit) => Nearest(p, limit, RoadLayer.Tunnel, 0, null, out hit, level);
 
         /// <summary>How far (m) past its end a way still answers for a point no other road's band covers (27 Dec 2026).</summary>
         const double EndReach = 0.75;
 
-        bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit)
+        bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float level = float.NaN)
         {
             var q = new double2(p.E, p.N);
             // Only the buckets a segment within the limit can be in (by its middle: SegReach past the limit). It scanned ±1 bucket
@@ -1909,7 +1910,7 @@ namespace Rally.Roads
                         double l2 = math.lengthsq(ab); if (l2 == 0) l2 = 1;
                         double tRaw = math.dot(q - seg.A, ab) / l2, t = math.clamp(tRaw, 0, 1);
                         double d = math.distance(q, seg.A + ab * t);
-                        if (d > limit) continue;
+                        if (d > limit || math.abs(math.lerp(seg.Ya, seg.Yb, t) - level) > RoadConstants.PassOver) continue;   // (no level: never)
                         // Past a way's end the road is not under the point (the next way's is, or none): no flat-band head start. A wide
                         // road's end cap won 2 m along a narrower way going on from it, at its end's height (Vallaviktunnelen, Granvin:
                         // the car 17 cm over the drawn carriageway, 2026-12-10). Nor strictly past a run's end where the way goes on in another run (RunA / RunB;
