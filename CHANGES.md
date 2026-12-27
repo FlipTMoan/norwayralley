@@ -23,6 +23,9 @@ Not published yet.
 - **Where a road meets its bridge** at a small angle there was a slot across the outer part of the lane, up to 6.5 m deep at Hardangerbrua (60.47300, 6.83700). A road's end reaches 0.75 m further where no other road is.
 - **LEARNER at a notch in the road's edge**: where two carriageways run together or a slip road ends beside the road it joins, the car could still stand for seconds with 160 km/h on the clock (Hamar 60.80127, 11.13063). It
   goes on along the road read ahead.
+- **Crossings as before 27 December for now** (`RibbonMesh.KeepThrough` off): keeping the through road's height split some crossings into hundreds of thin triangles, the wheels sank 11-20 cm into small spots
+  (59.92675, 10.73761 and three more in Oslo), and a dense Oslo tile took about a second longer. The edge across the lane at Ring 3 is back until the repair.
+- **Paths and squares end at a junction's surface** again (`RibbonMesh.PathsLeaveRoadsWhole`), now cut at its outline: the longest step of a tile's paths at Fetsund 62-70 ms to 19-28 ms in the browser.
 
 ## 2026-12-27 — Unity: the Royal Palace and its square
 
