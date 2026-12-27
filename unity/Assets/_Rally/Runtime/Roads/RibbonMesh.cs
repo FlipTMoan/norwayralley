@@ -824,8 +824,15 @@ namespace Rally.Roads
             var on = st.Smp[wSeg]; var to = st.Smp[math.min(wSeg + 1, st.Smp.Count - 1)];
             bool deep = wLeft <= 0f && !on.Bridge && !to.Bridge && !on.Tunnel && !to.Tunnel;
             float wholeNeg = WholeEdge(verts[v0 + 1].Pos, ref verts[v0].Pos, deep, origin), wholePos = WholeEdge(verts[v0 + 4].Pos, ref verts[v0 + 5].Pos, deep, origin);
-            for (int k = 0; k < Rows; k++) verts[v0 + k].Normal.y = 1 + (k <= 2 ? wholeNeg : wholePos);
+            for (int k = 0; k < Rows; k++) SetWhole(ref verts[v0 + k], k <= 2 ? wholeNeg : wholePos);
         }
+
+        /// <summary>UV3.x = the depth layer, a whole number, + this × how whole the shoulder's edge is (0..1 in quarters, so straight stretches stay thin: RibbonMesh.Thin).
+        /// Not the normal's length: the finished mesh's normals are calculated anew.</summary>
+        public const float WholeShare = 0.8f;
+        static void SetWhole(ref Vertex v, float whole) => v.UV3.x = math.floor(v.UV3.x + 1e-3f) + WholeShare * math.round(whole * 4) * 0.25f;
+        /// <summary>What <see cref="WholeEdge"/> said, from a vertex's UV3.x (as Rally/Road reads it).</summary>
+        public static float WholeOf(float uv3x) => math.saturate((uv3x - math.floor(uv3x + 1e-3f)) / WholeShare);
 
         /// <summary>The natural ground (NaN: unknown) while a run is written, else null; a run with kerbs has a straight edge already.</summary>
         static System.Func<Utm33, float> wGround; static bool wKerbed;
@@ -836,7 +843,7 @@ namespace Rally.Roads
 
         /// <summary>
         /// 1 where the ground falls away beside the shoulder's edge, 0 where it meets it. Rally/Road leaves a ragged outer edge out of the shoulder; over falling ground the skirt stands
-        /// free there and one saw through between them ("Road hanging air", Gamvik 2026-12-26), so the edge is whole. It rides on the length of the normal (1 + this): no more memory.
+        /// free there and one saw through between them ("Road hanging air", Gamvik 2026-12-26), so the edge is whole. It rides in the depth layer's fraction (<see cref="SetWhole"/>): no more memory.
         /// </summary>
         static float WholeEdge(float3 edge, ref float3 foot, bool deep, Utm33 origin)
         {

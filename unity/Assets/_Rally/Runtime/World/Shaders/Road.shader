@@ -62,16 +62,17 @@ Shader "Rally/Road"
         o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
         o.positionWS.y = RallyEdgeRoad(o.positionWS.xz, o.positionWS.y);
         o.positionCS = TransformWorldToHClip(o.positionWS);
+        float layer = floor(v.uv3.x + 1e-3);   // UV3.x: the depth layer, its fraction the shoulder's whole edge (RibbonMesh.WholeShare)
         // Two roads lying on each other (a dual carriageway, a slip road, an old mouth): the higher layer wins by a depth bias, positions
         // unchanged (RibbonMesh.AssignLayers), so nothing flickers and the seams stay closed.
         #if UNITY_REVERSED_Z
-        o.positionCS.z += v.uv3.x * RALLY_LAYER_STEP * o.positionCS.w;
+        o.positionCS.z += layer * RALLY_LAYER_STEP * o.positionCS.w;
         #else
-        o.positionCS.z -= v.uv3.x * RALLY_LAYER_STEP * o.positionCS.w;
+        o.positionCS.z -= layer * RALLY_LAYER_STEP * o.positionCS.w;
         #endif
         o.cover = v.uv3.y;   // metres inside another carriageway (RibbonMesh.CoverDepth); junction polygons and old builds 0
         if (v.uv1.y < 0) o.cover = -1;
-        o.normalWS = TransformObjectToWorldNormal(v.normalOS) * length(v.normalOS);   // its length: 1, up to 2 where the ground falls away beside the edge (RibbonMesh.WholeEdge)
+        o.normalWS = TransformObjectToWorldNormal(v.normalOS) * (1 + saturate((v.uv3.x - layer) / 0.8));   // its length: 1, up to 2 where the ground falls away beside the edge (RibbonMesh.WholeEdge)
         // UV1.x = half + 16 × code (each triangle has one code: RibbonMesh writes a station twice where it changes).
         float code = floor(v.uv1.x / 16 + 1e-4);
         o.uv = v.uv; o.halfW = max(v.uv1.x - 16 * code, 1); o.mouth = v.uv2;

@@ -38,7 +38,7 @@ namespace Rally.Editor
                         int a = t[i], b = t[i + 1], c = t[i + 2]; float3 pa = (float3)v[a] + o, pb = (float3)v[b] + o, pc = (float3)v[c] + o;
                         if (math.lengthsq(pa.xz) > (BandR + 30) * (BandR + 30) || math.abs(Cross(pb.xz - pa.xz, pc.xz - pa.xz)) < 1e-6f) continue;
                         int code = (int)math.floor(u1[a].x / 16 + 1e-4f), n = tris.Count;
-                        tris.Add(new RoadTri { A = pa, B = pb, C = pc, Ua = u0[a], Ub = u0[b], Uc = u0[c], Ma = u2[a], Mb = u2[b], Mc = u2[c], Ca = u3[a].y, Cb = u3[b].y, Cc = u3[c].y, Half = math.max(u1[a].x - 16 * code, 1), Layer = u3[a].x, Tag = u3[a].y, Code = code, Poly = u1[a].y < 0, Paved = paved });
+                        tris.Add(new RoadTri { A = pa, B = pb, C = pc, Ua = u0[a], Ub = u0[b], Uc = u0[c], Ma = u2[a], Mb = u2[b], Mc = u2[c], Ca = u3[a].y, Cb = u3[b].y, Cc = u3[c].y, Half = math.max(u1[a].x - 16 * code, 1), Layer = math.floor(u3[a].x + 1e-3f), Tag = u3[a].y, Code = code, Poly = u1[a].y < 0, Paved = paved });
                         float2 lo = math.min(pa.xz, math.min(pb.xz, pc.xz)), hi = math.max(pa.xz, math.max(pb.xz, pc.xz));
                         for (int x = (int)math.floor(lo.x / 4); x <= (int)math.floor(hi.x / 4); x++) for (int y = (int)math.floor(lo.y / 4); y <= (int)math.floor(hi.y / 4); y++)
                         { if (!square.TryGetValue((x, y), out var l)) square[(x, y)] = l = new List<int>(); l.Add(n); }

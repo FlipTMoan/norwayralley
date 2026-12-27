@@ -87,7 +87,7 @@ namespace Rally.Editor
                 if (mf.GetComponent<Renderer>().bounds.SqrDistance(new Vector3(0, mf.GetComponent<Renderer>().bounds.center.y, 0)) > EndSurveyM * EndSurveyM) continue;   // the tiles round the start
                 var m = mf.sharedMesh; var v = m.vertices; var uv3 = new List<Vector2>(); m.GetUVs(3, uv3); var o = mf.transform.position;
                 verts += v.Length;
-                var nor = m.normals; var uv0 = m.uv; var uv1 = new List<Vector2>(); m.GetUVs(1, uv1);
+                var uv0 = m.uv; var uv1 = new List<Vector2>(); m.GetUVs(1, uv1);
                 for (int i = 0; i < v.Length; i++)
                 {
                     float half = uv1[i].x % 16; int code = (int)(uv1[i].x / 16);
@@ -96,7 +96,7 @@ namespace Rally.Editor
                     if (math.lengthsq(((float3)w).xz) > EndSurveyM * EndSurveyM) continue;
                     rims++;
                     var u = FloatingOrigin.ToUtm(((float3)w).xz + out2 * 0.1f); float lower = w.y - world.CarvedHeightAt(u);
-                    if (lower < 0.15f || nor[i].magnitude > 1.6f || Shader.GetGlobalFloat("_RoadRim") > 0.6f || math.length(((float3)w).xz) > 100f) continue;
+                    if (lower < 0.15f || RibbonMesh.WholeOf(uv3[i].x) > 0.6f || Shader.GetGlobalFloat("_RoadRim") > 0.6f || math.length(((float3)w).xz) > 100f) continue;
                     slits++; slitAt.Add((lower, new double2(u.E, u.N)));
                 }
                 var ids = new Dictionary<(int, int, int), int>(v.Length); var id = new int[v.Length];

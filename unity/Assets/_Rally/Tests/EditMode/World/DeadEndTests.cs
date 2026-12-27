@@ -152,6 +152,28 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void TheEdgeIsWholeAndTheSkirtReachesTheGroundWhereItFallsAway()
+        {
+            // The ground falls 1 : 1 south of the road from 3 m off its line, and meets it to the north.
+            float Ground(Utm33 p) => 100f - (float)math.max(0, 497 - p.N);
+            var lines = new RoadGraph().SetTile(Key, Data(Way(1, "track", null, null, 400, 500, 600, 500)), Flat);
+            var mesh = RibbonMesh.Build(lines, Key.Origin, null, null, null, Ground);
+            var v = mesh.vertices; var uv = mesh.uv; var uv3 = new List<Vector2>(); mesh.GetUVs(3, uv3); int whole = 0, ragged = 0;
+            for (int i = 0; i < v.Length; i++)
+            {
+                double n = Key.Origin.N + v[i].z - 500, e = Key.Origin.E + v[i].x;
+                if (e < 401 || e > 599 || math.abs(n) < lines[0].Lanes.Half + 0.1) continue;
+                Assert.AreEqual(0f, math.floor(uv3[i].x + 1e-3f), "one road: layer 0");
+                if (n < 0) { whole++; Assert.AreEqual(1f, RibbonMesh.WholeOf(uv3[i].x), 1e-3f, "kept in the finished mesh"); }
+                else { ragged++; Assert.AreEqual(0f, RibbonMesh.WholeOf(uv3[i].x), 1e-3f); }
+                if (n < -lines[0].Lanes.Half - RoadConstants.ShoulderOf(lines[0].Lanes.Half) - 0.1) Assert.Less(v[i].y, Ground(new Utm33(e, 500 + n)), "the foot is in the ground");
+            }
+            Assert.Greater(whole, 0); Assert.Greater(ragged, 0);
+            string shader = System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "_Rally/Runtime/World/Shaders/Road.shader"));
+            StringAssert.Contains("float layer = floor(v.uv3.x + 1e-3);", shader); StringAssert.Contains("saturate((v.uv3.x - layer) / 0.8)", shader);
+        }
+
+        [Test]
         public void RoadsThatGoOnGetNoRoundEnd()
         {
             // Two ways end to end, the second of another surface: two blind ends in all, nothing between them stands open.
