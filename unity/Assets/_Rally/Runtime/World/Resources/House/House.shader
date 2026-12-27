@@ -608,7 +608,8 @@ Shader "Rally/House"
                             float2 c = c0 + float2(x, y); float2 q = c + float2(0.12, 0.25) + float2(0.76, 0.5) * float2(Hash12(c), Hash12(c + 17.7)) - g; float d = dot(q, q);
                             if (d < d1) { d2 = d1; d1 = d; id = c; } else d2 = min(d2, d);
                         }
-                        float k = Fade(px, size * 0.7), joint = (1 - smoothstep(0.06, 0.2, sqrt(d2) - sqrt(d1))) * k, tone = Hash12(id + 3.1);
+                        float k = Fade(px, size * 1.6), joint = (1 - smoothstep(0.06, 0.2 + px / size, sqrt(d2) - sqrt(d1))) * k,   // out to half a stone a pixel, the joints softer first
+                               tone = Hash12(id + 3.1);
                         float3 stone = baseC * lerp(1, lerp(float3(0.62, 0.59, 0.57), float3(1.32, 1.25, 1.12), tone), k);
                         float speck = 1 + 0.35 * (VNoise(uv * float2(1.3, 2.1)) - 0.5) * (1 - k) * Fade(px, 1.2);   // from further off the courses as a grain
                         albedo = lerp(stone * speck * (0.8 + 0.4 * patches), trimC * (0.6 + 0.3 * patches), joint * 0.6);
