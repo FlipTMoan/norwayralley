@@ -33,7 +33,7 @@ namespace Rally.Core
 
         /// <summary>With nobody steering the car goes back to the right of the middle of a two-way road by itself; false: only while somebody comes. Off until the owner has decided (asked 27 Dec 2026).</summary>
         public static bool OwnLane = false;
-        /// <summary>Two-way traffic on the road, and somebody comes towards the car in the next seconds: it keeps to the right of the middle.</summary>
+        /// <summary>Two-way traffic on the road; and somebody comes towards the car on it in the next seconds: it keeps to the right of the middle. (Also on a one-way road: where two carriageways run together their surfaces lie on each other, Hamar 60.80107, 11.12683.)</summary>
         public bool TwoWay, Meets;
 
         public void Clear() { Count = 0; End = float.PositiveInfinity; TwoWay = Meets = false; }
@@ -103,8 +103,8 @@ namespace Rally.Core
             has = math.dot(c.Pos - Line[0], Side(0)); float room = float.PositiveInfinity;
             for (int i = 0, n = math.min(Count, 2 + (int)(2f * math.length(c.Vel) / Step)); i < n; i++) room = math.min(room, Half[i]);
             room = math.max(0f, room - c.HalfTrack - 1f);
-            if (TwoWay && Meets) room = math.max(room, math.min(c.HalfTrack + 0.3f, room + 0.6f));   // on a narrow road half over the shoulder, past each other
-            return math.clamp(has, TwoWay && (OwnLane || Meets) ? math.min(room, math.max(c.HalfTrack + 0.3f, 0.35f * Half[0])) : -room, room);
+            if (Meets) room = math.max(room, math.min(c.HalfTrack + 0.3f, room + 0.6f));   // on a narrow road half over the shoulder, past each other
+            return math.clamp(has, Meets || TwoWay && OwnLane ? math.min(room, math.max(c.HalfTrack + 0.3f, 0.35f * Half[0])) : -room, room);
         }
 
         /// <summary>
@@ -122,7 +122,7 @@ namespace Rally.Core
                 if (math.abs(aside) > Half[i] + 1.5f || ahead < front) return float.PositiveInfinity;   // on another road, or beside the car
                 float need = wide + halfWidth + 0.3f;
                 bool comes = speed < -1f;
-                if (comes && TwoWay && ahead < 8f * (mine - speed)) Meets = true;
+                if (comes && ahead < 8f * (mine - speed)) Meets = true;
                 // Where it will be when they meet: where the driver has it, or in its lane if there is time to get there. Behind somebody neither may be in the way.
                 float lane = InLane(c, out float has); bool there = !steered && ahead / math.max(mine - speed, 1f) > math.abs(lane - has) / AsideSpeed;
                 bool clear = math.abs(aside - has) > need, lanes = math.abs(aside - lane) > need;
@@ -144,7 +144,7 @@ namespace Rally.Core
         const float PassSpeed = 4f;
 
         /// <summary>The car, nobody steering, is not where it belongs: the road ahead gets narrow there, or it is left of the middle of a two-way road. With somebody coming it is led along its lane all the time: going straight on until it was 0.4 m out it was half over the middle in a slight bend, and too late (Hamar, 27 Dec 2026: 160 km/h into one at 58).</summary>
-        public bool Astray(in LearnerCar c) => Count > 1 && (TwoWay && Meets || math.abs(InLane(c, out float has) - has) > 0.4f);
+        public bool Astray(in LearnerCar c) => Count > 1 && (Meets || math.abs(InLane(c, out float has) - has) > 0.4f);
 
         float2 Side(int i) => new float2(math.cos(Heading[i]), -math.sin(Heading[i]));
         static float Wrap(float a) => a - 2f * math.PI * math.floor((a + math.PI) / (2f * math.PI));
