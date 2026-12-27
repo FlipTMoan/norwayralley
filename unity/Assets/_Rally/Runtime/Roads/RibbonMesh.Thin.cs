@@ -12,8 +12,11 @@ namespace Rally.Roads
     {
         /// <summary>False: every station (surveys, before / after).</summary>
         public static bool ThinStations = true;
-        /// <summary>A row left out lies within this of what is drawn (m), and its other values within a like share of theirs.</summary>
-        const float ThinTolerance = 0.01f;
+        /// <summary>A row left out lies within this of what is drawn (m, across; in height <see cref="ThinHeight"/>: the drawn road and the car's ground
+        /// stay within 6 mm, RoadBumpTests), and its other values within a like share of theirs.</summary>
+        const float ThinTolerance = 0.01f, ThinHeight = 0.003f;
+        /// <summary>A quad's two triangles meet along its diagonal: where its ends are banked differently its middle is off by a quarter of the difference (m).</summary>
+        const float ThinTwist = 0.0015f;
         /// <summary>At most this many stations in one quad (60 m on 5 m samples), and as many looks per station.</summary>
         const int ThinReach = 12;
         /// <summary>Stations written and stations left of the last build (survey).</summary>
@@ -68,6 +71,8 @@ namespace Rally.Roads
             // Along the run by the marking's own measure (UV.y, metres / 4), the same in every row.
             float v0 = v[a].UV.y, dv = v[b].UV.y - v0;
             if (dv < 1e-4f) return false;
+            for (int k = 0; k < Rows - 1; k++)
+                if (math.abs(v[a + k].Pos.y - v[a + k + 1].Pos.y - v[b + k].Pos.y + v[b + k + 1].Pos.y) > 4 * ThinTwist) return false;
             for (int m = i + 1; m < c; m++)
             {
                 int at = tOut[m];
@@ -75,7 +80,7 @@ namespace Rally.Roads
                 for (int k = 0; k < Rows; k++)
                 {
                     ref readonly var p = ref v[a + k]; ref readonly var q = ref v[b + k]; ref readonly var x = ref v[at + k];
-                    if (math.any(math.abs(math.lerp(p.Pos, q.Pos, f) - x.Pos) > ThinTolerance)
+                    if (math.any(math.abs(math.lerp(p.Pos, q.Pos, f) - x.Pos) > new float3(ThinTolerance, ThinHeight, ThinTolerance))
                         || math.any(math.abs(math.lerp(p.Normal, q.Normal, f) - x.Normal) > 0.02f)
                         || p.UV1.x != x.UV1.x || q.UV1.x != x.UV1.x || math.abs(math.lerp(p.UV1.y, q.UV1.y, f) - x.UV1.y) > 0.02f
                         || math.any(math.abs(math.lerp(p.UV2, q.UV2, f) - x.UV2) > 0.01f)
