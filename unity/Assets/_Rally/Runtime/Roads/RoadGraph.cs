@@ -80,6 +80,17 @@ namespace Rally.Roads
         /// <summary>Indexed since 2026-12-12: three points and heights per triangle took ~60 bytes a triangle, and a car park's 3 m mesh shares
         /// each corner among ~6 triangles (Oslo centre: 1.7–2.3 M triangles, ~0.1 GB of the heap; tasks/road_types_20261211.md).</summary>
         public NearPoints TriP; public float[] TriY; public Corners Tri;
+        double2 lo, hi; bool boxed;
+        /// <summary>Its triangles' box, worked out when first asked for.</summary>
+        public void Box(out double2 l, out double2 h)
+        {
+            if (!boxed)
+            {
+                lo = new double2(double.MaxValue); hi = new double2(double.MinValue); boxed = true;
+                for (int i = 0; i < TriP.Length; i++) { var p = TriP[i]; lo = math.min(lo, p); hi = math.max(hi, p); }
+            }
+            l = lo; h = hi;
+        }
         public double2[][] KerbP; public float[][] KerbY;
     }
 
