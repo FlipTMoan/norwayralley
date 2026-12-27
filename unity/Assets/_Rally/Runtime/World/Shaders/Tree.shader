@@ -109,7 +109,7 @@ Shader "Rally/Tree"
         {
             k.shape = _TreeShape; k.shape2 = _TreeShape2; k.shape3 = _TreeShape3; k.gain = float4(_LeafGain.rgb, _Deciduous); k.autumn = float4(_AutumnColor.rgb, _Early); k.height = _TreeHeight; k.berries = _Berries;
         }
-        if (_BySpecies > 0.5) { k.shape3 = _FarShape3[s]; k.gain = _FarGain[s]; k.autumn = _FarAutumn[s]; k.wide = _FarLod[s].w; }
+        if (_BySpecies > 0.5) { k.shape2 = _FarShape2[s]; k.shape3 = _FarShape3[s]; k.gain = _FarGain[s]; k.autumn = _FarAutumn[s]; k.wide = _FarLod[s].w; }
         return k;
     }
 
@@ -249,7 +249,7 @@ Shader "Rally/Tree"
         float H = max(kind.height, 0.5);
         if (kind.shape2.y > 0)
         {
-            float age = lerp(-0.4, 1, h4), cb = kind.shape2.y * H;
+            float age = lerp(kind.shape2.z < 0 ? 0.5 : -0.4, 1, h4), cb = kind.shape2.y * H;
             p.y = p.y < cb ? p.y * (1 + kind.shape2.z * age) : cb * (1 + kind.shape2.z * age) + (p.y - cb) * (1 - kind.shape2.w * age);
         }
         p.y *= 1 + kind.shape.x * (2 * h1 - 1);
@@ -266,6 +266,7 @@ Shader "Rally/Tree"
         }
         float up = saturate(p.y / H);
         lean = float3(dir.x, 0, dir.y) * (kind.shape2.x * lerp(0.3, 1, h5) * up * up * H);
+        lean += float3(-dir.y, 0, dir.x) * (max(kind.shape2.x - 0.15, 0) * 0.55 * lerp(0.3, 1, h5) * sin(up * 4.7) * H);   // a crooked stem: only what leans more than any tree of its own mesh (TreeKinds.Bent)
         return p;
     }
 

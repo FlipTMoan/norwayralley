@@ -33,6 +33,9 @@ namespace Rally.World
             0, 1, 2, 3, 4, 5, VegetationSetSO.Birch, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf,
             VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Spruce, VegetationSetSO.Pine,
         };
+        /// <summary>The tall pine's mesh as a twisted pine where the ten kinds are not drawn (phones; coordinator 2026-12-27): lean, crown base, and with a negative stretch a short stem under a deep crown
+        /// at every age, the stem crooked (Tree.shader TreeShape). As it was it stood there as a low parasol.</summary>
+        public static readonly UnityEngine.Vector4 Bent = new UnityEngine.Vector4(0.30f, 0.62f, -0.60f, -0.95f);
         /// <summary>A prototype's height as a share of its substitute's.</summary>
         public static float Taller(int prototype) => ScatterJob.ProtoHeight[prototype] / ScatterJob.ProtoHeight[Nearest[prototype]];
         /// <summary>Its crown's width as a share of the substitute's drawn at its height (from the ground both cover, ForestCover.CrownArea).</summary>

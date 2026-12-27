@@ -112,5 +112,15 @@ namespace Rally.Tests.World
         }
 
         static string Here([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
+
+        /// <summary>Phones: the tall pine's mesh bent into a twisted pine; no higher than the cull boxes hold, and no other tree gets the crooked stem.</summary>
+        [Test]
+        public void ThePhonesTwistedPineFitsItsBoxes()
+        {
+            var b = TreeKinds.Bent; var pine = TreeVariety.Shapes[VegetationSetSO.Pine];
+            for (float age = 0.5f; age <= 1f; age += 0.1f)
+                Assert.LessOrEqual((1 + pine.HeightVar) * TreeVariety.Remap(1f, b.y, b.z * age, b.w * age), TreeVariety.MaxHeightFactor(VegetationSetSO.GnarledPine) + 1e-3f, $"age {age}");
+            foreach (var s in TreeVariety.Shapes) { Assert.Less(s.Lean, 0.15f); Assert.GreaterOrEqual(s.Stretch, 0f); }
+        }
     }
 }

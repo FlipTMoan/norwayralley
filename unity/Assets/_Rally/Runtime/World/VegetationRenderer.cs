@@ -157,7 +157,7 @@ namespace Rally.World
             {
                 int mesh = MeshOf(s); meshOf[s] = new Vector4(mesh, mesh == s ? 1f : TreeKinds.Taller(s));
                 var p = mesh < set.Prototypes.Length ? set.Prototypes[mesh] : null; if (p == null) continue;
-                var shape = TreeVariety.Shapes[mesh]; a[s] = shape.A; b[s] = shape.B; c[s] = TreeVariety.Shapes[s].C;   // (thin crowns, red ones in autumn: the kind's own)
+                var shape = TreeVariety.Shapes[mesh]; a[s] = shape.A; b[s] = SixTrees && s == VegetationSetSO.GnarledPine ? TreeKinds.Bent : shape.B; c[s] = TreeVariety.Shapes[s].C;   // (thin crowns, red ones in autumn: the kind's own)
                 gain[s] = mesh == s || s > VegetationSetSO.Maple ? LeafGain[s] : Vector4.Scale(LeafGain[mesh], (Vector3)TreeKinds.Leaf[s - VegetationSetSO.FirstKinds]); gain[s].w = Deciduous(s) ? 1 : 0;
                 var (colour, early) = Autumn(s); autumn[s] = colour.linear; autumn[s].w = early;
                 size[s] = new Vector4(p.Far.x, p.Far.y, p.Height, s == VegetationSetSO.Rowan && mesh == s ? 1 : 0);
