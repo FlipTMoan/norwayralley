@@ -142,5 +142,19 @@ namespace Rally.Tests.World
             posts = SignPlacement.Place(new List<SignPlate> { a }, new OneTube(), x => SignCatalog.For(x), Tile, out _, out _);
             Assert.AreEqual(0, Rally.Gameplay.TubeSpeedPlates.Agree(posts, new List<SpeedLimitSegment>(), _ => 5)); Assert.AreEqual("362.50", posts[0].Plates[0].Design.Key);
         }
+
+        /// <summary>The light a face gets goes by its vertex alpha (Rally/Sign). On a tunnel's wall every painted face has <see cref="SignMesh.InTube"/>; a post in the open has 1 and 0 (metal) as always, so no sign outside
+        /// changes by day or night.</summary>
+        [Test]
+        public void OnlyFacesInATubeAreLitEvenly([Values("605", "570.1H", "570.2V", "362.80", "914H", "334")] string code, [Values(false, true)] bool outside)
+        {
+            var p = Registered(code, SignFacing.Both); if (outside) p.Position = new Utm33(257040, TubeN + 5);
+            var post = SignPlacement.Place(new List<SignPlate> { p }, new OneTube { From = outside ? 257050 : 0 }, x => SignCatalog.For(x), Tile, out _, out _);
+            Assert.AreEqual(outside, !post[0].OnWall);
+            var mesh = SignMesh.Build(post, new Utm33(257000, TubeN), (_, y) => y, _ => new SignAtlas.Face { UvPerMm = new UnityEngine.Vector2(1e-4f, -1e-4f) }, new List<int>());
+            int lit = 0; foreach (var c in mesh.colors) { if (UnityEngine.Mathf.Abs(c.a - SignMesh.InTube) < 0.01f) lit++; else Assert.IsTrue(c.a == 0f || outside && c.a == 1f, $"alpha {c.a}"); }
+            Assert.AreEqual(outside, lit == 0); UnityEngine.Object.DestroyImmediate(mesh);
+            foreach (float taken in new[] { 0f, 0.75f, 0.85f, 1f }) Assert.IsFalse(taken > 0.6f && taken < 0.7f, "the shader's range is its own");
+        }
     }
 }
