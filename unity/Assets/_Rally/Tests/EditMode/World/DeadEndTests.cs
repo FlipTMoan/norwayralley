@@ -94,7 +94,7 @@ namespace Rally.Tests.World
 
         // ---- ends closed ----
 
-        /// <summary>Edges of the drawn mesh with one triangle only, but the ends' and skirts' own foot (UV0.x at the skirt: buried): (middle, height).</summary>
+        /// <summary>Edges of the drawn mesh with one triangle only, but the ends' and skirts' own foot (UV0.x at the skirt: buried): (either end, height).</summary>
         static List<(double2 at, float y)> OpenEdges(Mesh m, Utm33 origin)
         {
             var v = m.vertices; var uv = m.uv; var uv1 = new List<Vector2>(); m.GetUVs(1, uv1);
@@ -115,7 +115,7 @@ namespace Rally.Tests.World
             }
             var open = new List<(double2, float)>();
             foreach (var e in edges.Values)
-                if (e.n == 1) { var p = (v[e.a] + v[e.b]) * 0.5f; open.Add((new double2(origin.E + p.x, origin.N + p.z), math.max(v[e.a].y, v[e.b].y))); }
+                if (e.n == 1) foreach (int i in new[] { e.a, e.b }) open.Add((new double2(origin.E + v[i].x, origin.N + v[i].z), v[i].y));   // both ends: an edge may be 60 m long (RibbonMesh.Thin)
             return open;
         }
 
