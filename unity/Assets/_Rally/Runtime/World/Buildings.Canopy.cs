@@ -36,11 +36,13 @@ namespace Rally.World
             float y0 = baseY + clear, y1 = y0 + CanopySlab;
             var b = new Builder(); var solid = new Builder();
             var s2 = new List<float2>(); var st = new List<int>(); var face = new List<float3>(); var uv = new List<float2>();
-            var slab = Hex(0xd9d9d6); var under = Hex(0xb8b8b4); var post = Hex(0x8a8c8e);
+            var slab = Hex(0xd9d9d6); var under = Hex(0xb8b8b4); var post = Hex(0xc4c6c7);
             void Ring(float y, float3 n, Color32 col, Builder to)
             {
                 face.Clear(); uv.Clear();
                 foreach (var p in ring) { face.Add(new float3(p.x, y, p.y)); uv.Add(p); }
+                b.P1 = new float4(2 + 128 * HouseStyles.Membrane, 0, 0, 0);   // Rally/House: a flat roof
+                b.P2 = default;
                 to.Face(face, uv, n, col, s2, st);
             }
             void Quad(float3 a, float3 bb, float3 cc, float3 d, float3 n, Color32 col, Builder to)
@@ -49,6 +51,9 @@ namespace Rally.World
                 face.Add(a); face.Add(bb); face.Add(cc); face.Add(d);
                 float w = math.distance(a.xz, bb.xz), h = math.abs(cc.y - bb.y);
                 uv.Add(new float2(0, 0)); uv.Add(new float2(w, 0)); uv.Add(new float2(w, h)); uv.Add(new float2(0, h));
+                // Rally/House: a plain rendered wall. Without these the posts had the last house's or none: a black shaft on a brown foot at every mapped canopy (2026-12-27).
+                b.P1 = new float4(4 * (int)Cladding.Render, 0xe8e6e0, 99f, 0);
+                b.P2 = new half4((half)3.6f, (half)0f, (half)w, (half)(-1f));
                 to.Face(face, uv, n, col, s2, st);
             }
             Ring(y1, new float3(0, 1, 0), slab, b);

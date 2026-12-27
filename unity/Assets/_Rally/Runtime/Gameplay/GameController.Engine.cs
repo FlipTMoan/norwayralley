@@ -26,9 +26,9 @@ namespace Rally.Gameplay
                 Say(off ? "ENGINE OFF - DRAG TO LOOK AROUND" : "ENGINE ON", off ? 4f : 1.5f);
                 RallyLog.Info(off ? "engine: stopped by the player" : "engine: started");
             }
-            // Without a touch screen no button says it: once a visit, after some seconds of standing.
+            // Without a touch screen no button says it: once a visit, after some seconds of standing, never over another message (the bun at Espa).
             standing = ignition && !off ? standing + Time.deltaTime : 0f;
-            if (engineTold || standing < 3f || BrowserDom.TouchUi()) return;
+            if (engineTold || standing < 3f || Time.time < transientUntil || BrowserDom.TouchUi()) return;
             engineTold = true;
             Say((Gamepad.current != null ? "B" : "SHIFT") + " STOPS THE ENGINE", 4f);
         }
