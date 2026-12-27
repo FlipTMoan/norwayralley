@@ -344,7 +344,7 @@ namespace Rally.Roads
             if (NetworkTubes && LevelSplits) for (var steps = ShareFloors(wayParts, pos, adj, isPortal, h, pause); steps.MoveNext();) yield return null;
             // Under the sea once more: a split's common floor ended in a step of 2 m at the next joint, and the branches of a junction down there reach different depths from their mouths (Finnfast, 59.11583, 5.79471).
             if (deep != null)
-                for (int sweep = 0; sweep < CurveSweeps; sweep++) { if (sweep % 10 == 0) { EvenGrade(adj, h, deep); if (pause()) yield return null; } VerticalCurves(adj, isPortal, h, spare); for (int i = 0; i < total; i++) if (deep[i]) h[i] = math.min(spare[i], math.max(h[i], shallow[i])); }
+                for (int sweep = 0; sweep < 3 * CurveSweeps; sweep++) { if (sweep % 10 == 0) { EvenGrade(adj, h, deep); if (pause()) yield return null; } VerticalCurves(adj, isPortal, h, spare); for (int i = 0; i < total; i++) if (deep[i]) h[i] = math.min(spare[i], math.max(h[i], shallow[i])); }
             Tell("share");
             // Distance along the tubes to the nearest portal (Dijkstra from every portal).
             var zero = new double[total];

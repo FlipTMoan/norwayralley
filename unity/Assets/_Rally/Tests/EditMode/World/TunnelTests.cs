@@ -108,6 +108,24 @@ namespace Rally.Tests.World
         }
 
         /// <summary>
+        /// A tunnel the register has deep under the sea (Nordkapptunnelen, way 5054610, down to −175 m) goes to its surveyed floor, not to −40 m; its first 100 m from either mouth stay as they were, so nothing changes at the mouths.
+        /// </summary>
+        [Test]
+        public void UnderTheSea_TheSurveyedFloor_TheMouthsAsBefore()
+        {
+            var w = new RoadWay { Id = 5054610 }; w.Tags["highway"] = "trunk"; w.Tags["tunnel"] = "yes"; const int n = 418; for (int i = 0; i <= n; i++) w.Nodes.Add(new Utm33(0, i * 5));
+            static float G(Utm33 p) => p.N >= 300 && p.N <= 1800 ? 0f : 20f; Assert.IsTrue(Rally.Roads.BridgeHeights.Tube(5054610, out var known), "the register's floor is in the table"); Assert.Less(System.Linq.Enumerable.Min(known.h), -150);
+            double[] Floor(bool on) { bool was = Tunnels.SeaFloors; Tunnels.SeaFloors = on; try { return Tunnels.NetworkProfiles(new[] { w }, _ => false, G, RoadGraph.MinGradeGround, new HashSet<long>())[5054610].Item2; } finally { Tunnels.SeaFloors = was; } }
+            var off = Floor(false); var now = Floor(true); double low = 0;
+            for (int i = 0; i <= n; i++)
+            {
+                if (math.min(i, n - i) * 5 <= 60) Assert.AreEqual(off[i], now[i], 0.1, $"the mouth, {i * 5} m in"); Assert.LessOrEqual(now[i], off[i] + 0.3, "not above the floor it had"); low = math.min(low, now[i]);
+                if (i > 0) Assert.LessOrEqual(math.abs(now[i] - now[i - 1]) / 5, Tunnels.SeaGrade + 1e-3, $"no steeper than such tunnels are built, at {i * 5} m");
+            }
+            Assert.AreEqual(-Tunnels.SubseaDepth, System.Linq.Enumerable.Min(off), 1, "before: the model's depth"); Assert.Less(low, -65, "as deep as the grade from the mouths reaches");
+        }
+
+        /// <summary>
         /// Ål, Hallingdal (owner 2026-12-15, 60.69710, 9.00057: "looks like a canyon along the road"): a 9 m underpass under Bergensbanen
         /// whose road out crosses Eiklesvegen and the hillside rises 10–30 m past its portal. The line through the ground out there, read
         /// at the portal, fell 4.5 m under the ground at the portal; the portal took it, and the roads meeting it were cut down to it.
