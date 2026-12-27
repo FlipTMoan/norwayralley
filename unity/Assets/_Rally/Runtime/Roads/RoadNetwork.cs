@@ -1022,7 +1022,6 @@ namespace Rally.Roads
                 if (HoldUnder && DeckShadows.On && pc.Tunnel == TunnelKind.None && !Bridges.IsBridgeTag(pc.Raw.Tags))
                     foreach (var (us, u, deck, on, dv) in shadows.Crossed(pc.Raw))
                     {
-                        double Station(RoadWay w, int seg, double part) { double s = 0; for (int i = 0; i <= seg; i++) { double l = math.distance(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N)); s += i < seg ? l : l * part; } return s; }
                         double sc = Station(pc.Raw, us, u);
                         if (sc < pc.S[0] || sc > pc.S[n - 1]) continue;
                         int at = 0; for (int i = 1; i < n; i++) if (math.abs(pc.S[i] - sc) < math.abs(pc.S[at] - sc)) at = i;
@@ -1100,6 +1099,16 @@ namespace Rally.Roads
                 if (x1[cv] >= need) continue;
                 if (fit2 == null) { fit2 = new NetworkFit(); for (var fill = Fill(fit2); fill.MoveNext();) { Mark(); yield return null; sw.Restart(); } }
                 fit2.AddData(cv, need, TieWeight);
+            }
+            // Under a road bridge the road goes down until there is room, DigMost at most, as real underpasses are dug: the bridge took its height from the road's own line, and among other roads the fit left it higher
+            // (Sinsenkrysset, Lysaker). Only the region's own fit changes, the bridge does not.
+            if (DigUnder)
+            {
+                foreach (var (v, y, w) in DigTargets(net, vars, x1, shadows, fit))
+                {
+                    if (fit2 == null) { fit2 = new NetworkFit(); for (var fill = Fill(fit2); fill.MoveNext();) { Mark(); yield return null; sw.Restart(); } }
+                    fit2.AddData(v, y, w); net.Dug++;
+                }
             }
             double fit1Ms = fit.Ms;
             if (fit2 != null)
@@ -1804,6 +1813,60 @@ namespace Rally.Roads
                 h = AlongTheGround();
             }
             return (st, h);
+        }
+
+        /// <summary>A/B switch: false leaves a road under a bridge where the first fit put it.</summary>
+        public static bool DigUnder = true;
+        /// <summary>Under the bridge as firm as the crowns; the ramps on both sides (<see cref="DigRun"/> m per metre down) only lean on their line.</summary>
+        const double DigWeight = TieWeight, RampWeight = 100, DigRun = 25;
+        /// <summary>Road samples pulled down under a bridge by the second fit.</summary>
+        public int Dug;
+
+        /// <summary>The samples of roads under road bridges that leave less than <see cref="RoadConstants.OverpassClearance"/> and the slab, and the height each goes down to.</summary>
+        static List<(int v, double y, double w)> DigTargets(RoadNetwork net, List<int[]> vars, double[] x, DeckShadows shadows, NetworkFit fit)
+        {
+            var list = new List<(int, double, double)>(); var decks = new Dictionary<long, List<int>>(LongKeys.Comparer);
+            for (int pi = 0; pi < net.Pieces.Count; pi++)
+                if (net.Pieces[pi].Tunnel == TunnelKind.None && Bridges.IsBridgeTag(net.Pieces[pi].Raw.Tags)) { if (!decks.TryGetValue(net.Pieces[pi].Way, out var l)) decks[net.Pieces[pi].Way] = l = new List<int>(1); l.Add(pi); }
+            if (decks.Count == 0) return list;
+            for (int pi = 0; pi < net.Pieces.Count; pi++)
+            {
+                var pc = net.Pieces[pi]; if (pc.Tunnel != TunnelKind.None || Bridges.IsBridgeTag(pc.Raw.Tags)) continue;
+                foreach (var (us, u, deck, on, dv) in shadows.Crossed(pc.Raw))
+                {
+                    if (!decks.TryGetValue(deck.Id, out var dl)) continue;
+                    double at = Station(pc.Raw, us, u), od = Station(deck, on, dv), half = RoadConstants.DeckHalf((ProfileGrader.LaneSpecFor(deck.Tags) ?? new LaneSpec(3, 0)).Half) + 3;
+                    foreach (int di in dl)
+                    {
+                        var d = net.Pieces[di]; int m = d.Points.Count; if (od < d.S[0] - 0.5 || od > d.S[m - 1] + 0.5) continue;
+                        int k = 0; while (k + 2 < m && d.S[k + 1] < od) k++;
+                        double top = math.lerp(x[vars[di][k]], x[vars[di][k + 1]], math.saturate((od - d.S[k]) / math.max(1e-3, d.S[k + 1] - d.S[k]))), need = top - RoadConstants.OverpassClearance - RoadConstants.DeckThickness;
+                        double2 a = new double2(deck.Nodes[on].E, deck.Nodes[on].N), t = math.normalizesafe(new double2(deck.Nodes[on + 1].E, deck.Nodes[on + 1].N) - a);
+                        // Room as the law asks (a little more, for the camber); a road that has it stays where it is.
+                        need += 0.15; int n = pc.Points.Count, i0 = -1, i1 = -1; double dig = 0;
+                        for (int i = 0; i < n; i++)
+                        {
+                            if (math.abs(pc.S[i] - at) > 40) continue; var q = pc.Points[i] - a; if (math.abs(q.x * t.y - q.y * t.x) > half) continue;   // under its width
+                            if (i0 < 0) i0 = i; i1 = i; dig = math.max(dig, x[vars[pi][i]] - need);
+                        }
+                        if (dig < 0.05) continue; dig = math.min(dig, DigMost); double run = math.max(20, dig * DigRun);
+                        for (int i = 0; i < n; i++)
+                        {
+                            int v = vars[pi][i]; if (fit.IsFixed(v)) continue; double off = i < i0 ? pc.S[i0] - pc.S[i] : i > i1 ? pc.S[i] - pc.S[i1] : 0; if (off >= run) continue;
+                            if (off <= 0) list.Add((v, x[v] - dig, DigWeight));   // down as a whole, on its own slope
+                            else list.Add((v, x[v] - dig * Bridges.Smoothstep(1 - off / run), RampWeight));
+                        }
+                    }
+                }
+            }
+            return list;
+        }
+
+        /// <summary>Metres from a way's first node to a point on one of its segments.</summary>
+        static double Station(RoadWay w, int seg, double part)
+        {
+            double s = 0; for (int i = 0; i <= seg; i++) { double l = math.distance(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N)); s += i < seg ? l : l * part; }
+            return s;
         }
 
         /// <summary>A/B switch: a road under a bridge is held at the height the bridge measured its headroom from, this much more than by its ground.</summary>

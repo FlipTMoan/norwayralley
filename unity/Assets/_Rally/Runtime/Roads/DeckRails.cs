@@ -201,7 +201,7 @@ namespace Rally.Roads
             // The edge is the wider of the two: the next way may have wider lanes than the deck.
             float off = math.max(W, RoadConstants.DeckHalf(lines[line].Lanes.Half)) - Inset; float2 Nrm(int k) => Normal(pts[math.min(pts.Count - 1, k + 1)].p - pts[math.max(0, k - 1)].p) * (side * dir);
             int n = pts.Count - 1;
-            for (int k = 0; k <= n; k++) if (k > 0 && (Blocks(me, line, pts[k - 1].p + Nrm(k - 1) * off, pts[k].p + Nrm(k) * off, (pts[k - 1].y + pts[k].y) / 2) || OnRoad(me, line, pts[k].p + Nrm(k) * off, pts[k].y, 1f, next))) { n = k - 1; break; }   // a side road's mouth
+            for (int k = 0; k <= n; k++) if (k > 0 && (Blocks(me, -1, pts[k - 1].p + Nrm(k - 1) * off, pts[k].p + Nrm(k) * off, (pts[k - 1].y + pts[k].y) / 2) || OnRoad(me, line, pts[k].p + Nrm(k) * off, pts[k].y, 1f, next))) { n = k - 1; break; }   // a side road's mouth
             if (n < 1) return;
             for (int k = 0; k < n; k++)
                 list.Add(new Piece { A = pts[k].p + Nrm(k) * (k == 0 ? W - Inset : off), B = pts[k + 1].p + Nrm(k + 1) * off, Na = Nrm(k), Nb = Nrm(k + 1), Ya = RoadConstants.DeckTop(pts[k].y), Yb = RoadConstants.DeckTop(pts[k + 1].y),

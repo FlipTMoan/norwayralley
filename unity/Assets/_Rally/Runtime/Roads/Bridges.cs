@@ -153,7 +153,7 @@ namespace Rally.Roads
         /// <summary>A ford is a road through the water on purpose: never a bridge by the water rule.</summary>
         public static bool IsFord(Dictionary<string, string> tags) => tags != null && tags.TryGetValue("ford", out var f) && f != "no";
 
-        static double Smoothstep(double t) { t = math.saturate(t); return t * t * (3 - 2 * t); }
+        internal static double Smoothstep(double t) { t = math.saturate(t); return t * t * (3 - 2 * t); }
 
         /// <summary>
         /// Samples where the road crosses water. The line is walked in 1 m steps; a step is wet when the centre and both
