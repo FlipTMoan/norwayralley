@@ -1762,6 +1762,8 @@ flowchart LR
   SIM --> HOLD[LearnerGuide.Hold<br/>wheel stopped at the edge, slides on]
 ```
 
+The road ahead (`Core/LearnerBends`, filled by `GameController.Learner.cs`) caps the speed for bends, junctions and roundabouts through `CarState.Governor` and gives the pull its line while nobody steers.
+
 The guide is pure (`Core/LearnerGuide`, a `Func<float2, LearnerGround>` probe), so EditMode tests run it with analytic roads and,
 through `CarController`'s static `LearnerInput` / `LearnerKerb`, with the real `CarSim`. The probe asks the same ground queries as the
 car's surface (`TileWorld.CarMayDrive`, with the car's `ReferenceY` set, so a bridge deck or the river bed under it answers), and the

@@ -58,6 +58,16 @@ Not published yet.
 - A name that would have to be squeezed to less than 0.8 of its width on its wall gives way to the chain's ("Esso Express Tigerplassen" on a 3.4 m kiosk: "Esso"), on every shop. No sign is longer than its wall.
   Tests: `ShopTests`.
 
+## 2026-12-27 — Unity: LEARNER slows the car before sharp bends
+
+Not published yet.
+
+- Owner: "Yes slow cars in learner". With the gas held, LEARNER's car came to town corners, T-junctions and roundabouts at 140 to 200 km/h, and its roadside threw it round them, sideways or back the way it came.
+  Now it eases off as late as is safe, only for what the tyres cannot hold, and gives full gas again straight after. Straights and gentle bends are as before; a driver who steers may take a bend faster.
+- With the steering let go the car follows the road's middle line round a bend in its own lane, instead of waiting for the edge, and moves in before the road narrows. On a route it takes the route's exit of a
+  roundabout, else straight on, never clockwise.
+- Help says so. `Core/LearnerBends`, unity/README.md. Over ten of the survey's places (gas held, 60 frames a second): slides 1.5 to 0.1 a km, speed lost at once 0.5 to 0.02, mean speed 126 to 111 km/h.
+
 ## 2026-12-27 — Unity: a bridge no longer pulls the car into its railing; LEARNER's car never stands still at speed
 
 Not published yet.
@@ -66,6 +76,7 @@ Not published yet.
   the railing and braked, all the time it was there; without a railing it was off the deck in three seconds. Now it rolls as in the middle of the road. Hillsides beside a road are as before
   (`CarSim.Slope`, `DeckEdgeTests`).
 - **LEARNER**: at a notch in the road's edge the car could stand still for up to 1.6 s with 70 km/h on the clock. While the road goes on it now makes the way its speed says (from 43 km/h up).
+- **LEARNER**: led round a corner of the road's edge the car no longer goes on sideways for seconds or ends up facing back: its way and the car come round together. It no longer touches cars parked by a narrow street.
 - Found by a new survey that drives the game's roads by itself, outside Unity (`unity/Tools/drivescan`).
 
 
