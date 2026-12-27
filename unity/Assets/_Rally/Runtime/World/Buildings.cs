@@ -823,6 +823,8 @@ namespace Rally.World
             return mesh;
         }
 
+        static float3[] colliderAt = new float3[256]; static int[] colliderOf = new int[256];   // ColliderOf: one house's corners, and where each went
+
         /// <summary>
         /// The houses' body ranges of <paramref name="b"/> as a positions-only mesh (the MeshCollider's): the walls and the roof with its
         /// corners on the wall line (<see cref="Builder.SolidPos"/>), without the overhang's underside and the chimney.
@@ -835,13 +837,24 @@ namespace Rally.World
             int pv = 0, pi = 0;
             foreach (var (h, o) in houses)
             {
-                for (int i = h.z; i < h.w; i++) idx[pi++] = b.Idx[i] - h.x + pv;
-                for (int v = h.x; v < h.y; v++) pos[pv + v - h.x] = b.Verts[v].Pos;
-                for (int k = o.x; k < o.y; k++) pos[pv + b.SolidPos[k].v - h.x] = b.SolidPos[k].p;
-                pv += h.y - h.x;
+                int n = h.y - h.x;
+                if (colliderAt.Length < n) { colliderAt = new float3[n * 2]; colliderOf = new int[n * 2]; }
+                for (int v = 0; v < n; v++) colliderAt[v] = b.Verts[h.x + v].Pos;
+                for (int k = o.x; k < o.y; k++) colliderAt[b.SolidPos[k].v - h.x] = b.SolidPos[k].p;
+                // A corner once: the drawn faces each have their own vertices there (normals, window rows), the collider needs only the place
+                // (1.2 M vertices, twice 16 MB, on seven Oslo tiles, 2026-12-27).
+                int first = pv;
+                for (int v = 0; v < n; v++)
+                {
+                    int at = -1; var p = colliderAt[v];
+                    for (int k = first; k < pv && at < 0; k++) if (math.all(math.abs((float3)pos[k] - p) < 1e-3f)) at = k;
+                    if (at < 0) { at = pv; pos[pv++] = p; }
+                    colliderOf[v] = at;
+                }
+                for (int i = h.z; i < h.w; i++) idx[pi++] = colliderOf[b.Idx[i] - h.x];
             }
-            var mesh = new Mesh { name = "BuildingsCollider", indexFormat = nv > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            mesh.SetVertices(pos);
+            var mesh = new Mesh { name = "BuildingsCollider", indexFormat = pv > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertices(pos, 0, pv);
             mesh.SetTriangles(idx, 0);
             return mesh;
         }

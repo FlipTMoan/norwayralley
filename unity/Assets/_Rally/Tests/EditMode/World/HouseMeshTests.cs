@@ -152,6 +152,7 @@ namespace Rally.Tests.World
         }
 
         static int Solid(BuildingSet set) { int n = 0; foreach (var m in set.ColliderMeshes) n += m.vertexCount; return n; }
+        static int SolidTriangles(BuildingSet set) { int n = 0; foreach (var m in set.ColliderMeshes) n += m.triangles.Length / 3; return n; }
 
         [Test]
         public void CollidersSitOnAChildWithoutTheDrawnMesh()
@@ -200,11 +201,12 @@ namespace Rally.Tests.World
                       $"colliders {Solid(set)} vertices in {set.ColliderMeshes.Count}, bake {colliderMs:F0} ms (all houses: {all.ColliderMeshes.Count} colliders, bake {allMs:F0} ms, the longest {worstAllMs:F1} ms)");
             Assert.Less(vertexBytes, 8_000_000, "house vertex data of a town tile under 8 MB (plan §1.4)");
             int chimneys = 0; foreach (var st in all.Styles) if (st.Has(HouseStyle.Chimney)) chimneys++;
-            Assert.AreEqual(all.Mesh.vertexCount - 20 * chimneys, Solid(all), "without roads every house's body is solid (chimneys are drawn only)");
+            Assert.AreEqual(all.Mesh.triangles.Length / 3 - 10 * chimneys, SolidTriangles(all), "without roads every house's body is solid (chimneys are drawn only)");
+            Assert.Less(Solid(all), (all.Mesh.vertexCount - 20 * chimneys) / 2, "a corner of the collider is one vertex, not one per face");
             Assert.LessOrEqual(all.ColliderMeshes.Count, 16, "one collider per 512 m square");
             // The colliders hold just the houses within 60 m of the road: 2 rows of 34 m either side, 4 of 54.
-            float share = (float)Solid(set) / set.Mesh.vertexCount;
-            Assert.That(share, Is.InRange(0.04f, 0.15f), "collider share of the vertices");
+            float share = SolidTriangles(set) / (set.Mesh.triangles.Length / 3f);
+            Assert.That(share, Is.InRange(0.04f, 0.15f), "collider share of the triangles");
             foreach (var m in set.ColliderMeshes)
                 foreach (var v in m.vertices) Assert.Less(math.abs(v.z - LineRoad.RoadN), Buildings.ColliderNearRoadM + 6f, "collider houses lie near the road");
             // In steps (TileWorld yields a frame between them): the same houses, no step much over its budget.

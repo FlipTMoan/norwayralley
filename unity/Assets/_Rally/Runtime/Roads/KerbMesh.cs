@@ -143,6 +143,38 @@ namespace Rally.Roads
         /// <summary>Surveys (-previewKerbs): when set, every strip drawn is kept here (way, side, the kerb's middle line in EPSG:25833).</summary>
         public static List<(long way, int side, List<double2> line)> Record;
 
+        /// <summary>A station is left out where the strip without it runs within this of it, across and in height (m).</summary>
+        const double ThinTolerance = 0.01;
+        const int ThinReach = 12;
+
+        /// <summary>Leaves out the stations the strip does not need: on a straight, evenly graded stretch only its ends say anything (a kerb had one every 5 m,
+        /// 32 MB of vertices on seven Oslo tiles, 2026-12-27). Every one left out lies within <see cref="ThinTolerance"/> of what is drawn.</summary>
+        static void Thin(List<Station> run)
+        {
+            if (run.Count < 3) return;
+            int kept = 1, from = 0;   // run[from], the last station kept (kept - 1 in the list written over run)
+            var a = run[0];
+            for (int i = 1; i < run.Count; i++)
+            {
+                bool needed = i == run.Count - 1 || i + 1 - from > ThinReach;
+                if (!needed)
+                {
+                    var c = run[i + 1]; double2 d = c.P - a.P; double len = math.length(d);
+                    needed = len < 1e-6 || math.dot(a.N, c.N) < 0.99995;   // a bend under 0.6 degrees moves the outer edge by millimetres
+                    if (!needed) d /= len;
+                    for (int k = from + 1; k <= i && !needed; k++)
+                    {
+                        var m = run[k]; var r = m.P - a.P; double at = math.dot(r, d); float f = (float)(at / len);
+                        needed = at < 0 || at > len || math.abs(r.x * d.y - r.y * d.x) > ThinTolerance || math.dot(a.N, m.N) < 0.99995
+                            || math.abs(math.lerp(a.Inner, c.Inner, f) - m.Inner) > ThinTolerance || math.abs(math.lerp(a.Outer, c.Outer, f) - m.Outer) > ThinTolerance;
+                    }
+                }
+                if (!needed) continue;
+                a = run[i]; from = i; run[kept++] = a;
+            }
+            run.RemoveRange(kept, run.Count - kept);
+        }
+
         /// <summary>One side's unbroken stretch as a strip: the top, the face to the carriageway and the face to the pavement, each a pair of
         /// vertices a station, the foot <see cref="Foot"/> under the drawn surface. Clears <paramref name="run"/>.</summary>
         static void Flush(BridgeMesh.Buf b, List<Station> run, double inner, double outer, int side)
@@ -153,6 +185,7 @@ namespace Rally.Roads
                 foreach (var st in run) ml.Add(st.P + curOrigin + st.N * (inner + outer) * 0.5);
                 Record.Add((curWay, side, ml));
             }
+            Thin(run);
             if (run.Count >= 2)
             {
                 float rise = RoadConstants.KerbRise;
