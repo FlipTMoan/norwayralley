@@ -480,6 +480,12 @@ stood over the deck and the deck fell 26 m across the fjord. NVDB 69 surveyed th
   - NVDB 69 heights agree with nearby NVDB sign heights (median 0.00 m) and lie a median 6.5 m under the 20 m DTM at the portal
     point. The bundle's NVDB 67 runs have heights since the December bake, but `RoadStubs.Prune` drops them: undersea tunnels stop at −40 m.
     `Tunnels.RegisterFloors` (off) takes the floors, and only those, from them (scan 2026-12-27).
+- **Surveyed heights** (2026-12-27, all off until the pit survey is done; `-previewTubeSurvey`, `-previewDeckSurvey`):
+  - tunnel floors from NVDB 67, 3 % at the mouth and at most 8 % from 50 m in; where no such road joins two mouths, the old floor;
+  - `MouthHeights` (`Mouths.bytes`, bake/gen_mouth_heights.py): the mouth and the road outside at their surveyed height, faded into the terrain's within 200 m, so the mouth stands in a cutting;
+  - `BridgeHeights` (`Heights.bytes`, bake/gen_bridge_heights.py): ordinary decks at their surveyed height, not where that leaves no room for what they cross; `RoadNetwork.HoldUnder` holds the road beneath
+    where the headroom was counted from and digs it down by 3 m at most.
+  - Checked with `unity/Tools/roadscan` over the whole country.
   - NVDB heights are used at joints only: given to every portal, they cut the approaches deeper into the 20 m DTM (pit holes +8 at
     Hardanger, +3 at Granvin).
 - **Paths and railway beds near structures** (`RibbonMesh.Areas`):
