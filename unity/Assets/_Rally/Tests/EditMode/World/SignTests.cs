@@ -87,6 +87,25 @@ namespace Rally.Tests.World
         static Color At(SignCanvas c, float xMm, float yMm)
             => c.Pixels[(Mathf.FloorToInt(yMm * c.PxPerMm) + c.Gutter) * c.Width + Mathf.FloorToInt(xMm * c.PxPerMm) + c.Gutter];
 
+        [Test]
+        public void NoSliversOfOtherLettersRoundAWord([Values("95", "DIESEL", "St1 Espa", "BOLLELAND")] string text)
+        {
+            // As a phone paints a station's price sign (0.16 px a mm), squeezed to 200 mm.
+            const float px = SignAtlas.PxPerMm * SignAtlas.PhoneDensity;
+            var c = new SignCanvas(500, 300, px, 0);
+            c.Fill(Color.black);
+            float w = c.Text(text, 250, 150, 90, Color.white, true, 200);
+            int lit = 0;
+            for (int y = 0; y < c.Height; y++)
+                for (int x = 0; x < c.Width; x++)
+                {
+                    float mx = (x + 0.5f) / px - 250, my = (y + 0.5f) / px - 150;
+                    bool near = Mathf.Abs(mx) < w / 2 + 8 && my > -45 - 12 && my < 45 + (text.Contains("p") ? 35 : 12);
+                    if (c.Pixels[y * c.Width + x].r > 0.02f) { lit++; Assert.IsTrue(near, $"{text}: a speck at {mx:0},{my:0} mm"); }
+                }
+            Assert.Greater(lit, 20, "the word itself");
+        }
+
         static Color Paint(SignDesign d, out SignCanvas c) { c = new SignCanvas(d.WidthMm, d.HeightMm, SignAtlas.PxPerMm, SignAtlas.Gutter); d.Paint(c); return default; }
 
         static bool Near(Color a, Color b, float tol = 0.08f) => Mathf.Abs(a.r - b.r) < tol && Mathf.Abs(a.g - b.g) < tol && Mathf.Abs(a.b - b.b) < tol;
