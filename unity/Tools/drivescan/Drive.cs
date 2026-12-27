@@ -99,7 +99,7 @@ public class Drive
             N.TryGetValue(kind, out int c); N[kind] = c + 1; Events.Add((kind, value, Where(s.Pos.xz), note));
         }
         /// Bends driven (the road turns more than 6 degrees in 12 m), how many LEARNER slowed for (5 km/h or more) and by how much, and the seconds it held the car.
-        public int Bends, Slowed; public double Drop, Held; bool inBend; float from, least = 999f; double since = -9;
+        public int Bends, Slowed; public double Drop, Held, Wrong; bool inBend; float from, least = 999f; double since = -9;
         public void Bend(float[] heading, int n, in CarState s, float cap, float dt)
         {
             if (s.Speed > cap - 0.3f) { Held += dt; if (Seconds - since > 0.5) { from = s.SpeedKmh; least = 999f; } since = Seconds; }
@@ -149,7 +149,7 @@ public class Drive
                 {
                     float from = stage.Length * k / starts; if (k > 0 && stage.Length - from < 250f) continue;
                     var m = One(place, stage, road, who, 1f / fps, limit, winter, tyres, from); string counts = string.Join(" ", m.N.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value}"));
-                    o.WriteLine(FormattableString.Invariant($"RUN {name}/{k} {who} {fps} km={m.Km:0.000} s={m.Seconds:0} top={m.Top:0} offm={m.OffM:0} stucks={m.Stuck:0} bends={m.Bends} slowed={m.Slowed} drop={m.Drop:0} held={m.Held:0.0} {counts}"));
+                    o.WriteLine(FormattableString.Invariant($"RUN {name}/{k} {who} {fps} km={m.Km:0.000} s={m.Seconds:0} top={m.Top:0} offm={m.OffM:0} stucks={m.Stuck:0} bends={m.Bends} slowed={m.Slowed} drop={m.Drop:0} held={m.Held:0.0} wrong={m.Wrong:0.0} {counts}"));
                     foreach (var e in m.Events) o.WriteLine(FormattableString.Invariant($"EV {name}/{k} {who} {fps} {e.kind} {e.v:0.0} {e.at} {e.note}"));
                 }
                 Console.WriteLine($"{name}: {sw.Elapsed.TotalSeconds:0} s");
@@ -172,8 +172,19 @@ public class Drive
         if (who == "race") { ai = new OpponentCar(CarKind.Porsche, stage); ai.Path.SetRoute(stage, road); ai.Path.Winter = winter; ai.Path.Tyres = tyres; ai.Path.SurfaceAt = world.SurfaceAt; ai.Path.HalfAt = xz => place.Roads.NearestCarRoad(FloatingOrigin.ToUtm(xz), 4, RoadLayer.Any, out var h) ? h.Half : 0f; ai.Path.LevelAt = place.Rules.RoadLevel; ai.Place(from, world, true); }
         else { var p = stage.SampleAtDistance(from + 1f); var at = p.XZ; var u = FloatingOrigin.ToUtm(at); float yaw = p.Yaw; if (StartSnap.InLane(place.Roads, u, (double2)CarSim.Forward(yaw), out var lane, out float y)) { at = FloatingOrigin.ToWorldXZ(new Utm33(lane.x, lane.y)); yaw = y; } Put(at, yaw); }
         CarInput given = default; float keys = 0, key = 0, still = 0, away = 0, lastEnsure = 0, hold = 0; bool wasOff = false; float2 roadDir = CarSim.Forward(s.Yaw); var rnd = new System.Random(5); float decide = 0;
+        // DRIVE_TRAFFIC=1: the game's traffic (NORMAL) round the car, its contacts by GameController.Traffic's rules (no flight, no roll).
+        Rally.Traffic.TrafficNet net = null; Rally.Traffic.TrafficSim sim = null; var others = new List<Rally.Traffic.TrafficObstacle>(); float netAt = -9f; place.Rules.trafficSim = null;
+        if (V("DRIVE_TRAFFIC") != null && ai == null) { net = new Rally.Traffic.TrafficNet(); sim = new Rally.Traffic.TrafficSim(net) { Cap = 32, Reach = 700f }; if (V("DRIVE_BLIND") == null) place.Rules.trafficSim = sim; }
         for (float t = 0; t < limit; t += dt)
         {
+            if (sim != null)
+            {
+                if (net.Stale(place.Roads) && t - netAt > 3f) { netAt = t; var e = net.BuildSteps(place.Roads, () => true); while (e.MoveNext()) { } sim.Remap(); }
+                var me = FloatingOrigin.ToUtm(s.Pos); var f = CarSim.Forward(s.Yaw); var mine = new double2(me.E, me.N) + (double2)(f * spec.BodyZ); others.Clear();
+                others.Add(new Rally.Traffic.TrafficObstacle { Position = mine, Velocity = s.Vel, Forward = f, HalfLength = spec.BodySize.z * 0.5f, HalfWidth = spec.BodySize.x * 0.5f, Mass = spec.Mass }); sim.Step(dt, new double2(me.E, me.N), f, others);
+                foreach (var hit in sim.Hits) { m.Event("hit", hit.ClosingSpeed * 3.6f, s, FormattableString.Invariant($"{s.SpeedKmh:0} km/h into {hit.ClosingSpeed * 3.6f:0}")); var n = (float2)hit.Normal; CarController.CarHit(ref s, n * (1.15f * hit.ClosingSpeed * hit.Mass / (spec.Mass + hit.Mass)), new float3(n.x, 0, n.y), hit.ClosingSpeed, hit.Mass, true); }
+                foreach (var push in sim.Pushes) { var n = (float2)push.Normal; s.Pos.xz += n * push.Depth; s.VisualPos.xz += n * push.Depth; float into = math.dot(s.Vel, n); if (into < 0f) CarController.CarHit(ref s, -n * into, new float3(n.x, 0, n.y), 0f, 0f, true); }
+            }
             if (t - lastEnsure > 0.5f) { lastEnsure = t; Level(float.NaN); var c = ai != null ? ai.State : s; place.Ensure(FloatingOrigin.ToUtm(c.Pos.xz)); place.Ensure(FloatingOrigin.ToUtm(c.Pos.xz + c.Vel * 2f)); }
             if (ai != null)
             {
@@ -200,7 +211,7 @@ public class Drive
             }
             Level(s.Pos.y); place.Rules.car.State = s; LearnerCar before = default; bool on = place.Rules.LearnerRoad(s.Pos.xz, math.lengthsq(s.Vel) > 1 ? s.Vel : CarSim.Forward(s.Yaw), out _, out _);
 #if BENDS
-            if (learner && V("DRIVE_NOBENDS") == null) { var c = place.Rules.car; c.Spec = spec; c.Winter = winter; c.Tyres = tyres; c.Guide = guide; c.LastInput = given; float cap = place.Rules.BendCap(ref s, dt); s.Governor = cap < spec.TopSpeed / 3.6f ? cap : 0f; s.GovernorPull = LearnerBends.Brake; m.Bend(place.Rules.roadAhead.Heading, place.Rules.roadAhead.Count, s, cap, dt); Level(s.Pos.y); }
+            if (learner && V("DRIVE_NOBENDS") == null) { var c = place.Rules.car; c.Spec = spec; c.Winter = winter; c.Tyres = tyres; c.Guide = guide; c.LastInput = given; float cap = place.Rules.BendCap(ref s, dt); s.Governor = cap < spec.TopSpeed / 3.6f ? cap : 0f; s.GovernorPull = place.Rules.bendPull; if (place.Rules.roadAhead.TwoWay && Aside(place, s) < -0.3f) m.Wrong += dt; m.Bend(place.Rules.roadAhead.Heading, place.Rules.roadAhead.Count, s, cap, dt); Level(s.Pos.y); }
 #endif
             if (learner) input = CarController.LearnerInput(guide, ref s, spec, input, probe, dt, out before);
             CarSim.Step(ref s, spec, input, world, stage, ReadOnlySpan<WallBox>.Empty, dt); given = input;
@@ -208,7 +219,7 @@ public class Drive
             Rail(place, guide, learner, before, ref s, spec, drove, dt, m);
             bool off = !OnRoad(world, s); m.Frame(s, input, dt, off, on, FormattableString.Invariant($"{(off ? "OFF " : "")}{(on ? "" : "road ends ")}{(guide.Out ? "out " : guide.Armed || !learner ? "" : "disarmed ")}steer {input.Steer:0.00}"));
             if (off && !wasOff) m.Event("left", s.SpeedKmh, s, FormattableString.Invariant($"{s.SpeedKmh:0} km/h {(on ? "" : "road ends")}")); wasOff = off;
-            if (trace) { var u = FloatingOrigin.ToUtm(s.Pos); { var g = Proj.ToLatLon(u); Console.WriteLine(FormattableString.Invariant($"{t:0.000} {g.Lat:0.00000},{g.Lon:0.00000} E {u.E:0.00} N {u.N:0.00} y {s.VisualPos.y:0.00} v {s.SpeedKmh:0.0} vr {s.VR:0.0} yaw {math.degrees(s.Yaw):0.0} yv {s.YawVel:0.00} steer {input.Steer:0.00} brk {input.Brake:0.0} bias {guide.Bias:0.00} free {guide.Free:0.0} holds {guide.Holds} cap {s.Governor * 3.6f:0} {(guide.Armed ? "A" : "-")}{(guide.Out ? "O" : "-")}{(on ? "R" : "-")}{(off ? "X" : "-")}{(s.Grounded ? "" : " AIR")} {s.SurfaceKind}") + Heads(place)); } }
+            if (trace) { var u = FloatingOrigin.ToUtm(s.Pos); { var g = Proj.ToLatLon(u); Console.WriteLine(FormattableString.Invariant($"{t:0.000} {g.Lat:0.00000},{g.Lon:0.00000} E {u.E:0.00} N {u.N:0.00} y {s.VisualPos.y:0.00} v {s.SpeedKmh:0.0} vr {s.VR:0.0} yaw {math.degrees(s.Yaw):0.0} yv {s.YawVel:0.00} steer {input.Steer:0.00} brk {input.Brake:0.0} bias {guide.Bias:0.00} free {guide.Free:0.0} holds {guide.Holds} cap {s.Governor * 3.6f:0} side {Aside(place, s):0.0} {(guide.Armed ? "A" : "-")}{(guide.Out ? "O" : "-")}{(on ? "R" : "-")}{(off ? "X" : "-")}{(s.Grounded ? "" : " AIR")} {s.SurfaceKind}") + Heads(place) + Others(sim, s)); } }
             if (!off && s.Speed > 2f) roadDir = CarSim.Forward(s.Yaw); still = s.Speed < 1.5f ? still + dt : 0; away = off ? away + dt : 0;
             if (still > 3f || away > 6f)
             {
@@ -241,6 +252,19 @@ public class Drive
             }
         }
         Flush(); o.WriteLine(FormattableString.Invariant($"SLOTS {name} {stage.Length / 1000:0.0} km {slots} slots, {jolts:0} over 10 cm deep"));
+    }
+    /// The cars within 90 m: metres ahead and to the right of ours, their speed along our way (km/h).
+    static string Others(Rally.Traffic.TrafficSim sim, in CarState s)
+    {
+        if (sim == null) return ""; var b = new System.Text.StringBuilder(" ||"); for (int i = 0; i < sim.Cars.Length; i++) { if (!sim.Cars[i].Alive) continue; sim.Pose(i, out var p, out var t, out float y); var d = FloatingOrigin.ToWorldXZ(new Utm33(p.x, p.y)) - s.Pos.xz; if (math.length(d) > 90f) continue; b.Append(FormattableString.Invariant($" [{math.dot(d, CarSim.Forward(s.Yaw)):0} {math.dot(d, CarSim.Right(s.Yaw)):0.0} {3.6f * sim.Cars[i].V * math.dot((float2)t, CarSim.Forward(s.Yaw)):0} dodge {sim.Cars[i].Dodge:0.0}]")); }
+        return b.ToString();
+    }
+    static float Aside(Place place, in CarState s)
+    {
+#if BENDS
+        var a = place.Rules.roadAhead; if (a.Count > 0) return math.dot(s.Pos.xz - a.Line[0], CarSim.Right(a.Heading[0]));
+#endif
+        return 0f;
     }
     static string Heads(Place place)
     {

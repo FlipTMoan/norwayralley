@@ -135,7 +135,7 @@ namespace Rally.Gameplay
         }
 
         readonly LearnerBends roadAhead = new LearnerBends();
-        float bendCap = float.PositiveInfinity, nextBendLook, bendsLost;
+        float bendCap = float.PositiveInfinity, nextBendLook, bendsLost, bendPull = LearnerBends.Brake;
 
         /// <summary>LEARNER slows for bends, junctions and the road's end ahead (<see cref="LearnerBends"/>): the most speed now (m/s), infinite with nothing to slow for. Looked up ten times a second.</summary>
         float BendCap(ref CarState s, float dt)
@@ -144,14 +144,35 @@ namespace Rally.Gameplay
             if ((nextBendLook -= dt) > 0f) return bendCap;
             nextBendLook = 0.1f;
             var (mu, brakes) = Opponents.SpeedProfile.Grip(car.Spec, s.SurfaceKind, car.Winter, car.Tyres);
-            float grip = mu * CarSim.Gravity * (math.abs(car.LastInput.Steer - car.Guide.Bias) > LearnerGuide.LetGo ? LearnerBends.SteeredShare : LearnerBends.GripShare);   // a driver who steers takes the bend his own way
+            bool steered = math.abs(car.LastInput.Steer - car.Guide.Bias) > LearnerGuide.LetGo;
+            float grip = mu * CarSim.Gravity * (steered ? LearnerBends.SteeredShare : LearnerBends.GripShare);   // a driver who steers takes the bend his own way
             float plan = LearnerBends.Plan * math.min(1f, brakes), was = world.ReferenceY;
             world.ReferenceY = s.Pos.y;
             try { ReadRoadAhead(s.Pos.xz, s.Vel, s.Speed * s.Speed / (2f * plan) + 2f * LearnerBends.Step); }
             finally { world.ReferenceY = was; }
             // In the middle of a junction no road runs the car's way: it keeps to the speed it came with a moment longer, not full gas in the turn.
             bendsLost = roadAhead.Count > 0 ? 0f : bendsLost + 0.1f;
-            return bendCap = roadAhead.Count > 0 || bendsLost > 1f ? roadAhead.Cap(grip, plan) : math.max(math.min(bendCap, s.Speed), LearnerBends.AcrossSpeed);
+            bendCap = roadAhead.Count > 0 || bendsLost > 1f ? roadAhead.Cap(grip, plan) : math.max(math.min(bendCap, s.Speed), LearnerBends.AcrossSpeed);
+            float behind = TrafficCapAhead(s, plan, steered); bendPull = behind < bendCap ? LearnerBends.Pull(s.Speed, behind, 18f * brakes) : LearnerBends.Brake;
+            return bendCap = math.min(bendCap, behind);
+        }
+
+        /// <summary>LEARNER stays behind a car ahead in its lane and keeps to its own when one comes (27 Dec 2026: head-on into one at 178 km/h with the gas held).</summary>
+        float TrafficCapAhead(in CarState s, float plan, bool steered)
+        {
+            float cap = float.PositiveInfinity;
+            if (trafficSim == null || roadAhead.Count < 2) return cap;
+            var me = CarController.GuideView(s, car.Spec, 0f);
+            for (int i = 0; i < Rally.Traffic.TrafficSim.Capacity; i++)
+            {
+                if (!trafficSim.Cars[i].Alive) continue;
+                trafficSim.Pose(i, out var p, out var way, out float y);
+                var at = FloatingOrigin.ToWorldXZ(new Utm33(p.x, p.y)); float far = math.distance(at, s.Pos.xz);
+                if (far > 300f || math.abs(y - s.Pos.y) > 4f + LearnerClimb * far) continue;   // under or over it
+                var type = Rally.Traffic.VehicleSheet.All[trafficSim.Cars[i].Type];
+                cap = math.min(cap, roadAhead.Behind(me, at, (float2)way * trafficSim.Cars[i].V, type.Length * 0.5f, type.Width * 0.5f, car.Spec.BodyZ + car.Spec.BodySize.z * 0.5f, car.Spec.BodySize.x * 0.5f, plan, steered));
+            }
+            return cap;
         }
 
         /// <summary>The road ahead into <see cref="roadAhead"/>, <paramref name="reach"/> m on and at least as far as its steering looks.</summary>
@@ -164,7 +185,7 @@ namespace Rally.Gameplay
             var t = (float2)h.Tangent; if (math.dot(t, vel) < 0f) t = -t;
             if (math.dot(t, math.normalizesafe(vel)) < 0.5f) return;   // across it: in a junction
             var u = FloatingOrigin.ToUtm(at); var p = at + (float2)(h.Point - new double2(u.E, u.N));
-            roadAhead.Add(p, t, (float)h.Flat);
+            roadAhead.Add(p, t, (float)h.Flat); roadAhead.TwoWay = Sense(h.Id) == 0;
             if (!roads.Ring(h.Id)) ringFrom = t;
             int most = math.clamp(2 + (int)(reach / LearnerBends.Step), 7, LearnerBends.Points), gap = 0, turned = 0;
             var fork = p; RoadHit forked = default, across = default;
@@ -223,17 +244,24 @@ namespace Rally.Gameplay
             if (stage == null) return false;
             var q = stage.Nearest(at, 8f);
             if (!q.Hit || q.Distance > 7f || math.dot(q.Tangent, math.normalizesafe(vel)) < 0.5f || !CarRoadUnder(at, 14, out var h)) return false;
-            roadAhead.Clear(); float half = (float)h.Flat, was = world.ReferenceY;
+            roadAhead.Clear(); roadAhead.TwoWay = Sense(h.Id) == 0; float half = (float)h.Flat, was = world.ReferenceY; int off = 0;
             for (int i = 0, most = math.clamp(2 + (int)(reach / LearnerBends.Step), 7, LearnerBends.Points); i < most && q.S + i * LearnerBends.Step < stage.Length; i++)
             {
                 var p = stage.SampleAtDistance(q.S + i * LearnerBends.Step);
                 var g = LearnerProbe(p.XZ);
                 if (g == LearnerGround.Unknown) break;
-                if (g == LearnerGround.Blocked && !UnderParkedCar(p.XZ)) { if (i < 5) return false; break; }
+                // One or two points off the road are a joint or a jog of the line; more, and it leaves the roads.
+                if (g == LearnerGround.Blocked && !UnderParkedCar(p.XZ)) { if (++off > 2) { roadAhead.Count = math.max(0, roadAhead.Count - 2); break; } } else off = 0;
                 world.ReferenceY = was + LearnerClimb * i * LearnerBends.Step;
-                if (CarRoadUnder(p.XZ, 8, out var r)) half = math.max(1.8f, (float)(r.Flat - r.Distance));
+                // The road's own middle where it runs the route's way: the route's line lies up to some metres beside it and jogs where two ways meet.
+                float2 on = p.XZ, way = CarSim.Forward(p.Yaw);
+                if (CarRoadUnder(p.XZ, 8, out var r))
+                {
+                    var t = (float2)r.Tangent; float same = math.dot(t, way); half = math.max(1.8f, (float)(r.Flat - r.Distance));
+                    if (math.abs(same) > 0.9f && r.Distance < 4) { on = FloatingOrigin.ToWorldXZ(new Utm33(r.Point.x, r.Point.y)); way = same < 0f ? -t : t; half = (float)r.Flat; }
+                }
                 world.ReferenceY = was;
-                roadAhead.Add(p.XZ, CarSim.Forward(p.Yaw), half);
+                roadAhead.Add(on, way, half);
             }
             return roadAhead.Count > 2;
         }

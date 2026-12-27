@@ -138,6 +138,8 @@ namespace Rally.Core
         public RoadOn Road;
         /// <summary>The road ahead, kept by the game: with the steering let go the pull follows its middle line round a bend, not its edge (27 Dec 2026). Null: the edges alone (tests).</summary>
         public LearnerBends Ahead;
+        /// <summary>Steering (share of the lock) per rad/s the car turns less than the road ahead asks: at speed the tyres' slip made it run wide, into the other lane.</summary>
+        const float LeadYaw = 1.2f;
         /// <summary>The steering counts as let go under this share of the lock.</summary>
         public const float LetGo = 0.05f;
         /// <summary>The driver brakes: then the speed is the driver's to take.</summary>
@@ -257,11 +259,11 @@ namespace Rally.Core
                 }
                 float f0 = FreeAlong(c, arcs, k0, dir, look, out int hitSide);
                 Free = f0;
-                if (Ahead != null && dir > 0f && (f0 < look || Ahead.Narrows(c)) && math.abs(c.Curvature) <= LetGo * math.abs(c.LockCurvature) && Ahead.Lead(c, out float lead, out leadWay)
+                if (Ahead != null && dir > 0f && (f0 < look || Ahead.Astray(c)) && math.abs(c.Curvature) <= LetGo * math.abs(c.LockCurvature) && Ahead.Lead(c, out float lead, out leadWay)
                     && (Avoid == null || FreeAlong(c, somebody ??= p => Avoid != null && Avoid(p) ? LearnerGround.Blocked : LearnerGround.Drivable, lead, dir, LearnerBends.LeadLook(speed), out _) >= LearnerBends.LeadLook(speed)))   // (not into a parked car or a cyclist)
                 {
                     side = 0; leads = true;
-                    target = math.clamp(lead / math.max(math.abs(c.LockCurvature), 1e-4f), -LearnerBends.MostLock, LearnerBends.MostLock);
+                    target = math.clamp(lead / math.max(math.abs(c.LockCurvature), 1e-4f) + LeadYaw * (lead * speed - c.YawRate), -LearnerBends.MostLock, LearnerBends.MostLock);
                 }
                 else if (f0 < look)
                 {

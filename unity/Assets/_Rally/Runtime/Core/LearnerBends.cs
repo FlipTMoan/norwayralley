@@ -31,7 +31,12 @@ namespace Rally.Core
         /// <summary>Half the width a car may use at each point (m).</summary>
         public readonly float[] Half = new float[Points];
 
-        public void Clear() { Count = 0; End = float.PositiveInfinity; }
+        /// <summary>With nobody steering the car goes back to the right of the middle of a two-way road by itself; false: only while somebody comes.</summary>
+        public static bool OwnLane = true;
+        /// <summary>Two-way traffic on the road, and somebody comes towards the car in the next seconds: it keeps to the right of the middle.</summary>
+        public bool TwoWay, Meets;
+
+        public void Clear() { Count = 0; End = float.PositiveInfinity; TwoWay = Meets = false; }
         public void Add(float2 at, float2 along, float half) { if (Count == Points) return; Line[Count] = at; Half[Count] = half; Heading[Count++] = math.atan2(along.x, along.y); }
 
         /// <summary>The point of the line read before beside the car, and the road's direction there; false when the car is no longer on it. The next reading begins there: where another road runs into this one the nearest to the car may be that one.</summary>
@@ -92,17 +97,54 @@ namespace Rally.Core
             return false;
         }
 
-        /// <summary>The car's distance from the road's middle (m, + right) as the road ahead has room for it, two seconds on: where it narrows the car moves in before the step.</summary>
+        /// <summary>The car's distance from the road's middle (m, + right) as it should be: right of the middle where there is traffic both ways, and as the road has room for it two seconds on: where it narrows the car moves in before the step.</summary>
         float InLane(in LearnerCar c, out float has)
         {
             has = math.dot(c.Pos - Line[0], Side(0)); float room = float.PositiveInfinity;
             for (int i = 0, n = math.min(Count, 2 + (int)(2f * math.length(c.Vel) / Step)); i < n; i++) room = math.min(room, Half[i]);
             room = math.max(0f, room - c.HalfTrack - 1f);
-            return math.clamp(has, -room, room);
+            if (TwoWay && Meets) room = math.max(room, math.min(c.HalfTrack + 0.3f, room + 0.6f));   // on a narrow road half over the shoulder, past each other
+            return math.clamp(has, TwoWay && (OwnLane || Meets) ? math.min(room, math.max(c.HalfTrack + 0.3f, 0.35f * Half[0])) : -room, room);
         }
 
-        /// <summary>The road ahead has no room for the car where it drives now.</summary>
-        public bool Narrows(in LearnerCar c) => Count > 1 && math.abs(InLane(c, out float has) - has) > 0.3f;
+        /// <summary>
+        /// Another vehicle (its middle, velocity and half its size): the most speed (m/s) now to stay behind it when it is in the car's way along the road, or to be slow where two cannot pass; infinite otherwise. Sets
+        /// <see cref="Meets"/> for one that comes towards the car. <paramref name="front"/>: from the car's origin to its nose; <paramref name="wide"/>: half its width (m); <paramref name="steered"/>: the driver steers, and it stays where he has it.
+        /// </summary>
+        public float Behind(in LearnerCar c, float2 at, float2 vel, float halfLength, float halfWidth, float front, float wide, float plan, bool steered)
+        {
+            for (int i = 0; i + 1 < Count; i++)
+            {
+                float2 ab = Line[i + 1] - Line[i]; float len = math.length(ab); if (len < 0.1f) continue;
+                var dir = ab / len; float s = math.dot(at - Line[i], dir);
+                if (s < 0f && i > 0 || s > len) continue;
+                float aside = math.dot(at - Line[i], new float2(dir.y, -dir.x)), ahead = i * Step + s, speed = math.dot(vel, dir), mine = math.length(c.Vel);
+                if (math.abs(aside) > Half[i] + 1.5f || ahead < front) return float.PositiveInfinity;   // on another road, or beside the car
+                float need = wide + halfWidth + 0.3f;
+                bool comes = speed < -1f;
+                if (comes && TwoWay && ahead < 8f * (mine - speed)) Meets = true;
+                // Where it will be when they meet: where the driver has it, or in its lane if there is time to get there. Behind somebody neither may be in the way.
+                float lane = InLane(c, out float has); bool there = !steered && ahead / math.max(mine - speed, 1f) > math.abs(lane - has) / AsideSpeed;
+                bool clear = math.abs(aside - has) > need, lanes = math.abs(aside - lane) > need;
+                if (steered ? clear : comes ? there ? lanes : clear : clear && lanes) return float.PositiveInfinity;
+                float gap = ahead - front - halfLength;
+                if (comes) return From(PassSpeed, math.max(0f, gap * mine / math.max(mine - speed, 1f) - 8f), plan);   // no room for two: slow where they meet
+                speed = math.max(speed, 0f);
+                return From(speed, math.max(0f, gap - 4f - 0.6f * speed), plan);
+            }
+            return float.PositiveInfinity;
+        }
+
+        /// <summary>The braking (m/s²) down to <paramref name="cap"/>, a speed <see cref="Behind"/> gave: firmer than for a bend when a car was suddenly there; <paramref name="most"/>: what the tyres give.</summary>
+        public static float Pull(float speed, float cap, float most) => math.clamp(Brake + 1.5f * (speed - cap), Brake, math.max(Brake, most));
+
+        /// <summary>How fast (m/s) the car gets back into its lane, about.</summary>
+        const float AsideSpeed = 1.5f;
+        /// <summary>The speed (m/s) past somebody there is hardly room for.</summary>
+        const float PassSpeed = 4f;
+
+        /// <summary>The car, nobody steering, is not where it belongs: the road ahead gets narrow there, or it is left of the middle of a two-way road.</summary>
+        public bool Astray(in LearnerCar c) => Count > 1 && math.abs(InLane(c, out float has) - has) > 0.4f;
 
         float2 Side(int i) => new float2(math.cos(Heading[i]), -math.sin(Heading[i]));
         static float Wrap(float a) => a - 2f * math.PI * math.floor((a + math.PI) / (2f * math.PI));
