@@ -223,6 +223,32 @@ namespace Rally.Tests.World
             finally { Object.DestroyImmediate(mesh); }
         }
 
+        // ---- Two roads drawn over each other -------------------------------------------------------------------
+
+        /// <summary>Two streets side by side on a slope lie on each other 25 cm apart: what the mesh hands the car's ground (IRoadOverlaps) is the topmost drawn surface there,
+        /// not the nearest road's (the car stood inside the asphalt, Oslo 2026-12-27).</summary>
+        [Test]
+        public void WhereTwoRoadsLieOnEachOther_TheTopmostDrawnIsHandedOver()
+        {
+            float Slope(Utm33 p) => 100f + (float)(p.N - 500) * 0.05f;
+            var graph = new RoadGraph(); var lines = graph.SetTile(Key, Data(Way(1, "residential", 8, 300, 500, 700, 500), Way(2, "residential", 8, 300, 505, 700, 505)), Slope);
+            var mesh = RibbonMesh.Build(lines, Key.Origin);
+            try
+            {
+                graph.SetJunctionSurfaces(Key, RibbonMesh.LastJunctionSurfaces);
+                Assert.IsFalse(graph.JunctionSurfaceAt(new Utm33(500, 501), out _, out _), "it is no junction");
+                int two = 0;
+                for (double e = 320; e < 680; e += 7.3) for (double n = 501.3; n < 503.8; n += 0.4)
+                {
+                    var hits = At(mesh, Key.Origin, new double2(e, n)); float top = float.MinValue; foreach (var h in hits) top = math.max(top, h.Y);
+                    if (hits.Count < 2) continue;
+                    two++; Assert.IsTrue(graph.OverlapTop(new Utm33(e, n), out float y), $"({e}, {n})"); Assert.AreEqual(top, y, 0.01f, $"({e}, {n})");
+                }
+                Assert.Greater(two, 100, "they do lie on each other");
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
         // ---- Centre dashes across a join -----------------------------------------------------------------------
 
         [TestCase(false)]
