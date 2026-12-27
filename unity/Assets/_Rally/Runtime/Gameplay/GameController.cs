@@ -2104,7 +2104,7 @@ namespace Rally.Gameplay
                     + (!s.OnRoad && charged ? FormattableString.Invariant($" +{GameFlow.OffroadSecondsPerKm:0} s/km") : "");
                 // Why the car is held back (rough ground, engine damage, overheating, gravel, water, the road ahead still loading): on the HUD, and
                 // a log line whenever the kind of limit changes ("sometimes the car goes very slowly", 2026-12-02).
-                string why = gpsOn ? "" : GovernorReason() ?? CarSim.SlowReason(s, car.Spec);   // the road ahead loading: a passing fault (GameController.Streaming.cs)
+                string why = gpsOn ? "" : GovernorReason() ?? (learner && car.Guide.Out ? LearnerGuide.OutReason : CarSim.SlowReason(s, car.Spec));   // the road ahead loading: a passing fault (GameController.Streaming.cs)
                 hud.SlowReason = why;
                 hud.Road = RoadHint();
                 TrackBraking(s, car.LastInput);
