@@ -106,6 +106,25 @@ namespace Rally.Tests.World
             for (int l = 1; l < 3; l++) Assert.LessOrEqual(Reach(p.Lods[l]), near * 1.25f, $"{p.Name} LOD{l}");   // was 1.65, 1.55 and 1.49 at LOD 2
         }
 
+        /// <summary>… nor does it turn lighter (the spruce's third level had a shade of 0.58 against the near tree's 0.47).</summary>
+        [Test]
+        public void TheLevelsAreOfOneShade()
+        {
+            foreach (var p in Set().Prototypes)
+                if (p?.Lods != null) for (int l = 1; l < p.Lods.Length; l++) Assert.AreEqual(Shade(p.Lods[0]), Shade(p.Lods[l]), 0.02f, $"{p.Name} LOD{l}");
+        }
+
+        static float Shade(Mesh m)
+        {
+            var v = m.vertices; var c = m.colors; var t = m.triangles; float all = 0, sum = 0;
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                if (c[t[i]].b <= 0.5f) continue;
+                float area = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]).magnitude; all += area; sum += area * (c[t[i]].r + c[t[i + 1]].r + c[t[i + 2]].r) / 3f;
+            }
+            return sum / all;
+        }
+
         static float Reach(Mesh m)
         {
             var r = new System.Collections.Generic.List<float>(); var v = m.vertices; var c = m.colors;

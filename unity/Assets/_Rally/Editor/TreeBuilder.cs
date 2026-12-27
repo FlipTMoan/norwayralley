@@ -100,7 +100,7 @@ namespace Rally.Editor
         {
             var lods = new Mesh[TreeBuckets.Meshes(i)];
             var info = new List<string>();
-            Mesh bakeMesh = null;
+            Mesh bakeMesh = null; float shade = 1f;
             // The old broadleaved trees' lower levels were up to 46 % wider than the near tree and its far picture: a tree swelled on the way out and shrank again (2026-12-27). The pines' stay: thin crowns, they would lose cover.
             bool fit = i == VegetationSetSO.Birch || i == VegetationSetSO.MountainBirch || i == VegetationSetSO.Broadleaf;
             Vector2 crown = default; Texture2D leaves = null;
@@ -110,6 +110,7 @@ namespace Rally.Editor
                 var mb = sp.Build(l);
                 if (fit) { if (l == 0) crown = mb.Visible(leaves); else mb.Fit(crown, mb.Visible(leaves), sp.Height); }
                 mb.CrownAo(0.4f);
+                if (l == 0) shade = mb.LeafShade(1f); else mb.LeafShade(shade / mb.LeafShade(1f));   // as dark as the near tree (the spruce's third level was much lighter: a jump at 85 m, 2026-12-27)
                 if (l == 0) bakeMesh = mb.ToMesh(sp.File + "_bake");   // a fresh mesh for the bake: the saved asset is updated by
                                                                         // CopySerialized, which the GPU copy did not pick up (2026-12-10)
                 lods[l] = SaveMesh($"{dir}/{sp.File}_lod{l}.asset", mb.ToMesh(sp.File + "_lod" + l));
@@ -931,6 +932,20 @@ namespace Rally.Editor
                     float low = Mathf.Lerp(0.9f, 1f, (v[i].y - y0) / (y1 - y0));
                     var c = col[i]; c.r *= Mathf.Lerp(1 - strength, 1, Mathf.Sqrt(depth)) * low; col[i] = c;
                 }
+            }
+
+            /// <summary>The leaves' built-in shade (colour r) times <paramref name="by"/>; returns its mean by area.</summary>
+            public float LeafShade(float by)
+            {
+                if (by != 1f) for (int i = 0; i < col.Count; i++) if (col[i].b > 0.5f) { var c = col[i]; c.r = Mathf.Clamp01(c.r * by); col[i] = c; }
+                float all = 0, sum = 0;
+                for (int t = 0; t < tri.Count; t += 3)
+                {
+                    int a = tri[t], b = tri[t + 1], c = tri[t + 2];
+                    if (col[a].b <= 0.5f) continue;
+                    float area = Vector3.Cross(v[b] - v[a], v[c] - v[a]).magnitude; all += area; sum += area * (col[a].r + col[b].r + col[c].r) / 3f;
+                }
+                return all > 0 ? sum / all : 1f;
             }
 
             /// <summary>What one sees of the crown: the radius (95 %) and the top (99.5 %) of the leaf cards' points that pass the alpha test, by area.</summary>
