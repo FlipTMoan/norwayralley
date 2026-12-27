@@ -20,7 +20,10 @@
 // Facade use (World/FacadeUse.cs, plan_20261219_buildings R1, walls only): + 1048576 × use: 1 a shopfront (the ground storey a
 //      glazed shop window in bays with a dark fascia over it, lit after dark), 2 an office (ribbon windows: the bays of UV2.y touch,
 //      single lights, no head boards or sills), 3 balconies (every other column of windows on the upper storeys, stacked: a concrete
-//      slab edge and a railing in front of the window).
+//      slab edge and a railing in front of the window), 4 old masonry (World/Buildings.Landmark.Masonry.cs): rough stones of UV2.x
+//      metres in mortar of the trim colour; UV2.x under 0.05: worn plaster, brick of the trim colour where it has come off;
+//      UV2.w = −spacing (under −1.5): one row of windows on a plain wall, UV1.z high and UV1.w wide (below 0: round arches), v from
+//      their sills, a surround in the trim colour.
 // Detail fades into the flat colours with distance, so nothing shimmers far away.
 Shader "Rally/House"
 {
@@ -84,6 +87,9 @@ Shader "Rally/House"
             float3 Rgb24(float c) { c = round(c); float r = floor(c / 65536); float g = floor((c - r * 65536) / 256); float b = c - r * 65536 - g * 256; return SRGBToLinear(float3(r, g, b) / 255); }
             // 1 inside |x| < w, anti-aliased over a pixel.
             float Band(float x, float w) { float fw = max(fwidth(x), 1e-4); return saturate((w - abs(x)) / fw + 0.5); }
+            // The same without a derivative: px metres a pixel (for code inside a [branch]).
+            float PxBand(float x, float w, float px) { return saturate((w - abs(x)) / px + 0.5); }
+            float PxBox(float2 p, float2 h, float px) { return PxBand(p.x, h.x, px) * PxBand(p.y, h.y, px); }
             // 1 inside the box |p| < h, anti-aliased.
             float Box(float2 p, float2 h) { return Band(p.x, h.x) * Band(p.y, h.y); }
 
@@ -278,7 +284,7 @@ Shader "Rally/House"
             {
                 float code = round(i.p1.x);
                 float mode = fmod(code, 4), clad = fmod(floor(code / 4), 8), wstyle = fmod(floor(code / 32), 4), cover = fmod(floor(code / 128), 8), darkFrame = fmod(floor(code / 1024), 2), xmas = fmod(floor(code / 2048), 8);
-                float wear = fmod(floor(code / 16384), 4) / 3, paneV = fmod(floor(code / 65536), 4), use = fmod(floor(code / 1048576), 4);
+                float wear = fmod(floor(code / 16384), 4) / 3, paneV = fmod(floor(code / 65536), 4), use = fmod(floor(code / 1048576), 8);
                 float3 baseC = SRGBToLinear(i.color.rgb), trimC = Rgb24(i.p1.y);
                 float2 uv = i.uv;
                 float dist = distance(i.positionWS, _WorldSpaceCameraPos);
@@ -361,7 +367,7 @@ Shader "Rally/House"
                     // proportion (Facades.Scale). On a gable end the first row above the walls is one window centred under the apex.
                     float win = 0, frameM = 0, bars = 0; float3 glass = 0;
                     float streak = 0, balcM = 0, balcRail = 0;
-                    bool shop = use > 0.5 && use < 1.5, office = use > 1.5 && use < 2.5, balconies = use > 2.5;
+                    bool shop = use > 0.5 && use < 1.5, office = use > 1.5 && use < 2.5, balconies = use > 2.5 && use < 3.5;
                     if (spacing > 0.5 && len > 1.8)
                     {
                         float3 pl = Panes(wstyle, paneV);
@@ -575,6 +581,48 @@ Shader "Rally/House"
                     float niche = step(abs(nx), 0.5) * step(0.2, ny) * step(ny, arch) * inRow;
                     albedo = lerp(albedo, baseC * 0.3, niche * lerp(0.6, 1, near));
                     h *= 1 - niche;
+                }
+
+                [branch] if (use > 3.5)
+                {
+                    // A true branch, so ordinary houses do not pay for it: nothing in here takes a derivative (PxBand), or the compiler would run it for every pixel.
+                    // Old masonry: large soft patches that carry across the harbour, and near the car the stones or the bricks.
+                    float bay = -i.p2.w, size = i.p2.x, patches = 0.6 * VNoise(uv * 0.23 + 5.3) + 0.4 * VNoise(uv * 0.9);
+                    if (bay > 1.5)
+                    {
+                        float2 ws = float2(abs(i.p1.w), i.p1.z) * 0.5, p = float2((frac(uv.x / bay) - 0.5) * bay, uv.y - ws.y), q = p;
+                        if (i.p1.w < 0) q.y += p.y > ws.y - ws.x ? ws.x - sqrt(max(ws.x * ws.x - min(p.x * p.x, ws.x * ws.x), 0)) : 0;   // the arch: the top bent down
+                        float inner = PxBox(q, ws, px), bars2 = saturate(PxBand(p.x, 0.04, px) + PxBand(frac(uv.y / 0.95) - 0.5, 0.035, px)) * inner;
+                        float3 r = reflect(-v, n);
+                        albedo = lerp(baseC * (0.94 + 0.08 * VNoise(uv * 1.7)), trimC, PxBox(q, ws + 0.25, px) - inner);
+                        albedo = lerp(albedo, lerp(float3(0.035, 0.04, 0.045), SampleSH(r) * 0.9, 0.25 + 0.6 * pow(1 - saturate(dot(v, n)), 3)), inner);
+                        albedo = lerp(albedo, trimC * 0.8, bars2);
+                        lamp = float3(1.0, 0.72, 0.42) * step(Hash12(float2(floor(uv.x / bay) * 1.71 + 3, round(i.p1.z * 8) + round(i.p2.z))), _WindowLights) * (inner - bars2);
+                        h = 0;
+                    }
+                    else if (size > 0.05)
+                    {
+                        float2 g = uv / size * float2(0.75, 1.25), c0 = floor(g); float d1 = 9, d2 = 9; float2 id = 0;
+                        [unroll] for (int y = -1; y <= 1; y++) [unroll] for (int x = -1; x <= 1; x++)
+                        {
+                            float2 c = c0 + float2(x, y); float2 q = c + float2(0.12, 0.25) + float2(0.76, 0.5) * float2(Hash12(c), Hash12(c + 17.7)) - g; float d = dot(q, q);
+                            if (d < d1) { d2 = d1; d1 = d; id = c; } else d2 = min(d2, d);
+                        }
+                        float k = Fade(px, size * 0.7), joint = (1 - smoothstep(0.06, 0.2, sqrt(d2) - sqrt(d1))) * k, tone = Hash12(id + 3.1);
+                        float3 stone = baseC * lerp(1, lerp(float3(0.62, 0.59, 0.57), float3(1.32, 1.25, 1.12), tone), k);
+                        float speck = 1 + 0.35 * (VNoise(uv * float2(1.3, 2.1)) - 0.5) * (1 - k) * Fade(px, 1.2);   // from further off the courses as a grain
+                        albedo = lerp(stone * speck * (0.8 + 0.4 * patches), trimC * (0.75 + 0.35 * patches), joint * 0.8);
+                        h = (1 - joint) * 0.04 * k;
+                    }
+                    else
+                    {
+                        float bare = smoothstep(0.6, 0.78, patches), row = floor(uv.y / 0.075), k = Fade(px, 0.075);
+                        float2 bf = float2(frac(uv.x / 0.25 + 0.5 * fmod(row, 2)), frac(uv.y / 0.075)) - 0.5;
+                        float brick = PxBand(bf.x, 0.46, px / 0.25) * PxBand(bf.y, 0.4, px / 0.075), b = lerp(1, lerp(1.6, 0.85 + 0.25 * Hash12(float2(floor(uv.x / 0.25 + 0.5 * fmod(row, 2)), row)), brick), k);
+                        albedo = lerp(baseC * (0.86 + 0.24 * VNoise(uv * 0.5 + 9.1)), trimC * lerp(1, b, near), bare * 0.55);
+                        h = brick * 0.006 * k * bare;
+                    }
+                    gloss = 0;
                 }
 
                 n = BumpFromHeight(n, i.positionWS, h * near);

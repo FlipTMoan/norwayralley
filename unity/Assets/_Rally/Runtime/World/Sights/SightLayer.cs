@@ -277,6 +277,7 @@ namespace Rally.World
                 var s = sights[i];
                 var p = s.Points[0];
                 if (!bounds.Contains(p)) continue;
+                if (Landmarks.For('w', s.Id) != null) { st.HouseSkips++; continue; }   // drawn as itself (Munks tårn stood with a mast through its roof, 2026-12-27)
                 float h = SightRules.HeightOf(s);
                 bool lit = SightRules.AviationLight(s.Kind, h);
                 if (!SightRules.ClearOfHouses(houses, p, SightRules.HouseNearM, h * SightRules.HouseDrawsShare))

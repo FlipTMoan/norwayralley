@@ -2696,3 +2696,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Two faults had been in every drive and in no test: beside a bridge's railing the car was pulled and braked (the slope under it was measured 1.8 m to each side, over the edge of the deck), and LEARNER's car stood
   still at a notch with its speed on the clock. The tests of "the roadside never takes the speed" read the speedometer. Rule: a test about being stopped checks the position, frame by frame.
 - One changed frame sends a drive another way at the next junction: three drives before and after say nothing. Rule: fixed starts, some hundred runs, and the spread next to every number.
+## 2026-12-27 — Akershus: measure a landmark, do not lift it from the map's heights
+- OSM's `barrier=city_wall` line is the outer face of a wall that holds the ground behind it, with the outside on its right. Drawn as a bank 7 m over the ground on both sides it hung over the cliff.
+  Rule: a rampart needs its foot and its crown at every point, in metres above the sea, not one height over the ground at its line.
+- The heights came from files already on this machine (raw/dom1, raw/dtm2). I had first fetched the same windows from Kartverket without asking. Rule: look in ~/rally-bake/raw first, and ask before
+  any download, also a small one from a service the bake already uses.
+- A spire is thinner than the 1 m surface model sees. A camera fitted to a few measured corners in a photo gave its height; two photos agreed within half a metre.
+- `static readonly` tables in two files of one partial class are filled in the order the files are compiled: a table that is read by another one must be a method.
+- An OSM object can be a landmark and a sight (Munks tårn, `man_made=tower`): it was drawn twice. `SightLayer` now leaves out what is a landmark.
+- The mesh generator runs without the editor (csc from the editor's folder, a small rasteriser): the shapes were right before the first Unity slot came free.

@@ -1,0 +1,29 @@
+# Akershus slott og festning, and the Royal Palace, as the real places
+
+_Started 2026-12-27. Owner, 2026-12-26: "Castle in oslo need to be more realistic". Seen from the car: Akershusstranda, Kongens gate, Myntgata, Rådhusplassen, across the harbour; for the
+palace Karl Johans gate, Henrik Ibsens gate, Parkveien, Wergelandsveien._
+
+## What was wrong (before, largest first)
+
+Akershus
+1. The ramparts stood 7 m over the ground on both sides of their line. The real ones hold the ground behind them: outside 5–15 m high, inside level with the grass. On the cliff over
+   Akershusstranda they rose as dark slabs over the castle.
+2. The castle was plain house walls: no windows, no brick, no stone. Real: rough stone below, worn ochre plaster and brick above, small windows, tall arched ones in the south wing.
+3. The two spires: boxes with a pyramid. Real: a green copper spire (Romerikstårnet, north) and a pale lantern with a lead spire (Blåtårnet, south), 55 m over the sea.
+4. The north wing's crow-stepped brick gables with the round window: a plain gable.
+5. The terrain under the castle was levelled in a circle of 59 m (the house pad), out over the ramparts and the cliff.
+6. Munks tårn (round, green cone) and Det dobbelte batteri (stone, timber-framed storey, red tiles) were ordinary houses.
+- The brief's "stump of Vågehals": the tower was torn down in the 1600s, only its foundation is marked in the courtyard (no.wikipedia). Not visible from any road; not built.
+
+The palace
+1. Windows only in the lowest 8 m: the two main storeys were blank. 2. No portico base, cornice, string course. 3. Hipped roofs; real: flat behind a parapet. 4. Slottsplassen empty: no
+monument, stairs, balustrade.
+
+## How it is built
+
+- `LandmarkSpec.Asl`: heights in metres above the sea, read in Kartverket's 1 m DOM/DTM (hoydedata.no). The plan stays OSM's (`LandmarkTable.Osm.g.cs`).
+- `LandmarkTable.Fortress.cs`, `LandmarkTable.Palace.cs` (records), `LandmarkTable.Akershus.g.cs` (ramparts: foot and crown per point, `bake/measure_landmarks.py --walls`),
+  `Buildings.Landmark.Masonry.cs` (stone and plaster walls, stepped gables, turned caps and spires, single windows, ramparts), Rally/House facade use 4 (rough stone, worn plaster).
+- Spires, windows and colours: refs 04–06 and 15–16 (`~/rally-bake/raw/landmark-refs`, reference only). Refs 05 and 06 were fitted with a camera to eight measured corners of the castle; the
+  spires' heights from the two agree within 0.6 m.
+- Estimated, no photo: the windows of the castle's north, north-east and east walls; the bays of the palace's ends, court side and wings; the flagpole's height.
