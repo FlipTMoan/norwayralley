@@ -303,7 +303,7 @@ namespace Rally.Roads
             // F1 (owner 2026-12-14, "NVDB wins"): where NVDB 67 has the tube, its surveyed road height is the floor; between and beyond
             // the matched samples the model is shifted by the interpolated difference (portals held), so the floor joins it smoothly.
             if (NetworkTubes && (RegisterFloors || nvdb != null && nvdb.Runs.Count > 0)) ApplyNvdb(nvdb, wayParts, pos, isPortal, portalY, ground, h, adj, RegisterFloors ? PortalEase : 0);
-            bool[] deep = NetworkTubes && SeaFloors && !RegisterFloors ? DeepFloors(wayParts, isPortal, h, adj) : null;
+            double[] shallow = NetworkTubes && SeaFloors && !RegisterFloors ? (double[])h.Clone() : null; bool[] deep = shallow != null ? DeepFloors(wayParts, isPortal, h, adj) : null;
             // Under a road crossing over the tube (over: per tube way, Bridges.UnderPasses of the roads crossing it): the crown at least
             // UnderpassRoof under that road's ground over the road's width, reached at SubseaGrade from there; portals too (the ground at
             // an underpass's portals is the embankment it passes through, so they move down and the approaches follow in the fit).
@@ -342,7 +342,9 @@ namespace Rally.Roads
             for (int sweep = 0; sweep < CurveSweeps; sweep++) { VerticalCurves(adj, isPortal, h, spare); (h, spare) = (spare, h); if (pause()) yield return null; }
             Tell("apart");
             if (NetworkTubes && LevelSplits) for (var steps = ShareFloors(wayParts, pos, adj, isPortal, h, pause); steps.MoveNext();) yield return null;
-            if (deep != null) for (int sweep = 0; sweep < 10; sweep++) { EvenGrade(adj, h, deep); if (sweep < 9) { VerticalCurves(adj, isPortal, h, spare); for (int i = 0; i < total; i++) if (deep[i]) h[i] = spare[i]; } }   // a split's common floor ended in a step of 2 m at the next joint (Finnfast)
+            // Under the sea once more: a split's common floor ended in a step of 2 m at the next joint, and the branches of a junction down there reach different depths from their mouths (Finnfast, 59.11583, 5.79471).
+            if (deep != null)
+                for (int sweep = 0; sweep < CurveSweeps; sweep++) { if (sweep % 10 == 0) { EvenGrade(adj, h, deep); if (pause()) yield return null; } VerticalCurves(adj, isPortal, h, spare); for (int i = 0; i < total; i++) if (deep[i]) h[i] = math.min(spare[i], math.max(h[i], shallow[i])); }
             Tell("share");
             // Distance along the tubes to the nearest portal (Dijkstra from every portal).
             var zero = new double[total];
@@ -399,11 +401,14 @@ namespace Rally.Roads
                 low = new double[total]; high = new double[total]; for (int i = 0; i < total; i++) { low[i] = held[i] ? -h[i] : double.PositiveInfinity; high[i] = held[i] ? h[i] : double.PositiveInfinity; }
                 low = Spread(adj, low, SeaGrade); high = Spread(adj, high, SeaGrade); bool more = false; for (int i = 0; i < total; i++) if (!held[i] && !double.IsInfinity(high[i]) && -low[i] > high[i]) held[i] = more = true; if (!more) break;
             }
+            // The grade grows from PortalStart where the floor begins to leave today's to its full over PortalRun metres: no kink there.
+            var past = new double[total]; for (int i = 0; i < total; i++) past[i] = held[i] ? 0 : double.PositiveInfinity; past = Spread(adj, past, 1);
+            for (int i = 0; i < total; i++) if (!held[i] && !double.IsInfinity(high[i])) { double d = math.min(past[i], PortalRun), less = (SeaGrade - PortalStart) * (d - d * d / (2 * PortalRun)); low[i] -= less; high[i] -= less; }
             // A gap in the register takes the difference of the nearest place it has.
             for (int i = 0; i < total; i++) { src[i] = held[i] || !double.IsNaN(z[i]) ? 0 : double.PositiveInfinity; val[i] = held[i] || double.IsNaN(z[i]) ? 0 : z[i] - h[i]; }
             var by = Nearest(adj, src, val); var to2 = (double[])h.Clone();
             for (int i = 0; i < total; i++) if (sea[i] && !held[i]) to2[i] = double.IsInfinity(high[i]) ? h[i] + by[i] : math.clamp(h[i] + by[i], -low[i], math.max(-low[i], high[i]));
-            for (int i = 0; i < total; i++) { h[i] = to2[i]; sea[i] &= !held[i]; }
+            for (int i = 0; i < total; i++) { h[i] = math.min(h[i], to2[i]); sea[i] &= !held[i]; }   // (never higher than before: there the land over it was asked)
             EvenGrade(adj, h, sea); return sea;
         }
 
