@@ -72,9 +72,17 @@ namespace Rally.Roads
                     EndsRecord.Add((st.Line.Id, stations[i].P, new double2(stations[i].N.y, -stations[i].N.x) * (after ? -1 : 1), st.Line.Lanes.Half, blind));
                 if (!CloseEnds) continue;
                 if (blind) { RoundEnd(st, stations[i], after, at[i], origin, verts, ref nv, idx); LastRoundEnds++; }
-                else if (!JunctionEnd(st, stations[i].S)) { FlatEnd(st, after, at[i], OnDeck(st, stations[i].S) ? SkirtDrop : EndDrop, verts, ref nv, idx); LastFlatEnds++; }
+                else if (!JunctionEnd(st, stations[i].S) && !InTubeAt(st, stations[i].S)) { FlatEnd(st, after, at[i], OnDeck(st, stations[i].S) ? SkirtDrop : EndDrop, verts, ref nv, idx); LastFlatEnds++; }
                 LastEndVerts += nv - v0;
             }
+        }
+
+        /// <summary>In a tunnel the floor goes on from wall to wall: nothing to look under.</summary>
+        static bool InTubeAt(Strip st, float s)
+        {
+            var smp = st.Smp; int k = 0;
+            while (k + 2 < smp.Count && smp[k + 1].S < s) k++;
+            return smp[k].Tunnel && smp[k + 1].Tunnel;
         }
 
         /// <summary>On a bridge the face stays inside the slab.</summary>
@@ -109,7 +117,7 @@ namespace Rally.Roads
         /// <summary>The style an end is drawn with: the run's surface, no lines; a polygon's UVs (UV0.x = metres inside the kerb).</summary>
         static float2 EndUv1(Strip st) => new float2(st.Line.Lanes.Half + 16 * (st.Line.Style | RoadMarkings.UnmarkedBit), -1);
 
-        /// <summary>A face down from the row's shoulder edges and carriageway (rows 1 to 4), a little outwards, and a triangle to the foot of either side's sloping skirt (rows 0 and 5).</summary>
+        /// <summary>A face straight down from the row's shoulder edges and carriageway (rows 1 to 4; seen from above it is a line, so nothing lies double at a joint), and a triangle to the foot of either side's sloping skirt (rows 0 and 5).</summary>
         static void FlatEnd(Strip st, bool start, int row, float drop, Vertex[] verts, ref int nv, IndexBuffer idx)
         {
             var uv1 = EndUv1(st);
@@ -123,7 +131,7 @@ namespace Rally.Roads
                 {
                     ref var vx = ref verts[nv++];
                     vx = verts[row + k];
-                    if (low == 1) vx.Pos += outward * 0.05f - new float3(0, drop, 0);
+                    if (low == 1) vx.Pos.y -= drop;
                     vx.UV = new float2(skirt, vx.UV.y); vx.UV1 = uv1; vx.UV2 = float2.zero; vx.UV3 = new float2(vx.UV3.x, 0);
                 }
             for (int k = 0; k < 3; k++) Face(verts, idx, b + 2 * k, b + 2 * k + 2, b + 2 * k + 3, b + 2 * k + 1, outward);
