@@ -31,6 +31,8 @@ Not published yet.
 - Owner: "In tunnels: add signs for emergency exit, fire hydrant etc that belong in tunnels", "Other signs in tunnels sos, telephone, speed limits, no passing should all be included in tunnels". The road register
   has 69,000 signs in tunnels and the game had put them there all along, 0.4 m behind the wall, where nobody could see them. They hang on the wall now, on both sides of it where two tunnels share one: across
   the road over the cars' roofs (2 m), smaller where there is no room beside the lane; the way to the exits flat on the wall at 1.1 m, left and right side by side with the distance.
+- **Readable whichever way they face**: a sign on a tunnel's wall is lit evenly, as bright as the tunnel's lamps make a white wall, by day and by night; before, one turned away from the sun outside was a dark square
+  (Tåsentunnelen). Signs in the open are as they were.
 - **New faces**: breakdown bay (SOS), emergency station (phone and extinguisher on one plate), radio, telephone, no overtaking for lorries, tunnel markers (black and white bars), kilometres to the two mouths.
   The figure on an exit sign runs towards the wall it hangs on.
 - **Speed limits** in tunnels say what the game holds there, the number in your display: 226 registered signs name another one (variable limits, old ones) and get it, or go where the right one hangs near by.
