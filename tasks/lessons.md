@@ -2669,6 +2669,20 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   Streets are fitted again in `NetworkFit`, so this is what goes in, not what is drawn; kerbs follow the fitted street. Paths (`RibbonMesh.LineAreasOf`), fences (`SceneryBuilder`), railway beds and streams are drawn from the
   points as they are. Remedies: `RailCurve.Fair` when read, or a finer `Q` for the line layers in the next bake (1e-6 is 11 cm; costs bytes, the site is near its 1 GB).
 
+## 2026-12-27 — a better total can hide a road that is closed
+- Step C of the road laws took 459 low places away under bridges and left 13 places, the motorway at 59.75236, 10.78451 and the E39 at Kvinesdal among them, with less than the 3 m they had. The total (70 -> 50 places under 3 m) looked
+  like a pure gain. Rule: next to every count goes the list of places that were fine before and are not now, and what holds a release is that list, not the total.
+- **To remove:** `DeckShadows.AsBefore` (15 bridges on the rules of before) is a stopgap. It goes out when the change that lowers the road under a bridge is merged; then `RoomUnderBridgesTests` must still pass.
+- Two explanations of mine for Vesterveien were wrong before the third was tested: with a small fixture every switch takes seconds. Rule: cut the place out and try the switches before explaining.
+
+## 2026-12-27 — phone memory: I estimated what the source data held, and was wrong by a factor of five
+- From a list of live objects by type I put "networks, regions and source data" at 40-60 MB to be had by letting them go. A harness that runs the game's own road code on Oslo's real cells outside Unity
+  and adds up each store (`Mem32` in the scratch folder of branch stored-scenes) says otherwise: the regions hold 1.4-3 MB beyond what the tiles hold anyway, and one tile is built from nine networks, so holding none
+  of the built tiles' saves only 22 -> 16. What held more was scratch and copies: road runs kept for a survey, work lists, one sign design per plate.
+- Rule: a list by type says how much, not who. Add up by owner on real data before promising a number.
+- Rule: "keep fewer" gets a count of what is then made twice, on simulated drives (straight, winding, town blocks, to and fro over a border), before the number is chosen. 16 ground tiles looked fine and fetched the same ground
+  twice on a straight road: the networks round one tile read 5 x 5.
+
 ## 2026-12-27 — Akershus: measure a landmark, do not lift it from the map's heights
 - OSM's `barrier=city_wall` line is the outer face of a wall that holds the ground behind it, with the outside on its right. Drawn as a bank 7 m over the ground on both sides it hung over the cliff.
   Rule: a rampart needs its foot and its crown at every point, in metres above the sea, not one height over the ground at its line.

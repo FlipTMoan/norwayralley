@@ -13,12 +13,16 @@ namespace Rally.Gameplay
     /// coarse DTM tiles (8 m), asked for exactly as the world asks for its coarse tiles (same requests, so the cache answers for
     /// the tiles the world has loaded and the other way round), one copy per tile, never stitched or carved, and a point is read
     /// from the tile that holds it. So a region's network does not depend on which world tiles happen to be loaded. Tiles are
-    /// asked for when a network needs them (<see cref="Ready"/>); the least recently used beyond <see cref="Keep"/> are freed.
+    /// asked for when a network needs them (<see cref="Ready"/>); the least recently used beyond <see cref="KeepTiles"/> are freed.
     /// </summary>
     public sealed class RoadGround : IDisposable
     {
         /// <summary>Tiles kept (a region's network reads 5 × 5; two neighbouring regions share 10): ~264 KB each.</summary>
         public const int Keep = 40;
+        /// <summary>Tiles kept: <see cref="Keep"/>; on phones <see cref="NearKeep"/>: the 5 × 5 that the networks round one tile read (2026-12-27). Fewer than that
+        /// and one tile's own networks fetch the same ground twice, on a straight road too.</summary>
+        public int KeepTiles = Keep;
+        public const int NearKeep = 25;
 
         readonly Func<Bounds25833, float, CancellationToken, Task<HeightGrid>> fetch;
         readonly Dictionary<TileKey, Task<HeightGrid>> tiles = new Dictionary<TileKey, Task<HeightGrid>>();
@@ -118,7 +122,7 @@ namespace Rally.Gameplay
         void Trim(List<TileKey> inUse)
         {
             last = null;
-            while (tiles.Count > Keep)
+            while (tiles.Count > KeepTiles)
             {
                 TileKey oldest = default; long at = long.MaxValue; bool found = false;
                 foreach (var kv in tiles)

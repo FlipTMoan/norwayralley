@@ -414,7 +414,7 @@ namespace Rally.World
         IEnumerator PowerSteps(TileKey k, Features f)
         {
             powerRoads.Clear();
-            source.Segments(new Bounds25833(k.Origin.E - PowerRoadMargin, k.Origin.N - PowerRoadMargin, k.Origin.E + k.SizeM + PowerRoadMargin, k.Origin.N + k.SizeM + PowerRoadMargin), k.Origin, powerRoads);
+            if (f.PowerLines != null && f.PowerLines.Count > 0) source.Segments(new Bounds25833(k.Origin.E - PowerRoadMargin, k.Origin.N - PowerRoadMargin, k.Origin.E + k.SizeM + PowerRoadMargin, k.Origin.N + k.SizeM + PowerRoadMargin), k.Origin, powerRoads);
             yield return null;
             // Poles beyond this tile decide its spans too: where such a pole's tile is not in yet, the tile is built again when it is.
             Utm33? unknown = null;

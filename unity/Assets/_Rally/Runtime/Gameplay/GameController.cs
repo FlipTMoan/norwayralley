@@ -619,6 +619,7 @@ namespace Rally.Gameplay
                 if ((now & (OverlayData.Roads | OverlayData.Surfaces)) != 0 && d.Roads != null)
                 {
                     long t0 = FrameProbe.Start();
+                    roads.Focus = car != null ? StreamGovernor.AheadPoint(CarOrStart, car.State.Yaw, car.State.Speed) : startArea;
                     roads.HoldRegions(key);   // none of them trimmed by other tiles' builds before this tile is set
                     // The networks of the regions the tile touches (RoadNetwork): built once per region from the region's whole answer,
                     // fitted on the raw coarse DTM, water for the bridge rule from that DTM's sea (the same whichever tile asks first).
@@ -748,6 +749,8 @@ namespace Rally.Gameplay
                         yield return null;
                         if (!world.Tiles.ContainsKey(key)) yield break;
                     }
+                    // Both landed and both drawn: the lines are read no more (0.4 MB for an Oslo tile; the editor's surveys still read them).
+                    if (!Application.isEditor && d.Surfaces != null && (d.Pending & (OverlayData.Roads | OverlayData.Surfaces)) == 0) { d.Surfaces = TileOverlay.Used; roads.ForgetSurfaces(key); }
                     if (!d.RoadsIn) rates.TileDone();   // one more tile with its roads drawn: the work per tile (StreamRates, GameController.Streaming.cs)
                     d.RoadsIn = true;
                     // Rivers built before these roads are cut under them (implied culverts, Water.CutUnderRoads).

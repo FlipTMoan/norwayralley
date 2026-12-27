@@ -158,6 +158,7 @@ namespace Rally.Editor
             // Fast code, not small: OptimizeSize (one shared body for all generic methods) made the program a tenth smaller and the frames 12-18 % longer
             // (Fetsund 27 Dec 2026: phone size 37.0 -> 43.6 ms, desktop 67.8 -> 75.6).
             PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, Il2CppCodeGeneration.OptimizeSpeed);
+            PlayerSettings.SetDefaultShaderChunkSizeInMB(1); PlayerSettings.SetDefaultShaderChunkCount(4);   // unpacked shader text kept: 4 MB, not all of it (phone memory, 2026-12-27)
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL, ManagedStrippingLevel.Medium);   // library code nothing calls stays out (Assets/_Rally/link.xml keeps the game's own)
             PlayerSettings.runInBackground = true;
             AssetDatabase.SaveAssets();
