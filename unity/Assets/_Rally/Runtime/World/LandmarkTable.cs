@@ -410,7 +410,9 @@ namespace Rally.World
             };
         }
 
-        public static readonly LandmarkSpec[] All =
+        static LandmarkSpec[] all;
+        /// <summary>Made at the first use: the measured tables stand in other files of this class, and which file's fields are set first is not fixed (2026-12-27).</summary>
+        public static LandmarkSpec[] All => all ??= new[]
         {
             Nidarosdomen(), Akershus(), AkershusWalls(), MunksTarn(), DetDobbelteBatteri(), Ishavskatedralen(), Operahuset(), Holmenkollbakken(), Slottet(), Radhuset(),
             Stortinget(), Nordkapphallen(), NordkappGlobe(), LindesnesFyr(), StavangerDomkirke(), Hakonshallen(), Rosenkrantztarnet(),

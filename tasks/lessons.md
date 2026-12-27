@@ -2683,6 +2683,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - What was wrong at Espa (a grey pump roof, a shop without a name) was wrong at every mapped station. Rule: look at the ordinary case of a special place first.
 - "By the nearest road" put the price pylon 0.7 m from the shop's wall, because the nearest road was a loop on the forecourt. Found only because a test on the real outlines looked at every lettered face. Other stations may
   have the same (not surveyed).
+- The first plain drawing of the place's boxes, without textures and outside Unity, showed that the pumps of every station had been lying down since 2026-12-21 (a size written as width, depth, height and read as width, height,
+  depth). Counts and road surveys had passed. Rule: draw the geometry from a driver's eye once, also when only numbers are at hand.
 - `git stash` is one list for ALL worktrees of the repository. A drop could have taken another agent's work. Rule: no stash in a shared repository; commit on your own branch and amend.
 
 ## 2026-12-27 — phone memory: I estimated what the source data held, and was wrong by a factor of five
@@ -2716,3 +2718,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - `static readonly` tables in two files of one partial class are filled in the order the files are compiled: a table that is read by another one must be a method.
 - An OSM object can be a landmark and a sight (Munks tårn, `man_made=tower`): it was drawn twice. `SightLayer` now leaves out what is a landmark.
 - The mesh generator runs without the editor (csc from the editor's folder, a small rasteriser): the shapes were right before the first Unity slot came free.
+
+## 2026-12-27 — The quick compile check does not know the assemblies
+- **Mistake pattern:** `internal` members of Rally.World were read from Rally.Gameplay. The check outside Unity compiles all of Runtime as one assembly and said 0 errors; Unity's test run stopped at once, and
+  the build script went on to a build that could not work.
+- **Rule:** nothing `internal` is used across the folders of two asmdefs; after a new class, look which assembly its callers are in.

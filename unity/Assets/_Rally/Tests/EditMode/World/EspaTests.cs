@@ -81,6 +81,9 @@ namespace Rally.Tests.World
             Assert.AreEqual(0, st.CountOnRoads(w.Roads), "nothing solid on a road or its shoulder");
             Assert.AreEqual(0, st.Closed, "open all night");
             Assert.AreEqual(1, st.Pylons);
+            var pumps = st.Solids.FindAll(s => s.Size.x == ShopRules.PumpSize.x);
+            Assert.AreEqual(4, pumps.Count);
+            foreach (var p in pumps) Assert.Greater(p.Size.y, 1.8f, "a pump stands as tall as a man, it does not lie down (until 2026-12-27 at every station)");
             Assert.AreEqual(1, st.Placed.FindAll(p => EspaBolleland.DistanceToShop(p.p) > 20f).Count, "the price pylon out by the E6");
             Assert.AreEqual("St1", ShopBrands.Of("St1", "St1 Espa").Key);
             foreach (var want in new[] { "espa:edge", "espa:st1", "espa:24t", "espa:fascia", "espa:board", "espa:window", "espa:poster", "espa:sill:ESPA BOLLER", "espa:sill:VELKOMMEN TIL" })

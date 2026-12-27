@@ -1765,6 +1765,7 @@ namespace Rally.Gameplay
             Rig?.Shift(new Vector3((float)delta.x, 0, (float)delta.y));
             actors?.Shift((float2)delta);
             otherDust?.Clear();
+            roadAhead.Clear(); nextBendLook = 0f;   // world positions: read again (GameController.Learner.cs)
             // Ghosts are placed from UTM every frame (WireToWorld), the stage line is UTM, the ribbons sit under world.Root.
         }
 

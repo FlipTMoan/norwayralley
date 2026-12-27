@@ -48,8 +48,8 @@ namespace Rally.World
         Utm33 built; int builtKey; float next;
         public int Drawn { get; private set; }
 
-        public WindParks(Transform parent, SightLayer near, FarTerrain far, Material solid, Material glow, bool phone)
-        { this.parent = parent; this.near = near; this.far = far; this.solid = solid; this.glow = glow; this.phone = phone; }
+        public WindParks(Transform parent, SightLayer near, FarTerrain far, bool phone)
+        { this.parent = parent; this.near = near; this.far = far; solid = near.Solid; glow = near.Glow; this.phone = phone; }
 
         /// <summary>Once a second: which turbines are in sight, and the mesh again when they, or the place they are seen from, changed.</summary>
         public void Update(Utm33 eye)
