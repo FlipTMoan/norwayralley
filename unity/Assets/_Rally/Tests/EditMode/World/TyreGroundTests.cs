@@ -87,5 +87,36 @@ namespace Rally.Tests.World
             }
             finally { TileWorld.TopSurface = true; world.Dispose(); Object.DestroyImmediate(mesh); }
         }
+
+        /// <summary>
+        /// 27 Dec 2026 (Tools/drivescan): a junction's piece up on a bridge was the ground of the road under it too: the car on the main road at 59.92262, 10.80753 (Oslo) was lifted 7.3 m in one frame, onto the bridge.
+        /// Below it the road below answers, up there the piece.
+        /// </summary>
+        [Test]
+        public void AJunctionUpOnABridgeIsNotTheGroundOfTheRoadUnderIt()
+        {
+            var world = Build(out var roads, out var coarse, out var mesh);
+            try
+            {
+                double w0 = E0 - 6, w1 = E0 + 6, s0 = Mid - 10, s1 = Mid + 10; var at = new float2((float)(E0 + 2), (float)Mid); float road = world.HeightAt(at), top = road + 8f;
+                JunctionPatch Piece(float y, bool overlap = false, bool closed = false) => new JunctionPatch
+                {
+                    At = new double2(w0, Mid), Paved = true, Road = overlap, NoCars = closed,
+                    TriP = NearPoints.Of(new double2(w0, Mid), new double2(w0, s0), new double2(w1, s0), new double2(w1, s1), new double2(w0, s1)), TriY = new[] { y, y, y, y }, Tri = Corners.Of(0, 1, 2, 0, 2, 3),
+                };
+                void With(params JunctionPatch[] pieces) { var l = new List<JunctionPatch>(RibbonMesh.LastJunctionSurfaces); l.AddRange(pieces); roads.SetJunctionSurfaces(coarse, l); }
+                With(Piece(top));
+                world.ReferenceY = road; Assert.AreEqual(road, world.HeightAt(at), 0.01f, "on the road under it"); Assert.AreEqual(Surface.Asphalt, world.SurfaceAt(at)); Assert.IsTrue(world.CarMayDrive(at));
+                world.ReferenceY = top; Assert.AreEqual(top, world.HeightAt(at), 0.01f, "up on it");
+                world.ReferenceY = float.NaN; Assert.AreEqual(top, world.HeightAt(at), 0.01f, "for an asker without a level the top, as before");
+                // A junction on the road below too: that one there, not nothing.
+                With(Piece(road + 0.2f), Piece(top, closed: true)); world.ReferenceY = road; Assert.AreEqual(road + 0.2f, world.HeightAt(at), 0.01f, "the lower junction for the car on it"); Assert.IsTrue(world.CarMayDrive(at));
+                // Two roads drawn on each other below (road-sand's overlaps), and a pair on the bridge: each car on the topmost of its own.
+                With(Piece(road + 0.3f, true), Piece(top + 0.3f, true)); world.ReferenceY = road; Assert.AreEqual(road + 0.3f, world.HeightAt(at), 0.01f, "the overlap below counts under a bridge with its own");
+                With(Piece(top), Piece(top + 0.3f, true), Piece(road + 0.3f, true)); world.ReferenceY = top; Assert.AreEqual(top + 0.3f, world.HeightAt(at), 0.01f, "and the bridge's own up there");
+                world.ReferenceY = road; Assert.AreEqual(road + 0.3f, world.HeightAt(at), 0.01f);
+            }
+            finally { world.Dispose(); Object.DestroyImmediate(mesh); }
+        }
     }
 }
