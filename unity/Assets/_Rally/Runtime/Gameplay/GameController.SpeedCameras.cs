@@ -57,7 +57,7 @@ namespace Rally.Gameplay
             long t0 = FrameProbe.Start();
             float kmh = car != null ? math.abs(car.State.SpeedKmh) : 0f;
             speedCameras.Update(overlays.Keys, k => overlays.TryGetValue(k, out var d) && d.RoadsIn, FloatingOrigin.ToUtm(carPos), carPos, kmh,
-                car != null && flow.Phase == Phase.Racing, dt);
+                car != null && flow.Phase == Phase.Racing && !gpsOn, dt);
             if (speedCameraHud != null)
             {
                 speedCameraHud.Update(Time.unscaledDeltaTime);

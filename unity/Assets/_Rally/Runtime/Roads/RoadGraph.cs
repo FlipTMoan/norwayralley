@@ -1623,6 +1623,26 @@ namespace Rally.Roads
             return best;
         }
 
+        /// <summary>
+        /// Every link (its forward copy) that comes within <paramref name="limit"/> m of a point: the GPS matcher's candidates (Rally.Track.GpsMatcher),
+        /// asked once per fix. A link too far off is told from its first point and its length alone.
+        /// </summary>
+        public void LinksNear(double2 p, double limit, List<RoadLink> output)
+        {
+            output.Clear();
+            foreach (var r in linkRefs.Values)
+            {
+                var l = r.fwd;
+                if (math.distance(l.Points[0], p) > l.Length + limit) continue;
+                for (int i = 1; i < l.Points.Count; i++)
+                {
+                    double2 a = l.Points[i - 1], ab = l.Points[i] - a;
+                    double t = math.saturate(math.dot(p - a, ab) / math.max(math.lengthsq(ab), 1e-9));
+                    if (math.distancesq(a + ab * t, p) <= limit * limit) { output.Add(l); break; }
+                }
+            }
+        }
+
         public void RemoveTile(TileKey key)
         {
             complete.Remove(key);

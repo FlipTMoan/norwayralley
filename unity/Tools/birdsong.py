@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """birdsong.py CUTS.tsv SRC OUT [PREVIEW.mp3]: the birds' voices of the game (Assets/_Rally/Runtime/World/Resources/Birdsong/*.bytes), from recordings in SRC.
 CUTS.tsv, tab separated: name (Chaffinch_song), start of the file's name in SRC, start s, length s, rate (22 or 11 kHz), filters ("hp 2000 lp 5000 stop 1600 3800", Hz),
-gap s (a line with the name of the line before is joined to it after this pause), note. Each cut is made mono, filtered, freed of the recording's steady noise, faded in and out,
+gap s (a line with the name of the line before is joined to it after this pause), note. "loop S" among the filters makes a sound that
+is played round and round (a reeling warbler): its S seconds after the end are laid over its beginning and the
+length is moved by up to a twelfth of a second to where the pulses meet, so the seam is not heard. "keep": a steady sound, its own noise is not taken out (it would go with it). Each cut is made mono, filtered, freed of the recording's steady noise, faded in and out,
 levelled, and packed as World/Birds/BirdSong.Decode reads it: a byte with the rate, then blocks of 64 samples (a byte with the step and the predictor, 32 bytes with 4 bits a
 sample). The preview: all sounds in the order of the list, times and notes in PREVIEW.txt. The recordings are untrusted files: only ffmpeg reads them; run with python3 -I."""
 import csv, os, subprocess, sys
@@ -39,16 +41,22 @@ def load(path, start, length, rate):
 def filtered(x, rate, spec):
     w = spec.split(); i = 0
     while i < len(w):
+        if w[i] in ('loop', 'keep'): i += 2 if w[i] == 'loop' else 1; continue
         band = {'hp': 'high', 'lp': 'low', 'stop': 'bandstop'}[w[i]]; n = 2 if band == 'bandstop' else 1; f = [float(v) for v in w[i + 1:i + 1 + n]]; i += 1 + n
         if f[0] < rate * .49: x = S.sosfiltfilt(S.butter(5, f if n == 2 else f[0], band, fs=rate, output='sos'), x)
     return x
 
 def cut(path, start, length, rate, spec):
+    w = spec.split(); over = int(float(w[w.index('loop') + 1]) * rate) if 'loop' in w else 0; want = length; length += over / rate + .1 * (over > 0)
     a = max(0., start - 4); x = filtered(load(path, a, start - a + length + 4, rate), rate, spec); w = 512 if rate > 12000 else 256   # the seconds round it tell the steady noise
     F, T, Z = S.stft(x, rate, nperseg=w, noverlap=w * 3 // 4); M = np.abs(Z); noise = np.percentile(M, 25, axis=1, keepdims=True) * 1.35
+    if 'keep' in spec.split(): noise = noise * 0
     G = np.clip(1 - (2.2 * noise / np.maximum(M, 1e-9)) ** 2, .1, 1); G = S.convolve2d(G, np.ones((3, 5)) / 15, 'same', 'symm')   # 20 dB down between the notes, smooth, so nothing tinkles
     x = S.istft(Z * G, rate, nperseg=w, noverlap=w * 3 // 4)[1]; i = int((start - a) * rate); x = x[i:i + int(length * rate)].copy()
-    n = int(.03 * rate); m = int(min(.25, length / 5) * rate); x[:n] *= np.linspace(0, 1, n); x[-m:] *= np.linspace(1, 0, m) ** 2
+    if over:   # whole blocks (no padding), where the pulses after the end lie best on those of the beginning
+        e = np.abs(S.hilbert(x)); d = lambda n: np.corrcoef(e[:over], e[n:n + over])[0, 1]; m = int(want * rate) // N * N; k = int(.08 * rate) // N * N; n = max(range(m - k, m + k + 1, N), key=d); print(f'loop {n / rate:.3f} s, pulses match {d(n):.2f}')
+        t = np.sin(np.linspace(0, np.pi / 2, over)); x[:over] = x[:over] * t + x[n:n + over] * np.cos(np.linspace(0, np.pi / 2, over)); x = x[:n].copy()
+    else: n = int(.03 * rate); m = int(min(.25, length / 5) * rate); x[:n] *= np.linspace(0, 1, n); x[-m:] *= np.linspace(1, 0, m) ** 2
     e = np.sqrt(S.fftconvolve(x * x, np.ones(int(.05 * rate)) / int(.05 * rate), 'same').clip(0)); loud = np.sqrt(np.mean(e[e > .25 * e.max()] ** 2))   # the level of the voice itself, not of the pauses
     return x * min(.16 / loud, .85 / np.abs(x).max())
 

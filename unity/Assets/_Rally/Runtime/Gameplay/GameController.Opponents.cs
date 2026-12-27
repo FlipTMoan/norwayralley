@@ -161,24 +161,30 @@ namespace Rally.Gameplay
         void StepRace(string name, int dir)
         {
             if (!OnStartScreen) { Say("ESC or MENU: back to the start screen to change the race", 2.5f); return; }
-            if (name == "raceModeBtn") raceOn = !raceOn;
+            if (name == "raceModeBtn")
+            {
+                if (gpsOn) { Say("STOP FOLLOWING FIRST", 3f); return; }
+                int mode = NextMode(gpsAsked ? 2 : raceOn ? 1 : 0, dir);   // GameController.Gps.cs
+                raceOn = mode == 1;
+                if (gpsAsked != (mode == 2)) ChooseGps(mode == 2);
+            }
             else if (name == "raceOppBtn") raceCount = StepCount(raceCount, dir, OpponentsMax);
             else raceSkill = (Skill)(((int)raceSkill + dir + 3) % 3);
             BrowserDom.LocalSet("rally.mode", raceOn ? "race" : "free");
             BrowserDom.LocalSet("rally.opp", raceCount.ToString(CultureInfo.InvariantCulture));
             BrowserDom.LocalSet("rally.skill", raceSkill.ToString().ToLowerInvariant());
             string q = BrowserDom.UrlParams();
-            foreach (var k in new[] { "mode", "opp", "skill" }) q = ShareLinks.Without(q, k);   // the address bar follows (UpdateAddress)
+            foreach (var k in new[] { "mode", "opp", "skill", "track" }) q = ShareLinks.Without(q, k);   // the address bar follows (UpdateAddress)
             BrowserDom.UrlReplace(q);
             DisposeOpponents();   // the next frame on a stage makes the new field
-            RallyLog.Info($"race: {(raceOn ? $"{raceCount} AI cars, {raceSkill.ToString().ToUpperInvariant()}" : "FREE")} (start screen)");
+            RallyLog.Info($"race: {(raceOn ? $"{raceCount} AI cars, {raceSkill.ToString().ToUpperInvariant()}" : gpsAsked ? "FOLLOW GPS" : "FREE")} (start screen)");
         }
 
         /// <summary>RefreshSettings: the start screen's race buttons.</summary>
         void ShowRaceChoice()
         {
-            Hud.SetRaceChoice(raceOn ? "MODE: RACE" : "MODE: FREE", raceOn ? $"OPPONENTS: {math.min(raceCount, OpponentsMax)}" : null,
-                raceOn ? "SKILL: " + raceSkill.ToString().ToUpperInvariant() : null);
+            Hud?.SetRaceChoice(gpsOn || gpsAsked ? "MODE: FOLLOW GPS" : raceOn ? "MODE: RACE" : "MODE: FREE", raceOn && !gpsOn && !gpsAsked ? $"OPPONENTS: {math.min(raceCount, OpponentsMax)}" : null,
+                raceOn && !gpsOn && !gpsAsked ? "SKILL: " + raceSkill.ToString().ToUpperInvariant() : null);
         }
 
         /// <summary>A race on the endless stage needs this much road before it turns back (m).</summary>
@@ -644,7 +650,7 @@ namespace Rally.Gameplay
             n = race.Cars.Length;
             oppWatch = new RedLightWatch[n];
             for (int i = 0; i < n; i++) oppWatch[i] = new RedLightWatch();
-            oppViews = new GameObject[n]; oppPivots = new Transform[n][]; oppSpins = new Transform[n][]; oppPhysics = new bool[n]; oppShadow = new bool[n]; oppRenderers = new Renderer[n][]; oppOffLogged = new float[n]; oppOffNext = new float[n];
+            oppViews = new GameObject[n]; oppPivots = new Transform[n][]; oppSpins = new Transform[n][]; oppPhysics = new bool[n]; oppShadow = new bool[n]; oppRenderers = new Renderer[n][]; oppOffLogged = new float[n]; oppOffNext = new float[n]; oppLamps = new CarLamps[n];
             var names = new List<string>(n);
             for (int i = 0; i < n; i++)
             {
@@ -669,6 +675,7 @@ namespace Rally.Gameplay
                 oppViews[i] = OpponentView(PrefabOf(pick), new Color(who.Paint.x, who.Paint.y, who.Paint.z), i + 1, out oppPivots[i], out oppSpins[i]);
                 oppRenderers[i] = Array.FindAll(oppViews[i].GetComponentsInChildren<Renderer>(true), r => r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off);
                 oppShadow[i] = true;
+                oppLamps[i] = CarLamps.Fit(oppViews[i], kinds[pick], "the opponents' cars");   // GameController.CarLamps.cs
                 names.Add($"{i + 1} {who.Name} ({Garage.Info(kinds[pick]).Id})");
             }
             oppPlacedResets = -1;
@@ -717,7 +724,7 @@ namespace Rally.Gameplay
                 }
             if (race != null && Hud != null) for (int i = 0; i < race.Cars.Length; i++) Hud.ShowTag(i, null, 0f, 0f);
             raceRoad = null; raceRoadOf = null; playerPath = null; playerS = 0f;
-            race = null; oppViews = null; oppMs.Clear();
+            race = null; oppViews = null; oppLamps = null; oppMs.Clear();
             if (!keepTable) Hud?.ShowRace(null, null);
         }
 

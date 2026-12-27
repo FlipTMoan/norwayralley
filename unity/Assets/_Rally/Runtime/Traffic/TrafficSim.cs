@@ -447,6 +447,26 @@ namespace Rally.Traffic
             LiveCount++;
         }
 
+        /// <summary>
+        /// A player's car that is moved, not driven (GPS tracking), stops for nobody: a vehicle ahead of it in its lane goes at least as fast as it, and one
+        /// it would run into, or that would run into it, leaves the road. <paramref name="way"/>: the way it goes (unit).
+        /// </summary>
+        public void MakeWay(double2 p, double2 way, float speed)
+        {
+            for (int i = 0; i < Capacity; i++)
+            {
+                ref var c = ref Cars[i];
+                if (!c.Alive) continue;
+                Pose(i, out var at, out var goes, out _);
+                var d = at - p;
+                double along = math.dot(d, way), side = math.abs(d.x * -way.y + d.y * way.x);
+                if (side > 2.6 || along < -10 || along > 15 + 2 * speed) continue;
+                bool same = math.dot(goes, way) > 0.5;
+                if (same && along > 9) { c.V = math.max(c.V, speed + 0.5f); continue; }
+                if (math.abs(along) < (same ? 7 : 12) && side < (same ? 2.6 : 2.0)) Retire(i);
+            }
+        }
+
         void Retire(int i)
         {
             ReleaseBox(i);

@@ -8,6 +8,15 @@
 'use strict';
 const f = Math.fround;
 
+// Memory: a drive takes more than a thousand tiles of 260 KB, and the browser clears used buffers late: 80 MB lay about (26 Dec 2026). So the buffers that go out come back
+// (op 'back') and are used again, and the working arrays stay.
+const pool = new Map(), kept = {};
+function back(buffer) { const p = pool.get(buffer.byteLength); if (p && p.length < 3) p.push(buffer); }   // tiles only: the map layers are all of different lengths
+/** An array of heights to send, not cleared. */
+function out(n) { if (!pool.has(4 * n)) pool.set(4 * n, []); const p = pool.get(4 * n); return new Float32Array(p.length ? p.pop() : new ArrayBuffer(4 * n)); }
+/** A working array of this name, cleared. */
+function work(name, Type, n) { const a = kept[name]; return a && a.length === n ? a.fill(0) : (kept[name] = new Type(n)); }
+
 async function inflate(bytes) {
   const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   return new Uint8Array(await new Response(s).arrayBuffer());
@@ -30,7 +39,7 @@ async function gtdm(b) {
     off[t] = dr * n + dc; w[t] = dv.getInt16(p + 2, true);
   }
   const u = await inflate(b.subarray(body)), end = u.length;
-  const v = new Int32Array(n * n), half = sh > 0 ? 2 ** (sh - 1) : 0, div = 2 ** sh;
+  const v = work('cell', Int32Array, n * n), half = sh > 0 ? 2 ** (sh - 1) : 0, div = 2 ** sh;
   let pos = 0;
   const next = () => {
     let z = u[pos++];
@@ -132,7 +141,7 @@ function coarse(a, cells) {
     if (!cell) throw new Error('cell ' + id + ' is not here');
     return cell;
   };
-  const ext = new Float32Array(ne * ne);
+  const ext = work('ext', Float32Array, ne * ne);
   // per column: the cell column and its offset (the same for every row of a cell)
   const col = new Array(ne), e = new Float64Array(ne);
   for (let c = 0; c < ne; c++) { e[c] = e0 + (c - m) * cellM; col[c] = Math.floor(e[c] / CELL); }
@@ -156,7 +165,7 @@ function coarse(a, cells) {
       ext[r * ne + c] = f(f(f(h00 + f(f(h10 - h00) * tx)) * f(1 - ty)) + f(f(h01 + f(f(h11 - h01) * tx)) * ty));
     }
   }
-  const scale = f(1 / f(2 * m * cellM)), g = new Float32Array(n * n);
+  const scale = f(1 / f(2 * m * cellM)), g = out(n * n);
   for (let r = 0; r < n; r++) {
     const north = n0 + r * cellM, er = (r + m) * ne + m;
     for (let c = 0; c < n; c++) {
@@ -173,7 +182,7 @@ const STEP = 200, SEA_MM = 50, CLASSES = 5, RUN = 12, NEAR = 7, CONTEXTS = CLASS
 const RATE = [1, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5];
 
 function adaptive(data, n, top, lattice) {
-  const g = new Int32Array(n * n), end = data.length;
+  const g = work('fine', Int32Array, n * n), end = data.length;
   if (end === 0) return g;
   const chance = new Int32Array(CONTEXTS * RUN).fill(32768), seen = new Uint8Array(CONTEXTS * RUN);
   let at = 0, code = 0, range = 0xffffffff;
@@ -256,7 +265,7 @@ const MM = f(0.001);
 
 /** FineBlock.Tile + Fill: the tile's bytes to 257 × 257 heights 1 m apart, metres. */
 function fineTile(bytes) {
-  const m = 129, n = 2 * m - 1, mm = adaptive(bytes, m, 64, 16), fine = new Int32Array(n * n);
+  const m = 129, n = 2 * m - 1, mm = adaptive(bytes, m, 64, 16), fine = work('metre', Int32Array, n * n);
   for (let r = 0; r < m; r++)
     for (let c = 0; c < m; c++) {
       const i = r * m + c, o = 2 * r * n + 2 * c, h = mm[i];
@@ -268,7 +277,7 @@ function fineTile(bytes) {
       const o = r * n + c, a = fine[o - n], b = fine[o + n];
       fine[o] = halfway(r > 1 ? fine[o - 3 * n] : 2 * a - b, a, b, r + 3 < n ? fine[o + 3 * n] : 2 * b - a);
     }
-  const g = new Float32Array(n * n);
+  const g = out(n * n);
   for (let k = 0; k < g.length; k++) g[k] = fine[k] * MM;
   return g;
 }
@@ -298,6 +307,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
   let line = Promise.resolve();   // one after the other: a tile's cells come before it
   self.onmessage = (ev) => {
     const { id, op, a, bytes } = ev.data;
+    if (op === 'back') { back(bytes); return; }
     line = line.then(async () => {
       const t = performance.now();
       try {
@@ -307,4 +317,4 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
     });
   };
 }
-if (typeof module !== 'undefined') module.exports = { run, cells };
+if (typeof module !== 'undefined') module.exports = { run, cells, back };

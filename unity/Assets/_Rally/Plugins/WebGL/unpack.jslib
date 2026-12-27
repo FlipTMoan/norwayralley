@@ -43,6 +43,7 @@ mergeInto(LibraryManager.library, {
       if (!u.waiting.delete(d.id)) return;
       u.watch();
       u.answer(d.id, d.ok, d.buffer, d.ms, d.error);
+      if (d.buffer && d.buffer.byteLength > 100000 && u.worker) u.worker.postMessage({ op: 'back', bytes: d.buffer }, [d.buffer]);   // used again
     };
     u.worker.onerror = function (e) { u.stop((e && e.message) || 'the worker file did not load'); };
     return 1;

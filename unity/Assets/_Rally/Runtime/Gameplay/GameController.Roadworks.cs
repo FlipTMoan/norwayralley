@@ -89,6 +89,7 @@ namespace Rally.Gameplay
         /// <summary>A coarse tile's roads and traffic lights are in (placed again when a neighbour comes): plan it once, put its site up again after it was away.</summary>
         void WorksTileReady(TileKey key)
         {
+            if (gpsOn) return;   // GameController.Gps.cs: none in a real car's way
             if (!worksRead) ReadWorksLink();
             if (!worksOn || worksToPlan.Contains(key)) return;
             worksToPlan.Add(key);

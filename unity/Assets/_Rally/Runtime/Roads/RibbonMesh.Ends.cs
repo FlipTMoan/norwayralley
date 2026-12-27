@@ -23,6 +23,8 @@ namespace Rally.Roads
         public const float EndDrop = 3f;
         /// <summary>A rounded end reaches at most this far past the way's end before its shoulder begins (m); a narrow road's is a half circle.</summary>
         public const float EndReach = 2.5f;
+        /// <summary>Past a rounded end the gravel slopes down this far out (m), 1:2 (owner's phone 2026-12-26: straight down it was a blunt wall half a metre high where the ground lies lower).</summary>
+        public const float EndRamp = 2.4f;
         /// <summary>Pieces of the half turn.</summary>
         public const int EndArc = 8;
         /// <summary>A/B (PreviewShots -previewEndsOpen): false leaves the ends open, as before 2026-12-26.</summary>
@@ -60,6 +62,12 @@ namespace Rally.Roads
                 if (nv + 40 > verts.Length) { System.Array.Resize(ref verts, More(verts.Length, nv + 40)); scratchVerts = verts; }
                 int v0 = nv;
                 bool blind = (after ? i == 0 && st.BlindStart : i == n - 1 && st.BlindEnd) && !InArea(areas, stations[i].P);
+                if (blind && st.Near != null)
+                {
+                    wSeg = after ? 0 : st.P.Length - 2; wNear = 0;
+                    while (wNear < st.Near.Count && st.Near[wNear].seg < wSeg - 1) wNear++;
+                    blind = CoverDepth(st, stations[i].P, stations[i].Y) <= 0f;   // it ends on another road's carriageway: nothing past it
+                }
                 if (EndsRecord != null && (blind || !JunctionEnd(st, stations[i].S)))
                     EndsRecord.Add((st.Line.Id, stations[i].P, new double2(stations[i].N.y, -stations[i].N.x) * (after ? -1 : 1), st.Line.Lanes.Half, blind));
                 if (!CloseEnds) continue;
@@ -147,12 +155,24 @@ namespace Rally.Roads
                 float3 kerb = Ring(edge, reach), sh = Ring(edgeSh, reach + shoulder);
                 sh.y = kerb.y - (RoadConstants.SurfaceLift(0, half) - RoadConstants.RoadRibbonLift);
                 if (k == 0) { kerb = pos; sh = posSh; } else if (k == EndArc) { kerb = neg; sh = negSh; }
+                bool shut = false;
+                if (st.Near != null && k > 0 && k < EndArc)
+                {
+                    // Another road's carriageway beside the end: the gravel stops at its edge.
+                    float On(float t) { var p = math.lerp(centre, sh, t); return CoverDepth(st, new double2(origin.E + p.x, origin.N + p.z), q.Y); }
+                    if (On(1f) > 0f)
+                    {
+                        shut = true; float free = 0f, on = 1f;
+                        for (int j = 0; j < 8; j++) { float mid = (free + on) * 0.5f; if (On(mid) > 0f) on = mid; else free = mid; }
+                        sh = math.lerp(centre, sh, free); kerb = math.lerp(centre, kerb, math.min(1f, free * (reach + shoulder) / reach));
+                    }
+                }
                 var dir = math.normalizesafe(new float2(sh.x - centre.x, sh.z - centre.z), outward);
                 int ring = nv;
                 V(ref verts[nv++], kerb, 0);
                 V(ref verts[nv++], sh, -shoulder);
                 // The turn's first and last foot are the side skirts' own, so nothing stands open between them.
-                V(ref verts[nv++], k == 0 ? verts[row + 5].Pos : k == EndArc ? verts[row].Pos : sh + new float3(dir.x * SkirtOut, -math.lerp(SkirtDrop, EndDrop, sin), dir.y * SkirtOut), -shoulder - SkirtOut);
+                V(ref verts[nv++], k == 0 ? verts[row + 5].Pos : k == EndArc ? verts[row].Pos : sh + (shut ? new float3(0, -SkirtDrop, 0) : new float3(dir.x, 0, dir.y) * math.lerp(SkirtOut, EndRamp, sin) - new float3(0, math.lerp(SkirtDrop, EndRamp / 2, sin), 0)), -shoulder - SkirtOut);
                 if (wGround == null) continue;
                 float whole = WholeEdge(sh, ref verts[ring + 2].Pos, k > 0 && k < EndArc, origin);
                 for (int j = 0; j < 3; j++) verts[ring + j].Normal.y = 1 + whole;
