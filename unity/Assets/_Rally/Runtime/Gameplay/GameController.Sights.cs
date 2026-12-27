@@ -33,7 +33,7 @@ namespace Rally.Gameplay
             CreateParkedCars();   // GameController.ParkedCars.cs
             if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&sights=0&")) { RallyLog.Info("sights: off (&sights=0)"); return; }
             sights = new SightLayer(world.Root, new TileSightWorld(world, signs, lights), world.PropColliders);
-            windParks = new WindParks(world.Root, sights, world.Far, sights.Solid, sights.Glow, nearDetail);
+            windParks = new WindParks(world.Root, sights, world.Far, nearDetail);
         }
 
         void UpdateSights(float3 cameraPos, float3 carPos)
