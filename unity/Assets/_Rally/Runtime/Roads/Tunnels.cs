@@ -86,7 +86,8 @@ namespace Rally.Roads
         public static bool RegisterFloors = false;
         /// <summary>A portal keeps the height the ground gave it (the 20 m terrain has many 3-18 m too high), and the floor goes to the register's from there at this grade at most: taking the register's height at the mouth
         /// too cut the approaches metres deep into that terrain (Sædalstunnelen 2026-12-18). 0: the portal takes it where the two agree.</summary>
-        public static double PortalEase = 0.07;
+        public static double PortalEase = 0.08;
+        public const double PortalStart = 0.03, PortalRun = 50;
 
         /// <summary>
         /// A tube climbs from portal to portal at most <see cref="MaxPortalGrade"/>: a portal higher than another portal of its network plus
@@ -373,13 +374,16 @@ namespace Rally.Roads
             Func<Utm33, float> ground, double[] h, List<List<(int to, double len)>> adj, double ease = 0)
         {
             int total = h.Length;
-            var z = new double[total]; double[] low = null, high = null;
+            var z = new double[total]; double[] low = null, high = null, before = ease > 0 ? (double[])h.Clone() : null;
             if (ease > 0)
             {
                 // What a road of that grade reaches from the portals: −low … high.
                 low = new double[total]; high = new double[total];
                 for (int i = 0; i < total; i++) { low[i] = isPortal[i] ? -portalY[i] : double.PositiveInfinity; high[i] = isPortal[i] ? portalY[i] : double.PositiveInfinity; }
-                low = Spread(adj, low, ease); high = Spread(adj, high, ease);
+                var way0 = new double[total]; for (int i = 0; i < total; i++) way0[i] = isPortal[i] ? 0 : double.PositiveInfinity;
+                low = Spread(adj, low, ease); high = Spread(adj, high, ease); way0 = Spread(adj, way0, 1);
+                // The grade grows from PortalStart at the mouth to its full over PortalRun metres: no kink where the approach meets the tube.
+                for (int i = 0; i < total; i++) if (!isPortal[i] && !double.IsInfinity(way0[i])) { double d = math.min(way0[i], PortalRun), less = (ease - PortalStart) * (d - d * d / (2 * PortalRun)); low[i] -= less; high[i] -= less; }
             }
             for (int i = 0; i < total; i++) z[i] = double.NaN;
             foreach (var (way, idx, st) in wayParts)
@@ -428,7 +432,8 @@ namespace Rally.Roads
                 }
             }
             for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] += src[i] == 0 ? val[i] : c2[i];
-            if (low != null) for (int i = 0; i < total; i++) if (!isPortal[i] && !double.IsInfinity(high[i]) && -low[i] <= high[i]) h[i] = math.clamp(h[i], -low[i], high[i]);
+            // Between two mouths no such road joins (their heights are the terrain's, one of them wrong) the floor stays as it was.
+            if (low != null) for (int i = 0; i < total; i++) if (!isPortal[i] && !double.IsInfinity(high[i])) h[i] = -low[i] <= high[i] ? math.clamp(h[i], -low[i], high[i]) : before[i];
         }
 
         /// <summary>A/B switch for previews and tests: false lets each tube at a split climb or dive from the shared node on and leaves tubes that cross where they are (before 2026-12-24).</summary>
