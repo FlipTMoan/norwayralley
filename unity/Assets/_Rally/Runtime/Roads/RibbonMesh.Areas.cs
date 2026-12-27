@@ -269,12 +269,12 @@ namespace Rally.Roads
             var poly = new JPoly { At = at, Paved = paved, V0 = jvN, T0 = jtN, SurfaceOnly = true };
             void V(double2 p, float y, float d)
             {
-                if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
+                jv.Room(jvN + 1);
                 jv[jvN++] = new JVert { P = p, Y = y, Uv = new float2(d, 0), Uv1 = new float2(AreaHalf + 16 * code, -1), Uv2 = new float2(-99, 0) };
             }
             void T(int p, int q, int r)   // counter-clockwise in (E, N): written clockwise (Unity's front face)
             {
-                if (jtN + 3 > jt.Length) System.Array.Resize(ref jt, jt.Length * 2);
+                jt.Room(jtN + 3);
                 jt[jtN++] = p; jt[jtN++] = r; jt[jtN++] = q;
             }
             // The kerb edges in 4 m cells: the distance is only wanted up to AreaHalf.
