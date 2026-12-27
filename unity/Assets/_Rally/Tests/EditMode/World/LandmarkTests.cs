@@ -4,6 +4,7 @@ using Rally.Core;
 using Rally.Geo;
 using Rally.Roads;
 using Rally.World;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -30,9 +31,9 @@ namespace Rally.Tests.World
         public void EveryRecordIsKeyedOnceSourcedAndHasAShape()
         {
             var keys = new HashSet<(char, long)>(); var slugs = new HashSet<string>();
-            Assert.AreEqual(31, LandmarkTable.All.Length, "the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
+            Assert.AreEqual(32, LandmarkTable.All.Length, "the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
                 + "Stiftsgården, Eidsvoll and Kristiansten are restyled houses; 2026-12-15 Munkholmen (kastell + walls) and the Olav Tryggvason column; "
-                + "2026-12-17 Vigelandsparken and Torghatten; 2026-12-27 Munks tårn and Det dobbelte batteri");
+                + "2026-12-17 Vigelandsparken and Torghatten; 2026-12-27 Munks tårn, Det dobbelte batteri and Slottsplassen");
             foreach (var s in LandmarkTable.All)
             {
                 Assert.IsTrue(slugs.Add(s.Slug), s.Slug);
@@ -98,7 +99,8 @@ namespace Rally.Tests.World
                 ("vikingskipet", 36f, 1f),          // visitnorway: 36 m
                 ("frammuseet", 26f, 0.5f),          // OSM 26 m A-frame
                 ("operahuset", 36f, 0.5f),          // fly tower: 1.8 × the 20 m stage roof in ref 12
-                ("slottet", 25f, 0.5f),             // OSM: main wing and portico 25 m
+                ("slottet", 72f, 0.5f),             // metres above the sea (Asl): the flagpole; the walls: ThePalaceIsMeasured
+                ("slottsplassen", 39.8f, 0.05f),    // DOM: the monument
                 ("olav-tryggvason", 18f, 0.05f),    // OSM n78348 height 18, no.wiki: 18 m with the statue
                 ("munkholmen", 17f, 0.05f),         // est.: tower 14 m + 3 m pyramidal roof
             };
@@ -113,17 +115,11 @@ namespace Rally.Tests.World
         [Test]
         public void KnownFixesStay()
         {
-            // 2026-12-15 review: Nidaros in grey-green soapstone (not OSM's light grey), Slottet's pediment on six columns and its
-            // wings under hipped roofs, the Opera's roof white.
+            // 2026-12-15 review: Nidaros in grey-green soapstone (not OSM's light grey), Slottet's pediment on six columns, the Opera's roof white.
             foreach (var p in Get("nidarosdomen").Parts) Assert.AreNotEqual(0xc3c0b9u, p.Wall, "Nidaros wall colour");
-            int cols = 0, flat = 0;
-            foreach (var p in Get("slottet").Parts)
-            {
-                if (p.MinH == 8f && p.H == 19f && p.Ring.Length == 8) cols++;
-                else if (p.Roof == LandmarkRoof.Flat && p.MinH > 7) flat++;
-            }
-            Assert.AreEqual(6, cols, "Slottet columns");
-            Assert.AreEqual(0, flat, "Slottet wings hipped");
+            int cols = 0;
+            foreach (var p in Get("slottet").Parts) if (p.Ring.Length == 8) { cols++; Assert.AreEqual(44.3f, p.MinH); Assert.AreEqual(54.9f, p.H); }
+            Assert.AreEqual(6, cols, "Slottet columns, from the balcony to the entablature");
             foreach (var p in Get("operahuset").Parts) Assert.AreEqual(0xf2f0eau, p.RoofRgb, "Opera roof");
             // In-game check: Holmenkollen's stack from one base (not a staircase hanging over the hill); Nordkapphallen's sphere on
             // its cone, not above the apex.
@@ -330,6 +326,27 @@ namespace Rally.Tests.World
             Debug.Log($"Akershus: {bytes} bytes");
         }
 
+        /// <summary>Slottet (2026-12-27): measured heights, windows on its walls, the palace and its square inside their budget; the monument stands clear of the front, the stairs on its middle line.</summary>
+        [Test]
+        public void ThePalaceIsMeasuredAndStaysSmall()
+        {
+            var s = Get("slottet"); var sq = Get("slottsplassen"); long bytes = 0;
+            foreach (var x in new[] { s, sq })
+            {
+                Assert.IsTrue(x.Asl);
+                var p = Buildings.LandmarkMeshes(x, 0, _ => 30f, x.Footprint);
+                try { foreach (var m in p.Lods) bytes += m.vertexCount * 48L + m.GetIndexCount(0) * 4L; Assert.LessOrEqual(p.Lods[0].bounds.min.y, 33.1f, "down to the ground"); }
+                finally { Free(p); }
+            }
+            Assert.Less(bytes, 180_000, "the palace and its square, all levels of detail");
+            Debug.Log($"Slottet: {bytes} bytes");
+            float wall = 0; int windows = 0;
+            foreach (var p in s.Parts) if (p.Ring.Length == 4 && p.MinH == 44.3f) wall = math.max(wall, p.H);
+            Assert.AreEqual(59.5f, wall, "the main wing's parapet (DOM), 25 m over the ground in front");
+            foreach (var o in s.Openings) windows += o.N;
+            Assert.Greater(windows, 200);
+        }
+
         /// <summary>
         /// The drawn ramparts and the real streets round them (OSM, 0.4 m): no part of a wall, from the foot that leans out to the back of its crown, stands on or hangs over Akershusstranda or Kongens
         /// gate; the gate road (59.90666, 10.73787) goes through with room on both sides.
@@ -398,6 +415,29 @@ namespace Rally.Tests.World
                 }
             }
             finally { set.DestroyMeshes(); }
+        }
+
+        /// <summary>Slottsplassen is gravel, a colour of the ground and nothing on it: the car stands on the terrain there as everywhere, with no step at the edge. The mapped lawn in it stays grass.</summary>
+        [Test]
+        public void TheSquareIsGravelGroundAndItsLawnsStay()
+        {
+            var sq = Get("slottsplassen"); const int n = 65, res = 64;
+            var origin = new Utm33(sq.Anchor.x - 256, sq.Anchor.y - 256);
+            var f = new Features(); var lawn = new Area { Kind = "grass" };   // OSM w24934233, the slope beside the stairs, as a box
+            lawn.Rings.Add(new List<Utm33> { origin + new double2(280, 246), origin + new double2(300, 246), origin + new double2(300, 270), origin + new double2(280, 270) }); f.Areas.Add(lawn);
+            using var grid = new HeightGrid(n, 8f, origin);
+            for (int k = 0; k < n * n; k++) grid.Heights[k] = 30f;
+            NativeArray<Color32> C() => new NativeArray<Color32>(res * res, Allocator.Temp);
+            NativeArray<Color32> splat = C(), splat2 = C(), cover = C();
+            LandcoverSplat.Build(null, f, grid, 59.9, res, splat, splat2, cover);
+            Color32 Ground(float x, float y) => splat2[(int)((y + 256) / 8) * res + (int)((x + 256) / 8)];
+            foreach (var p in new[] { new float2(4, 4), new float2(-40, 30), new float2(-60, -30) })   // beside the monument, before the front
+            {
+                Assert.Greater(Ground(p.x, p.y).a, 230, "gravel"); var (_, crown, cls) = LandcoverSplat.Decode(cover[(int)((p.y + 256) / 8) * res + (int)((p.x + 256) / 8)]);
+                Assert.AreEqual(0f, crown, "no trees"); Assert.AreEqual(LandcoverSplat.Built, cls);
+            }
+            Assert.Less(Ground(34, 2).a, 30, "the lawn by the stairs"); Assert.Less(Ground(150, 150).a, 30, "the park");
+            Assert.AreEqual(0, sq.Walls.Length); foreach (var part in sq.Parts) foreach (var q in part.Ring) Assert.Less(math.length(q), 45f, "nothing built out on the square but the monument and the terrace's edge");
         }
     }
 }

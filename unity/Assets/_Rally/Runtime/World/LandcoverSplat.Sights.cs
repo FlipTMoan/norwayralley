@@ -10,6 +10,8 @@ namespace Rally.World
     {
         /// <summary>The leaf-hint value that marks a lookout's cell (no trees; <see cref="ClearLookout"/>). OSM leaf hints are 0..2.</summary>
         public const byte ClearMark = 3;
+        /// <summary>A landmark's gravel square (<see cref="LandmarkSpec.Square"/>): no trees, gravel all over.</summary>
+        public const byte SquareMark = 4;
         /// <summary>Priorities of the sights' cover over the OSM polygons': a cliff's rock band beats fields and forest (not water or glaciers), a lookout's core beats all but water.</summary>
         const byte CliffPri = 8, LookoutPri = 10;
 
@@ -48,6 +50,25 @@ namespace Rally.World
                         if (d <= SightRules.ViewCoreM) { cls[k] = Built; pri[k] = LookoutPri; }
                     });
                 }
+            }
+        }
+
+        /// <summary>
+        /// The landmarks' gravel squares onto the cover cells: Slottsplassen is a mapped square of 16 000 m², but it lies over a tile's edge, past the reach of the tile's roads, so
+        /// Roads/RibbonMesh.Areas leaves it out and the palace stood in a meadow. Mapped lawns in it stay lawns.
+        /// </summary>
+        static void RasterizeSquares(Utm33 origin, float cell, int res, NativeArray<byte> cls, NativeArray<byte> pri, NativeArray<byte> leaf)
+        {
+            const byte SquarePri = 4;   // over woods and town, under mapped grass and water
+            foreach (var spec in Landmarks.Squares)
+            {
+                float2 at = Local(new Utm33(spec.Anchor.x, spec.Anchor.y), origin), lo = float.MaxValue, hi = float.MinValue; var ring = new List<float2>(spec.Square);
+                foreach (var q in ring) { lo = math.min(lo, at + q); hi = math.max(hi, at + q); }
+                Stamp(lo, hi, cell, res, (k, p) =>
+                {
+                    if (pri[k] > SquarePri || !Geometry2D.PointInRing(p - at, ring)) return;
+                    cls[k] = Built; pri[k] = SquarePri; leaf[k] = SquareMark;
+                });
             }
         }
 

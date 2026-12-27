@@ -115,6 +115,8 @@ namespace Rally.World
         public Cladding Cladding = Cladding.Render;
         public int Cover = HouseStyles.MetalGrey;
         public uint Trim = 0xe8e6e0;
+        /// <summary>A gravel square round it (metres from the anchor; null: none): ground cover only (LandcoverSplat.RasterizeSquares).</summary>
+        public float2[] Square;
         public string Src;
         public bool IsPoint => Type == 'p';
     }
@@ -127,6 +129,9 @@ namespace Rally.World
     {
         static Dictionary<(char, long), LandmarkSpec> byKey;
         static HashSet<long> hidden;
+        static LandmarkSpec[] squares;
+        /// <summary>The records with a gravel square.</summary>
+        public static LandmarkSpec[] Squares { get { Init(); return squares; } }
 
         static void Init()
         {
@@ -138,6 +143,7 @@ namespace Rally.World
                 if (!s.IsPoint) d[(s.Type, s.Id)] = s;
                 foreach (var w in s.Hide) h.Add(w);
             }
+            squares = System.Array.FindAll(LandmarkTable.All, s => s.Square != null);
             byKey = d; hidden = h;
         }
 
