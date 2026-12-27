@@ -462,12 +462,17 @@ namespace Rally.World
         /// <summary>The holes cut now (bench / tests).</summary>
         public int TunnelHoleCount => math.max(0, tunnelHoleCount);
 
-        /// <summary>Would a wall from <paramref name="foot"/> to <paramref name="top"/> stand on a road or a path at <paramref name="at"/>: in its width and shoulder, less than 4.5 m over its surface and not all of it 0.5 m under?</summary>
-        public bool OnRoad(float2 at, float foot, float top)
+        /// <summary>
+        /// How high a wall from <paramref name="foot"/> to <paramref name="top"/> may be at <paramref name="at"/> for the roads and paths there (in their width and shoulder): up to just under the surface of
+        /// one that runs higher, whose ground it holds up; NaN where it would stand on one, or less than 4.5 m over it.
+        /// </summary>
+        public float OnRoad(float2 at, float foot, float top)
         {
-            var p = FloatingOrigin.ToUtm(at); bool Hits(float y) => foot < y + 4.5f && top > y - 0.5f;
-            return Roads != null && (Roads.Nearest(p, 12, RoadLayer.Ground, out var r) && r.Distance < RoadConstants.FlatHalf(r.Half) && Hits(r.RoadY)
-                || Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out float y, out _) && Hits(y));
+            var p = FloatingOrigin.ToUtm(at);
+            void Road(float y) { if (float.IsNaN(top) || foot >= y + 4.5f || top <= y) return; top = y > foot + 1f ? math.min(top, y) : float.NaN; }
+            if (Roads != null && Roads.Nearest(p, 12, RoadLayer.Ground, out var r) && r.Distance < RoadConstants.FlatHalf(r.Half)) Road(r.RoadY + RoadConstants.RoadLift);
+            if (Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out float jy, out _)) Road(jy - 0.05f);
+            return top;
         }
 
         /// <summary>From this far (m) before a portal a driver looks into the tube.</summary>

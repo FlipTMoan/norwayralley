@@ -17,7 +17,7 @@ namespace Rally.World
         /// <summary>Walls are built this near the camera (m): further off a cut's side is a few pixels.</summary>
         public const float Near = 700f;
         /// <summary>The cut's end from the portal; a wall point every <see cref="Step"/> m; how far the wall goes over the ground, a kerb that also covers the coarser rings; its thickness.</summary>
-        public const float Out = TileWorld.PortalHoleOut + TileWorld.TunnelHoleOverlap, Step = 1f, Lip = 0.15f, Thick = 0.3f;
+        public const float Out = TileWorld.PortalHoleOut + TileWorld.TunnelHoleOverlap, Step = 0.5f, Lip = 0.15f, Thick = 0.3f;
         /// <summary>A wall stands this far off the road's shoulder, and at most this far outside the tube's inside: the face (2.5 m) covers it there.</summary>
         public const float Clear = 0.15f, Wider = 2f;
         /// <summary>The terrain shader cuts from this far over a hole's floor (TunnelClip); beside the road's surface, up to the wall, the cut begins <see cref="LowCut"/> over the road, more on a banked one,
@@ -73,9 +73,9 @@ namespace Rally.World
         /// <summary>
         /// The wall's points along one side (+1 left of the way out, −1 right): from the collar's inner wall in to the cut's edge where that is nearer, then out along it, and at the cut's end in over the
         /// road's edge as far as ground is cut there; each with the road beside it and
-        /// the wall's top, the drawn ground just behind (the higher of the 2 and the 4 m ring's; <paramref name="mask"/>: the carve's, 1 on a road, where the wall has no lip). Top NaN: no wall there; none on a road or a path (<paramref name="onRoad"/>: point, foot, top).
+        /// the wall's top, the drawn ground just behind (the higher of the 2 and the 4 m ring's; <paramref name="mask"/>: the carve's, 1 on a road, where the wall has no lip). Top NaN: no wall there; none on a road or a path, and none higher than one over it (<paramref name="onRoad"/>: point, foot, top → top).
         /// </summary>
-        public static void Points(in Mouth m, int side, Func<float2, float> ground, Func<float2, float> mask, List<(float2 at, float road, float top)> into, Func<float2, float, float, bool> onRoad = null)
+        public static void Points(in Mouth m, int side, Func<float2, float> ground, Func<float2, float> mask, List<(float2 at, float road, float top)> into, Func<float2, float, float, float> onRoad = null)
         {
             into.Clear();
             float edge = side > 0 ? m.Left : m.Right, from = TileWorld.TunnelHoleOverlap;
@@ -86,12 +86,12 @@ namespace Rally.World
                 float road = mouth.Road(t), g = math.max(Clipmap.DrawnHeight(b, 2f, ground, mask), Clipmap.DrawnHeight(b, 4f, ground, mask));
                 g = math.max(g, Clipmap.DrawnHeight(at, 2f, ground, mask));
                 float top = g <= road + mouth.Cut - 0.02f ? float.NaN : math.min(g + (mask(b) > 0.9f ? 0f : Lip), road + mouth.Top);
-                if (!float.IsNaN(top) && onRoad != null && onRoad(at + behind * Thick, road, top)) top = float.NaN;
+                if (!float.IsNaN(top) && onRoad != null) { top = onRoad(at, road, top); if (!float.IsNaN(top)) top = onRoad(at + behind * Thick, road, top); }
                 into.Add((at, road, top));
             }
             for (float lat = m.Inside; lat > edge + 0.05f; lat -= Step) Add(from, lat, m.Dir);
             for (float t = from; t < Out + 0.01f; t += Step) Add(t, edge, m.Nrm * side);
-            for (float lat = edge - Step / 2; lat > 0 && !float.IsNaN(into[into.Count - 1].top); lat -= Step / 2) Add(Out, lat, m.Dir);
+            for (float lat = edge - Step; lat > 0 && !float.IsNaN(into[into.Count - 1].top); lat -= Step) Add(Out, lat, m.Dir);
         }
 
         readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
@@ -106,7 +106,7 @@ namespace Rally.World
         /// <summary>As the portal's collar and face (Roads.TunnelMesh); alpha 0: lit as outside.</summary>
         static readonly Color32 Concrete = new Color32(0x74, 0x72, 0x6d, 0);
 
-        public void Update(List<Mouth> mouths, Func<float2, float> ground, Func<float2, float> mask, Func<float2, float, float, bool> onRoad)
+        public void Update(List<Mouth> mouths, Func<float2, float> ground, Func<float2, float> mask, Func<float2, float, float, float> onRoad)
         {
             if (mouths.Count == 0) { any = false; return; }
             v.Clear(); n.Clear(); c.Clear(); uv.Clear(); tris.Clear();

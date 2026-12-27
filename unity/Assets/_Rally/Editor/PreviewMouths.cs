@@ -54,7 +54,7 @@ namespace Rally.Editor
         /// 500 m off and at a car's height, rays to the ground that is cut from there: the ray must meet a tube, a portal, a wing wall or a road before it is in ground that is not cut. As before 2026-12-27
         /// (without walls) and now. rays.txt.
         /// </summary>
-        static string MouthRays(List<PortalWings.Mouth> mouths, StringBuilder rows)
+        static string MouthRays(List<PortalWings.Mouth> mouths, StringBuilder rows, float3 near)
         {
             const int layer = 31; var made = new List<GameObject>(); GameObject walls = null;
             GameObject Solid(Mesh mesh, Transform like, string name) { var g = new GameObject(name) { layer = layer }; if (like != null) g.transform.SetPositionAndRotation(like.position, like.rotation); g.AddComponent<MeshCollider>().sharedMesh = mesh; made.Add(g); return g; }
@@ -64,7 +64,7 @@ namespace Rally.Editor
             var seen = new int[2]; var bad = new int[2]; var badMouths = new int[2]; var total = new int[2];
             for (int now = 0; now < 2; now++)
             {
-                TileWorld.WholeTubes = now == 1; world.HolesAgain(); world.UpdateTunnelHoles(cam.transform.position); if (walls != null) walls.SetActive(false);
+                TileWorld.WholeTubes = now == 1; world.HolesAgain(); world.UpdateTunnelHoles(near); if (walls != null) walls.SetActive(false);
                 if (now == 1 && world.Wings.Drawn != null) walls = Solid(UnityEngine.Object.Instantiate(world.Wings.Drawn), null, "wall");
                 Physics.SyncTransforms(); var rng = new Unity.Mathematics.Random(11);
                 foreach (var m in mouths)
@@ -125,7 +125,7 @@ namespace Rally.Editor
                         bool wall = !float.IsNaN(pts[i].top); if (!wall) { run = 0; continue; }
                         if (i > 0) { float d = math.distance(pts[i].at, pts[i - 1].at); run += d; all1 += d; } long1 = math.max(long1, run); high1 = math.max(high1, pts[i].top - pts[i].road);
                         var w = FloatingOrigin.ToUtm(pts[i].at + m.Nrm * side * (PortalWings.Thick / 2)); float top = pts[i].top, foot = pts[i].road;
-                        world.Roads.Nearest(w, 12, RoadLayer.Ground, out var near); bool on = world.OnRoad(pts[i].at, foot, top) || world.OnRoad(pts[i].at + m.Nrm * side * PortalWings.Thick, foot, top);
+                        world.Roads.Nearest(w, 12, RoadLayer.Ground, out var near); bool on = world.OnRoad(pts[i].at, foot, top) < top || world.OnRoad(pts[i].at + m.Nrm * side * PortalWings.Thick, foot, top) < top;
                         if (on) { touch++; if (touch == 1) who = FormattableString.Invariant($"{near.Id} {near.Distance:0.0} of {RoadConstants.FlatHalf(near.Half):0.0} m, {near.RoadY - foot:0.0} up"); }
                     }
                     for (int i = 0; i + 1 < pts.Count; i++)
@@ -173,7 +173,7 @@ namespace Rally.Editor
                 if (pic == 1) foreach (var (where, far) in new[] { ("100 m before the mouth", 100f), ("20 m before it", 20f), ("60 m inside", -60f) }) { Drive("_cost" + far.ToString("0"), far, false); mouthShots.Add((name + "_costs" + far.ToString("0"), () => mouthHold = MouthCost(where))); }
             }
             File.WriteAllText(Path.Combine(outDir, "mouths.txt"), head + rows);
-            if (mouthRays) { var told = new StringBuilder(); var all = new List<PortalWings.Mouth>(world.Mouths); all.Sort((x, y) => math.distancesq(x.At, car.xz).CompareTo(math.distancesq(y.At, car.xz))); if (all.Count > 12) all.RemoveRange(12, all.Count - 12); string line = MouthRays(all, told); File.WriteAllText(Path.Combine(outDir, "rays.txt"), line + told); Debug.Log("PreviewMouths: " + line); }
+            if (mouthRays) { var told = new StringBuilder(); var all = new List<PortalWings.Mouth>(world.Mouths); all.Sort((x, y) => math.distancesq(x.At, car.xz).CompareTo(math.distancesq(y.At, car.xz))); if (all.Count > 12) all.RemoveRange(12, all.Count - 12); string line = MouthRays(all, told, car + new float3(0, 50, 0)); File.WriteAllText(Path.Combine(outDir, "rays.txt"), line + told); Debug.Log("PreviewMouths: " + line); }
         }
     }
 }
