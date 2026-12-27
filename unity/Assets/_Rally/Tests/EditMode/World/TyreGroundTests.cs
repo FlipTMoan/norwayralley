@@ -70,9 +70,9 @@ namespace Rally.Tests.World
                 var patch = new JunctionPatch
                 {
                     At = new double2(w0, Mid), Paved = true, Area = true,
-                    TriP = new[] { new double2(w0, s0), new double2(w1, s0), new double2(w1, s1), new double2(w0, s1) },
+                    TriP = NearPoints.Of(new double2(w0, Mid), new double2(w0, s0), new double2(w1, s0), new double2(w1, s1), new double2(w0, s1)),
                     TriY = new[] { Y(w0, s0), Y(w1, s0), Y(w1, s1), Y(w0, s1) },
-                    Tri = new[] { 0, 1, 2, 0, 2, 3 },
+                    Tri = Corners.Of(0, 1, 2, 0, 2, 3),
                 };
                 roads.SetJunctionSurfaces(coarse, new List<JunctionPatch>(RibbonMesh.LastJunctionSurfaces) { patch });
                 var onRoad = new float2((float)(E0 - 4.5), (float)Mid);
