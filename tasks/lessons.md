@@ -2263,6 +2263,12 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
 - Stopped my own http.server with `pkill -f "http.server 4321"` (it hit only mine, but the rule is never `pkill -f`).
   Rule: note the PID when starting a helper (`echo $!`) and `kill <pid>`.
 
+## 2026-12-21 — the data scripts' default folder is not the live bundle
+`~/rally-bake/data` (the default of bake_wildlife.py, bake_global.py and publish_data.sh) holds the 2026-12-12 bundle; the live
+one (2026-12-18 + building types 2026-12-20) was published from `~/rally-bake/work/types-norge/data`. An agent's publish recipe
+("bake into ~/rally-bake/data, then publish_data.sh") would have rolled the live map back a week. Rule: before a data publish,
+md5 the live `data/manifest.bin` against the folder, work on a copy of the matching folder, pass it explicitly.
+
 ## 2026-12-21 — slow start: a baseline of other code, and a wait loop that waited on itself
 - Measured the "before" on the live build (dbd8810) while the change sat on tonight's release candidate (rel3: ships, planes,
   birds, traffic): its free start never waited for roads, both rel3 builds did, so the first comparison flattered nothing and
@@ -2719,4 +2725,15 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-27 — A cut in the ground needs sides (Tåsentunnelen)
 - **Mistake pattern:** terrain in the way was discarded in the pixel shader, on the word that "the approach's carve is flat" there. That holds on the 1 m ground; most of the country has the 8 m ground
   only, where the slope up to the rock begins a cell early, and every discarded box through a slope leaves an open side. The hole surveys looked at heights (pits), which a discarded pixel does not change.
-- **Rule:** lower the terrain rather than cut it; cut only what stands inside walls that are drawn. Judge ground changes on the 8 m grid alone, too.
+- **Rule:** what is cut gets walls at the cut's edge, as high as the ground there. Judge ground changes on the 8 m grid alone, too.
+- **First try, dropped:** lowering the vertices in the terrain's shader. The pixel compiler worked on that one shader for over nine minutes without an end, and it dug under the slip road beside the mouth. Rule: no loop
+  over an array inside a function the terrain's vertex shader calls several times; look for a mesh first. The pure compile check does not compile shaders.
+
+## 2026-12-27 — The web heap keeps every peak
+- **Mistake pattern:** memory was judged by what the game holds. The web player's managed heap never shrinks, so it is as large as the worst second since the start: one array of megabytes that
+  did not fit a hole, or lists that double, set the page's size for good (300 MB in use lay in 563-811).
+- **Rule:** no growing array or list of megabytes in streaming code: blocks (`Core/ChunkList`, `RibbonMesh.VertexBuffer`), count first and allocate once, or read straight from the source without
+  an object per point. Look with `&memlog=gc`: it names the section that makes the heap grow.
+- **Rule:** a value that must reach the shader is read back from the finished mesh in a test (road-sand's edge value rode on the normals' length and RecalculateNormals wiped it; its pictures
+  looked right for another reason).
+- **Rule:** an "it frees X" fix is measured (the start files' fix of 26 Dec gave back a copy, not the original).

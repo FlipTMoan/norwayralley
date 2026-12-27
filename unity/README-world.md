@@ -747,11 +747,11 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
   to straight runs and sends the 48 nearest (1 m into the rock) as `_DryTubeA/_DryTubeB`; `Water.shader DryTubeClip` discards water inside them (only pixels in their bounding box run the
   loop). Survey: `-previewTunnels`, `wettubes.txt` ("not cleared" must be 0 m).
 - **Terrain holes:** the clipmap is one height per point, so it runs down across a portal. `TileWorld.UpdateTunnelHoles`
-  sends up to 48 tube pieces near the camera (where the rock over them is less than a cell's height above the crown, and the
-  first one in from a portal) as `_TunnelA/_TunnelB`; `TerrainClipmap.shader TunnelClip` discards terrain pixels
+  sends up to 48 tube pieces near the camera (where the rock over them is less than a cell's height above the crown, plus
+  8 m out of each portal over the road) as `_TunnelA/_TunnelB`; `TerrainClipmap.shader TunnelClip` discards terrain pixels
   inside a piece between 0.25 m over its floor and 1 m over its crown in every pass (so light gets in at the mouth too).
   While the camera is outside every tube (`TileWorld.CameraInTube`, global `_TunnelCamInside`) only the mouths are cut (pieces
-  within `PortalHoleIn` = 12 m of a portal), and the tube material (`_GroundClip`) hides every part of a
+  within `PortalHoleIn` = 12 m of a portal, plus the approach), and the tube material (`_GroundClip`) hides every part of a
   tube above the natural ground, which `TunnelMesh` stores per vertex in UV0.x (galleries are a second submesh, never hidden).
   A shallow town tunnel or an underpass so stays under the surface instead of lying on it like a building (2026-12-06,
   Lillehammer: Mosoddentunnelen, Sorgendalstunnelen). Portal faces and galleries are lit as outside
@@ -763,12 +763,11 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
   inside a way (not a portal, not a way end) now gets a lamp-lit cap `TunnelMesh.CapWidth` (2.5 m) out from its inside, facing
   the neighbouring run (hidden behind the neighbour's walls when that is as wide). Test:
   `TunnelTests.TubeNarrowsInsideAWay_TheStepBetweenTheCrossSectionsIsClosed`.
-- **The ground in front of a portal** (2026-12-27, Tåsentunnelen's western mouth: sky and water through the ground beside the portal's walls). Most of the country is drawn on the 8 m
-  grid alone, where the terrain climbs from the road's cutting to the rock over up to a cell in front of the portal. It was cut out over the road, 10.5 m out, and through the cut's
-  open sides one looked under the ground. Now the terrain is lowered there instead of cut (`TerrainClipmap.shader MouthSink`, twin `Clipmap.MouthSink`): the vertices of every triangle
-  over the approach go down to the road (`_MouthA/_MouthB`, the 12 nearest portals, with the road's own slope), so it stays one surface: a bank beside the road, the climb behind the
-  portal's face. In the 2 and 4 m rings; from 90 m off, where the rings are coarser, it is cut as before (`MouthClip`). Survey: `-previewMouths` (`mouths.txt`).
-  Test: `TunnelTests.InFrontOfAPortal_TheTerrainIsLoweredToTheRoad_NotCutOpenBesideTheWalls`.
+- **Wing walls** (2026-12-27, Tåsentunnelen's western mouth: sky and water through the ground beside the portal). Most of the country is drawn on the 8 m grid alone, where the terrain climbs from the road's
+  cutting to the rock over up to a cell in front of the portal. It is cut out over the road, 10.5 m out, and through the cut's open sides one looked under the ground. `World/PortalWings` closes each side
+  within 400 m of the camera with a concrete wall, as high as the drawn ground behind it (the higher of the 2 and 4 m rings) and only where the cut goes through ground: none on flat ground, none in another
+  road's lane. The cut follows the road's own slope, and where a road runs up beside the mouth it ends at that road's edge (`PortalWings.MouthAt`: the cut's middle moves), so nothing is cut away under a road.
+  Survey `-previewMouths` (`mouths.txt`: open, left, beside, under). Tests: `TunnelTests.ThePortalsCutIsClosedByWallsWhereItGoesThroughGround`, `TheCutEndsAtARoadBesideTheMouth`.
 - **Split mouths and open mouths** (2026-12-12, owner: "Tunnel opening at lat 63.42808, lon 10.36625 is blocked, badly rendered";
   Steinbergtunnelen, Fv 706 at Ila, Trondheim). The two-way tube (OSM 23329938) splits 20–25 m inside into one-way tubes
   (617711518 out, 617711516 in) whose portals are 8 m apart; each tube is ~10 m wide, so they overlap to the portals. Every run
@@ -1727,7 +1726,8 @@ landmarks is fetched at run time: the shapes ship in the code, footprints come w
 dobbelte batteri) and `LandmarkTable.Palace.cs` (Slottet, Slottsplassen). `Buildings.Landmark.Masonry.cs` adds `StoneTo` (rough stone below, worn plaster above; Rally/House facade use 4),
 crow-stepped gables (`Steps`), `LandmarkTurn` (tower caps, spires, vanes), `LandmarkOpenings` (rows of single windows, LOD0 only) and ramparts with a foot and a crown per point
 (`LandmarkWall.Foot/Crown`, `LandmarkTable.Akershus.g.cs` from `bake/measure_landmarks.py --walls`): the face stands on OSM's line with the outside on its right and leans out 1:10. Gates are still cut by
-`Buildings.OpenAtRoads`.
+`Buildings.OpenAtRoads`. A point record can level the ground round it (`Level`), have solid parts (`LandmarkPart.Solid`) and lie on a gravel square (`Square`, `Lawns`: ground cover only,
+`LandcoverSplat.RasterizeSquares`).
 
 **Vigelandsparken** (2026-12-17, `World/VigelandPark.cs`, `tasks/plan_20261217_vigeland.md`): a point record (`LandmarkShape.Park`)
 with `LandmarkSpec.Reach` 800 m, so both coarse tiles its 850 m axis crosses get it from `Landmarks.PointsIn`; each builds the

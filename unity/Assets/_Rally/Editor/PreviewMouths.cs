@@ -1,7 +1,6 @@
 using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 using Rally.Core;
 using Rally.World;
@@ -11,10 +10,9 @@ using UnityEngine;
 namespace Rally.Editor
 {
     /// <summary>
-    /// <c>-previewMouths</c> (2026-12-27, Tåsentunnelen: sky and water through the ground beside a portal's walls; owner's rule: no holes in the ground; editor only, measuring): every
-    /// portal within TileWorld.TunnelHoleRadius of the car. How high the terrain stands at the sides of the approach in front of the walls — that height was open where it was cut over the
-    /// road (<c>open</c>, before) — what of it still stands over the road now it is lowered (<c>over</c>), and other roads the lowering reaches (<c>road</c>: metres their ground is under
-    /// them there). On the 8 m ground alone and as loaded. DIR/mouths.txt.
+    /// <c>-previewMouths</c> (2026-12-27, Tåsentunnelen: sky and water through the ground beside a portal; owner's rule: no holes in the ground; editor only, measuring): every portal within
+    /// PortalWings.Near of the car. How high the ground stands at the sides of the cut in front of it (<c>open</c>: what one looked in under
+    /// before), what of that no wing wall covers (<c>left</c>), how much narrower the cut is for a road beside it (<c>beside</c>), and roads the cut still goes under (<c>under</c>, m). DIR/mouths.txt.
     /// </summary>
     public static partial class PreviewShots
     {
@@ -25,44 +23,34 @@ namespace Rally.Editor
             var car = (float3)UnityEngine.Object.FindAnyObjectByType<Rally.Vehicle.CarController>().transform.position;
             world.UpdateTunnelHoles(car + new float3(0, 50, 0));
             float Mask(float2 q) => world.CarveMaskAt(FloatingOrigin.ToUtm(q));
-            float Loaded(float2 q) => world.CarvedHeightAt(FloatingOrigin.ToUtm(q));
-            float Coarse(float2 q) { var p = FloatingOrigin.ToUtm(q); return world.Tiles.TryGetValue(TileKey.At(TileKind.Coarse, p), out var t) && t.HasHeights ? t.Grid.Sample(p) : float.NaN; }
-            var rows = new StringBuilder("# way lat,lon  8 m ground: open over  as loaded: open over  other road: way, metres its ground is under it\n");
-            int n = 0, open = 0, over = 0, openNow = 0, overNow = 0, roads = 0; float worst = 0;
-            foreach (var (_, a, b) in world.Mouths)
+            float Ground(float2 q) => world.CarvedHeightAt(FloatingOrigin.ToUtm(q));
+            var rows = new StringBuilder("# lat,lon  open  left  beside left/right  under\n"); var pts = new List<(float2 at, float road, float top)>();
+            int n = 0, open = 0, left = 0, beside = 0, under = 0; float worst = 0;
+            foreach (var m in world.Mouths)
             {
-                float2 at = new float2(a.x, a.y), dir = new float2(a.z, a.w), nrm = new float2(-a.w, a.z);
-                if (float.IsNaN(Coarse(at))) continue;
-                (float open, float over) Look(Func<float2, float> h)
+                float o = 0, l = 0, u = 0;
+                for (int side = -1; side <= 1; side += 2)
                 {
-                    float o = 0, v = 0;
-                    foreach (float cell in new[] { 2f, 4f })
-                        for (float t = TileWorld.TunnelHoleOverlap; t <= TileWorld.PortalHoleOut; t += 0.5f)
+                    PortalWings.Points(m, side, Ground, Mask, pts);
+                    for (int i = 0; i + 1 < pts.Count; i++)
+                        for (int k = 0; k < 4; k++)
                         {
-                            float road = b.x + b.y * t;
-                            for (int side = -1; side <= 1; side += 2) o = math.max(o, Clipmap.DrawnHeight(at + dir * t + nrm * side * b.z, cell, h, Mask) - road);
-                            for (float lat = -b.z; lat <= b.z; lat += 0.5f) v = math.max(v, Clipmap.DrawnHeight(at + dir * t + nrm * lat, cell, p => Clipmap.MouthSink(p, cell, h(p), world.Mouths), Mask) - road);
+                            float f = k / 4f; var q = math.lerp(pts[i].at, pts[i + 1].at, f); float road = math.lerp(pts[i].road, pts[i + 1].road, f);
+                            float a = float.IsNaN(pts[i].top) ? pts[i].road : pts[i].top, b = float.IsNaN(pts[i + 1].top) ? pts[i + 1].road : pts[i + 1].top;
+                            float g = math.max(Clipmap.DrawnHeight(q, 2f, Ground, Mask), Clipmap.DrawnHeight(q, 4f, Ground, Mask)), gap = math.min(g, road + m.Top) - road - PortalWings.CutFrom;
+                            o = math.max(o, gap); if (gap > 0) l = math.max(l, math.min(g, road + m.Top) - math.max(math.lerp(a, b, f), road + PortalWings.CutFrom));
                         }
-                    return (math.min(o, b.w), v);
+                    for (float t = 0.5f; t <= PortalWings.Out; t += 1f)
+                        for (float lat = 0; lat < (side > 0 ? m.Left : m.Right) - 0.1f; lat += 0.5f)
+                            if (world.Roads.Nearest(FloatingOrigin.ToUtm(m.At + m.Dir * t + m.Nrm * side * lat), 8, RoadLayer.Ground, out var r) && r.Distance < RoadConstants.FlatHalf(r.Half)
+                                && r.RoadY - (m.Y + m.Rise * t) > 0.5f && r.RoadY < m.Y + m.Top) u = math.max(u, r.RoadY - (m.Y + m.Rise * t));
                 }
-                var c = Look(Coarse); var l = Look(Loaded);
-                world.Roads.Nearest(FloatingOrigin.ToUtm(at + dir * 5), 6, RoadLayer.Ground, out var own);
-                long other = 0; float under = 0;
-                for (float t = 0; t <= 10; t += 1)
-                    for (int side = -1; side <= 1; side += 2)
-                        for (float lat = b.z; lat <= b.z + 2.8f; lat += 0.7f)
-                        {
-                            var q = at + dir * t + nrm * side * lat;
-                            if (!world.Roads.Nearest(FloatingOrigin.ToUtm(q), 8, RoadLayer.Ground, out var r) || r.Id == own.Id || r.Distance > RoadConstants.FlatHalf(r.Half)) continue;
-                            float d = r.RoadY + RoadConstants.RoadLift + RoadConstants.CarveLift - (b.x + b.y * t);
-                            if (d > 0.3f && d > under && d < b.w) { under = d; other = r.Id; }
-                        }
-                n++; if (c.open > 0.25f) open++; if (c.over > 0.25f) over++; if (l.open > 0.25f) openNow++; if (l.over > 0.25f) overNow++; if (other != 0) roads++;
-                worst = math.max(worst, c.open);
-                var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(at));
-                rows.Append(FormattableString.Invariant($"{own.Id} {ll.Lat:0.00000},{ll.Lon:0.00000}  {c.open:0.0} {c.over:0.00}  {l.open:0.0} {l.over:0.00}  {(other == 0 ? "-" : $"{other} {under.ToString("0.0", CultureInfo.InvariantCulture)}")}\n"));
+                bool narrow = m.Left < m.Inside - 0.05f || m.Right < m.Inside - 0.05f;
+                n++; if (o > 0.05f) open++; if (l > 0.1f) left++; if (narrow) beside++; if (u > 0) under++; worst = math.max(worst, o);
+                var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(m.At));
+                rows.Append(FormattableString.Invariant($"{ll.Lat:0.00000},{ll.Lon:0.00000}  {o:0.0}  {l:0.00}  {m.Inside - m.Left:0.0}/{m.Inside - m.Right:0.0}  {u:0.0}\n"));
             }
-            string head = FormattableString.Invariant($"MOUTHS {n}: 8 m ground: cut open at the sides before {open} (up to {worst:0.0} m), terrain over the road now {over}; as loaded: {openNow}, {overNow}; {roads} beside another road\n");
+            string head = FormattableString.Invariant($"MOUTHS {n}: open at the sides without walls {open} (up to {worst:0.0} m), with them {left}; cut narrowed for a road beside it {beside}, still under a road {under}\n");
             File.WriteAllText(Path.Combine(outDir, "mouths.txt"), head + rows);
             Debug.Log("PreviewMouths: " + head);
         }

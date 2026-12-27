@@ -212,26 +212,6 @@ namespace Rally.World
             return height(xz);
         }
 
-        /// <summary>Rings up to this cell (m) lower the terrain in front of a portal to the road (TerrainClipmap MOUTH_CELL: the 2 and the 4 m ring, to 96 m from the camera).</summary>
-        public const float MouthCell = 4.5f;
-        /// <summary>
-        /// CPU twin of TerrainClipmap MouthSink: a ring vertex's height <paramref name="h"/> by the portals of <see cref="TileWorld.Mouths"/>. The vertices of every
-        /// triangle over a portal's approach are lowered to its road, so the terrain climbs to the rock behind the portal's face, and beside the road as a bank.
-        /// </summary>
-        public static float MouthSink(float2 xz, float cell, float h, System.Collections.Generic.IReadOnlyList<(float d, Vector4 a, Vector4 b)> mouths)
-        {
-            if (cell > MouthCell) return h;
-            float m = 1.42f * cell;
-            foreach (var (_, a, b) in mouths)
-            {
-                var rel = xz - new float2(a.x, a.y);
-                float t = math.dot(rel, new float2(a.z, a.w)), lat = math.abs(math.dot(rel, new float2(-a.w, a.z)));
-                if (t < TileWorld.TunnelHoleOverlap - m || t > TileWorld.PortalHoleOut + TileWorld.TunnelHoleOverlap + m || lat > b.z + m) continue;
-                h = math.min(h, b.x + b.y * math.max(t, 0f));
-            }
-            return h;
-        }
-
         /// <summary>
         /// CPU twin of the vertex shader (TerrainClipmap VertexHeight) for one ring's cell size: the height the drawn
         /// terrain has at <paramref name="xz"/> — vertices on the cell grid, triangles split along the (i+1, j)–(i, j+1)

@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Generic;
+using Rally.Core;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Rally.World
+{
+    /// <summary>
+    /// The wing walls of the tunnel portals (2026-12-27, Tåsentunnelen's western mouth: sky and water through the ground beside the portal). On the 8 m grid, all the ground most of the country has, the
+    /// terrain climbs from the road's cutting to the rock over up to a cell in front of a portal. It is cut away over the road there (<see cref="TileWorld.UpdateTunnelHoles"/>), and where the ground at
+    /// the cut's side stands over the road one looked in under it. A concrete wall closes each side now, from the portal's collar out to where the cut ends, as high as the ground behind it and no
+    /// higher: none where the ground is flat, none in another road's lane. Where a slip road runs up beside the mouth the cut ends at that road's edge: nothing is cut away under a road.
+    /// </summary>
+    public sealed class PortalWings
+    {
+        /// <summary>Walls are built this near the camera (m): further off a cut's side is a few pixels.</summary>
+        public const float Near = 400f;
+        /// <summary>The cut's end from the portal; a wall point every <see cref="Step"/> m; how far the wall goes over the ground, a kerb that also covers the coarser rings; its thickness.</summary>
+        public const float Out = TileWorld.PortalHoleOut + TileWorld.TunnelHoleOverlap, Step = 1f, Lip = 0.15f, Thick = 0.3f;
+        /// <summary>The terrain shader cuts from this far over the road (TunnelClip).</summary>
+        public const float CutFrom = 0.25f;
+
+        /// <summary>A portal's cut over its approach: the portal and the way out (world xz), the road there and its rise per metre out, how far the cut goes to the left and right of the way out, the tube's inside, the cut's top.</summary>
+        public struct Mouth
+        {
+            public float2 At, Dir; public float Y, Rise, Left, Right, Inside, Top;
+            public float2 Nrm => new float2(-Dir.y, Dir.x);
+            /// <summary>The road's surface height <paramref name="t"/> m out.</summary>
+            public float Road(float t) => Y + Rise * t + RoadConstants.RoadLift;
+            /// <summary>The cut as the terrain shader takes it: a piece from the portal to TileWorld.PortalHoleOut (it reaches TunnelHoleOverlap past both ends).</summary>
+            public Vector4 HoleA { get { float2 a = At + Nrm * (Left - Right) / 2, b = a + Dir * TileWorld.PortalHoleOut; return new Vector4(a.x, a.y, b.x, b.y); } }
+            public Vector4 HoleB => new Vector4(Road(0), Road(TileWorld.PortalHoleOut), (Left + Right) / 2, Top);
+        }
+
+        /// <summary>The cut in front of a portal at <paramref name="at"/>, as wide as the tube inside unless another road's edge is nearer at its side (then to there, but always over its own road's <paramref name="flat"/>). No <paramref name="roads"/>: the plain cut, far off.</summary>
+        public static Mouth MouthAt(IRoadQuery roads, float2 at, float2 dir, float y, float inside, float flat, float top)
+        {
+            var m = new Mouth { At = at, Dir = dir, Y = y, Inside = inside, Left = inside, Right = inside, Top = top };
+            if (roads == null) return m;
+            long own = 0;
+            if (roads.Nearest(FloatingOrigin.ToUtm(at + dir * Out), 4, RoadLayer.Ground, out var road) && math.abs(road.RoadY - y) < RoadConstants.PassOver) { m.Rise = (road.RoadY - y) / Out; own = road.Id; }
+            for (int side = -1; side <= 1; side += 2)
+                for (float t = 0.5f; t <= Out; t += 2f)
+                {
+                    var q = at + dir * t + m.Nrm * side * (inside + 1f);
+                    if (!roads.Nearest(FloatingOrigin.ToUtm(q), 8, RoadLayer.Ground, out var o) || o.Id == own || o.RoadY - (y + m.Rise * t) < 0.5f || o.RoadY > y + top) continue;
+                    float edge = math.dot(FloatingOrigin.ToWorldXZ(new Utm33(o.Point.x, o.Point.y)) - at, m.Nrm * side) - RoadConstants.FlatHalf(o.Half);
+                    if (side > 0) m.Left = math.min(m.Left, math.max(edge, flat)); else m.Right = math.min(m.Right, math.max(edge, flat));
+                }
+            return m;
+        }
+
+        /// <summary>
+        /// The wall's points along one side (+1 left of the way out, −1 right): from the collar's inner wall in to the cut's edge where that is nearer, then out along it; each with the road beside it and
+        /// the wall's top, the drawn ground just behind (the higher of the 2 and the 4 m ring's; <paramref name="mask"/>: the carve's, 1 on a road, where the wall has no lip). Top NaN: no wall there.
+        /// </summary>
+        public static void Points(in Mouth m, int side, Func<float2, float> ground, Func<float2, float> mask, List<(float2 at, float road, float top)> into)
+        {
+            into.Clear();
+            float edge = side > 0 ? m.Left : m.Right, from = TileWorld.TunnelHoleOverlap;
+            var mouth = m;
+            void Add(float t, float lat, float2 behind)
+            {
+                float2 at = mouth.At + mouth.Dir * t + mouth.Nrm * side * lat, b = at + behind * 0.2f;
+                float road = mouth.Road(t), g = math.max(Clipmap.DrawnHeight(b, 2f, ground, mask), Clipmap.DrawnHeight(b, 4f, ground, mask));
+                g = math.max(g, Clipmap.DrawnHeight(at, 2f, ground, mask));
+                into.Add((at, road, g <= road + CutFrom - 0.02f ? float.NaN : math.min(g + (mask(b) > 0.9f ? 0f : Lip), road + mouth.Top)));
+            }
+            for (float lat = m.Inside; lat > edge + 0.05f; lat -= Step) Add(from, lat, m.Dir);
+            for (float t = from; t < Out + 0.01f; t += Step) Add(t, edge, m.Nrm * side);
+        }
+
+        readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
+        readonly List<Color32> c = new List<Color32>();
+        readonly List<Vector2> uv = new List<Vector2>();
+        readonly List<int> tris = new List<int>();
+        readonly List<(float2 at, float road, float top)> points = new List<(float2, float, float)>();
+        Mesh mesh; Material material; bool any; float sum;
+        /// <summary>As the portal's collar and face (Roads.TunnelMesh); alpha 0: lit as outside.</summary>
+        static readonly Color32 Concrete = new Color32(0x74, 0x72, 0x6d, 0);
+
+        public void Update(List<Mouth> mouths, Func<float2, float> ground, Func<float2, float> mask)
+        {
+            if (mouths.Count == 0) { any = false; return; }
+            v.Clear(); n.Clear(); c.Clear(); uv.Clear(); tris.Clear();
+            foreach (var m in mouths)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Points(m, side, ground, mask, points);
+                    for (int i = 0; i + 1 < points.Count; i++)
+                    {
+                        var (a, ra, ta) = points[i]; var (b, rb, tb) = points[i + 1];
+                        if (float.IsNaN(ta) && float.IsNaN(tb)) continue;
+                        if (float.IsNaN(ta)) ta = ra; if (float.IsNaN(tb)) tb = rb;   // the wall runs out into the road's level
+                        float2 d = math.normalizesafe(b - a), to = new float2(-d.y, d.x) * side;   // behind the wall
+                        if (math.dot(to, m.Nrm * side) + math.dot(to, m.Dir) < 0) to = -to;
+                        float3 P(float2 p, float y) => new float3(p.x, y, p.y);
+                        Quad(P(a, ra - 0.6f), P(b, rb - 0.6f), P(b, tb), P(a, ta), P(-to, 0));
+                        Quad(P(a, ta), P(b, tb), P(b + to * Thick, tb), P(a + to * Thick, ta), new float3(0, 1, 0));
+                        Quad(P(a + to * Thick, ta - 0.8f), P(b + to * Thick, tb - 0.8f), P(b + to * Thick, tb), P(a + to * Thick, ta), P(to, 0));
+                    }
+                }
+            any = v.Count > 0; if (!any) return;
+            float s = v.Count; foreach (var p in v) s += p.x * 0.37f + p.y * 1.7f + p.z * 0.61f;
+            if (s == sum && mesh != null) return;
+            sum = s;
+            if (mesh == null) { mesh = new Mesh { name = "Portal wings" }; mesh.MarkDynamic(); }
+            mesh.Clear(); mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetColors(c); mesh.SetUVs(0, uv); mesh.SetTriangles(tris, 0); mesh.RecalculateBounds();
+        }
+
+        void Quad(float3 a, float3 b, float3 d, float3 e, float3 outward)
+        {
+            float3 nr = math.normalizesafe(math.cross(b - a, d - a)); if (math.lengthsq(nr) < 0.5f) nr = math.normalizesafe(math.cross(d - a, e - a));
+            if (math.dot(nr, outward) < 0) { (b, e) = (e, b); nr = -nr; }
+            int k = v.Count; v.Add(a); v.Add(b); v.Add(d); v.Add(e); for (int i = 0; i < 4; i++) { n.Add(nr); c.Add(Concrete); uv.Add(new Vector2(1e6f, 0)); }   // (uv: never hidden by the ground, as TunnelMesh.NeverHidden)
+            tris.Add(k); tris.Add(k + 1); tris.Add(k + 2); tris.Add(k); tris.Add(k + 2); tris.Add(k + 3);
+        }
+
+        public void Render()
+        {
+            if (!any || mesh == null) return;
+            if (material == null) { var shader = Resources.Load<Shader>("Tunnel/Tunnel"); if (shader == null) { any = false; return; } material = new Material(shader) { name = "Portal wings" }; }
+            Graphics.RenderMesh(new RenderParams(material) { worldBounds = mesh.bounds, receiveShadows = true, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On }, mesh, 0, Matrix4x4.identity);
+        }
+
+        public void Dispose() { if (mesh != null) RallyObjects.Destroy(mesh); if (material != null) RallyObjects.Destroy(material); mesh = null; material = null; any = false; }
+    }
+}
