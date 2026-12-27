@@ -357,7 +357,7 @@ namespace Rally.Roads
         /// <see cref="HeadroomRun"/> m per metre of lift (20–150 m, a smoothstep: at most ≈ 4 %) either side (the highest bump wins).
         /// Not tapered at the way's ends: the approaches rise to the lifted deck ends in the network fit (an embankment).
         /// </summary>
-        public static void KeepHeadroom(double[] s, double[] h, List<(double s, double ground, double reach)> under)
+        public static void KeepHeadroom(double[] s, double[] h, List<(double s, double ground, double reach)> under, bool levelToTheEnd = false)
         {
             int n = s.Length;
             if (under == null || under.Count == 0 || n < 2) return;
@@ -377,7 +377,7 @@ namespace Rally.Roads
                     // Beyond the ramp the level it came down to falls away faster than the deck does: held, a deck that falls stood level from there to its lower end (Fetsund bru, 11 m too high).
                     // A lower end less than LevelDrop under it is held level all the same: the road up to it takes that, and the deck does not dip.
                     double drop = at - h[s[i] < sc ? 0 : n - 1];
-                    top[i] = math.max(top[i], at + need * wgt - (LevelToTheEnd ? 0 : fall * math.saturate(drop / LevelDrop - 1) * math.max(0, off - ramp)));
+                    top[i] = math.max(top[i], at + need * wgt - (LevelToTheEnd || levelToTheEnd ? 0 : fall * math.saturate(drop / LevelDrop - 1) * math.max(0, off - ramp)));
                 }
             }
             for (int i = 0; i < n; i++) h[i] = math.max(h[i], top[i]);

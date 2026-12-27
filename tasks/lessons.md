@@ -2668,3 +2668,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 
   Streets are fitted again in `NetworkFit`, so this is what goes in, not what is drawn; kerbs follow the fitted street. Paths (`RibbonMesh.LineAreasOf`), fences (`SceneryBuilder`), railway beds and streams are drawn from the
   points as they are. Remedies: `RailCurve.Fair` when read, or a finer `Q` for the line layers in the next bake (1e-6 is 11 cm; costs bytes, the site is near its 1 GB).
+
+## 2026-12-27 — a better total can hide a road that is closed
+- Step C of the road laws took 459 low places away under bridges and left 13 places, the motorway at 59.75236, 10.78451 and the E39 at Kvinesdal among them, with less than the 3 m they had. The total (70 -> 50 places under 3 m) looked
+  like a pure gain. Rule: next to every count goes the list of places that were fine before and are not now, and what holds a release is that list, not the total.
+- **To remove:** `DeckShadows.AsBefore` (15 bridges on the rules of before) is a stopgap. It goes out when the change that lowers the road under a bridge is merged; then `RoomUnderBridgesTests` must still pass.
+- Two explanations of mine for Vesterveien were wrong before the third was tested: with a small fixture every switch takes seconds. Rule: cut the place out and try the switches before explaining.
