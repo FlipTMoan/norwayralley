@@ -87,7 +87,7 @@ namespace Rally.Gameplay
 
         /// <summary>The steepest climb the look-ahead follows up a deck (rise over run).</summary>
         const float LearnerClimb = 0.09f;
-        bool MayDrive(float2 xz) => world.CarMayDrive(xz) && !InClosedLane(xz);
+        bool MayDrive(float2 xz) => world.CarMayDrive(xz) && !InClosedLane(xz) && !UnderParkedCar(xz);
 
         /// <summary>The road a car may use at a point: the street itself, not the pedestrian street or busway beside it.</summary>
         bool CarRoadUnder(float2 xz, double limit, out RoadHit h)

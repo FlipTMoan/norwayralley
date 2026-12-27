@@ -82,6 +82,46 @@ namespace Rally.Tests.Edit.Vehicle
             return r;
         }
 
+        /// <summary>
+        /// A narrow street (4.6 m, its shoulder 0.8 m) with a car parked every 40 m on the right, its side 0.35 m off the carriageway, the wheel held to the right: with the parked cars as ground that is not there
+        /// (GameController.UnderParkedCar) none is touched and the speed is kept; with the look-ahead alone, as until 27 Dec 2026, they are.
+        /// </summary>
+        [Test]
+        public void ParkedCarsOnANarrowStreetAreNotTouched([Values(50f, 90f, 130f)] float kmh, [Values(0.15f, 0.5f, 1f)] float hold)
+        {
+            const float Half = 2.3f, Flat = 3.1f, Side = Half + 0.35f, Every = 40f, HalfLong = 2.4f, HalfWide = 0.93f;
+            bool Street(float2 p) => math.abs(p.x) <= Flat;
+            float Off(float z) => z - Every * math.round(z / Every);
+            bool Beside(float2 p, float along, float across) => math.abs(Off(p.y)) < HalfLong + along && p.x > Side - across && p.x < Side + 2f * HalfWide + across;
+            (int touches, float slowest) Go(bool held)
+            {
+                Func<float2, bool> on = p => Street(p) && !(held && Beside(p, 1.2f, 0.45f));
+                var ground = new RoadGround { On = Street };
+                var route = StageRoute.Make(new[] { new Utm33(0, -5000), new Utm33(0, 5000) }, new FlatGround { Height = _ => 100f }, roadWidth: 7f, surface: Surface.Asphalt);
+                var spec = CarSpec.For(CarKind.Porsche); var s = CarState.Create(spec, 42); const float Dt = 1f / 60f;
+                CarSim.Reset(ref s, spec, ground, new float2(-1f, -4000f), 0f);
+                for (int i = 0; i < 60 * 40 && s.SpeedKmh < kmh - 0.5f; i++) CarSim.Step(ref s, spec, new CarInput { Throttle = 1f }, ground, route, ReadOnlySpan<WallBox>.Empty, Dt);
+                var guide = new LearnerGuide { Avoid = p => Beside(p, 2.5f, 0.4f) };
+                Func<float2, LearnerGround> probe = p => on(p) ? LearnerGround.Drivable : LearnerGround.Blocked;
+                float key = 0f, slowest = s.SpeedKmh; int touches = 0; bool was = false;
+                for (int i = 0; i < 60 * 12; i++)
+                {
+                    key = CarController.RampKeySteer(key, i > 30 ? hold : 0f, s.Speed, Dt);
+                    var input = CarController.LearnerInput(guide, ref s, spec, new CarInput { Throttle = s.SpeedKmh < kmh ? 0.6f : 0f, Steer = key, GripMode = SlideMode.Minimal }, probe, Dt, out var before);
+                    CarSim.Step(ref s, spec, input, ground, route, ReadOnlySpan<WallBox>.Empty, Dt);
+                    CarController.LearnerKerb(guide, ref s, spec, before, probe, Dt);
+                    var f = CarSim.Forward(s.Yaw); var middle = s.Pos.xz + f * spec.BodyZ; float z = middle.y - Off(middle.y);
+                    bool touch = Rally.Traffic.Obb.Overlap(new double2(Side + HalfWide, z), new double2(0, 1), HalfLong, HalfWide, (double2)middle, (double2)f, spec.BodySize.z * 0.5f, spec.BodySize.x * 0.5f, out _);
+                    if (touch && !was) touches++;
+                    was = touch; slowest = math.min(slowest, s.SpeedKmh);
+                }
+                return (touches, slowest);
+            }
+            var before27 = Go(false); var now = Go(true);
+            Console.WriteLine($"{kmh} km/h, wheel {hold}: touches {before27.touches} -> {now.touches}, slowest {before27.slowest:0} -> {now.slowest:0} km/h");
+            Assert.AreEqual(0, now.touches); Assert.Greater(now.slowest, (hold < 1f ? 0.75f : 0.3f) * kmh, "past them, not behind them; slower only with the wheel hard over at them");
+        }
+
         [Test]
         public void HardOverAtSpeedStaysOnTheRoad([Values(50f, 90f)] float kmh, [Values(60, 30)] int fps, [Values(1f, -1f)] float side)
         {

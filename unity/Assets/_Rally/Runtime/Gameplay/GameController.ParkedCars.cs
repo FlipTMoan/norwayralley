@@ -100,6 +100,17 @@ namespace Rally.Gameplay
             return parked.BesideAt(new double2(u.E, u.N), 2.5f, 0.4f);
         }
 
+        /// <summary>
+        /// For LEARNER's soft kerb a car parked by the road is ground that is not there, as the closed lane at roadworks: the look-ahead alone (<see cref="GuideAvoids"/>) only pulls, and on a
+        /// narrow street the shoulder it stands on is the road's own, so a fast car was held on its way into it (27 Dec 2026: 6 light touches in a minute). The margin is for the nose, which reaches out past a wheel held at an angle.
+        /// </summary>
+        bool UnderParkedCar(float2 xz)
+        {
+            if (parked == null || gpsOn || parked.Beside == 0) return false;
+            var u = FloatingOrigin.ToUtm(xz);
+            return parked.BesideAt(new double2(u.E, u.N), 1.2f, 0.45f);
+        }
+
         void DisposeParkedCars()
         {
             if (parked != null && world != null) { world.ParkedIn = null; world.GroundChanged -= parked.GroundChanged; }
