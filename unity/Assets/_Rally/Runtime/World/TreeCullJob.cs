@@ -83,13 +83,15 @@ namespace Rally.World
         public int Capacity, MaxVisible, TileCount;
         /// <summary>Room of the buckets of the kinds after the first six (each a smaller share of a wood) and of the far bucket; 0 = as the others.</summary>
         public int KindVisible, FarVisible;
+        /// <summary>Only the first six have meshes: the others are drawn with the nearest of them (TreeKinds.Nearest), and every tree takes its species along.</summary>
+        public bool Six;
         public float3 CamPos;
         [ReadOnly] public NativeArray<TreeInstance> Instances;   // slots × Capacity
         [ReadOnly] public NativeArray<TreeBlock> Blocks;         // slots × TreeBlock.PerTile
         [ReadOnly] public NativeArray<float4> Origins;           // per slot: world xz of the tile origin
         [ReadOnly] public NativeArray<int> Tiles;                // the slots to visit (TileCount of them)
         [ReadOnly] public NativeArray<float4> Planes;            // 6 frustum planes, xyz normal (inward), w distance
-        [ReadOnly] public NativeArray<float4> ProtoLod;          // per species: LOD 0/1/2 ends, draw distance
+        [ReadOnly] public NativeArray<float4> ProtoLod;          // per species: LOD 0/1/2 ends, draw distance (Six: the substitute's)
         public NativeArray<int> BucketCounts;
         public NativeArray<Matrix4x4> Matrices;                  // the buckets one after the other
 
@@ -117,13 +119,15 @@ namespace Rally.World
                     float d2 = math.distancesq(world, CamPos);
                     var ld = ProtoLod[(int)t.Species];
                     if (d2 > ld.w * ld.w || d2 > 14400f && TreeLod.Draw(t.Yaw) >= TreeLod.Keep(math.sqrt(d2))) continue;
-                    float d = TreeLod.LodDistance(math.sqrt(d2), t.Scale);
+                    int species = (int)t.Species, mesh = Six ? TreeKinds.Nearest[species] : species;
+                    float scale = mesh == species ? t.Scale : t.Scale * TreeKinds.Taller(species);
+                    float d = TreeLod.LodDistance(math.sqrt(d2), scale);
                     int lod = TreeLod.Lod(d, ld);
-                    int species = (int)t.Species, b = TreeBuckets.Of(species, lod, far);
-                    int next = TreeLod.InFadeBand(d, ld, lod) ? TreeBuckets.Of(species, lod + 1, far) : -1;   // also drawn by the next LOD, dithered (Tree.shader _LodFade)
+                    int b = TreeBuckets.Of(mesh, lod, far);
+                    int next = TreeLod.InFadeBand(d, ld, lod) ? TreeBuckets.Of(mesh, lod + 1, far) : -1;   // also drawn by the next LOD, dithered (Tree.shader _LodFade)
                     if (BucketCounts[b] >= Room(b, far) && (next < 0 || BucketCounts[next] >= Room(next, far))) continue;
-                    if (!InFrustum(world + new float3(0, 13 * t.Scale, 0), new float3(13, 15, 13) * t.Scale)) continue;   // up to 28 m × scale: the tallest shapes, the widest far crowns (TreeVariety)
-                    var m = float4x4.TRS(world, quaternion.RotateY(t.Yaw), new float3(t.Scale));
+                    if (!InFrustum(world + new float3(0, 13 * scale, 0), new float3(13, 15, 13) * scale)) continue;   // up to 28 m × scale: the tallest shapes, the widest far crowns (TreeVariety)
+                    var m = float4x4.TRS(world, quaternion.RotateY(t.Yaw), new float3(scale));
                     Put(b, far, m, species);
                     if (next >= 0) Put(next, far, m, species);
                 }
@@ -138,11 +142,11 @@ namespace Rally.World
             return KindVisible > 0 && b >= first ? first * MaxVisible + (b - first) * KindVisible : b * MaxVisible;
         }
 
-        /// <summary>A far tree takes its species along in the matrix (m10, which a tree turned about its own stem leaves at 0): the pictures of all species are one draw (Tree.shader TreeToWorld).</summary>
+        /// <summary>A far tree (and, with substitutes, every tree) takes its species along in the matrix (m10, which a tree turned about its own stem leaves at 0): the pictures of all species are one draw (Tree.shader TreeToWorld).</summary>
         void Put(int b, int far, float4x4 m, int species)
         {
             if (BucketCounts[b] >= Room(b, far)) return;
-            if (b == far) m.c0.y = species;
+            if (b == far || Six) m.c0.y = species;
             Matrices[Base(b) + BucketCounts[b]++] = m;
         }
 

@@ -76,6 +76,7 @@ RWStructuredBuffer<uint> _Args;                // per bucket x 5 (IndirectDrawIn
 float4 _FrustumPlanes[6];
 float3 _CameraPos;
 float4 _ProtoLod[SPECIES];         // per prototype: x,y,z LOD switch distances, w draw distance (VegetationSetSO.LodFor)
+float4 _Mesh[SPECIES];   // whose meshes a species is drawn with (its own, or on phones the nearest of the first six: TreeKinds.Nearest) and its height over theirs
 int _KindVisible, _FarVisible, _Buckets;   // room of a later kind's bucket and of the far trees'; buckets (TreeBuckets)
 StructuredBuffer<float> _Kinds;                // TreeKinds.Table: the tile's shares of the kinds, then each kind's prototype and greatest height
 int _Slot, _Slice, _Capacity, _Slots, _MaxVisible, _Res, _N;   // _Slot: the tile's place in the tree store, _Slice: in the atlas
@@ -311,12 +312,14 @@ void Cull(uint3 id : SV_DispatchThreadID)
     float d = distance(world, _CameraPos);
     float4 ld = _ProtoLod[min(t.species, (uint)(SPECIES - 1))];
     if (d > ld.w || frac(t.yaw * (8.0 / 6.2831853)) >= lerp(1.05, 0.15, saturate((d - 120.0) / 580.0))) return;   // TreeLod.Draw / Keep: far woods in fewer, wider trees
+    float4 drawn = _Mesh[min(t.species, (uint)(SPECIES - 1))];
+    t.scale *= drawn.y;
     d /= clamp(t.scale, 0.45, 1.0);                           // TreeLod.LodDistance: a small tree switches closer up
     float radius = 16 * t.scale;                              // a 22 m spruce, up to ~27 m with its shape (TreeVariety): sphere around its middle
     [unroll] for (int p = 0; p < 6; p++)
         if (dot(_FrustumPlanes[p].xyz, world + float3(0, 12 * t.scale, 0)) + _FrustumPlanes[p].w < -radius) return;
     uint lod = d < ld.x ? 0 : d < ld.y ? 1 : d < ld.z ? 2 : 3;
-    uint bucket = BucketOf(t.species, lod);
+    uint bucket = BucketOf((uint)drawn.x, lod);
     t.pos = world;
     uint idx;
     InterlockedAdd(_DrawCounts[bucket], 1, idx);
@@ -325,7 +328,7 @@ void Cull(uint3 id : SV_DispatchThreadID)
     float edge = lod == 0 ? ld.x : lod == 1 ? ld.y : ld.z;
     if (lod < 3 && d >= edge - max(8.0, 0.1 * edge))
     {
-        bucket = BucketOf(t.species, lod + 1);
+        bucket = BucketOf((uint)drawn.x, lod + 1);
         InterlockedAdd(_DrawCounts[bucket], 1, idx);
         if (idx < Room(bucket)) _Visible[Base(bucket) + idx] = t;
     }

@@ -9,8 +9,8 @@ namespace Rally.Tests.World
     public class TreeKindsTests
     {
         const float TreeLine = 1000f;
-        static float[] Table(bool phone = false, BioZone zone = BioZone.BN, BioSection section = BioSection.O2, double lat = 58.4, double east = 130000)
-            => TreeKinds.Table(zone, section, lat, east, TreeLine, phone);
+        static float[] Table(BioZone zone = BioZone.BN, BioSection section = BioSection.O2, double lat = 58.4, double east = 130000)
+            => TreeKinds.Table(zone, section, lat, east, TreeLine);
         static float Share(float[] t, int row, TreeKind k) => t[row + (int)k] - (k == 0 ? 0f : t[row + (int)k - 1]);
 
         [Test]
@@ -38,18 +38,24 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void PhonesHaveTheSameTreesFromTheFirstSix()
+        public void PhonesDrawTheKindsOnTheNearestTreeAtTheirOwnHeightAndWidth()
         {
-            float[] full = Table(), phone = Table(phone: true);
-            for (int k = 0; k < TreeKinds.Length; k++) if (k < TreeKinds.Shares || k >= TreeKinds.Shares + TreeKinds.Kinds) Assert.AreEqual(full[k], phone[k], "the same draw, the same heights");
-            for (int k = 0; k < TreeKinds.Kinds; k++) { Assert.Less(phone[TreeKinds.Shares + k], VegetationSetSO.FirstKinds); Assert.Less(full[TreeKinds.Shares + k], VegetationSetSO.SpeciesCount); }
+            Assert.AreEqual(VegetationSetSO.SpeciesCount, TreeKinds.Nearest.Length); Assert.AreEqual(VegetationSetSO.Maple - VegetationSetSO.FirstKinds + 1, TreeKinds.Leaf.Length);
+            for (int s = 0; s < VegetationSetSO.SpeciesCount; s++)
+            {
+                int near = TreeKinds.Nearest[s]; Assert.Less(near, VegetationSetSO.FirstKinds);
+                if (s < VegetationSetSO.FirstKinds) { Assert.AreEqual(s, near); Assert.AreEqual(1f, TreeKinds.Taller(s)); Assert.AreEqual(1f, TreeKinds.Wider(s), 1e-5f); continue; }
+                Assert.AreEqual(ScatterJob.ProtoHeight[s], TreeKinds.Taller(s) * ScatterJob.ProtoHeight[near], 1e-3f, $"{s}: as tall as it is");
+                float covers = ForestCover.CrownArea[near] * math.pow(TreeKinds.Taller(s) * TreeKinds.Wider(s), 2); Assert.AreEqual(ForestCover.CrownArea[s], covers, 0.01f * covers, $"{s}: covers the ground it does");
+                Assert.That(TreeKinds.Wider(s), Is.InRange(0.4f, 1.6f), "no caricature");
+            }
         }
 
         [Test]
         public void EveryPrototypeHasItsNumbers()
         {
             Assert.AreEqual(VegetationSetSO.SpeciesCount, ScatterJob.ProtoHeight.Length); Assert.AreEqual(VegetationSetSO.SpeciesCount, ForestCover.CrownArea.Length);
-            Assert.AreEqual(TreeKinds.Kinds, System.Enum.GetValues(typeof(TreeKind)).Length); Assert.AreEqual(TreeKinds.Kinds, TreeKinds.Proto.Length); Assert.AreEqual(TreeKinds.Kinds, TreeKinds.PhoneProto.Length);
+            Assert.AreEqual(TreeKinds.Kinds, System.Enum.GetValues(typeof(TreeKind)).Length); Assert.AreEqual(TreeKinds.Kinds, TreeKinds.Proto.Length);
         }
 
         [Test]

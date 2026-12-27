@@ -206,16 +206,15 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void TheTilesKindsMakeAMixedWoodTheSameOnPhonesAndBirchesStandInGroups()
+        public void TheTilesKindsMakeAMixedWoodAndBirchesStandInGroups()
         {
             using var t = Build(100f);
             var plain = new List<TreeInstance>();
             Scatter(t, LandcoverSplat.TreeLine(59.65), out var none, all: plain);
             Assert.AreEqual(0, none[SBirchOsm].perSpecies[VegetationSetSO.Broadleaf] + none[SPineSr16].perSpecies[VegetationSetSO.Broadleaf], "without kinds: birch only");
-            float[] Kinds(bool phone) => TreeKinds.Table(BioZone.BN, BioSection.O2, 59.65, 150000, LandcoverSplat.TreeLine(59.65), phone);
-            List<TreeInstance> trees = new List<TreeInstance>(), phones = new List<TreeInstance>();
-            Scatter(t, LandcoverSplat.TreeLine(59.65), out var bn, kinds: Kinds(false), all: trees);
-            Scatter(t, LandcoverSplat.TreeLine(59.65), out _, kinds: Kinds(true), all: phones);
+            float[] kinds = TreeKinds.Table(BioZone.BN, BioSection.O2, 59.65, 150000, LandcoverSplat.TreeLine(59.65));
+            var trees = new List<TreeInstance>();
+            Scatter(t, LandcoverSplat.TreeLine(59.65), out var bn, kinds: kinds, all: trees);
             var wood = bn[SBirchOsm]; int present = 0;
             for (int k = VegetationSetSO.FirstKinds; k <= VegetationSetSO.Maple; k++) if (wood.perSpecies[k] > 0) present++;
             TestContext.WriteLine($"birch strip: {wood.total} trees: {string.Join(", ", wood.perSpecies)}");
@@ -223,8 +222,6 @@ namespace Rally.Tests.World
             Assert.Greater(wood.perSpecies[VegetationSetSO.Birch] + wood.perSpecies[VegetationSetSO.SilverBirch], wood.total * 0.35f, "birch still the most common");
             Assert.Greater(bn[SPineSr16].perSpecies[VegetationSetSO.Pine], bn[SPineSr16].total * 0.7f, "a pine wood stays one");
             Assert.AreEqual(bn[SBog].total, bn[SBog].perSpecies[VegetationSetSO.GnarledPine], "bogs: the low twisted pine only");
-            Assert.AreEqual(trees.Count, phones.Count, "phones: the same trees");
-            for (int i = 0; i < trees.Count; i++) { Assert.AreEqual(trees[i].Pos, phones[i].Pos, "at the same places"); Assert.Less(phones[i].Species, VegetationSetSO.FirstKinds); }
 
             // Birches in groups (the birch-only run): the nearest other birch is closer than the nearest other pine in the (unclumped) pine forest.
             float MedianNearest(int species, int strip)

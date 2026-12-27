@@ -50,7 +50,7 @@ namespace Rally.World
         bool Index(int slot, TileKey key, Rally.Core.Utm33 origin, NativeArray<TreeInstance> trees, int n)
         {
             uint kindsHere = 0;
-            for (int i = 0; i < n; i++) kindsHere |= 1u << (int)trees[i].Species;
+            for (int i = 0; i < n; i++) kindsHere |= 1u << MeshOf((int)trees[i].Species);
             present[slot] = kindsHere;
             uint sum = TreeSum(trees, n);
             if (sum == planted[slot]) return false;
@@ -67,12 +67,12 @@ namespace Rally.World
         /// <summary>Room of a bucket of the kinds after the first six (each is a smaller share of a wood), and of the far trees' one bucket.</summary>
         public const int KindVisible = 2048, FarVisible = 32768;
         static readonly int FirstBuckets = TreeBuckets.Of(VegetationSetSO.FirstKinds);
-        /// <summary>Species drawn: all, or on phones the first six (TreeKinds.PhoneProto), and their buckets (TreeBuckets), the last the far trees'.</summary>
+        /// <summary>Species with meshes: all, or on phones the first six (the others drawn with theirs, TreeKinds.Nearest), and their buckets (TreeBuckets), the last the far trees'.</summary>
         readonly int Species, Buckets, Far;
         /// <summary>Per bucket its species (the far one: −1) and mesh; per slot the species its trees are (a bit each; all until they are known), so a species nowhere near is no draw at all.</summary>
         readonly int[] speciesOf, lodOf;
         readonly uint[] present;
-        /// <summary>The device draws only the first six trees: TileWorld makes the tiles' kinds (TerrainTile.Kinds) with the nearest of them.</summary>
+        /// <summary>The device has the art of the first six trees only.</summary>
         public bool SixTrees => Species <= VegetationSetSO.FirstKinds;
         static int Base(int b) => b < FirstBuckets ? b * MaxVisible : FirstBuckets * MaxVisible + (b - FirstBuckets) * KindVisible;
         public float Density = 1f, Scale = 1f, DrawDistance = 900f;
@@ -109,7 +109,7 @@ namespace Rally.World
         NativeArray<int> bucketCounts, cullTiles;
         NativeArray<float4> cullPlanes, cullLod;
         static readonly int OffsetId = Shader.PropertyToID("_InstanceOffset"), BillboardId = Shader.PropertyToID("_Billboard"), SnowLineId = Shader.PropertyToID("_TreeSnowLine"),
-            DeciduousId = Shader.PropertyToID("_Deciduous"), LodFadeId = Shader.PropertyToID("_LodFade"), AutumnId = Shader.PropertyToID("_AutumnColor"), LeafGainId = Shader.PropertyToID("_LeafGain"), EarlyId = Shader.PropertyToID("_Early"), LeafCellsId = Shader.PropertyToID("_LeafCells"), BerriesId = Shader.PropertyToID("_Berries"),
+            DeciduousId = Shader.PropertyToID("_Deciduous"), LodFadeId = Shader.PropertyToID("_LodFade"), AutumnId = Shader.PropertyToID("_AutumnColor"), LeafGainId = Shader.PropertyToID("_LeafGain"), EarlyId = Shader.PropertyToID("_Early"), LeafCellsId = Shader.PropertyToID("_LeafCells"), BerriesId = Shader.PropertyToID("_Berries"), BySpeciesId = Shader.PropertyToID("_BySpecies"),
             ShapeAId = Shader.PropertyToID("_TreeShape"), ShapeBId = Shader.PropertyToID("_TreeShape2"), ShapeCId = Shader.PropertyToID("_TreeShape3");
         /// <summary>Autumn colours (Rally/Tree _AutumnColor, LeafSeason): birch and mountain birch golden yellow, the heath shrubs
         /// (dwarf birch, bilberry) red-orange.</summary>
@@ -139,6 +139,9 @@ namespace Rally.World
             (new Color(0.36f, 0.42f, 0.16f), -0.1f), (new Color(0.62f, 0.42f, 0.18f), -0.6f), (new Color(0.82f, 0.78f, 0.24f), 0.2f), (new Color(0.94f, 0.58f, 0.10f), 0.05f),
         };
 
+        int MeshOf(int species) => SixTrees ? TreeKinds.Nearest[species] : species;
+        readonly Vector4[] meshOf = new Vector4[VegetationSetSO.SpeciesCount];   // Scatter.compute _Mesh
+
         /// <summary>Bare in winter (Core/SnowCover, SnowSeason.hlsl); spruces and pines keep their needles.</summary>
         static bool Deciduous(int species) => species > VegetationSetSO.Pine && species < VegetationSetSO.SpireSpruce;
         static (Color colour, float early) Autumn(int species)
@@ -150,13 +153,14 @@ namespace Rally.World
         {
             const int n = VegetationSetSO.SpeciesCount;
             Vector4[] a = new Vector4[n], b = new Vector4[n], c = new Vector4[n], gain = new Vector4[n], autumn = new Vector4[n], size = new Vector4[n];
-            for (int s = 0; s < n && s < set.Prototypes.Length; s++)
+            for (int s = 0; s < n; s++)
             {
-                var p = set.Prototypes[s]; if (p == null) continue;
-                var shape = TreeVariety.Shapes[s]; a[s] = shape.A; b[s] = shape.B; c[s] = shape.C;
-                gain[s] = LeafGain[s]; gain[s].w = Deciduous(s) ? 1 : 0;
+                int mesh = MeshOf(s); meshOf[s] = new Vector4(mesh, mesh == s ? 1f : TreeKinds.Taller(s));
+                var p = mesh < set.Prototypes.Length ? set.Prototypes[mesh] : null; if (p == null) continue;
+                var shape = TreeVariety.Shapes[mesh]; a[s] = shape.A; b[s] = shape.B; c[s] = shape.C;
+                gain[s] = mesh == s || s > VegetationSetSO.Maple ? LeafGain[s] : Vector4.Scale(LeafGain[mesh], (Vector3)TreeKinds.Leaf[s - VegetationSetSO.FirstKinds]); gain[s].w = Deciduous(s) ? 1 : 0;
                 var (colour, early) = Autumn(s); autumn[s] = colour.linear; autumn[s].w = early;
-                size[s] = new Vector4(p.Far.x, p.Far.y, p.Height, s == VegetationSetSO.Rowan ? 1 : 0);
+                size[s] = new Vector4(p.Far.x, p.Far.y, p.Height, s == VegetationSetSO.Rowan && mesh == s ? 1 : 0);
             }
             Shader.SetGlobalVectorArray("_FarShape", a); Shader.SetGlobalVectorArray("_FarShape2", b); Shader.SetGlobalVectorArray("_FarShape3", c);
             Shader.SetGlobalVectorArray("_FarGain", gain); Shader.SetGlobalVectorArray("_FarAutumn", autumn); Shader.SetGlobalVectorArray("_FarSize", size);
@@ -189,6 +193,7 @@ namespace Rally.World
                 materials[b] = new Material(src);   // a copy: the keyword must not be baked into the asset
                 if (firstMaterial == null) firstMaterial = materials[b];
                 materials[b].SetFloat(BillboardId, billboard ? 1 : 0);
+                materials[b].SetFloat(BySpeciesId, SixTrees ? 1 : 0);
                 if (!billboard)
                 {
                     materials[b].SetFloat(DeciduousId, Deciduous(species) ? 1 : 0);
@@ -235,7 +240,7 @@ namespace Rally.World
                 bucketCounts = new NativeArray<int>(Buckets, Allocator.Persistent);
                 cullTiles = new NativeArray<int>(slots, Allocator.Persistent);
                 cullPlanes = new NativeArray<float4>(6, Allocator.Persistent);
-                cullLod = new NativeArray<float4>(Species, Allocator.Persistent);
+                cullLod = new NativeArray<float4>(VegetationSetSO.SpeciesCount, Allocator.Persistent);
             }
         }
 
@@ -347,6 +352,7 @@ namespace Rally.World
             cpuInstances = more;
         }
 
+        public static string NameOf(int species) => SpeciesNames[species];
         static readonly string[] SpeciesNames = { "spruce", "pine", "birch", "mountain birch", "shrub", "broadleaf", "silver birch", "aspen", "rowan", "goat willow", "grey alder", "oak", "ash", "maple", "mountain spruce", "twisted pine" };
         static readonly int[] speciesCount = new int[VegetationSetSO.SpeciesCount];
 
@@ -404,10 +410,10 @@ namespace Rally.World
                 for (int p = 0; p < 6; p++) planeVecs[p] = new Vector4(planes[p].normal.x, planes[p].normal.y, planes[p].normal.z, planes[p].distance);
                 cs.SetVectorArray("_FrustumPlanes", planeVecs);
                 cs.SetVector("_CameraPos", cam.transform.position);
-                for (int sp = 0; sp < Species; sp++) protoLod[sp] = set.LodFor(sp, DrawDistance);
+                for (int sp = 0; sp < protoLod.Length; sp++) protoLod[sp] = set.LodFor(MeshOf(sp), DrawDistance);
                 cs.SetVectorArray("_ProtoLod", protoLod);
                 SetLodFade();
-                cs.SetInt("_Capacity", Capacity); cs.SetInt("_Slots", slots); cs.SetInt("_MaxVisible", MaxVisible); cs.SetInt("_KindVisible", KindVisible); cs.SetInt("_FarVisible", FarVisible); cs.SetInt("_Buckets", Buckets);
+                cs.SetInt("_Capacity", Capacity); cs.SetInt("_Slots", slots); cs.SetInt("_MaxVisible", MaxVisible); cs.SetInt("_KindVisible", KindVisible); cs.SetInt("_FarVisible", FarVisible); cs.SetVectorArray("_Mesh", meshOf); cs.SetInt("_Buckets", Buckets);
                 cs.SetBuffer(kClear, "_DrawCounts", drawCounts);
                 cs.Dispatch(kClear, (Buckets + 31) / 32, 1, 1);
                 cs.SetBuffer(kCull, "_Instances", instances); cs.SetBuffer(kCull, "_Counts", counts); cs.SetBuffer(kCull, "_TileOrigins", tileOrigins);
@@ -436,7 +442,7 @@ namespace Rally.World
                 // rest: LOD + frustum, binned per (species, LOD) bucket, then one instanced draw per bucket. Tint and
                 // snow come from the shader (position hash, _TreeSnowLine).
                 var camPos = (float3)cam.transform.position;
-                for (int sp = 0; sp < Species; sp++) { protoLod[sp] = set.LodFor(sp, DrawDistance); cullLod[sp] = protoLod[sp]; }
+                for (int sp = 0; sp < protoLod.Length; sp++) { protoLod[sp] = set.LodFor(MeshOf(sp), DrawDistance); cullLod[sp] = protoLod[sp]; }
                 SetLodFade();
                 for (int p = 0; p < 6; p++) cullPlanes[p] = new float4((float3)planes[p].normal, planes[p].distance);
                 float snowLine = 0, nearest = float.MaxValue;
@@ -456,7 +462,7 @@ namespace Rally.World
                 if (!cpuInstances.IsCreated) return;   // no tile's trees yet
                 new TreeCullJob
                 {
-                    Capacity = Capacity, MaxVisible = MaxVisible, KindVisible = KindVisible, FarVisible = FarVisible, TileCount = tileCount, CamPos = camPos,
+                    Capacity = Capacity, MaxVisible = MaxVisible, KindVisible = KindVisible, FarVisible = FarVisible, Six = SixTrees, TileCount = tileCount, CamPos = camPos,
                     Instances = cpuInstances, Blocks = cpuBlocks, Origins = originsCpu, Tiles = cullTiles, Planes = cullPlanes, ProtoLod = cullLod,
                     BucketCounts = bucketCounts, Matrices = matrices,
                 }.Run();
@@ -488,7 +494,7 @@ namespace Rally.World
                 int lod = lodOf[b];
                 props[b].SetVector(LodFadeId, new Vector4(lod > 0 ? ld[lod - 1] : -1f, ld[lod], 0, 0));
             }
-            for (int sp = 0; sp < Species; sp++) farLod[sp] = new Vector4(protoLod[sp].z, protoLod[sp].w, 0, 0);
+            for (int sp = 0; sp < farLod.Length; sp++) farLod[sp] = new Vector4(protoLod[sp].z, protoLod[sp].w, MeshOf(sp), SixTrees ? TreeKinds.Wider(sp) : 1f);
             Shader.SetGlobalVectorArray(FarLodId, farLod);
         }
 

@@ -38,11 +38,12 @@ namespace Rally.World
             for (int i = 0; i < count; i++)
             {
                 var t = instances[i];
-                var proto = set != null && t.Species < set.Prototypes.Length ? set.Prototypes[t.Species] : null;
+                int own = (int)t.Species, drawn = set != null && own >= set.Prototypes.Length ? TreeKinds.Nearest[own] : own;   // (phones: the substitute's trunk, at the kind's height)
+                var proto = set != null && drawn < set.Prototypes.Length ? set.Prototypes[drawn] : null; float taller = drawn == own ? 1f : TreeKinds.Taller(own);
                 var hit = new TreeHit
                 {
                     Position = new double2(origin.E + t.Pos.x, origin.N + t.Pos.z), GroundY = t.Pos.y,
-                    Radius = (proto != null ? proto.TrunkRadius : 0.25f) * t.Scale, Height = (proto != null ? proto.Height : 12f) * t.Scale, Species = (byte)t.Species,
+                    Radius = (proto != null ? proto.TrunkRadius : 0.25f) * taller * t.Scale, Height = (proto != null ? proto.Height : 12f) * taller * t.Scale, Species = (byte)t.Species,
                 };
                 var b = new int2((int)math.floor(hit.Position.x / BucketM), (int)math.floor(hit.Position.y / BucketM));
                 if (seen.Add(b)) keys.Add(b);

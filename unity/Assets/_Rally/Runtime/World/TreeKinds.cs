@@ -17,16 +17,31 @@ namespace Rally.World
         /// <summary>One conifer in this many hundred is a rowan in its shade.</summary>
         public const float RowanUnderConifers = 0.03f;
 
-        /// <summary>The kinds' prototypes (VegetationSetSO), and on phones the nearest of the first six: the same trees stand at the same places, less of a kind.</summary>
+        /// <summary>The kinds' prototypes (VegetationSetSO).</summary>
         public static readonly int[] Proto =
         {
             VegetationSetSO.Spruce, VegetationSetSO.SpireSpruce, VegetationSetSO.Pine, VegetationSetSO.GnarledPine, VegetationSetSO.SilverBirch, VegetationSetSO.Birch, VegetationSetSO.MountainBirch,
             VegetationSetSO.Aspen, VegetationSetSO.Rowan, VegetationSetSO.GoatWillow, VegetationSetSO.GreyAlder, VegetationSetSO.Oak, VegetationSetSO.Ash, VegetationSetSO.Maple,
         };
-        public static readonly int[] PhoneProto =
+
+        /// <summary>
+        /// Without the kinds' art (phones, TreeKindsSO) a prototype is drawn with the meshes of the nearest of the first six, at its own height (<see cref="Taller"/>) and crown width
+        /// (<see cref="Wider"/>), in its own leaf colour (<see cref="Leaf"/>) and season: only the branching is the other tree's.
+        /// </summary>
+        public static readonly int[] Nearest =
         {
-            VegetationSetSO.Spruce, VegetationSetSO.Spruce, VegetationSetSO.Pine, VegetationSetSO.Pine, VegetationSetSO.Birch, VegetationSetSO.Birch, VegetationSetSO.MountainBirch,
-            VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf,
+            0, 1, 2, 3, 4, 5, VegetationSetSO.Birch, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf,
+            VegetationSetSO.Broadleaf, VegetationSetSO.Broadleaf, VegetationSetSO.Spruce, VegetationSetSO.Pine,
+        };
+        /// <summary>A prototype's height as a share of its substitute's.</summary>
+        public static float Taller(int prototype) => ScatterJob.ProtoHeight[prototype] / ScatterJob.ProtoHeight[Nearest[prototype]];
+        /// <summary>Its crown's width as a share of the substitute's drawn at its height (from the ground both cover, ForestCover.CrownArea).</summary>
+        public static float Wider(int prototype) => math.sqrt(ForestCover.CrownArea[prototype] / ForestCover.CrownArea[Nearest[prototype]]) / Taller(prototype);
+        /// <summary>Its leaf colour over the substitute's as drawn, linear, silver birch to maple: the mean of its leaves in the atlas (KindLeaves) over that of the birch's or broadleaf's with their gain (measured 2026-12-27).</summary>
+        public static readonly float3[] Leaf =
+        {
+            new float3(0.96f, 0.88f, 1.05f), new float3(1.28f, 1.18f, 1.47f), new float3(0.90f, 0.85f, 1.10f), new float3(1.53f, 1.29f, 2.14f),
+            new float3(0.94f, 0.87f, 1.06f), new float3(1.21f, 1.12f, 1.29f), new float3(1.10f, 1.03f, 1.22f), new float3(1.39f, 1.23f, 1.27f),
         };
         /// <summary>The tallest a kind grows (m): a rowan in a 25 m wood stays a small tree under it.</summary>
         static readonly float[] Tallest = { 40f, 20f, 30f, 8f, 26f, 24f, 8f, 26f, 11f, 9f, 17f, 24f, 30f, 25f };
@@ -37,7 +52,7 @@ namespace Rally.World
         /// The table of a tile by its climate, latitude and easting at the centre (<see cref="Full"/> long): the scatter reads the first <see cref="Length"/>, after them comes each
         /// row's mean crown for <see cref="MeanCrown"/>.
         /// </summary>
-        public static float[] Table(BioZone zone, BioSection section, double latitude, double east, float treeLine, bool phone)
+        public static float[] Table(BioZone zone, BioSection section, double latitude, double east, float treeLine)
         {
             var table = new float[Full];
             float[] w = new float[Kinds], crown = new float[Kinds];
@@ -63,7 +78,7 @@ namespace Rally.World
                             }
                             table[Length + o / Kinds] = sum > 0 ? area / ForestCover.Area(wood, MeanTop) : 1f;
                         }
-            for (int k = 0; k < Kinds; k++) { table[Shares + k] = (phone ? PhoneProto : Proto)[k]; table[Shares + Kinds + k] = Tallest[k]; }
+            for (int k = 0; k < Kinds; k++) { table[Shares + k] = Proto[k]; table[Shares + Kinds + k] = Tallest[k]; }
             return table;
         }
 

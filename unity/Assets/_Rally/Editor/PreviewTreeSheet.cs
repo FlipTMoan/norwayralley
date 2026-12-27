@@ -25,14 +25,16 @@ namespace Rally.Editor
                 var kv = one.Split('=');
                 PoseOptions(rig, kv[0], "t=" + kv[1] + ",fov=30");
                 shots.Enqueue(("24_warmup_" + kv[0], () => Studio(0, new[] { 0, 0 })));   // the first picture after a new time may be black
-                for (int s = 0; s < (veg.SixTrees ? VegetationSetSO.FirstKinds : VegetationSetSO.SpeciesCount); s++)
+                for (int s = 0; s < VegetationSetSO.SpeciesCount; s++)
                 {
-                    int species = s; string name = kv[0] + "_" + s.ToString("00") + "_" + set.Prototypes[s].Name.Replace(' ', '_');
+                    int species = s; string name = kv[0] + "_" + s.ToString("00") + "_" + VegetationRenderer.NameOf(s).Replace(' ', '_');
                     shots.Enqueue(("24_" + name, () => Studio(species, new[] { 0, 0 })));
-                    if (first) shots.Enqueue(("24_far_" + name, () => Studio(species, set.Prototypes[species].Lods.Length == 3 ? new[] { 0, 1, 2, 3 } : new[] { 0, 1, 3 })));
+                    if (first) shots.Enqueue(("24_far_" + name, () => Studio(species, set.Prototypes[Drawn(species)].Lods.Length == 3 ? new[] { 0, 1, 2, 3 } : new[] { 0, 1, 3 })));
                 }
                 first = false;
             }
+
+            int Drawn(int s) => veg.SixTrees ? TreeKinds.Nearest[s] : s;   // &detail=near: what a phone draws
 
             void Studio(int s, int[] lods)
             {
@@ -48,8 +50,8 @@ namespace Rally.Editor
                     return go;
                 }
                 Part(PrimitiveType.Plane, Vector3.zero, new Vector3(100, 1, 100), new Color(0.30f, 0.36f, 0.18f));
-                var p = set.Prototypes[s];
-                float wide = Mathf.Max(p.Lods[0].bounds.size.x, p.Lods[0].bounds.size.z) * 1.15f + 0.8f, tall = Mathf.Max(p.Lods[0].bounds.max.y, 3f);
+                var p = set.Prototypes[Drawn(s)]; float taller = Drawn(s) == s ? 1f : TreeKinds.Taller(s);
+                float wide = Mathf.Max(p.Lods[0].bounds.size.x, p.Lods[0].bounds.size.z) * 1.15f * taller + 0.8f, tall = Mathf.Max(p.Lods[0].bounds.max.y * taller, 3f);
                 for (int k = 0; k < lods.Length; k++)
                 {
                     var go = new GameObject("sheet " + p.Name);
@@ -58,8 +60,8 @@ namespace Rally.Editor
                     bool far = lods[k] >= p.Lods.Length;
                     go.AddComponent<MeshFilter>().sharedMesh = far ? set.FarQuad : p.Lods[lods[k]];
                     var r = go.AddComponent<MeshRenderer>();
-                    r.sharedMaterial = materials[TreeBuckets.Of(s, far ? 3 : lods[k], materials.Length - 1)];
-                    var props = new MaterialPropertyBlock(); props.SetVector("_LodFade", new Vector4(-1, 1e6f, 0, 0)); if (far) props.SetFloat("_FarKind", s); r.SetPropertyBlock(props);
+                    r.sharedMaterial = materials[TreeBuckets.Of(Drawn(s), far ? 3 : lods[k], materials.Length - 1)];
+                    var props = new MaterialPropertyBlock(); props.SetVector("_LodFade", new Vector4(-1, 1e6f, 0, 0)); if (far || veg.SixTrees) props.SetFloat("_FarKind", s); go.transform.localScale = Vector3.one * taller; r.SetPropertyBlock(props);
                     lineup.Add(go);
                 }
                 Part(PrimitiveType.Cube, new Vector3(0, 0.9f, -wide * 0.3f), new Vector3(0.4f, 1.8f, 0.25f), new Color(0.6f, 0.05f, 0.05f));

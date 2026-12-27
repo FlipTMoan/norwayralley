@@ -26,7 +26,7 @@ Not published yet. Frame time, web build and phones not measured yet. Group 1 of
 - **Each in its own time**: rowan and ash turn first, oak late and brown, grey alder drops its leaves green, aspen gold.
 - **The lowland spruce and the pine** keep their crowns at every distance; from 60 m on the spruce was a stack of discs and the pine a few tufts.
 - Far trees of all kinds are one draw: 30 draws for the trees of a lowland wood (24 before with six kinds; 52 with one a kind and level). What it does to the frame time is not measured.
-- Phones draw the six trees they had, at the same places, and do not load the others: these are a file of their own that only PCs fetch. The six's far pictures take a third of the memory they did.
+- Phones draw each new kind with the nearest of the six old trees, in the kind's own height, width, leaf colour and autumn, at the same places, and do not load the others: these are a file of their own that only PCs fetch. The six's far pictures take a third of the memory they did.
 
 ## 2026-12-26 — Unity: FOLLOW MY GPS
 

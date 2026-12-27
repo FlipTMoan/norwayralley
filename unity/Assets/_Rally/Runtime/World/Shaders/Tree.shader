@@ -53,6 +53,7 @@ Shader "Rally/Tree"
         _LeafCells ("Leaf atlas columns, rows (VegetationRenderer)", Vector) = (1, 2, 0, 0)
         _Early ("Autumn earlier than the birch's, months (VegetationRenderer)", Float) = 0
         _Berries ("Red berries from August 0/1 (rowan)", Float) = 0
+        _BySpecies ("Leaf colour, season and crown width by the tree's own species, on the meshes of a nearer one, 0/1 (phones)", Float) = 0
         _FarKind ("Species of a far tree drawn by a MeshRenderer (-1: the instance's own)", Float) = -1
         _TreeShape ("Shape: height var, width var, one-sided, droop m (TreeVariety)", Vector) = (0, 0, 0, 0)
         _TreeShape2 ("Shape: lean, crown base, stem stretch, crown flatten (TreeVariety)", Vector) = (0, 0, 0, 0)
@@ -88,25 +89,27 @@ Shader "Rally/Tree"
     CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST, _Color, _BarkColor, _SnowColor, _TranslucencyColor, _ImpostorFrames, _AutumnColor, _BaseMap_TexelSize, _ImpostorMap_TexelSize;
     float4 _TreeShape, _TreeShape2, _TreeShape3, _LeafGain, _LeafCells;
-    float _Cutoff, _TintVariation, _Translucency, _TreeHeight, _Wind, _WindSpeed, _Flutter, _Billboard, _Deciduous, _Early, _Berries, _FarKind;
+    float _Cutoff, _TintVariation, _Translucency, _TreeHeight, _Wind, _WindSpeed, _Flutter, _Billboard, _Deciduous, _Early, _Berries, _FarKind, _BySpecies;
     CBUFFER_END
     // The far trees are one draw of all species (World/TreeBuckets): what the materials say of the meshes' species, by species (VegetationRenderer.SetFarKinds).
     CBUFFER_START(RallyFarKinds)
-    float4 _FarShape[16], _FarShape2[16], _FarShape3[16], _FarGain[16], _FarAutumn[16], _FarSize[16], _FarLod[16];   // gain: w deciduous; autumn: w months earlier; size: the picture's width and height, the tree's, berries; lod: the switch into the picture, the draw distance
+    float4 _FarShape[16], _FarShape2[16], _FarShape3[16], _FarGain[16], _FarAutumn[16], _FarSize[16], _FarLod[16];   // gain: w deciduous; autumn: w months earlier; size: the picture's width and height, the tree's, berries; lod: the switch into the picture, the draw distance, whose picture, the crown's width over it
     CBUFFER_END
-    struct TreeKind { float4 shape, shape2, shape3, gain, autumn; float height, berries; };
+    struct TreeKind { float4 shape, shape2, shape3, gain, autumn; float height, berries, wide; };
     TreeKind KindOf(float species)
     {
         TreeKind k;
+        uint s = (uint)clamp(species + 0.5, 0, 15.5);
+        k.wide = 1;
         if (_Billboard > 0.5)
         {
-            uint s = (uint)clamp(species + 0.5, 0, 15.5);
             k.shape = _FarShape[s]; k.shape2 = _FarShape2[s]; k.shape3 = _FarShape3[s]; k.gain = _FarGain[s]; k.autumn = _FarAutumn[s]; k.height = _FarSize[s].z; k.berries = _FarSize[s].w;
         }
         else
         {
             k.shape = _TreeShape; k.shape2 = _TreeShape2; k.shape3 = _TreeShape3; k.gain = float4(_LeafGain.rgb, _Deciduous); k.autumn = float4(_AutumnColor.rgb, _Early); k.height = _TreeHeight; k.berries = _Berries;
         }
+        if (_BySpecies > 0.5) { k.gain = _FarGain[s]; k.autumn = _FarAutumn[s]; k.wide = _FarLod[s].w; }
         return k;
     }
 
@@ -128,7 +131,7 @@ Shader "Rally/Tree"
         float4 tintSnow : TEXCOORD3;   // per-instance tint, snow, stand hue and stand value (Foliage.hlsl RallyStandNoise)
         float4 color : TEXCOORD4;
         float4 tangentWS : TEXCOORD5;
-        float4 fade : TEXCOORD6;       // xy the dither range this bucket keeps (TreeLod.KeepRange), z the impostor's second-frame weight
+        float4 fade : TEXCOORD6;       // xy the dither range this bucket keeps (TreeLod.KeepRange), z the impostor's second-frame weight, w the tree's species
         float2 uvB : TEXCOORD7;        // the impostor's second frame
     };
 
@@ -251,7 +254,7 @@ Shader "Rally/Tree"
         }
         p.y *= 1 + kind.shape.x * (2 * h1 - 1);
         // Wider: this tree's own share, a small tree for its height (ForestCover.Width), a far one (a wood thinned to its budget still closes).
-        float wide = (1 + kind.shape.y * (2 * h2 - 1)) * clamp(pow(max(scale, 0.05), -kind.shape3.z), 1, 2)
+        float wide = kind.wide * (1 + kind.shape.y * (2 * h2 - 1)) * clamp(pow(max(scale, 0.05), -kind.shape3.z), 1, 2)
                    * (1 + kind.shape3.w * smoothstep(150, 700, distance(pos, _WorldSpaceCameraPos)));
         p.xz *= lerp(1, wide, billboard ? 1 : saturate(p.y / (0.25 * H)));   // the impostor's quad: all of it
         float a = h3 * 6.2831853;
@@ -320,7 +323,7 @@ Shader "Rally/Tree"
             float col = fmod(k, _ImpostorFrames.x), row = floor(k / _ImpostorFrames.x);
             // The picture's height is twice its width (a frame's shape); a tree lower than that uses the lower part of it.
             float2 size = _FarSize[(uint)clamp(species + 0.5, 0, 15.5)].xy, q = float2(v.uv.x, v.uv.y * size.y / max(2 * size.x, 0.01));
-            float sp = floor(clamp(species + 0.5, 0, 15.5));
+            float sp = _FarLod[(uint)clamp(species + 0.5, 0, 15.5)].z;   // whose picture
             float2 each = float2(0.25, 1 / max(_ImpostorFrames.w, 1)), cell = float2(fmod(sp, 4), _ImpostorFrames.w - 1 - floor(sp / 4)) * each;
             uv = cell + float2((col + q.x) / _ImpostorFrames.x, 1 - (row + 1 - q.y) / _ImpostorFrames.y) * each;
             col = fmod(k1, _ImpostorFrames.x); row = floor(k1 / _ImpostorFrames.x);
@@ -358,7 +361,7 @@ Shader "Rally/Tree"
         float species;
         TreeToWorld(v, instanceID, o.positionWS, o.normalWS, o.tangentWS, o.uv, o.tintSnow, o.fade, o.uvB, species);
         o.positionCS = TransformWorldToHClip(o.positionWS);
-        o.color = _Billboard > 0.5 ? float4(1, 0, 1, species) : v.color;   // (a far tree has no bark blend: its species)
+        o.color = _Billboard > 0.5 ? float4(1, 0, 1, 1) : v.color; o.fade.w = species;
         return o;
     }
 
@@ -423,7 +426,7 @@ Shader "Rally/Tree"
     half4 Frag(Varyings i) : SV_Target
     {
         float3 n; float leaf;
-        TreeKind kind = KindOf(i.color.a);
+        TreeKind kind = KindOf(i.fade.w);
         float fp = max(length(ddx(i.uv)), length(ddy(i.uv))) * 512 * _LeafCells.x;   // texels per pixel (before any clip)
         float2 uv = PickUV(i);
         float edge = EdgeOn(i);
@@ -506,7 +509,7 @@ Shader "Rally/Tree"
         float species;
         TreeToWorld(v, instanceID, o.positionWS, o.normalWS, o.tangentWS, o.uv, o.tintSnow, o.fade, o.uvB, species);
         o.positionCS = TransformWorldToHClip(ApplyShadowBias(o.positionWS, o.normalWS, _LightDirection));
-        o.color = _Billboard > 0.5 ? float4(1, 0, 1, species) : v.color;   // (a far tree has no bark blend: its species)
+        o.color = _Billboard > 0.5 ? float4(1, 0, 1, 1) : v.color; o.fade.w = species;
         return o;
     }
     // Depth and shadow: the colour pass's cuts (LOD dither, the same impostor frame, alpha with the mip scale, bare leaves, twigs).
@@ -518,7 +521,7 @@ Shader "Rally/Tree"
         float4 imp = SAMPLE_TEXTURE2D_GRAD(_ImpostorMap, sampler_ImpostorMap, uv, dx, dy), card = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, i.uv, dx, dy);
         float a = _Billboard > 0.5 ? RallyMipAlpha(imp.a, dx, dy, _ImpostorMap_TexelSize.zw) : i.color.b > 0.5 ? RallyMipAlpha(card.a, dx, dy, _BaseMap_TexelSize.zw) : 1;
         RallyLodClip(i.positionCS.xy, i.fade.xy);
-        SeasonCut(i, KindOf(i.color.a), uv, a * edge, _Billboard > 0.5 ? imp.rgb : card.rgb, fp);
+        SeasonCut(i, KindOf(i.fade.w), uv, a * edge, _Billboard > 0.5 ? imp.rgb : card.rgb, fp);
     }
     half4 ClipFrag(Varyings i) : SV_Target { Cut(i, 1); return 0; }          // shadow
     half4 DepthFrag(Varyings i) : SV_Target { Cut(i, EdgeOn(i)); return 0; }

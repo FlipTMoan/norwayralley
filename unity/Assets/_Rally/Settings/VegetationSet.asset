@@ -19,8 +19,7 @@ MonoBehaviour:
     - {fileID: 4300000, guid: 2d1f7f2796ed1c7d5a950cc82a8c4dd1, type: 2}
     - {fileID: 4300000, guid: 04e11ec72c28d82fa8fb2a29b6037dec, type: 2}
     Material: {fileID: 2100000, guid: 31318f96809be9880897bb3934d9bc8f, type: 2}
-    Billboard: {fileID: 4300000, guid: a1a596836fa2f3dd1a51a4b1cf488856, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 98989cdb76a95068786f3e55c4002406, type: 2}
+    Far: {x: 11.322, y: 22.644}
     TrunkRadius: 0.3
     Height: 22
     ScaleRange: {x: 0.8, y: 1.3}
@@ -31,8 +30,7 @@ MonoBehaviour:
     - {fileID: 4300000, guid: cfdd7b2e080758c7a9e4b85c5bbf0935, type: 2}
     - {fileID: 4300000, guid: 7d69722636c78dd09a5afc085b19ff4f, type: 2}
     Material: {fileID: 2100000, guid: 761791381089b2e94a92e212911dc61c, type: 2}
-    Billboard: {fileID: 4300000, guid: a726c83274d9b747fa4ad9f1e08129c9, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 70982a38bed900175af334294f33561f, type: 2}
+    Far: {x: 12.680436, y: 20.825397}
     TrunkRadius: 0.3
     Height: 19
     ScaleRange: {x: 0.8, y: 1.3}
@@ -43,8 +41,7 @@ MonoBehaviour:
     - {fileID: 4300000, guid: 806c566abaaaef8148b4b276a5d63a9a, type: 2}
     - {fileID: 4300000, guid: 88b77f89c174ed62b8999e3f8cfcb963, type: 2}
     Material: {fileID: 2100000, guid: 866ced7cde02b10a595dfb90950286b0, type: 2}
-    Billboard: {fileID: 4300000, guid: 227268554f8b49f8c99ab61b720d592b, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: da6ff247af3e09426a72c8efe3d5673e, type: 2}
+    Far: {x: 8.8556385, y: 16.623745}
     TrunkRadius: 0.18
     Height: 15
     ScaleRange: {x: 0.8, y: 1.3}
@@ -55,8 +52,7 @@ MonoBehaviour:
     - {fileID: 4300000, guid: 3b7a1dcd8f53a9780bc5465e7f707579, type: 2}
     - {fileID: 4300000, guid: 878ffe1374e10e3bab9bcf0d9d44fbbc, type: 2}
     Material: {fileID: 2100000, guid: 6c1f4d1860eebb817a9733fd772d3a45, type: 2}
-    Billboard: {fileID: 4300000, guid: 771990a9b6087314b9aca03aa0fdbcd0, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: d36ea791a74f0bd0b801956333a6d8a1, type: 2}
+    Far: {x: 7.9982805, y: 7.1652856}
     TrunkRadius: 0.1
     Height: 6
     ScaleRange: {x: 0.8, y: 1.3}
@@ -67,8 +63,7 @@ MonoBehaviour:
     - {fileID: 4300000, guid: f402389f7798fc076af4c7ac6b7d3768, type: 2}
     - {fileID: 4300000, guid: d89cb31aa57a835d29c2b914491422f9, type: 2}
     Material: {fileID: 2100000, guid: 636d87744eab1ee6b89242347f3db0f3, type: 2}
-    Billboard: {fileID: 4300000, guid: 9bfa0a318c5c22c93aca0922d5a4ff73, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 8759324244898ba32b04cdb78a064f07, type: 2}
+    Far: {x: 2.0312068, y: 0.89295244}
     TrunkRadius: 0.05
     Height: 1.4
     ScaleRange: {x: 0.8, y: 1.3}
@@ -79,131 +74,12 @@ MonoBehaviour:
     - {fileID: 4300000, guid: f181367cb941cdf7ebec92df290d2164, type: 2}
     - {fileID: 4300000, guid: e32ce2107089f508daa1e515067ca88e, type: 2}
     Material: {fileID: 2100000, guid: 82e5428eaf7ae838cb6d89ca31f84548, type: 2}
-    Billboard: {fileID: 4300000, guid: 52d8a0ee12230a0a2ae91699bfb561a4, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 68983cf8fe1f49fefac8b1e31f6e2fd2, type: 2}
+    Far: {x: 12.152454, y: 14.111476}
     TrunkRadius: 0.22
     Height: 12
     ScaleRange: {x: 0.8, y: 1.3}
     LodDistances: {x: 60, y: 150, z: 320, w: 900}
-  - Name: silver birch
-    Lods:
-    - {fileID: 4300000, guid: 6575e2401c0913fc9a824536affde6e2, type: 2}
-    - {fileID: 4300000, guid: aab6154215db188b6b5d0d25a36b034b, type: 2}
-    - {fileID: 4300000, guid: 830cfa397bc884bada43e84de5e6c7c0, type: 2}
-    Material: {fileID: 2100000, guid: efa99869b9f0ac22ea6c732dffbd558c, type: 2}
-    Billboard: {fileID: 4300000, guid: 98a6e985a1cd87a4eb02ebd0dacd1a32, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 710f1acf0903b5ab6806d7dff26da215, type: 2}
-    TrunkRadius: 0.19
-    Height: 18
-    ScaleRange: {x: 0.8, y: 1.3}
-    LodDistances: {x: 60, y: 150, z: 320, w: 900}
-  - Name: aspen
-    Lods:
-    - {fileID: 4300000, guid: 3119c679f453f0c41b5ff75cea721898, type: 2}
-    - {fileID: 4300000, guid: b873a0e2f5e3d102b9f18d5c29e28545, type: 2}
-    - {fileID: 4300000, guid: 6712261207cc063c084dd2691ca82d1f, type: 2}
-    Material: {fileID: 2100000, guid: 8eb0f723349cd05eea6893266c009254, type: 2}
-    Billboard: {fileID: 4300000, guid: 5230835db20247ce3a3a30c0e291550f, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 19df4abbffbcf5f8aa2ec18a5bea69da, type: 2}
-    TrunkRadius: 0.2
-    Height: 17
-    ScaleRange: {x: 0.8, y: 1.3}
-    LodDistances: {x: 60, y: 150, z: 320, w: 900}
-  - Name: rowan
-    Lods:
-    - {fileID: 4300000, guid: aedb23d62052dc62b8558952611cd83e, type: 2}
-    - {fileID: 4300000, guid: 9d0b7abbb4ef8fb3bbda11bf3672d92a, type: 2}
-    - {fileID: 4300000, guid: 8ee64f923a004425a9e8ff593bee5626, type: 2}
-    Material: {fileID: 2100000, guid: 6110f079f4045781badb3f59a849bc33, type: 2}
-    Billboard: {fileID: 4300000, guid: 1aa8b28a2f99765a4ab95301892af4f9, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 8469f1c43b23a937f8cdd4a09b275001, type: 2}
-    TrunkRadius: 0.1
-    Height: 9
-    ScaleRange: {x: 0.8, y: 1.3}
-    LodDistances: {x: 45, y: 110, z: 240, w: 700}
-  - Name: goat willow
-    Lods:
-    - {fileID: 4300000, guid: adbcc0da9e45a8b57964127c4452e041, type: 2}
-    - {fileID: 4300000, guid: 7d6fe3faaad26cba0a6d7d7c17790ec4, type: 2}
-    - {fileID: 4300000, guid: b3066b169a377dca9a7e5f50230e97ef, type: 2}
-    Material: {fileID: 2100000, guid: 411015733a51974cc8af5d93724c51ad, type: 2}
-    Billboard: {fileID: 4300000, guid: 6956d35344daa77729f77c0b6ee23681, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 2a08a3dcf7aa1f68a941e73eeaca9237, type: 2}
-    TrunkRadius: 0.09
-    Height: 7
-    ScaleRange: {x: 0.8, y: 1.3}
-    LodDistances: {x: 45, y: 110, z: 240, w: 700}
-  - Name: grey alder
-    Lods:
-    - {fileID: 4300000, guid: f6a21583b9fe6582ca3318e1819e5e69, type: 2}
-    - {fileID: 4300000, guid: a64bcd255245597109e93a8d7273ac59, type: 2}
-    - {fileID: 4300000, guid: 16b9d379cb46ae37dae23f73e52caaee, type: 2}
-    Material: {fileID: 2100000, guid: d63dc9d5edf246180a5379f2e3fcee85, type: 2}
-    Billboard: {fileID: 4300000, guid: 22f0223799953c487bb112536dee94b6, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 28ad46d248b2a10b793122ed82ba649a, type: 2}
-    TrunkRadius: 0.11
-    Height: 12
-    ScaleRange: {x: 0.8, y: 1.3}
-    LodDistances: {x: 60, y: 150, z: 320, w: 900}
-  - Name: oak
-    Lods:
-    - {fileID: 4300000, guid: 5bdb4851d60a8bbeea58df32c05948cf, type: 2}
-    - {fileID: 4300000, guid: 04d50ef2af00e1cb08192ee4705c8c92, type: 2}
-    - {fileID: 4300000, guid: b757d33cc7b869763be6d1cc49b79cdf, type: 2}
-    Material: {fileID: 2100000, guid: 5b3261b2735a7835a8734717460d50b9, type: 2}
-    Billboard: {fileID: 4300000, guid: 0ebf862fc2667408497f94fa18b2e138, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 0d7ba016fc16fb44195297390dbb3e72, type: 2}
-    TrunkRadius: 0.46
-    Height: 16
-    ScaleRange: {x: 0.8, y: 1.3}
-    LodDistances: {x: 60, y: 150, z: 320, w: 900}
-  - Name: ash
-    Lods:
-    - {fileID: 4300000, guid: 7548012802e1a7e4884b7beecd67fbe9, type: 2}
-    - {fileID: 4300000, guid: b39e491014db8ddcb9c1be287d209d4d, type: 2}
-    - {fileID: 4300000, guid: 32e6408c6e51102ce83338d87837c398, type: 2}
-    Material: {fileID: 2100000, guid: b76d205180f4e32b3b3ebe71c8121a6b, type: 2}
-    Billboard: {fileID: 4300000, guid: 8b2c624da23d32e4c803d0ec94e842c6, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: cce8ce8121db38a799d9e6023e7b1093, type: 2}
-    TrunkRadius: 0.3
-    Height: 20
-    ScaleRange: {x: 0.8, y: 1.3}
-    LodDistances: {x: 60, y: 150, z: 320, w: 900}
-  - Name: maple
-    Lods:
-    - {fileID: 4300000, guid: 9596812ebda8980ddb0abdc9477adf37, type: 2}
-    - {fileID: 4300000, guid: 998d2c8fdd984567a92419bf64900be4, type: 2}
-    - {fileID: 4300000, guid: 6a3f1a904901beb3ea69f7a415a617da, type: 2}
-    Material: {fileID: 2100000, guid: 9e6cb28c7bbe34c1690e4c65bf5ce292, type: 2}
-    Billboard: {fileID: 4300000, guid: b2fd8966ad95dd405a98e4b864be3b87, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 80a2677cfb3dcb7e6ba22ab4fcf85639, type: 2}
-    TrunkRadius: 0.31
-    Height: 17
-    ScaleRange: {x: 0.8, y: 1.3}
-    LodDistances: {x: 60, y: 150, z: 320, w: 900}
-  - Name: mountain spruce
-    Lods:
-    - {fileID: 4300000, guid: 69bfd1247b5a8bfa389b74ce4fa9b531, type: 2}
-    - {fileID: 4300000, guid: a99e5f1df189f37f493d10a048b6d405, type: 2}
-    - {fileID: 4300000, guid: 205a1fcaaffd72adc91cde65596fb344, type: 2}
-    Material: {fileID: 2100000, guid: 3ce6ba0920461020b9c12decf3b0f020, type: 2}
-    Billboard: {fileID: 4300000, guid: bc2d615f57d04da029aff7adc01028f2, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 45503d03c796940aead6e797fd30e5e9, type: 2}
-    TrunkRadius: 0.17
-    Height: 14
-    ScaleRange: {x: 0.8, y: 1.3}
-    LodDistances: {x: 60, y: 150, z: 320, w: 1000}
-  - Name: twisted pine
-    Lods:
-    - {fileID: 4300000, guid: e7a8d14bc988ad955a189798bcb07454, type: 2}
-    - {fileID: 4300000, guid: 2c0dead3abeb9ea9eb73a3f8bdde926d, type: 2}
-    - {fileID: 4300000, guid: a9193882245fbb84ea6992eef58386a5, type: 2}
-    Material: {fileID: 2100000, guid: 4075c0f56e5eb4416a2a4eacee6b313c, type: 2}
-    Billboard: {fileID: 4300000, guid: 85bc45043601ff2f29f8d8430b7d8932, type: 2}
-    BillboardMaterial: {fileID: 2100000, guid: 17b4d1ceed8da27c5af8b30c22a380f9, type: 2}
-    TrunkRadius: 0.17
-    Height: 6
-    ScaleRange: {x: 0.8, y: 1.3}
-    LodDistances: {x: 45, y: 110, z: 240, w: 700}
+  FarMaterial: {fileID: 2100000, guid: 7a41ce019338e9baa90ce7fdb0c4ba63, type: 2}
+  FarQuad: {fileID: 4300000, guid: f8eec8c76dd2931839cb92dbded242b1, type: 2}
   LodDistances: {x: 60, y: 180, z: 450}
   FarShadows: 0

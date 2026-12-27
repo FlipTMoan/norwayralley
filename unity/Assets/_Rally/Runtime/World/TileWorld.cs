@@ -691,7 +691,7 @@ namespace Rally.World
             var centre = tile.Key.Origin + new double2(tile.Key.SizeM / 2, tile.Key.SizeM / 2);
             Bioclimate.At(centre, out var zone, out var section);
             tile.PlantLine = HeathLine.Line(tile.TreeLine, HeathLine.Share(centre));
-            tile.Kinds = TreeKinds.Table(zone, section, latitude, centre.E, tile.PlantLine, Vegetation != null && Vegetation.SixTrees);
+            tile.Kinds = TreeKinds.Table(zone, section, latitude, centre.E, tile.PlantLine);
         }
 
         /// <summary>The tile's ground is in (built or restored): ready for the scheduler, in the clipmap tables from this frame on.</summary>
