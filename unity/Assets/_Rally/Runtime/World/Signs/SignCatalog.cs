@@ -137,12 +137,12 @@ namespace Rally.World
             // hundred faces, each plate's own design, key and painter were ~3 MB in central Oslo (2026-12-27).
             var d = Make(p, zoneKmh);
             if (d == null) return null;
-            var look = (d.Key, d.WidthMm, d.HeightMm, d.CornerMm, d.Shape, d.Supplementary);
+            var look = (d.Key, d.WidthMm, d.HeightMm, d.CornerMm, d.Shape, d.Supplementary, d.Letters);
             if (made.TryGetValue(look, out var same)) return same;
             if (made.Count >= 4096) made.Clear();
             return made[look] = d;
         }
-        static readonly Dictionary<(string, float, float, float, PlateShape, bool), SignDesign> made = new Dictionary<(string, float, float, float, PlateShape, bool), SignDesign>();
+        static readonly Dictionary<(string, float, float, float, PlateShape, bool, string), SignDesign> made = new Dictionary<(string, float, float, float, PlateShape, bool, string), SignDesign>();
 
         static SignDesign Make(SignPlate p, int zoneKmh)
         {
