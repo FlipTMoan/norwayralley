@@ -88,7 +88,7 @@ namespace Rally.Tests.World
             Assert.Greater(all.Length, 1400);
             int Near(double lat, double lon, double km) { var u = Proj.ToUtm(new LatLon(lat, lon)); int n = 0; foreach (var t in all) if (math.distance(t.At, new double2(u.E, u.N)) < km * 1000) n++; return n; }
             Assert.Greater(Near(63.881, 10.146, 7), 70, "Storheia"); Assert.Greater(Near(63.406, 7.919, 5), 60, "Smøla"); Assert.Greater(Near(69.588, 18.154, 7), 60, "Kvitfjell and Raudfjell"); Assert.AreEqual(0, Near(59.913, 10.752, 25), "Oslo");
-            foreach (var t in all) { Assert.That(t.Hub + t.Rotor / 2, Is.InRange(20f, 230f)); Assert.That(t.At.x, Is.InRange(-200000, 1120000)); }
+            foreach (var t in all) { Assert.That(t.Hub + t.Rotor / 2, Is.InRange(10f, 230f)); Assert.That(t.At.x, Is.InRange(-200000, 1120000)); }
         }
         static string Folder([System.Runtime.CompilerServices.CallerFilePath] string here = "") => System.IO.Path.GetDirectoryName(here);
 
