@@ -81,12 +81,12 @@ namespace Rally.Roads
 
         /// <summary>A/B switch for previews and tests: false grades every tube way alone, its two ends portals (before 2026-12-09).</summary>
         public static bool NetworkTubes = true;
-        /// <summary>The floor of every tube from the heights of its NVDB 67 runs (<see cref="NvdbTubes.Floor"/>): the bundle has them for 1,908 of 1,926 lines, but <see cref="RoadStubs.Prune"/> drops the runs, so undersea tunnels stopped
-        /// at −<see cref="SubseaDepth"/> m (Ryfylketunnelen lies at −288 m; scan 2026-12-27). Where a portal is stays decided without them.</summary>
+        /// <summary>The floor of every tube at its surveyed height (<see cref="BridgeHeights.Tube"/>). Without it undersea tunnels stop at −<see cref="SubseaDepth"/> m: <see cref="RoadStubs.Prune"/> drops the bundle's NVDB 67 runs, and those
+        /// have a point only where the plan bends. Where a portal is stays decided as before.</summary>
         public static bool RegisterFloors = false;
         /// <summary>A portal keeps the height the ground gave it (the 20 m terrain has many 3-18 m too high), and the floor goes to the register's from there at this grade at most: taking the register's height at the mouth
         /// too cut the approaches metres deep into that terrain (Sædalstunnelen 2026-12-18). 0: the portal takes it where the two agree.</summary>
-        public static double PortalEase = 0.08;
+        public static double PortalEase = 0.09;
         public const double PortalStart = 0.03, PortalRun = 50;
 
         /// <summary>
@@ -296,8 +296,7 @@ namespace Rally.Roads
             if (pause()) yield return null;
             // F1 (owner 2026-12-14, "NVDB wins"): where NVDB 67 has the tube, its surveyed road height is the floor; between and beyond
             // the matched samples the model is shifted by the interpolated difference (portals held), so the floor joins it smoothly.
-            var floor = RegisterFloors && nvdb?.Floor != null ? nvdb.Floor : nvdb;
-            if (NetworkTubes && floor != null && floor.Runs.Count > 0) ApplyNvdb(floor, wayParts, pos, isPortal, portalY, ground, h, adj, floor != nvdb ? PortalEase : 0);
+            if (NetworkTubes && (RegisterFloors || nvdb != null && nvdb.Runs.Count > 0)) ApplyNvdb(nvdb, wayParts, pos, isPortal, portalY, ground, h, adj, RegisterFloors ? PortalEase : 0);
             // Under a road crossing over the tube (over: per tube way, Bridges.UnderPasses of the roads crossing it): the crown at least
             // UnderpassRoof under that road's ground over the road's width, reached at SubseaGrade from there; portals too (the ground at
             // an underpass's portals is the embankment it passes through, so they move down and the approaches follow in the fit).
@@ -390,10 +389,12 @@ namespace Rally.Roads
             for (int i = 0; i < total; i++) z[i] = double.NaN;
             foreach (var (way, idx, st) in wayParts)
             {
-                double prev = double.NaN;
+                double prev = double.NaN; (double[] s, double[] h) known = default;
+                if (ease > 0 && !BridgeHeights.Tube(way.Id, out known)) continue;
                 for (int k = 0; k < idx.Count; k++)
                 {
                     int i = idx[k];
+                    if (ease > 0) { double hk = RoadNetwork.Interp(known.s, known.h, st[k]); z[i] = double.IsNaN(z[i]) ? hk : math.min(z[i], hk); continue; }
                     var dir = pos[idx[math.min(k + 1, idx.Count - 1)]] - pos[idx[math.max(k - 1, 0)]];
                     double zi = nvdb.HeightAt(pos[i], dir, double.IsNaN(prev) ? h[i] : prev);
                     if (!double.IsNaN(zi)) { z[i] = double.IsNaN(z[i]) ? zi : math.min(z[i], zi); prev = zi; }
@@ -791,8 +792,6 @@ namespace Rally.Roads
     public sealed class NvdbTubes
     {
         public readonly List<NvdbTubeRun> Runs = new List<NvdbTubeRun>();
-        /// <summary>The runs the floor heights come from (<see cref="Tunnels.RegisterFloors"/>), those the ways' tags were given from; null: <see cref="Runs"/>.</summary>
-        public NvdbTubes Floor;
         readonly List<(double2 a, double2 b, double za, double zb, int run, double s0)> segs = new List<(double2, double2, double, double, int, double)>();
         readonly Dictionary<(int, int), List<int>> grid = new Dictionary<(int, int), List<int>>();
         readonly List<double2> freeEnds = new List<double2>();

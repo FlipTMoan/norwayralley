@@ -4,7 +4,8 @@ The surveyed road heights over ordinary bridges -> unity/Assets/_Rally/Runtime/R
 
 NVDB's road lines (types 825 and 640, with heights) run along the OSM bridge ways the game draws. A way takes a line's heights when the line goes with it (within 15 m, 20 degrees) over nine tenths of it, and no other
 line there says something else: where the deck's line and one of a road below or above it both lie within 15 m, go the same way and differ by more than 1 m, neither is taken. Lines that cross are told by their direction.
-Input: WORK/osm/bridges.json (bridges_input.py), ~/rally-bake/raw/nvdb. Nothing is fetched.   Usage: python3 -I bake/gen_bridge_heights.py WORK
+Input: WORK/osm/bridges.json (bridges_input.py), ~/rally-bake/raw/nvdb. Nothing is fetched.   Usage: python3 -I bake/gen_bridge_heights.py WORK [tubes]
+With tubes: the tunnel ways of the OSM GeoPackage from NVDB 67 (Tunnelløp) -> Tubes.bytes, the same format. The map data's own 67 lines keep a point only where the plan bends: a straight undersea tunnel lost its dip (Nordkapptunnelen: -52 to -49 m, it goes under -170).
 File: "BHI1", ways (uint32); per way by id: id - last id (varint), points (varint), per point metres from the way's first node (half metres, less the last one's, varint) and height (decimetres, less the last one's, zigzag varint).
 """
 import collections, glob, gzip, json, math, os, struct, sys, multiprocessing as mp
@@ -20,7 +21,7 @@ def lines(fn):
     """E, N, z, direction of points at most 4 m apart on every road line in use."""
     out = []
     try: d = json.loads(gzip.open(fn).read())
-    except (OSError, ValueError): return np.zeros((0, 5))
+    except (OSError, ValueError): return np.zeros((0, 6))
     for o in d.get("objekter", []):
         w = o.get("geometri", {}).get("wkt", "")
         if not w.startswith("LINESTRING Z"): continue
@@ -33,8 +34,8 @@ def lines(fn):
         for a, b, u, m in zip(P, P[1:], v, l):
             if m < 1e-3: continue
             n = max(1, math.ceil(m / 4))
-            for k in range(n + 1): out.append((*(a + (b - a) * k / n), *(u / m)))
-    return np.array(out).reshape(-1, 5)
+            for k in range(n + 1): out.append((*(a + (b - a) * k / n), *(u / m), o["id"]))
+    return np.array(out).reshape(-1, 6)
 
 def simplify(s, z, tol):
     keep, todo = {0, len(s) - 1}, [(0, len(s) - 1)]
@@ -50,16 +51,39 @@ def varint(n):
     o.append(n); return bytes(o)
 zigzag = lambda n: n * 2 if n >= 0 else -n * 2 - 1
 
+def tunnels():
+    import sqlite3
+    out = []
+    for i, hw, tn, g in sqlite3.connect("file:" + os.path.expanduser("~/rally-bake/work/osm/norway.gpkg") + "?mode=ro", uri=True).execute("select osm_id,highway,tunnel,geom from lines where highway is not null and tunnel is not null"):
+        if hw not in DRIVE and hw != "track" or tn in ("no", "culvert", "building_passage", "covered", "avalanche_protector"): continue
+        w = g[8 + [0, 32, 48, 48, 64][(g[3] >> 1) & 7]:]; out.append({"id": int(i), "hw": hw, "ll": [struct.unpack("<dd", w[9 + 16 * k:25 + 16 * k]) for k in range(struct.unpack("<I", w[5:9])[0])]})
+    return out
+
 if __name__ == "__main__":
-    W = [w for w in json.load(open(os.path.join(sys.argv[1], "osm/bridges.json"))) if w["hw"] in DRIVE and w["bridge"] not in ("no", "culvert")]
-    with mp.Pool(2) as p: R = np.concatenate(list(p.imap_unordered(lines, sorted(glob.glob(RAW + "/825/*.gz") + glob.glob(RAW + "/640/*.gz")), 8)))
-    T = cKDTree(R[:, :2]); print("bridge ways", len(W), "points of road lines", len(R)); why = collections.Counter(); km = collections.Counter(); rec = {}; bad = []
+    TUBES = "tubes" in sys.argv[2:]
+    W = tunnels() if TUBES else [w for w in json.load(open(os.path.join(sys.argv[1], "osm/bridges.json"))) if w["hw"] in DRIVE and w["bridge"] not in ("no", "culvert")]
+    if TUBES: OUT = OUT.replace("Heights", "Tubes"); TOL = 0.2; COVER = 0.6
+    with mp.Pool(2) as p: R = np.concatenate(list(p.imap_unordered(lines, sorted(glob.glob(RAW + "/67/*.gz") if TUBES else glob.glob(RAW + "/825/*.gz") + glob.glob(RAW + "/640/*.gz")), 8)))
+    T = cKDTree(R[:, :2]); print("ways", len(W), "points of road lines", len(R)); why = collections.Counter(); km = collections.Counter(); rec = {}; bad = []
     for w in W:
         P = np.array([utm33(*q)[:2] for q in w["ll"]]); st = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))]); L = st[-1]
         if L < 4: why["under 4 m"] += 1; continue
         s = np.linspace(0, L, max(3, math.ceil(L / 4) + 1)); q = np.column_stack([np.interp(s, st, P[:, 0]), np.interp(s, st, P[:, 1])]); seg = np.clip(np.searchsorted(st, s, "right") - 1, 0, len(P) - 2)
         u = P[seg + 1] - P[seg]; u /= np.maximum(1e-9, np.hypot(*u.T))[:, None]; z = np.full(len(s), np.nan); two = 0
-        for i, near in enumerate(T.query_ball_point(q, REACH)):
+        if TUBES:
+            # One surveyed tube along the way: the line that lies along most of it, nearest first; others only where that one has nothing and they join it.
+            by = collections.defaultdict(dict)
+            for i, near in enumerate(T.query_ball_point(q, REACH)):
+                if not near: continue
+                c = R[near]; c = c[(np.abs(c[:, 3:5] @ u[i]) > COS) & (np.abs((c[:, :2] - q[i]) @ u[i]) < 3)]
+                for r in c:
+                    d = math.hypot(r[0] - q[i][0], r[1] - q[i][1]); o = by[r[5]].get(i)
+                    if o is None or d < o[0]: by[r[5]][i] = (d, r[2])
+            for m in sorted(by.values(), key=lambda m: -(len(m) - sum(v[0] for v in m.values()) / REACH)):
+                new = [i for i in m if np.isnan(z[i])]; had = np.flatnonzero(~np.isnan(z))
+                if had.size and any(abs(m[i][1] - z[(k := had[np.argmin(np.abs(had - i))])]) > 1 + 0.12 * abs(s[i] - s[k]) for i in new): continue
+                for i in new: z[i] = m[i][1]
+        for i, near in enumerate([] if TUBES else T.query_ball_point(q, REACH)):
             if not near: continue
             c = R[near]; c = c[np.abs(c[:, 3:5] @ u[i]) > COS]
             c = c[np.abs((c[:, :2] - q[i]) @ u[i]) < 3]   # beside this place, not ahead of it

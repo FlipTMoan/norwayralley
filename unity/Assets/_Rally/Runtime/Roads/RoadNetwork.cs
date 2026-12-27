@@ -438,7 +438,6 @@ namespace Rally.Roads
             // private service tunnel systems are left out (Tunnels.DroppedTubes, owner 2026-12-14).
             var nvdbTubes = shared != null ? shared.Nvdb : data?.TubeRuns != null && data.TubeRuns.Count > 0 || data?.TubePortalMids != null && data.TubePortalMids.Count > 0
                 ? new NvdbTubes(data.TubeRuns, data.TubePortals, data.TubePortalMids) : null;
-            if (Tunnels.RegisterFloors && shared == null && data?.TaggedFrom != null && data.TaggedFrom.Count > 0) (nvdbTubes ??= new NvdbTubes(null)).Floor = new NvdbTubes(data.TaggedFrom);
             net.NvdbPortals = nvdbTubes?.PortalHeights;
             var droppedTubes = Tunnels.DroppedTubes(tubeContext != null ? System.Linq.Enumerable.Concat(ways, tubeContext) : ways, nvdbTubes);
             if (droppedTubes.Count > 0) RallyLog.Info($"roads: region {key} leaves out {droppedTubes.Count} service / track tube ways (mines, private tunnel systems)");
@@ -1180,7 +1179,7 @@ namespace Rally.Roads
                     }
         }
 
-        static double Interp(double[] st, double[] h, double s)
+        internal static double Interp(double[] st, double[] h, double s)
         {
             int n = st.Length;
             if (s <= st[0]) return h[0];
