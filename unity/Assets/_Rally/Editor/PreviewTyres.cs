@@ -21,7 +21,7 @@ namespace Rally.Editor
     /// (<see cref="TileWorld.HeightAt"/>, what the wheels stand on) lie on the drawn road? Once the overlays are in, every drivable way of
     /// the loaded tiles is walked every 1 m at seven lateral offsets (both wheel tracks of each lane, the centre, the shoulders) and
     /// every junction / car-park polygon triangle is sampled; at each point the top drawn road surface (raycast on probe colliders of
-    /// the ribbon meshes, from 0.6 m over the car's ground) is compared with the car's ground there. <b>sink</b> = drawn − ground:
+    /// the ribbon meshes, from 1.5 m over the car's ground) is compared with the car's ground there. <b>sink</b> = drawn − ground:
     /// how far a tyre standing on the ground would be inside the drawn asphalt. Rows are classed by what answered the ground
     /// (tunnel, deck, patch, own road, another road). Writes DIR/tyres.txt (stats and the worst places) and DIR/tyres.csv (every
     /// point over 2 cm), then shoots the worst places with the car standing on them (19_tyre_*), each with its four tyre gaps logged.
@@ -114,8 +114,10 @@ namespace Rally.Editor
                 if (data?.Ways == null) continue;
                 foreach (var w in data.Ways) raw[w.Id] = w;
             }
+            var middle = FloatingOrigin.ToUtm(((float3)UnityEngine.Object.FindAnyObjectByType<CarController>().transform.position).xz);
             bool Surveyed(double2 p)
             {
+                if (math.cmax(math.abs(p - new double2(middle.E, middle.N))) > 1500) return false;   // 3 x 3 km round the start
                 for (int dj = -1; dj <= 1; dj++)
                     for (int di = -1; di <= 1; di++)
                         if (!roads.HasTile(TileKey.At(TileKind.Coarse, new Utm33(p.x + di * 8, p.y + dj * 8)))) return false;
@@ -136,7 +138,7 @@ namespace Rally.Editor
                 TileWorld.TopOverPieces = false;   // the game's setting
                 string cls = GroundSource(new Utm33(p.x, p.y), way);
                 world.ReferenceY = float.NaN;
-                float drawn = DrawnRoadY(xz, math.max(car, carNew) + 0.6f, math.min(car, carNew) - 1.0f, out string tag);
+                float drawn = DrawnRoadY(xz, math.max(car, carNew) + 1.5f, math.min(car, carNew) - 1.0f, out string tag);
                 points++;
                 if (float.IsNaN(drawn)) { noDrawn++; return null; }
                 var r = new TyreRow { Cls = cls, Way = way, Highway = hw, Name = name, P = p, Dir = dir, F = f, Car = car, CarArea = carArea, CarNew = carNew, Drawn = drawn, RefY = refY, Tag = tag };
@@ -191,7 +193,7 @@ namespace Rally.Editor
             // Report.
             var inv = CultureInfo.InvariantCulture;
             var sb = new StringBuilder($"# {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC  {(live ? "live " + query : "fake")}\n");
-            sb.Append(FormattableString.Invariant($"points {points}, drawn road found at {rows.Count} ({noDrawn} with no drawn road within -1.0..+0.6 m of the car's ground); patch triangles {patchTris}\n"));
+            sb.Append(FormattableString.Invariant($"points {points}, drawn road found at {rows.Count} ({noDrawn} with no drawn road within -1.0..+1.5 m of the car's ground); patch triangles {patchTris}\n"));
             sb.Append("sink = drawn road - car's ground (m): + a tyre standing on the ground is inside the drawn asphalt, - it floats over it\n");
             float P(List<float> l, double q) { if (l.Count == 0) return 0; return l[math.min(l.Count - 1, (int)(q * l.Count))]; }
             foreach (var (cls, after) in new[] { "road", "other", "patch", "deck", "tunnel", "off", "all" }.SelectMany(c => new[] { (c, 0), (c, 1), (c, 2) }))
@@ -201,6 +203,15 @@ namespace Rally.Editor
                 l.Sort();
                 int over2 = l.Count(v => v > 0.02f), over5 = l.Count(v => v > 0.05f), over10 = l.Count(v => v > 0.10f), under5 = l.Count(v => v < -0.05f);
                 sb.Append(FormattableString.Invariant($"{cls,-6} {(after == 2 ? "top " : after == 1 ? "area" : "old ")} n {l.Count,8}  sink p50 {P(l, 0.5),6:0.000} p95 {P(l, 0.95),6:0.000} p99 {P(l, 0.99),6:0.000} p99.9 {P(l, 0.999),6:0.000} max {l[l.Count - 1],6:0.000}  >2cm {over2} >5cm {over5} >10cm {over10}  float>5cm {under5}\n"));
+            }
+            // The game's rule (area), the number that has to be 0: by what answers and what is drawn, then by way.
+            var sunk = rows.Where(r => r.SinkArea > 0.05f).ToList();
+            sb.Append(FormattableString.Invariant($"SUNK over 5 cm: {sunk.Count} of {rows.Count} points; along ways {sunk.Count(r => r.Way != 0)}, on polygons {sunk.Count(r => r.Way == 0)}; over 20 cm {sunk.Count(r => r.SinkArea > 0.2f)}\n"));
+            foreach (var g in sunk.GroupBy(r => r.Cls + " under " + r.Tag).OrderByDescending(g => g.Count())) sb.Append(FormattableString.Invariant($"  sunk {g.Key,-22} {g.Count(),7}  worst {g.Max(r => r.SinkArea):0.00}\n"));
+            foreach (var g in sunk.Where(r => r.Way != 0).GroupBy(r => r.Way).OrderByDescending(g => g.Max(r => r.SinkArea)).Take(40))
+            {
+                var w = g.OrderByDescending(r => r.SinkArea).First(); var ll = Proj.ToLatLon(new Utm33(w.P.x, w.P.y));
+                sb.Append(FormattableString.Invariant($"  way {g.Key} {w.Highway} {w.Name}: {g.Count()} points, worst {w.SinkArea:0.00} m at {ll.Lat:0.000000},{ll.Lon:0.000000} f {w.F:0.00} {w.Cls} under {w.Tag}\n"));
             }
             // What was drawn above the car's ground (old rule), by kind of surface hit.
             foreach (var g in rows.Where(r => r.Sink > 0.02f).GroupBy(r => r.Cls + "/" + r.Tag).OrderByDescending(g => g.Count()))

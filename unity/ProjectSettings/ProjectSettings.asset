@@ -600,7 +600,7 @@ PlayerSettings:
   il2cppCompilerConfiguration:
     WebGL: 1
   il2cppCodeGeneration:
-    WebGL: 1
+    WebGL: 0
   il2cppLTOMode: {}
   il2cppStacktraceInformation: {}
   managedStrippingLevel: {}

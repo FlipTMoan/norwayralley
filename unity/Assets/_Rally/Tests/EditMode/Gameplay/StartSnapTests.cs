@@ -49,6 +49,39 @@ namespace Rally.Tests.Edit.Gameplay
             Assert.IsFalse(StartSnap.InLane(g, new Utm33(1010, 200), new double2(0, 1), out _, out _), "no road under the start");
         }
 
+        /// <summary>The way east from (e0, n) to (e1, n), nodes every 50 m.</summary>
+        static RoadWay East(long id, string highway, double n, double e0, double e1)
+        {
+            var w = new RoadWay { Id = id }; w.Tags["highway"] = highway;
+            for (double e = e0; e <= e1 + 1e-6; e += 50) w.Nodes.Add(new Utm33(e, n));
+            return w;
+        }
+
+        [Test]
+        public void AFreeStartInABlindAlleyFacesOut()
+        {
+            // A long road north-south; a cul-de-sac 200 m east from it, drawn towards its blind end, and one drawn from its end out to the road.
+            var g = Graph(Way(1, "secondary", 1000, 0, 1900), East(2, "residential", 800, 1000, 1200), new RoadWay { Id = 3, Tags = { ["highway"] = "residential" }, Nodes = { new Utm33(1200, 1200), new Utm33(1150, 1200), new Utm33(1100, 1200), new Utm33(1050, 1200), new Utm33(1000, 1200) } });
+            Assert.IsTrue(Find(g, 1195, 800, 100, out var pos, out float yaw, out var hit));
+            Assert.AreEqual(2, hit.Id); Assert.Less(math.sin(yaw), -0.99f, "west, out to the road"); Assert.Less(math.abs(pos.y - 800), 3, "on the street");
+            Assert.IsTrue(Find(g, 1195, 1200, 100, out _, out yaw, out _));
+            Assert.Less(math.sin(yaw), -0.99f, "the one drawn outwards was right already");
+            // The middle of the alley too; the through road keeps its own direction; a guide still wins.
+            Assert.IsTrue(Find(g, 1100, 800, 40, out _, out yaw, out _)); Assert.Less(math.sin(yaw), -0.99f);
+            Assert.IsTrue(Find(g, 1000, 1000, 40, out _, out yaw, out _)); Assert.Greater(math.cos(yaw), 0.99f);
+            Assert.IsTrue(Find(g, 1195, 800, 100, out _, out yaw, out _, new double2(1, 0))); Assert.Greater(math.sin(yaw), 0.99f, "a link that says east");
+        }
+
+        [Test]
+        public void AFreeStartOnAHousingEstateFacesTheRoadOut()
+        {
+            // An estate that hangs on one street: a stem of 200 m, then a cross street with two blind arms of 150 m. On the stem the way out is back, though the other side has 300 m of road.
+            var g = Graph(Way(1, "secondary", 1000, 0, 1900), East(2, "residential", 800, 1000, 1200), Way(3, "residential", 1200, 650, 950));
+            Assert.IsTrue(Find(g, 1150, 800, 40, out _, out float yaw, out _)); Assert.Less(math.sin(yaw), -0.99f, "the stem: out to the road");
+            Assert.IsTrue(Find(g, 1200, 940, 40, out _, out yaw, out _)); Assert.Less(math.cos(yaw), -0.99f, "an arm: back to the stem");
+            Assert.IsTrue(Find(g, 1200, 660, 40, out _, out yaw, out _)); Assert.Greater(math.cos(yaw), 0.99f, "the other arm");
+        }
+
         [Test]
         public void TheFreeStartStaysOnTheMapWhenTheOriginMoves()
         {

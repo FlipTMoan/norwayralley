@@ -611,7 +611,7 @@ namespace Rally.Roads
                 if (self > 0 && data?.Rails != null)
                     foreach (var (rw, seg) in LinesAcross(deck, data.Rails, null))
                         if (!(rw.Tags.TryGetValue("railway", out var rk) && rk == "tram")) near.Add((rw, seg));
-                return Bridges.UnderPasses(rawLine, rawSt, deckNodes, near, ground, self, LineUnder);
+                return Bridges.UnderPasses(rawLine, rawSt, deckNodes, near, ground, self, DeckShadows.AsBefore.Contains(deck.Id) ? null : LineUnder);
             }
             // Bridge piers keep off the roads, railways and paths under the span (Bridges.MarkSpans, owner 2026-12-14); rails and paths
             // in UnderCell cells by their segments, built at the first tagged bridge.
@@ -747,7 +747,7 @@ namespace Rally.Roads
                     return DeckSplit(k, deckEnds, nodeCount) ? SplitY(k) : NearLarge(p, k);
                 }
                 var chain = DeckChain(way, deckEnds, nodeCount);
-                if (chain.Count < 2) return DeckProfile(raw, ground, wet, UnderPasses(way, raw), EndAt(way.Nodes[0]), EndAt(way.Nodes[way.Nodes.Count - 1]));
+                if (chain.Count < 2) return DeckProfile(raw, ground, wet, UnderPasses(way, raw), EndAt(way.Nodes[0]), EndAt(way.Nodes[way.Nodes.Count - 1]), DeckShadows.AsBefore.Contains(way.Id));
                 var line = new List<double2>(); var nodes = new List<Utm33>(); var offs = new List<(double o, double len)>();
                 double total = 0;
                 foreach (var (w, rev) in chain)
@@ -763,7 +763,7 @@ namespace Rally.Roads
                     offs.Add((total, len)); total += len;
                 }
                 var whole = new RoadWay { Id = way.Id, Tags = way.Tags, Nodes = nodes };
-                var (cst, ch) = DeckProfile(line, ground, wet, UnderPasses(whole, line), EndAt(nodes[0]), EndAt(nodes[nodes.Count - 1]));
+                var (cst, ch) = DeckProfile(line, ground, wet, UnderPasses(whole, line), EndAt(nodes[0]), EndAt(nodes[nodes.Count - 1]), DeckShadows.AsBefore.Contains(way.Id));
                 for (int c = 0; c < chain.Count; c++)
                 {
                     var (w, rev) = chain[c]; var (o, len) = offs[c];
@@ -1769,7 +1769,7 @@ namespace Rally.Roads
 
         /// <summary>A tagged bridge's deck over its whole raw line: the existing deck grading (bank to bank, smoothed, arch, clearance).</summary>
         static (double[] st, double[] h) DeckProfile(List<double2> raw, Func<Utm33, float> ground, Func<double2, bool> wet, List<(double s, double ground, double reach)> under,
-            double y0 = double.NaN, double y1 = double.NaN)
+            double y0 = double.NaN, double y1 = double.NaN, bool asBefore = false)
         {
             var (pts, st) = RawResample(raw);
             int n = pts.Count;
@@ -1805,8 +1805,8 @@ namespace Rally.Roads
             Bridges.ApplyProfile(pts, st, h, spans, wetAt, Under);
             BridgeTable.Crown(pts, st, h, !double.IsNaN(y0), !double.IsNaN(y1));   // a large bridge: the road's surveyed vertical curve (2026-12-24)
             double[] graded = under != null && under.Count > 0 && !(double.IsNaN(y0) && double.IsNaN(y1)) && BridgeTable.Of(pts) == null ? (double[])h.Clone() : null;   // (a large bridge's ends are the survey's: a lift there is small and its road takes it)
-            Bridges.KeepHeadroom(st, h, under);   // over the roads passing under it (2026-12-09)
-            if (graded != null) Bridges.EaseToPins(st, h, graded, under, y0, y1);
+            Bridges.KeepHeadroom(st, h, under, asBefore);   // over the roads passing under it (2026-12-09)
+            if (graded != null && !asBefore) Bridges.EaseToPins(st, h, graded, under, y0, y1);
             if (Bridges.Impossible(st, h, out double off))   // never drawn or driven, only logged: the road along the ground instead
             {
                 RallyLog.Info(FormattableString.Invariant($"roads: a deck of {st[n - 1]:0} m at {pts[0].x:0}, {pts[0].y:0} would stand {off:0} m off the line between its ends: laid along the ground"));

@@ -55,7 +55,10 @@ namespace Rally.Roads
                 int a = Move(tOut[i]), c = i + 1;
                 rowsAt[i] = a;
                 if (ThinStations)
-                    while (c + 1 < tN && tQuad[c + 1] == gap && tIn[c] == tOut[c] && c + 1 - i <= ThinReach && Straight(verts, a, i, c + 1)) c++;
+                {
+                    FunnelOpen();
+                    while (c + 1 < tN && tQuad[c + 1] == gap && tIn[c] == tOut[c] && c + 1 - i <= ThinReach && FunnelNarrow(verts, a, tOut[c]) && FunnelHolds(verts, a, tIn[c + 1])) c++;
+                }
                 int b = Move(tIn[c]);
                 rowsAt[c] = b;
                 for (int k = 0; k < Rows - 1; k++)
@@ -68,28 +71,59 @@ namespace Rally.Roads
             nv = w; tN = 0;
         }
 
-        /// <summary>Whether every row of the stations between <paramref name="i"/> (its rows at <paramref name="a"/>) and <paramref name="c"/> lies on the lines between the two.</summary>
-        static bool Straight(VertexBuffer v, int a, int i, int c)
+        /// <summary>
+        /// The slopes (change per step of UV.y, the marking's own measure along the run, the same in every row) a straight line from the station that stays may have so that every
+        /// station passed so far lies on it: per row its place, normal, inside, mouths and cover. One pass: a station narrows them once, however far the line goes on.
+        /// </summary>
+        const int Channels = 10;
+        static readonly float[] slopeLo = new float[Rows * Channels], slopeHi = new float[Rows * Channels];
+        static readonly float[] slack = { ThinTolerance, ThinHeight, ThinTolerance, 0.02f, 0.02f, 0.02f, 0.02f, 0.01f, 0.01f, 0.02f };
+
+        static void FunnelOpen() { for (int n = 0; n < slopeLo.Length; n++) { slopeLo[n] = float.NegativeInfinity; slopeHi[n] = float.PositiveInfinity; } }
+
+        /// <summary>The station at row <paramref name="x"/> is to be left out: the line from <paramref name="a"/> must pass it. False: none can.</summary>
+        static bool FunnelNarrow(VertexBuffer v, int a, int x)
         {
-            int b = tIn[c];
-            // Along the run by the marking's own measure (UV.y, metres / 4), the same in every row.
-            float v0 = v[a].UV.y, dv = v[b].UV.y - v0;
+            float dv = v[x].UV.y - v[a].UV.y;
             if (dv < 1e-4f) return false;
-            for (int k = 0; k < Rows - 1; k++)
-                if (math.abs(v[a + k].Pos.y - v[a + k + 1].Pos.y - v[b + k].Pos.y + v[b + k + 1].Pos.y) > 4 * ThinTwist) return false;
-            for (int m = i + 1; m < c; m++)
+            float per = 1f / dv;
+            for (int k = 0, n = 0; k < Rows; k++)
             {
-                int at = tOut[m];
-                float f = (v[at].UV.y - v0) / dv;
-                for (int k = 0; k < Rows; k++)
-                {
-                    ref readonly var p = ref v[a + k]; ref readonly var q = ref v[b + k]; ref readonly var x = ref v[at + k];
-                    if (math.any(math.abs(math.lerp(p.Pos, q.Pos, f) - x.Pos) > new float3(ThinTolerance, ThinHeight, ThinTolerance))
-                        || math.any(math.abs(math.lerp(p.Normal, q.Normal, f) - x.Normal) > 0.02f)
-                        || p.UV1.x != x.UV1.x || q.UV1.x != x.UV1.x || math.abs(math.lerp(p.UV1.y, q.UV1.y, f) - x.UV1.y) > 0.02f
-                        || math.any(math.abs(math.lerp(p.UV2, q.UV2, f) - x.UV2) > 0.01f)
-                        || p.UV3.x != x.UV3.x || q.UV3.x != x.UV3.x || math.abs(math.lerp(p.UV3.y, q.UV3.y, f) - x.UV3.y) > 0.02f) return false;
-                }
+                ref var p = ref v[a + k]; ref var q = ref v[x + k];
+                if (p.UV1.x != q.UV1.x || p.UV3.x != q.UV3.x) return false;
+                if (!Narrow(n++, q.Pos.x - p.Pos.x, per) | !Narrow(n++, q.Pos.y - p.Pos.y, per) | !Narrow(n++, q.Pos.z - p.Pos.z, per)
+                    | !Narrow(n++, q.Normal.x - p.Normal.x, per) | !Narrow(n++, q.Normal.y - p.Normal.y, per) | !Narrow(n++, q.Normal.z - p.Normal.z, per)
+                    | !Narrow(n++, q.UV1.y - p.UV1.y, per) | !Narrow(n++, q.UV2.x - p.UV2.x, per) | !Narrow(n++, q.UV2.y - p.UV2.y, per) | !Narrow(n++, q.UV3.y - p.UV3.y, per)) return false;
+            }
+            return true;
+        }
+
+        static bool Narrow(int n, float d, float per)
+        {
+            float t = slack[n % Channels], lo = (d - t) * per, hi = (d + t) * per;
+            if (lo > slopeLo[n]) slopeLo[n] = lo;
+            if (hi < slopeHi[n]) slopeHi[n] = hi;
+            return slopeLo[n] <= slopeHi[n];
+        }
+
+        /// <summary>The line from <paramref name="a"/> to the station at row <paramref name="b"/> passes every station left out, and the quad between the two is no more twisted than <see cref="ThinTwist"/>.</summary>
+        static bool FunnelHolds(VertexBuffer v, int a, int b)
+        {
+            float dv = v[b].UV.y - v[a].UV.y;
+            if (dv < 1e-4f) return false;
+            float per = 1f / dv;
+            bool In(int n, float d) { d *= per; return d >= slopeLo[n] && d <= slopeHi[n]; }
+            float before = 0;
+            for (int k = 0, n = 0; k < Rows; k++, n += Channels)
+            {
+                ref var p = ref v[a + k]; ref var q = ref v[b + k];
+                float rise = q.Pos.y - p.Pos.y;
+                if (k > 0 && math.abs(rise - before) > 4 * ThinTwist) return false;
+                before = rise;
+                if (p.UV1.x != q.UV1.x || p.UV3.x != q.UV3.x
+                    || !In(n, q.Pos.x - p.Pos.x) || !In(n + 1, rise) || !In(n + 2, q.Pos.z - p.Pos.z)
+                    || !In(n + 3, q.Normal.x - p.Normal.x) || !In(n + 4, q.Normal.y - p.Normal.y) || !In(n + 5, q.Normal.z - p.Normal.z)
+                    || !In(n + 6, q.UV1.y - p.UV1.y) || !In(n + 7, q.UV2.x - p.UV2.x) || !In(n + 8, q.UV2.y - p.UV2.y) || !In(n + 9, q.UV3.y - p.UV3.y)) return false;
             }
             return true;
         }

@@ -207,6 +207,76 @@ namespace Rally.Gameplay
             return total;
         }
 
+        // ---- &memlog=heap: every 30 s what the collector itself holds alive, by type (2026-12-27: the walk over fields above found only half of it) ----
+
+        delegate void HeapProc(System.IntPtr obj, uint bytes, System.IntPtr data);
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void GC_enumerate_reachable_objects_inner(HeapProc proc, System.IntPtr data);
+#else
+        static void GC_enumerate_reachable_objects_inner(HeapProc proc, System.IntPtr data) { }
+#endif
+        /// <summary>Class pointer → objects and bytes (open addressing; nothing may be allocated while the collector walks).</summary>
+        static readonly int[] heapClass = new int[1 << 14], heapCount = new int[1 << 14]; static readonly long[] heapBytes = new long[1 << 14];
+        static readonly long[] heapBySize = new long[24];
+
+        [AOT.MonoPInvokeCallback(typeof(HeapProc))]
+        static void HeapObject(System.IntPtr obj, uint bytes, System.IntPtr data)
+        {
+            int k = System.Runtime.InteropServices.Marshal.ReadInt32(obj), n = (int)((uint)k * 2654435761u >> 18);
+            while (heapClass[n] != k && heapClass[n] != 0) n = n + 1 & (1 << 14) - 1;
+            heapClass[n] = k; heapCount[n]++; heapBytes[n] += bytes;
+            int b = 0; while (1u << b < bytes) b++; heapBySize[b] += bytes;
+        }
+
+        static string HeapName(int k)
+        {
+            try
+            {
+                if (k < 4096 || (k & 3) != 0 || k > WebHeap.UsedMB << 20) return "raw";
+                int p = System.Runtime.InteropServices.Marshal.ReadInt32(new System.IntPtr(k + 8));
+                if (p < 1024 || p > WebHeap.UsedMB << 20) return "raw";
+                var t = new System.Text.StringBuilder();
+                for (int i = 0; i < 60; i++)
+                {
+                    byte c = System.Runtime.InteropServices.Marshal.ReadByte(new System.IntPtr(p + i));
+                    if (c == 0) break;
+                    if (c < 32 || c > 126) return "raw";
+                    t.Append((char)c);
+                }
+                return t.Length == 0 ? "raw" : t.ToString();
+            }
+            catch (System.Exception) { return "raw"; }
+        }
+
+        bool heapAsked;
+        void HeapTick()
+        {
+            if (!heapAsked)
+            {
+                if (Time.unscaledTime < nextMemLog) return;
+                nextMemLog = Time.unscaledTime + 30f; heapAsked = true;
+                System.GC.Collect();
+                return;
+            }
+            heapAsked = false;
+            System.Array.Clear(heapClass, 0, heapClass.Length); System.Array.Clear(heapCount, 0, heapCount.Length); System.Array.Clear(heapBytes, 0, heapBytes.Length); System.Array.Clear(heapBySize, 0, heapBySize.Length);
+            GC_enumerate_reachable_objects_inner(HeapObject, System.IntPtr.Zero);
+            var by = new Dictionary<string, (long b, long n)>(); long all = 0, count = 0;
+            var each = new List<(string name, long b, long n)>();
+            for (int i = 0; i < heapClass.Length; i++)
+            {
+                if (heapCount[i] == 0) continue;
+                string name = HeapName(heapClass[i]); all += heapBytes[i]; count += heapCount[i];
+                if (name == "raw") { by.TryGetValue(name, out var v); by[name] = (v.b + heapBytes[i], v.n + heapCount[i]); }
+                else each.Add((name, heapBytes[i], heapCount[i]));
+            }
+            foreach (var kv in by) each.Add((kv.Key, kv.Value.b, kv.Value.n));
+            RallyLog.Info($"mem: alive t {Time.unscaledTime:0}: {all / 1048576.0:0.0} MB in {count} objects; used {Profiler.GetMonoUsedSizeLong() >> 20} of {Profiler.GetMonoHeapSizeLong() >> 20} MB | tiles {world?.Tiles.Count}");
+            foreach (var part in each.OrderByDescending(x => x.b).Take(60).Select((x, i) => (x, i)).GroupBy(x => x.i / 15))
+                RallyLog.Info("mem: alive " + string.Join(" ", part.Select(x => $"{x.x.name}:{x.x.b / 1048576.0:0.0}/{x.x.n}")));
+            RallyLog.Info("mem: alive by size " + string.Join(" ", heapBySize.Select((b, i) => (b, i)).Where(x => x.b > 0).Select(x => $"<={(x.i < 10 ? (1 << x.i) + "" : (1 << x.i - 10) + "k")}:{x.b / 1048576.0:0.0}")));
+        }
+
         long gcBefore; float gcAsked;
         /// <summary><c>&amp;memlog=gc</c>: every 10 s one whole collection: what was in use, what is live after it, how long that frame took. Shows
         /// how much of the managed heap is garbage the collector has not reached yet.</summary>
@@ -241,6 +311,7 @@ namespace Rally.Gameplay
         void MemLogTick()
         {
             if (memLog && BrowserDom.UrlParams().Contains("memlog=gc")) { GcTick(); return; }
+            if (memLog && BrowserDom.UrlParams().Contains("memlog=heap")) { HeapTick(); return; }
             if (!memLog || Time.unscaledTime < nextMemLog) return;
             // &memlog=alloc: for five minutes, every 10 s, and a collection after each line, so the next one's "mono" is what is really held (the web collects between frames only).
             bool alloc = BrowserDom.UrlParams().Contains("memlog=alloc"); float until = alloc ? 300f : 40f;

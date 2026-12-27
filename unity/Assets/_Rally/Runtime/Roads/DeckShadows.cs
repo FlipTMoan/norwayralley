@@ -18,6 +18,26 @@ namespace Rally.Roads
         /// <summary>The model's cells are 20.48 m: a deck in it reaches this far (m) past its edge.</summary>
         public const double Smear = 22;
         const double Cell = 60;
+        /// <summary>
+        /// STOPGAP, 2026-12-27, out again when the roads are dug down under their bridges (tasks/lessons.md): bridges that keep the rules of before that day's release. With the new ones (the ground under a deck from both sides, a raised
+        /// deck that comes down to a fixed end over its length) the bridge stands lower, but among other roads the road underneath does not follow, and at these 15 a car lost the room it had: at the first ten from 3 m and more to less, at
+        /// the others, short of room before too, over 0.5 m. OSM way ids; RoomUnderBridgesTests looks for each in the map data at its place.
+        /// </summary>
+        public static readonly HashSet<long> AsBefore = new HashSet<long>(Rally.Core.LongKeys.Comparer)
+        {
+            75361241,              // Vesterveien, 58.13707, 7.96177
+            254465339,             // Kastellveien, 58.46272, 8.76825
+            40486889,              // over the motorway at 59.75236, 10.78451
+            23992761,              // Reitbakkbrua, 63.32219, 10.26564
+            40769870, 528938126,   // Opofte bru over the E39, 58.24250, 6.85709
+            34682036,              // Kaivegen, 60.47925, 5.73439
+            40674905,              // Klampavikvegen, 60.40386, 5.21355
+            608336221,             // Austfjordvegen, 60.76659, 5.34947
+            35221366,              // Bergje bru, 59.10585, 5.70171
+            102200835, 315369820,  // Trondheimsveien, Sinsenkrysset, 59.93777, 10.78514
+            150888055, 8367461,    // Lysaker bru, 59.90941, 10.62743
+            534272390,             // Grauthelleren bru, 58.14160, 7.90538
+        };
         readonly Dictionary<(int, int), List<(RoadWay way, int seg, double half)>> decks = new Dictionary<(int, int), List<(RoadWay, int, double)>>();
         readonly Dictionary<long, List<(RoadWay way, bool start)>> wayEnds; readonly Func<Utm33, float> ground;
         readonly Dictionary<RoadWay, (double[] st, List<(double a, double b, double ga, double gb)> under)> known = new Dictionary<RoadWay, (double[], List<(double, double, double, double)>)>();
@@ -33,7 +53,7 @@ namespace Rally.Roads
             this.wayEnds = wayEnds; this.ground = ground; if (!On) return;
             foreach (var (w, half) in bridges)
             {
-                if (w?.Nodes == null || w.Nodes.Count < 2 || !Bridges.IsBridgeTag(w.Tags)) continue;
+                if (w?.Nodes == null || w.Nodes.Count < 2 || !Bridges.IsBridgeTag(w.Tags) || AsBefore.Contains(w.Id)) continue;
                 for (int i = 0; i + 1 < w.Nodes.Count; i++)
                 {
                     Utm33 a = w.Nodes[i], b = w.Nodes[i + 1];

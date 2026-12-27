@@ -16,6 +16,14 @@ Not published yet.
 - **Android** gets the same picture resolution as iPhone (1.5 times), and the web build is a tenth smaller to download (8.8 MB program instead of 9.8).
 - On a phone, map data of at most three tiles waits at a time, and in heavy towns less of the route far ahead is held.
 
+## 2026-12-27 — Unity: a free start faces the way out
+
+Not published yet.
+
+- Owner: "When starting the game as free drive, the car mostly starts at the end of a cul de sack/blind alley. If that is the case the car should be turned around, face out". The car now looks along the road network
+  both ways from where it stands: where one side ends within a kilometre of road, all its branches counted, it faces the other. One-way streets keep their direction. Tests: `StartSnapTests`.
+- LEARNER off the road says "MAX 5 KM/H", the limit that holds, not the car's own.
+
 ## 2026-12-27 — Unity: bridges: one railing, asphalt to its edge, no hump
 
 - Owner: "Bridge at point is a mess" (Ring 3 over Gjerdrums vei, Oslo), "Tunnels and bridges are still creating problems. A criterion to detect one fault is the steepness of the road."
@@ -38,7 +46,8 @@ Not published yet.
 
 - Owner, driving in Oslo on a phone: "Tram tracks are generated visibly in front of car, they have to be longer. They also need to be more rounded, not edged like in oslo".
 - They were there all the time: the road was drawn over them from some 30 m on. Now they are seen as far as the street they lie in.
-- Bends are round instead of straight pieces between the map's points, at most 28 cm from the map's line, and joined at switches; trams, light rail and railways.
+- Bends are round instead of straight pieces between the map's points, and joined at switches; trams, light rail and railways. In towns the game's map rounds places to 20 to 40 cm, which made tracks zigzag: that is taken
+  out, the rails lie 6 to 8 cm from OpenStreetMap's line on average, 44 cm at most.
 
 ## 2026-12-26 — Unity: passenger trains by the timetable, in their colours
 
@@ -73,7 +82,7 @@ Not published yet. The first part needs new map data (`bake/bake_surfaces.py`, 0
 - In built-up areas streets stay asphalt; only a house garden's drive is gravel (80 % of the tagged ones are). Tertiary roads and larger, tunnels and bridges are as before.
 - Owner: "Also at en of road make sure we dont see underneath rendered planes." Every end of a drawn road now goes down into the ground: a blind end is rounded off, with shoulder and skirt all the way round,
   exactly where the car's ground has been all the time (no step); every other end has a face straight down. Kerb stones are closed at their ends too. Tests: `DeadEndTests`; survey: `PreviewShots -previewEnds`.
-- Owner, phone at Gamvik: "Road hanging air". Along a road over lower ground one saw between the ragged gravel edge and the slope under it; on phones, which often have only the coarse terrain, along every road. The edge is
+- Owner, phone at Gamvik: "Road hanging air". Where only the coarse terrain is in, on phones often, one saw between the ragged gravel edge and the slope under it along every road. The edge is
   whole there now, and the bank under it reaches the ground, however steep it is. A road's end slopes down 1:3 like a real gravel end and stops at the edge of another road beside it.
 - "Pale gravel bands right across the road" at a junction by Ring 3: small junction surfaces were drawn as one ragged asphalt edge, with bands of gravel and dark spots. They are asphalt all over now, everywhere.
 
