@@ -567,7 +567,7 @@ namespace Rally.Roads
                     prevCode = code;
                     quadsAt.Add(quad >= 0); rowsAt.Add(-1);
                 }
-                ThinRun(verts, runAt, ref nv, idx, rowsAt, over, origin, line.Paved);
+                ThinRun(verts, runAt, ref nv, idx, rowsAt, over != null && over.TryGetValue(si, out var mine) ? mine : null, origin, line.Paved);
                 WriteEnds(st, stations, quadsAt, rowsAt, bp.Areas, origin, ref verts, ref nv, idx);
             }
             int nvRuns = nv;

@@ -198,6 +198,11 @@ namespace Rally.Editor
             var inv = CultureInfo.InvariantCulture;
             var sb = new StringBuilder($"# {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC  {(live ? "live " + query : "fake")}\n");
             sb.Append(FormattableString.Invariant($"points {points}, drawn road found at {rows.Count} ({noDrawn} with no drawn road within -1.0..+1.5 m of the car's ground); patch triangles {patchTris}\n"));
+            foreach (DictionaryEntry e in patches)
+            {
+                int tri = 0, corner = 0, all = 0; foreach (JunctionPatch jp in (IEnumerable)e.Value) { all += jp.Tri.Length / 3; if (jp.Road) { tri += jp.Tri.Length / 3; corner += jp.TriP.Length; } }
+                if (tri > 0) sb.Append(FormattableString.Invariant($"overlaps handed to the car's ground, tile {e.Key}: {tri} triangles of {all}, {corner} corners, {(corner * 20 + tri * 12) / 1024} KB (without the cell index)\n"));
+            }
             sb.Append("sink = drawn road - car's ground (m): + a tyre standing on the ground is inside the drawn asphalt, - it floats over it\n");
             float P(List<float> l, double q) { if (l.Count == 0) return 0; return l[math.min(l.Count - 1, (int)(q * l.Count))]; }
             foreach (var (cls, after) in new[] { "road", "other", "patch", "deck", "tunnel", "off", "all" }.SelectMany(c => new[] { (c, 0), (c, 1), (c, 2) }))

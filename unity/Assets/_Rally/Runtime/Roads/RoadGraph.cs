@@ -646,6 +646,16 @@ namespace Rally.Roads
             if (widthIndex != null)
                 foreach (var group in groups) foreach (var pc in group) if (RoadWidths.IsOneway(pc.Raw.Tags) && !IsRoundabout(pc.Raw)) onewayPts.Add((pc.Way, pc.Points));
             var splitLines = RoadWidths.SplitLines(onewayPts, widthIndex);
+            RoadWidths.StreetPoints streets = null;
+            bool Street(double2 p, double2 dir)
+            {
+                if (streets == null)
+                {
+                    streets = new RoadWidths.StreetPoints();
+                    foreach (var group in groups) foreach (var pc in group) if (pc.Raw.Kind != "service" && pc.Raw.Kind != "track" && pc.Raw.Kind != "busway" && pc.Raw.Kind != "pedestrian") streets.Add(pc.Points);
+                }
+                return streets.Beside(p, dir);
+            }
             var beside = new TubeWalls.Pieces();
             foreach (var group in groups)
                 foreach (var pc in group)
@@ -698,7 +708,7 @@ namespace Rally.Roads
                     var widthSource = new WidthSource[n];
                     // A busway (bus and tram lanes) keeps its own width: NVDB registers the whole street's cross section on its line (Henrik Ibsens
                     // gate, Oslo: 18 m on the tram and bus lanes between the two carriageways, drawn over both; owner 2026-12-17).
-                    var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && BusLane(way.Tags) ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, most: RoadWidths.MostOf(way.Tags, ownWidth), split: IsRoundabout(way) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
+                    var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, most: BuswayOwnWidth ? RoadWidths.MostOf(way.Tags, ownWidth) : float.PositiveInfinity, street: Street, split: IsRoundabout(way) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
                     LeaveRoom(pc, width, ownWidth, beside, 0);
                     AbsorbShortRuns(width, MinWidthRun);
                     // In a registered tube the road gives way to the walls (TubeShape.Round), and before its mouth it narrows to it.
