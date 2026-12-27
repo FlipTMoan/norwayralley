@@ -220,7 +220,7 @@ namespace Rally.World
             new Palette { Name = "heath by the sea in the north (HeathLine)", Tall = VergeKind.AlpineTuft, TallBand = 3f, GrassDensity = 0.6f, FlowerShare = 0.5f,
                 ShrubDensity = 0.22f, ShrubScale = 0.7f, GrassTint = new Color(1.0f, 0.98f, 0.85f),
                 Flowers = new[] { (VergeKind.Crowberry, 5f), (VergeKind.Bearberry, 2.5f), (VergeKind.Heather, 0.5f), (VergeKind.Bistort, 0.6f), (VergeKind.MossCampion, 0.6f), (VergeKind.MountainAvens, 0.5f) },
-                Shrubs = new[] { (VergeKind.DwarfBirch, 4f), (VergeKind.Willow, 1.5f), (VergeKind.Juniper, 0.4f) } },
+                Shrubs = new[] { (VergeKind.DwarfBirch, 4f), (VergeKind.Willow, 1.5f) } },   // (no juniper: its picture is a column, and a column squeezed low is a little spruce by the house)
         };
 
         /// <summary>The wet-ground plants that replace a palette's flowers on a bog.</summary>
@@ -350,7 +350,7 @@ namespace Rally.World
 
         /// <summary>Bushes creep where the mountain's plants come down to the shore (<see cref="HeathLine"/>, <paramref name="share"/>): their height × this. Upright they were 1.5 m balls and columns on the open heath.</summary>
         public static float Creep(VergeKind kind, float share)
-            => kind == VergeKind.Willow || kind == VergeKind.Juniper ? math.lerp(1f, 0.3f, share) : kind == VergeKind.BirchSapling || kind == VergeKind.Rowan ? math.lerp(1f, 0.5f, share) : 1f;
+            => kind == VergeKind.DwarfBirch ? math.lerp(1f, 0.6f, share) : kind == VergeKind.Willow || kind == VergeKind.Juniper ? math.lerp(1f, 0.3f, share) : kind == VergeKind.BirchSapling || kind == VergeKind.Rowan ? math.lerp(1f, 0.5f, share) : 1f;
 
         /// <summary>
         /// The sward's tussocks (2026-12-12, scenery plan Phase E): grass height × 0.72–1.28 by a 2 m noise fixed in UTM, so the
@@ -506,6 +506,7 @@ namespace Rally.World
             kind = GroundHabitat.Pick(new TreeSite { Zone = BioZone.LA, Section = BioSection.O1, Lat = 70f, Height = s.Height, Below = -s.Height, Moist = VNoise(q + 77.7f, 30f), Bog = s.Cls == LandcoverSplat.Wetland },
                 Rand(lattice, 36));
             if (kind == VergeKind.Lichen) kind = VergeKind.Crowberry;   // lichen heath is the inland's
+            if (kind == VergeKind.Juniper) kind = VergeKind.Willow;     // low willow: the juniper's picture is a column
             return true;
         }
 

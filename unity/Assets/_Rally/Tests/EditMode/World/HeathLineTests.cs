@@ -148,6 +148,23 @@ namespace Rally.Tests.World
             Assert.Less(VergeRules.Kinds[(int)VergeKind.Willow].Height * VergeRules.Creep(VergeKind.Willow, 1f), 0.7f); Assert.Less(VergeRules.Kinds[(int)VergeKind.Juniper].Height * VergeRules.Creep(VergeKind.Juniper, 1f), 0.7f);
         }
 
+        /// <summary>Pale lichen read as paper scraps on the shore, junipers squeezed low as small spruces by the houses (Gamvik and Vardø pictures, 2026-12-27).</summary>
+        [Test]
+        public void NoPaleLichenAndNoColumnsOnTheHeathByTheSea()
+        {
+            var pal = VergeRules.Palettes[(int)VergeRegion.ArcticHeath]; int found = 0;
+            foreach (var (k, _) in pal.Flowers) Assert.AreNotEqual(VergeKind.Lichen, k);
+            foreach (var (k, _) in pal.Shrubs) Assert.AreNotEqual(VergeKind.Juniper, k);
+            var s = new VergeSite { Edge = 14, Region = VergeRegion.ArcticHeath, Height = 10, Day = 200, Northing = 7900000 };
+            for (int i = 0; i < 20000; i++)
+            {
+                var g = new int2(i % 200, i / 200);
+                if (!VergeRules.Floor(s, g, (float2)g, 60, out var kind, out _, out _)) continue;
+                found++; Assert.AreNotEqual(VergeKind.Lichen, kind); Assert.AreNotEqual(VergeKind.Juniper, kind);
+            }
+            Assert.Greater(found, 500);
+        }
+
         [Test]
         public void ThePlantsOfTheAtlasHaveTheCellsTheShaderNames()
         {

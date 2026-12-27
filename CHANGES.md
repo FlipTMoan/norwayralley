@@ -10,6 +10,7 @@ Not published yet, not seen in the game yet, frame time not measured.
 - **On the outer coast of Finnmark** (Nordkapp, Vardø, Hamningberg, Berlevåg, Sørøya) the open ground is heath from the sea up: crowberry, dwarf birch, creeping willow, bearberry, lichen, thin low grass and
   more bare stone, with a few low flowers in July and rust and red from late August. No lupins, daisies or metre-high grass.
 - **Its ground is a mosaic**: crowberry that stays green, sedge that turns ochre, dwarf birch and bearberry that turn rust red, bare rock between, gravel near the shore.
+- No pale lichen and no junipers by the sea there: they read as paper scraps and as small spruces beside the houses. Dwarf birch and willow are low.
 - **No made-up trees there**: the row of 10 m spruces on the shore at Gamvik stood on no map. By the houses a few low birches. North of Saltfjellet the game makes up no spruces at all; mapped plantations stay.
 - **Partly** in outer Lofoten, on Andøya and Kvaløya; **not** where wood stands: Tana, Alta, Målselv, Bardu, Tromsø. The forest map and the climate zones decide, not a line on the map.
 - Meadows, fields and gardens there stay green. The rest of Norway is unchanged, but Alta, Tana and Karasjok get the north's green verges instead of the dry ones of Gudbrandsdalen, and dwarf birch
