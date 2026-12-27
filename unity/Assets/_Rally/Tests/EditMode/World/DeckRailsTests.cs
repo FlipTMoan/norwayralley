@@ -55,6 +55,21 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void AWiderStretchOfTheSameRoad_TakesNoRailAway()
+        {
+            var a = Road(1, 0, 0, 20, 0, 20); var b = Road(1, 0, 20, 50, 20, 50); b.Lanes = new LaneSpec(6.5f, 0); var c = Road(2, 0, -60, 0, 999, 999); c.Lanes = new LaneSpec(6.5f, 0);
+            Assert.AreEqual(8, Of(new List<RoadPolyline> { a, b, c }, 0).FindAll(p => p.OnDeck).Count);
+        }
+
+        [Test]
+        public void TwoDecksInARow_HaveOneRailOverTheRoadBetweenThem()
+        {
+            var lines = new List<RoadPolyline> { Road(1, 0, 0, 50, 0, 50), Road(2, 0, 50, 65, 999, 999), Road(3, 0, 65, 100, 65, 100) };
+            var a = Of(lines, 0); a.AddRange(Of(lines, 2)); var gap = a.FindAll(p => !p.OnDeck && math.min(p.A.y, p.B.y) > 49 && math.max(p.A.y, p.B.y) < 66);
+            Assert.AreEqual(6, gap.Count, "three pieces on each side, once"); foreach (var p in gap) { Assert.AreEqual(1, p.Ha); Assert.AreEqual(1, p.Hb); }
+        }
+
+        [Test]
         public void TheRailGoesOnOverTheNextWay_ButNotAcrossASideRoad()
         {
             var deck = Road(1, 0, 0, 50, 0, 50); var on = Road(2, 0, 50, 150, 999, 999); var lines = new List<RoadPolyline> { deck, on };

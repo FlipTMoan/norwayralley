@@ -104,17 +104,29 @@ namespace Rally.Roads
         static (int, int) CellOf(float2 q) => ((int)math.floor(q.x / Cell), (int)math.floor(q.y / Cell));
 
         /// <summary>On another road's band at this height (0.3 m within its edge).</summary>
-        bool OnRoad(int me, int mine, float2 q, float y, float more = -0.3f)
+        bool OnRoad(int me, int mine, float2 q, float y, float more = -0.3f, int nor = -1)
         {
             if (!cells.TryGetValue(CellOf(q), out var l)) return false;
             foreach (var (li, k) in l)
             {
-                if (li == me || li == mine) continue;
-                var s = lines[li].Samples; float2 a = At(s, k), ab = At(s, k + 1) - a; float l2 = math.lengthsq(ab), t = l2 > 1e-6f ? math.saturate(math.dot(q - a, ab) / l2) : 0;
+                if (li == me || li == mine || li == nor) continue;
+                var s = lines[li].Samples; float2 a = At(s, k), ab = At(s, k + 1) - a; float l2 = math.lengthsq(ab), t = l2 > 1e-6f ? math.dot(q - a, ab) / l2 : -1;
+                if (t < -0.02f || t > 1.02f) continue;   // before or behind it: the same road's next stretch, perhaps wider (Ring 3 had no rail on the deck's first 8 m)
                 float half = s[k].Bridge && s[k + 1].Bridge ? RoadConstants.DeckHalf(lines[li].Lanes.Half) : RoadConstants.FlatHalf(lines[li].Lanes.Half);
                 if (math.distance(q, a + t * ab) < half + more && math.abs(math.lerp(s[k].RoadY, s[k + 1].RoadY, t) - y) < RoadConstants.PassOver) return true;
             }
             return false;
+        }
+
+        /// <summary>The line whose deck begins at a point, −1 for none.</summary>
+        int DeckFrom(int not, int nor, double2 p)
+        {
+            for (int li = 0; li < lines.Count; li++)
+            {
+                var t = lines[li].Samples; if (li == not || li == nor || t == null || t.Count < 2) continue; int n = t.Count - 1;
+                if (t[0].Bridge && t[1].Bridge && math.distance(t[0].P, p) < 0.5 || t[n].Bridge && t[n - 1].Bridge && math.distance(t[n].P, p) < 0.5) return li;
+            }
+            return -1;
         }
 
         /// <summary>The rail on beyond a deck's end, along the road that goes on straight (this run, or the next way's), the last piece down into the ground; it stops at another road.</summary>
@@ -136,22 +148,38 @@ namespace Rally.Roads
                 if (line < 0) return;
                 s = lines[line].Samples;
             }
-            var pts = new List<(float2 p, float y)> { (at, lines[me].Samples[end].RoadY) }; float run = 0;
-            for (int k = i + step; k >= 0 && k < s.Count && run < Past; k += step)
+            // Another deck within twice that: one rail over the road between them, drawn by the deck of the lower way.
+            float past = Past; bool between = false; int next = -1;
             {
-                if (s[k].Bridge && k != i || s[k].Tunnel || s[k].Covered) break;
+                float gap = 0; int k = i, other = -1;
+                for (; gap <= 2 * Past; k += step)
+                {
+                    int to = k + step; if (to < 0 || to >= s.Count) { other = DeckFrom(line, me, s[k].P); break; }
+                    if (s[k].Bridge && s[to].Bridge && (line != me || k != end)) { other = line; break; }
+                    gap += math.distance(At(s, k), At(s, to));
+                }
+                if (other >= 0 && gap <= 2 * Past)
+                {
+                    if (gap < 0.5f || lines[other].Id < lines[me].Id || lines[other].Id == lines[me].Id && dir < 0) return;
+                    past = gap; between = true; next = other;
+                }
+            }
+            var pts = new List<(float2 p, float y)> { (at, lines[me].Samples[end].RoadY) }; float run = 0;
+            for (int k = i + step; k >= 0 && k < s.Count && run < past - 0.05f; k += step)
+            {
+                if (s[k].Bridge && !between || s[k].Tunnel || s[k].Covered) break;
                 var p = At(s, k); float len = math.distance(p, pts[pts.Count - 1].p); if (len < 0.05f) continue;
-                float y = s[k].RoadY; if (run + len > Past) { float f = (Past - run) / len; p = math.lerp(pts[pts.Count - 1].p, p, f); y = math.lerp(pts[pts.Count - 1].y, y, f); len = Past - run; }
+                float y = s[k].RoadY; if (run + len > past) { float f = (past - run) / len; p = math.lerp(pts[pts.Count - 1].p, p, f); y = math.lerp(pts[pts.Count - 1].y, y, f); len = past - run; }
                 run += len; pts.Add((p, y));
             }
             // The edge is the wider of the two: the next way may have wider lanes than the deck.
             float off = math.max(W, RoadConstants.DeckHalf(lines[line].Lanes.Half)) - Inset; float2 Nrm(int k) => Normal(pts[math.min(pts.Count - 1, k + 1)].p - pts[math.max(0, k - 1)].p) * (side * dir);
             int n = pts.Count - 1;
-            for (int k = 0; k <= n; k++) if (k > 0 && OnRoad(me, line, pts[k].p + Nrm(k) * off, pts[k].y, 1f)) { n = k - 1; break; }   // a side road's mouth
+            for (int k = 0; k <= n; k++) if (k > 0 && OnRoad(me, line, pts[k].p + Nrm(k) * off, pts[k].y, 1f, next)) { n = k - 1; break; }   // a side road's mouth
             if (n < 1) return;
             for (int k = 0; k < n; k++)
                 list.Add(new Piece { A = pts[k].p + Nrm(k) * (k == 0 ? W - Inset : off), B = pts[k + 1].p + Nrm(k + 1) * off, Na = Nrm(k), Nb = Nrm(k + 1), Ya = RoadConstants.DeckTop(pts[k].y), Yb = RoadConstants.DeckTop(pts[k + 1].y),
-                    Ha = 1, Hb = k + 1 == n ? 0 : 1, Drawn = true, Line = me });
+                    Ha = 1, Hb = k + 1 == n && !(between && n == pts.Count - 1) ? 0 : 1, Drawn = true, Line = me });
         }
     }
 }
