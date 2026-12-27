@@ -84,9 +84,9 @@ namespace Rally.Roads
         /// <summary>The floor of every tube from the heights of its NVDB 67 runs (<see cref="NvdbTubes.Floor"/>): the bundle has them for 1,908 of 1,926 lines, but <see cref="RoadStubs.Prune"/> drops the runs, so undersea tunnels stopped
         /// at −<see cref="SubseaDepth"/> m (Ryfylketunnelen lies at −288 m; scan 2026-12-27). Where a portal is stays decided without them.</summary>
         public static bool RegisterFloors = false;
-        /// <summary>A portal keeps the height the ground gave it, and the floor comes to the register's from there at most this much steeper (m per metre): taking the register's height at the mouth too cut the approaches metres deep
-        /// into the 20 m terrain (Sædalstunnelen 2026-12-18). 0: the portal takes it where the two agree.</summary>
-        public static double PortalEase = 0.05;
+        /// <summary>A portal keeps the height the ground gave it (the 20 m terrain has many 3-18 m too high), and the floor goes to the register's from there at this grade at most: taking the register's height at the mouth
+        /// too cut the approaches metres deep into that terrain (Sædalstunnelen 2026-12-18). 0: the portal takes it where the two agree.</summary>
+        public static double PortalEase = 0.07;
 
         /// <summary>
         /// A tube climbs from portal to portal at most <see cref="MaxPortalGrade"/>: a portal higher than another portal of its network plus
@@ -373,8 +373,14 @@ namespace Rally.Roads
             Func<Utm33, float> ground, double[] h, List<List<(int to, double len)>> adj, double ease = 0)
         {
             int total = h.Length;
-            var z = new double[total]; double[] inside = null;
-            if (ease > 0) { inside = new double[total]; for (int i = 0; i < total; i++) inside[i] = isPortal[i] ? 0 : double.PositiveInfinity; inside = Spread(adj, inside, 1); }
+            var z = new double[total]; double[] low = null, high = null;
+            if (ease > 0)
+            {
+                // What a road of that grade reaches from the portals: −low … high.
+                low = new double[total]; high = new double[total];
+                for (int i = 0; i < total; i++) { low[i] = isPortal[i] ? -portalY[i] : double.PositiveInfinity; high[i] = isPortal[i] ? portalY[i] : double.PositiveInfinity; }
+                low = Spread(adj, low, ease); high = Spread(adj, high, ease);
+            }
             for (int i = 0; i < total; i++) z[i] = double.NaN;
             foreach (var (way, idx, st) in wayParts)
             {
@@ -403,7 +409,7 @@ namespace Rally.Roads
                     if (ease <= 0 && !double.IsNaN(z[i]) && math.abs(z[i] - portalY[i]) < NvdbPortalTol) { portalY[i] = z[i]; h[i] = z[i]; }
                     src[i] = 0; val[i] = 0;
                 }
-                else if (!double.IsNaN(z[i])) { src[i] = 0; val[i] = z[i] - h[i]; if (inside != null) val[i] = math.clamp(val[i], -ease * inside[i], ease * inside[i]); }
+                else if (!double.IsNaN(z[i])) { src[i] = 0; val[i] = z[i] - h[i]; }
             }
             // The difference along each way: linear between fixed samples, beyond them the nearest fixed sample's along the tubes.
             var near = Nearest(adj, src, val);
@@ -422,6 +428,7 @@ namespace Rally.Roads
                 }
             }
             for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] += src[i] == 0 ? val[i] : c2[i];
+            if (low != null) for (int i = 0; i < total; i++) if (!isPortal[i] && !double.IsInfinity(high[i]) && -low[i] <= high[i]) h[i] = math.clamp(h[i], -low[i], high[i]);
         }
 
         /// <summary>A/B switch for previews and tests: false lets each tube at a split climb or dive from the shared node on and leaves tubes that cross where they are (before 2026-12-24).</summary>

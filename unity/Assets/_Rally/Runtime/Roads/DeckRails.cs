@@ -16,7 +16,7 @@ namespace Rally.Roads
         public const float Gap = 1.5f, Level = 1f, LaneClear = 0.25f;
         /// <summary>Metres of rail beyond a deck's end.</summary>
         public const float Past = 12f;
-        const float Inset = 0.12f, Cell = 20;
+        const float Inset = 0.12f, Cell = 20, Stub = 8;
 
         /// <summary>A piece between two samples: plan points of the rail, deck top heights, the outward normals, the rail's height at the ends (1 whole, 0 in the ground), how far the slab is widened to it.</summary>
         public struct Piece { public float2 A, B, Na, Nb; public float Ya, Yb, Ha, Hb, Fill; public bool OnDeck, Shared, Drawn; public int Line; }
@@ -52,7 +52,7 @@ namespace Rally.Roads
             float2 N(int i) => Normal(At(s, math.min(sp.I1, i + 1)) - At(s, math.max(sp.I0, i - 1)));
             for (int side = -1; side <= 1; side += 2)
             {
-                bool first = false, last = false;
+                bool first = false, last = false; int from = list.Count;
                 for (int i = sp.I0; i < sp.I1; i++)
                 {
                     float2 a = At(s, i), b = At(s, i + 1), na = N(i) * side, nb = N(i + 1) * side; if (math.distance(a, b) < 1e-3f) continue;
@@ -69,6 +69,14 @@ namespace Rally.Roads
                     p.A = a + na * oa; p.B = b + nb * ob; list.Add(p);
                     if (kind == Side.Own) { if (i == sp.I0) first = true; if (i == sp.I1 - 1) last = true; }
                 }
+                // Two decks of one bridge seldom end at the same metre: no stub of a rail of its own where one is a few metres longer (Ring 3: 3 m).
+                if (list.FindIndex(from, p => p.Shared) >= 0)
+                    for (int a = from; a < list.Count;)
+                    {
+                        int b = a; float len = 0; while (b < list.Count && list[b].Shared == list[a].Shared) { len += math.distance(list[b].A, list[b].B); b++; }
+                        if (list[a].Shared || len >= Stub) { a = b; continue; }
+                        if (a == from) first = false; if (b == list.Count) last = false; list.RemoveRange(a, b - a);
+                    }
                 if (first && startOpen) Beyond(me, sp.I0, -1, side, W, list);
                 if (last && endOpen) Beyond(me, sp.I1, 1, side, W, list);
             }

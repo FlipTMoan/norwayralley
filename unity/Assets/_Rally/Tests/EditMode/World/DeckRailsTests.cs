@@ -47,6 +47,13 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void ADeckAFewMetresLonger_HasNoStubOfItsOwnRailBetweenThem()
+        {
+            var lines = new List<RoadPolyline> { Road(1, 0, -50, 100, 0, 50), Road(2, 2 * W + 0.2, -50, 100, -5, 50) }; var b = Of(lines, 1);
+            Assert.AreEqual(0, b.FindAll(p => p.A.x < W && !p.Shared).Count); Assert.AreEqual(11, b.FindAll(p => p.OnDeck && p.A.x > 2 * W).Count, "the outer edge has all of it");
+        }
+
+        [Test]
         public void DecksApart_OrAtOtherHeights_KeepTheirOwn()
         {
             var lines = new List<RoadPolyline> { Road(1, 0, -50, 100, 0, 50), Road(2, 2 * W + 3, -50, 100, 0, 50) }; Assert.AreEqual(20, Of(lines, 0).FindAll(p => p.OnDeck && !p.Shared).Count);
