@@ -129,6 +129,18 @@ namespace Rally.Tests.World
             Bridges.KeepHeadroom(s, h, new List<(double, double, double)> { (9, road, 13) });
             Assert.AreEqual(at + 0.4, h[2], 1e-6, "its headroom"); for (int i = 0; i < n; i++) { Assert.GreaterOrEqual(h[i], was[i] - 1e-9); if (s[i] > 100) Assert.AreEqual(was[i], h[i], 1e-9, "Fetsund bru: as graded 100 m on"); }
             for (int i = 1; i < n; i++) Assert.Less(math.abs(h[i] - h[i - 1]) / 5, 0.08);
+            for (int i = 0; i < n; i++) h[i] = 9.2 - 0.0025 * s[i]; was = (double[])h.Clone();   // Drammensbrua: 1.5 m lower at the far end, level as before
+            Bridges.KeepHeadroom(s, h, new List<(double, double, double)> { (82, was[16] + 0.1 - RoadConstants.OverpassClearance - RoadConstants.DeckThickness, 13) });
+            Assert.AreEqual(was[16], h[n - 1], 0.02);
+        }
+
+        [Test]
+        public void ADeckLiftedForHeadroom_ComesDownToAFixedEnd_NotInItsLastMetres()
+        {
+            int n = 17; var s = new double[n]; var h = new double[n]; for (int i = 0; i < n; i++) { s[i] = i * 5; h[i] = 52.6 - 3.1 * i / (n - 1); }
+            var graded = (double[])h.Clone(); var under = new List<(double, double, double)> { (43, 51.2 - RoadConstants.OverpassClearance - RoadConstants.DeckThickness, 8) };
+            Bridges.KeepHeadroom(s, h, under); Bridges.EaseToPins(s, h, graded, under, double.NaN, 49.5);
+            Assert.AreEqual(49.5, h[n - 1], 1e-9); for (int i = 1; i < n; i++) Assert.Less(math.abs(h[i] - h[i - 1]) / 5, 0.07, $"at {s[i]}"); Assert.GreaterOrEqual(h[8], 51.2 - 0.02, "its headroom");
         }
 
         [Test]

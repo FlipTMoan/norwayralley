@@ -379,8 +379,14 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   at Eidfjordelv bru (OSM 779068376, Eidfjord) the abutments were graded 3.6 / 3.3 m and the 1 m banks are 5.0 m, so the
   bank stood up to 1.3 m on the deck near its NE end. `BridgeAbutmentTests` (real ways, bundle cells and 1 m DTM).
 - **Drawn:** the ribbon as before on top of `BridgeMesh` (one mesh per tile, house material, casts shadows): concrete
-  slab `DeckThickness` 0.9 m out to `DeckHalf` = carriageway + shoulder + 0.6 m (the ribbon skirts end inside it), kerb
-  beams, steel guard rails on posts, piers and abutment walls into the ground. A road meeting a deck is never `Covered`
+  slab `DeckThickness` 0.9 m out to `DeckHalf` = carriageway + shoulder + 0.6 m (the ribbon skirts end inside it),
+  piers and abutment walls into the ground. **Railings** (`DeckRails`, 2026-12-27; owner: "Bridge at point is a mess", Ring 3 over
+  Gjerdrums vei): one along each outer edge, on the deck's slope, and 12 m on past the abutment down into the ground, not
+  across a side road; two decks beside each other (edges within 1.5 m, heights within 1 m) share one rail midway and the slab goes on
+  to it; none where it would stand on a lane. A paved deck is asphalt from railing to railing (`RoadMarkings.DeckBit` 1024 in
+  the ribbon's marking code, `OnDeck` in Rally/Road): no gravel shoulder, no ragged edge.
+- **The ground under a deck** (`DeckShadows`, 2026-12-27): the terrain model has many bridges in it (Ring 3: 121.2 m under the deck, 115.7 m to both sides).
+  A road under a tagged bridge takes its ground from both sides of it (the deck's half width + 22 m), and has no mound there; the deck's headroom counts from the same. - A road meeting a deck is never `Covered`
   by it (its ribbon runs to the abutment).
 - **Car:** `TileWorld` is an `ILayeredGround`: `CarController` sets `ReferenceY` to the car's height around its step.
   Within `DeckHalf` and no more than `DeckCatch` (1 m) under the deck top the ground is the deck (ribbon on the
@@ -399,7 +405,9 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   at the deck's ends: the approaches rise to it in the network fit. The road under it keeps its own grade; with the deck more
   than `PassOver` above it, its carve and the car's ground are its own. Measured at Buøy (`-previewCrossings`): 3.0 / 2.4 /
   1.0 m → 6.6 / 8.6 / 8.8 m. `TunnelTests.OverpassBridge_OnFlatGround_…`. Beyond that ramp the level falls at 4 %, or 2 % steeper than the deck itself, until the deck is back on its own height
-  (2026-12-26: it was held level to the deck's end, and Fetsund bru's east end stood 11 m too high).
+  (2026-12-26: it was held level to the deck's end, and Fetsund bru's east end stood 11 m too high); an end up to `LevelDrop` (2 m) lower is still held level. A fixed end (a split, a tunnel mouth)
+  of an ordinary deck is reached over the way from the nearest road under it at 5 %, or as steep as its headroom asks for (`Bridges.EaseToPins`); 10 % where that road is right at the end.
+  A deck that climbs `ArchGrade` (4 %) or more has no arch.
 - Known limits: a way is graded once, with the water known then (its own tile's OSM water and tiles already built);
   `HeightAt` without a reference height answers the deck (a camera or sign under a bridge sees the deck); a road under an
   overpass is carved under the deck (layer rule, see Tunnels); an ordinary deck is
@@ -470,7 +478,8 @@ stood over the deck and the deck fell 26 m across the fjord. NVDB 69 surveyed th
   - Over the bundle, 217 bridge ends run into a portal (176 over a connector), with a median 6.7 m between the two DTM heights.
   - At the 113 that have NVDB heights, the deck end's DTM is a median 3.5 m off and the portal's 6.4 m.
   - NVDB 69 heights agree with nearby NVDB sign heights (median 0.00 m) and lie a median 6.5 m under the 20 m DTM at the portal
-    point. The bundle's NVDB 67 runs have no heights.
+    point. The bundle's NVDB 67 runs have heights since the December bake, but `RoadStubs.Prune` drops them: undersea tunnels stop at −40 m.
+    `Tunnels.RegisterFloors` (off) takes the floors, and only those, from them (scan 2026-12-27).
   - NVDB heights are used at joints only: given to every portal, they cut the approaches deeper into the 20 m DTM (pit holes +8 at
     Hardanger, +3 at Granvin).
 - **Paths and railway beds near structures** (`RibbonMesh.Areas`):

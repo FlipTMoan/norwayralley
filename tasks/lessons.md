@@ -2641,3 +2641,10 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - The first survey outside Unity had "0 faults" in seven places and no cars at all in two. Its reader asked the terrain cell in metres where it wants samples, so every place had one height, and its road network was built from the first tile's ways only.
   The two empty places gave it away. Rule: before a survey counts, print a few of its inputs (heights over 500 m, roads found of roads asked); a strange zero is a fault of the survey until shown otherwise.
 - `Utm33` has no `Equals` of its own: comparing two with it boxes, 200 bytes a frame. Compare E and N.
+## 2026-12-27 — the data was there, and a comment said it was not
+- Undersea tunnels lay up to 250 m too shallow. README and a code comment said "the bundle's NVDB 67 runs carry no heights"; the bake had put them in two weeks before, and `RoadStubs.Prune` dropped the lines. Nobody saw it, because
+  no check compared the generated heights with the surveyed ones.
+- Rule: before planning new data, read what the live bundle holds (decode one cell), and put a trace where the value should arrive.
+- Rule: a claim about the data in a comment gets its date and how it was read; check it again when the bake changes.
+- A change that takes away one fault can make another: lowering the roads under bridges took away 600 sudden breaks but left 570 more decks a few decimetres too low, since the road's own body (0.3-0.5 m) was not
+  counted in the headroom. Only the count of every law side by side showed it.

@@ -74,6 +74,13 @@ Not published yet.
 - Owner: "For the traffic cars change colors among the 10 most collars in norway". Ten real paints for driving and parked cars: black, white, dark grey, silver, blue, grey, red, brown, green and beige, about as often as in Norway
   (an estimate: no full table exists), each car in a tone of its own. Vans are mostly white, as before.
 
+## 2026-12-27 — Unity: bridges: one railing, asphalt to its edge, no hump
+
+- Owner: "Bridge at point is a mess" (Ring 3 over Gjerdrums vei, Oslo), "Tunnels and bridges are still creating problems. A criterion to detect one fault is the steepness of the road."
+- A road under a bridge lies as high as the ground on both sides of it, not on the bridge that the terrain model has there; the bridge is no longer lifted over that.
+- Bridges are paved from railing to railing, without a gravel edge. One railing along each outer side, following the slope and running on past the bridge's end; one, not two, between two carriageways.
+- `RoadLaws`: the rules for a road's height in numbers, and `unity/Tools/roadscan`, which builds every road in Norway outside Unity and counts where they are broken.
+
 ## 2026-12-26 — Unity: FOLLOW MY GPS
 
 **Published 2026-12-26**: the game (release `unity-web`, build 4bd3a6a2), live 20:15 UTC, with all entries down to "no trees through bridges"; the map data is unchanged (rel11-data). Rollback: build 95afecba.
@@ -372,6 +379,15 @@ Not tried on a real phone yet.
   owls have flat faces of their own too: Tengmalm's white and square with a dark edge, the hawk owl's black side bars, the Ural owl's plain pale one with dark eyes, orange eyes for eagle and long-eared owl.
 - The night owls sit still by day (one in four is seen) and fly in the dusk and the night. The other birds are where they were.
 
+
+## 2026-12-26 — Unity: ordinary bridges climb evenly
+
+Not published yet.
+
+- **No arch on a bridge that climbs.** Every ordinary deck had an arch of up to 1 m; on a short one that climbs 4 % or more it made the climb twice as steep. A level deck keeps it.
+- **A deck lifted over a road comes down over its length**, not in the last metres before a tunnel mouth or a split: Vesterveien at Hanneviktunnelen fell 3 m in 5 m (62 %), now 10 %.
+- A split on a bridge close to the bank is raised towards it (Breivikskiftet bru, Sotraveien), and a lifted deck stays level to an end that is up to 2 m lower (Drammensbrua).
+- Of 406 ordinary bridges looked at, 82 had more than 15 % somewhere before the two changes of today, now 26.
 
 ## 2026-12-26 — Unity: smoother roads at the ends of large bridges
 
