@@ -70,13 +70,14 @@ namespace Rally.Roads
         /// <summary>The point of the drawn tracks beside a point of the table's line (they lie within <see cref="RailLines.Near"/> m); false: none there.</summary>
         public static bool Snap(List<RoadWay> rails, double2 p, double2 dir, out double2 on)
         {
-            double best = RailLines.Near; on = p;
+            double best = RailLines.Near; on = p; var curve = RailCurve.Of(rails);
             foreach (var w in rails)
             {
                 if (!Carries(w)) continue;
-                for (int i = 0; i + 1 < w.Nodes.Count; i++)
+                var l = curve.Line(w);   // the drawn, round line
+                for (int i = 0; i + 1 < l.Count; i++)
                 {
-                    double2 a = new double2(w.Nodes[i].E, w.Nodes[i].N), d = new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N) - a; double l2 = math.lengthsq(d); if (l2 < 1e-9) continue;
+                    double2 a = l[i], d = l[i + 1] - a; double l2 = math.lengthsq(d); if (l2 < 1e-9) continue;
                     double t = math.saturate(math.dot(p - a, d) / l2); var q = a + d * t; double o = math.distance(p, q);
                     if (o < best && math.abs(math.dot(d, dir)) > 0.94 * math.sqrt(l2)) { best = o; on = q; }
                 }
