@@ -503,5 +503,22 @@ namespace Rally.Tests.World
             Assert.Less(Ground(34, 2).a, 30, "the lawn by the stairs"); Assert.Less(Ground(150, 150).a, 30, "the park");
             Assert.AreEqual(0, sq.Walls.Length); foreach (var part in sq.Parts) foreach (var q in part.Ring) Assert.Less(math.length(q), 45f, "nothing built out on the square but the monument and the terrace's edge");
         }
+
+        /// <summary>The monument, the stairs and the balustrades stand clear of the ways over Slottsplassen (OSM, pedestrian streets drawn 6 m wide).</summary>
+        [Test]
+        public void NothingOnTheSquareStandsOnItsWays()
+        {
+            var ways = new[] { new[] { 287, 901, 223, 811 }, new[] { 255, 857, 229, 874 }, new[] { 375, 775, 364, 776, 285, 796, 223, 811 }, new[] { 251, 933, 270, 921, 275, 916, 370, 787, 375, 775, 385, 769 } };   // metres from E 261000, N 6649000
+            var sq = Get("slottsplassen"); var off = (float2)(sq.Anchor - new double2(261000, 6649000)); float best = float.MaxValue; string where = "";
+            var points = new List<float2>(); foreach (var p in sq.Parts) for (int i = 0; i < p.Ring.Length; i++) for (int j = 0; j < 8; j++) points.Add(math.lerp(p.Ring[i], p.Ring[(i + 1) % p.Ring.Length], j / 8f)); foreach (var t in sq.Turns) points.Add(t.C);
+            foreach (var q in points)
+                foreach (var w in ways)
+                    for (int k = 0; k + 3 < w.Length; k += 2)
+                    {
+                        float2 a = new float2(w[k], w[k + 1]), d = new float2(w[k + 2], w[k + 3]) - a, p = q + off; float m = math.distance(p, a + d * math.saturate(math.dot(p - a, d) / math.lengthsq(d))) - 3f;
+                        if (m < best) { best = m; where = $"E {p.x + 261000:0} N {p.y + 6649000:0}"; }
+                    }
+            Assert.Greater(best, 2f, "beside the way at " + where);
+        }
     }
 }
