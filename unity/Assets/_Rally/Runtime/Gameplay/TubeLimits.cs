@@ -12,7 +12,7 @@ namespace Rally.Gameplay
     public static class TubeLimits
     {
         /// <summary>In a tunnel its own limit is looked for this far off (m): OSM's tunnels are drawn blind.</summary>
-        public const double Reach = 40;
+        public const double Reach = 30;
         /// <summary>A limit's line lies on a tunnel's within this (m; both are rounded to 0.5 m), in the same direction.</summary>
         public const double On = 1.5;
 

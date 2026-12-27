@@ -52,7 +52,7 @@ namespace Rally.Tests.Edit.Gameplay
             var east = new double2(1, 0); int At(double e, double n, bool? tube) => SpeedLimitRule.KmhAt(limits, new Utm33(e, n), east, tube: tube);
             Assert.AreEqual(40, SpeedLimitRule.KmhAt(raw, new Utm33(500, 3), east), "without the levels: the street's");
             Assert.AreEqual(70, At(500, 3, true), "in the tunnel"); Assert.AreEqual(40, At(500, 2, false), "on the street above, nearer the tunnel's line");
-            Assert.AreEqual(70, At(500, -30, true), "OSM's tube 30 m beside the real one"); Assert.AreEqual(70, At(100, 0, false)); Assert.AreEqual(70, At(190, 0, true), "OSM's mouth further out");
+            Assert.AreEqual(70, At(500, -28, true), "OSM's tube 28 m beside the real one"); Assert.AreEqual(70, At(100, 0, false)); Assert.AreEqual(70, At(190, 0, true), "OSM's mouth further out");
             Assert.AreEqual(70, At(210, 0, false), "or further in"); Assert.AreEqual(4, TubeLimits.Mark(limits, new List<NvdbTubeRun> { run }).Count, "marking again changes nothing");
         }
 

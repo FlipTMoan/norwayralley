@@ -8,7 +8,7 @@ Not published yet.
 
 - In Tåsentunnelen the limit in the display dropped from 70 to 40 under a street with 40. The register's limits have no height, so the nearest line won, also the street's; and where the map draws a tunnel
   beside its real place there was no limit at all. Limits that run on the register's own tunnel line now count in the tunnel, the others on the road above.
-- Calculated along 1,509 km of tunnel: another limit or none on 25.9 km before (171 tunnels), 3.1 km now. `TubeLimits`, `HudAssistTests`.
+- Calculated along 1,509 km of tunnel: another limit or none on 25.9 km before (171 tunnels), 2.8 km now, most of it where two limits meet or the register has two on one line. `TubeLimits`, `HudAssistTests`.
 
 ## 2026-12-27 — Unity: the Royal Palace and its square
 
