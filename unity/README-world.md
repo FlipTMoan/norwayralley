@@ -181,6 +181,8 @@ section of `.claude/skills/check-road-surface-norms`).
 - Markings (`Rally/Road` mirrors the C#): two-lane from 6 m paved (`IsTwoLane`, N302 §5.3: centre and solid edge lines, wheel tracks
   per lane; residential and service streets unmarked since 2026-12-12, `RoadMarkings.UnmarkedBit`); the edge line 0.3–0.75 m inside the asphalt edge by the paved width (`EdgeInset`, N302 Table 5.3, capped under the 1 m
   inner ring of junction polygons); 0.15 m lines from 60 km/h on roads 7.5 m and wider (`RoadMarkings.Wide`).
+- A junction's surface has one shape (`RibbonMesh.Through.cs`, `JunctionShape`): on the main road its height, at a side road's cut the side road's, evenly between by the distance to each. The rim points take it, the ear-clipped
+  triangles are turned (Delaunay, not in the kerb strip that carries the edge line) and split where the surface is over 1.5 cm off. `RibbonMesh.KeepThrough` = false is the old surface. The car's ground reads the same triangles.
 - Junctions take two sides of one road of different widths (`RoadConstants.SameRoad`: within 1 m of half width, both one- or
   both two-lane) as a through pair, a joint or a continuation; each main-road piece's edge is its own width.
 - **Narrow gaps paved** (`RibbonMesh.GapPaving`): two runs side by side (≤ 30°, ≤ 0.3 m height apart) whose carriageways are less than

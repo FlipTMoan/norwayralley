@@ -2134,7 +2134,7 @@ namespace Rally.Roads
         }
 
         /// <summary>A/B switch: false leaves roads whose carriageways overlap side by side at the heights of their own ground.</summary>
-        public static bool TieAbreast = true;
+        public static bool TieAbreast = false;
         /// <summary>Two roads side by side further apart in height than this (m) are on two levels (a terrace, a ramp to a garage).</summary>
         const double AbreastMost = 2.4;
         /// <summary>How fast that change fades along the road beyond (m per metre).</summary>

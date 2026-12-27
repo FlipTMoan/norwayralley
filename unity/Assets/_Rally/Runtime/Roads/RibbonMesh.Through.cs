@@ -115,9 +115,9 @@ namespace Rally.Roads
                 }
             for (; at < poly.V0 + poly.VN; at++) jv[at].Y = shape.Height(jv[at].P, jv[at].Y);
 
-            // Inner edges whose middle lies beside the surface, the worst first; the rim stays as it is (the roads' last rows meet it there). The polygon's triangles are long and thin: turned to well-shaped ones first and after
+            // Inner edges whose middle lies beside the surface; the rim stays as it is (the roads' last rows meet it there). The polygon's triangles are long and thin: turned to well-shaped ones first and after
             // every new point, or the same thin triangle is split without end. Not in the strip along the kerbs, which carries the edge line.
-            var edges = new Dictionary<(int, int), (int a, int b, float off, float y)>(); int added = 0, rim = 0; foreach (var c in poly.KerbP) rim += 4 * c.Length;
+            var edges = new Dictionary<(int, int), (int a, int b, float off, float y)>(); var wrong = new Queue<(int, int)>(); int added = 0, rim = 0; foreach (var c in poly.KerbP) rim += 4 * c.Length;
             var strip = new HashSet<int>(); for (int v = 0; v < rim; v++) if (v % 4 != 1) strip.Add(poly.V0 + v);
             void Put(int t)
             {
@@ -126,12 +126,12 @@ namespace Rally.Roads
                     int i = jt[t + e], j = jt[t + (e + 1) % 3]; var key = Key(i, j); if (edges.TryGetValue(key, out var x)) { edges[key] = (x.a, t, x.off, x.y); continue; }
                     float off = 0, y = 0;
                     if (jv[i].Uv.x >= -1e-3f && jv[j].Uv.x >= -1e-3f && math.distancesq(jv[i].P, jv[j].P) >= ThroughEdge * ThroughEdge) { float mid = (jv[i].Y + jv[j].Y) / 2; y = shape.Height((jv[i].P + jv[j].P) / 2, mid); off = math.abs(y - mid); }   // the shoulders keep theirs
-                    edges[key] = (t, -1, off, y);
+                    edges[key] = (t, -1, off, y); if (off > ThroughOff) wrong.Enqueue(key);
                 }
             }
             void Drop(int t)
             {
-                for (int e = 0; e < 3; e++) { var key = Key(jt[t + e], jt[t + (e + 1) % 3]); var x = edges[key]; if (x.a == t) x.a = x.b; x.b = -1; if (x.a < 0) edges.Remove(key); else edges[key] = x; }
+                for (int e = 0; e < 3; e++) { var key = Key(jt[t + e], jt[t + (e + 1) % 3]); if (!edges.TryGetValue(key, out var x)) continue; if (x.a == t) x.a = x.b; x.b = -1; if (x.a < 0) edges.Remove(key); else edges[key] = x; }
             }
             int Third(int t, (int, int) key) { for (int e = 0; e < 3; e++) if (jt[t + e] != key.Item1 && jt[t + e] != key.Item2) return jt[t + e]; return -1; }
             // The other diagonal, where that makes better triangles (Delaunay).
@@ -150,14 +150,13 @@ namespace Rally.Roads
             }
             for (int t = poly.T0; t < poly.T0 + poly.TN; t += 3) Put(t);
             foreach (var key in edges.Keys) turn.Push(key); Turn();
-            while (added < ThroughMost)
+            while (added < ThroughMost && wrong.Count > 0)
             {
-                (int i, int j) worst = default; float most = ThroughOff; foreach (var kv in edges) if (kv.Value.b >= 0 && kv.Value.off > most) { most = kv.Value.off; worst = kv.Key; }
-                if (worst.i == worst.j) break;
-                var two = edges[worst]; var A = jv[worst.i]; var B = jv[worst.j]; var at0 = (A.P + B.P) / 2;
+                var worst = wrong.Dequeue(); if (!edges.TryGetValue(worst, out var two) || two.b < 0) continue;
+                var A = jv[worst.Item1]; var B = jv[worst.Item2]; var at0 = (A.P + B.P) / 2;
                 if (math.distance(at0, jv[Third(two.a, worst)].P) < ThroughEdge / 2 || math.distance(at0, jv[Third(two.b, worst)].P) < ThroughEdge / 2) { edges[worst] = (two.a, two.b, 0, two.y); continue; }
                 jv.Room(jvN + 1);
-                int v = jvN++; jv[v] = new JVert { P = at0, Y = two.y, Uv = (A.Uv + B.Uv) / 2, Uv1 = A.Uv1, Uv2 = (A.Uv2 + B.Uv2) / 2 }; added++; if (strip.Contains(worst.i) || strip.Contains(worst.j)) strip.Add(v);
+                int v = jvN++; jv[v] = new JVert { P = at0, Y = two.y, Uv = (A.Uv + B.Uv) / 2, Uv1 = A.Uv1, Uv2 = (A.Uv2 + B.Uv2) / 2 }; added++; if (strip.Contains(worst.Item1) || strip.Contains(worst.Item2)) strip.Add(v);
                 foreach (int t in new[] { two.a, two.b })
                 {
                     // The triangle keeps the half at its first end, a new one takes the other; both turn as it did.
