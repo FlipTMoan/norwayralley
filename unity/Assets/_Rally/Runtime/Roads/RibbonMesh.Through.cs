@@ -1,73 +1,145 @@
 using System.Collections.Generic;
+using Rally.Core;
 using Unity.Mathematics;
 
 namespace Rally.Roads
 {
     public static partial class RibbonMesh
     {
-        /// <summary>A/B switch: false leaves a crossing's polygon stretched between its rim points.</summary>
+        /// <summary>A/B switch: false leaves a junction's polygon stretched between its rim points.</summary>
         public static bool KeepThrough = true;
-        /// <summary>Vertices added to keep a through road's surface even (<see cref="LevelThrough"/>), since the last reset.</summary>
+        /// <summary>Vertices added inside junction polygons (<see cref="ShapeJunction"/>), since the last reset.</summary>
         public static int LastThroughVerts;
-        /// <summary>A crossing's surface may differ this much (m) from the road's before its triangles are split; the shortest edge that is split; the most vertices one crossing gets.</summary>
-        const float ThroughOff = 0.015f; const double ThroughEdge = 0.8, CutFade = 2; const int ThroughMost = 240;
+        /// <summary>A junction's surface may differ this much (m) from its shape before its triangles are split; the shortest edge that is split; the most vertices one polygon gets.</summary>
+        const float ThroughOff = 0.015f; const double ThroughEdge = 0.8; const int ThroughMost = 160;
 
         /// <summary>
-        /// The road that goes on through a crossing keeps its height there; the side roads come to it outside its carriageway. The polygon has only rim points, each with its own arm's height, and its triangles run
-        /// right across: on Ring 3 / Maridalsveien (59.95231, 10.76096; 2026-12-27) a corner of the slip road, 0.45 m lower than the main road beside it, pulled the main road 0.28 m down, an edge across both lanes.
-        /// The rim points take the through road's height on it and a share of it out to the side roads' cuts; then the triangles are split where they still lie more than <see cref="ThroughOff"/> beside that surface.
+        /// The shape of a junction's surface: on the road that goes on that road's own height, at a side road's cut the side road's, between them an even turn from the one's slope into the other's. The polygons had only rim points, each
+        /// with one of the two heights, and long thin triangles across: where the main road climbs 9 % past a side road (Maridalsveien, 59.95194, 10.76084) the rim fell 0.4 m in the last metre before the corner, and that became a wall
+        /// of 0.2 m in the middle of the lane; at 59.95231, 10.76096 a slip road's corner pulled the main road 0.28 m down.
         /// </summary>
-        static void LevelThrough(JPoly poly, Walk[] walks, bool[] through, int top, Station[] cuts, List<Strip> strips)
+        struct JunctionShape
         {
-            if (!KeepThrough || poly == null || poly.VN == 0) return;
-            int n = walks.Length; var main = new List<int>(3); for (int k = 0; k < n; k++) if (through[k]) main.Add(k);
-            if (main.Count == 0)
+            public List<(double2 a, double2 b, float la, float ra, float lb, float rb, float half)> Main;   // the road that goes on, by pieces: the heights at its left and right edge at both ends
+            public List<Walk> Sides; public List<(double2 a, double2 b)> Cuts;
+            double reach, fade;
+
+            /// <summary>How far outside the main road the side roads' cuts lie: from there on the surface is wholly theirs.</summary>
+            public void Measure()
             {
-                main.Add(top); double2 o = Out(walks[top]);
-                for (int k = 0; k < n; k++) if (k != top && math.dot(Out(walks[k]), o) < -0.82 && strips[walks[k].Strip].Line.Kind == strips[walks[top].Strip].Line.Kind) main.Add(k);   // the same road, 35° at most
-            }
-            // How far outside the through road the side roads' cuts lie: there the surface is wholly theirs.
-            double reach = 6;
-            for (int k = 0; k < n; k++)
-                if (!main.Contains(k)) for (int r = 2; r <= 3; r++) { Main(cuts[k].RowP[r], out double beyond); reach = math.min(reach, beyond); }
-            reach = math.max(0.5, reach);
-            // All of it on the through road, none at its reach, and none at a side road's cut: there its own surface, or the next junction's, begins at the row's height.
-            float Share(double2 p, double beyond)
-            {
-                double t = math.saturate(1 - beyond / reach), near = CutFade;
-                for (int k = 0; k < n; k++)
-                {
-                    if (main.Contains(k)) continue; double2 a = cuts[k].RowP[1], ab = cuts[k].RowP[4] - a; near = math.min(near, math.distance(p, a + ab * math.saturate(math.dot(p - a, ab) / math.max(1e-9, math.lengthsq(ab)))));
-                }
-                double c = near / CutFade; return (float)(t * t * (3 - 2 * t) * (c * c * (3 - 2 * c)));
+                reach = 8; foreach (var (a, b) in Cuts) { OnMain(a, out double x); OnMain(b, out double y); reach = math.min(reach, math.min(x, y)); }
+                reach = math.max(0.5, reach); fade = math.min(2, reach * 0.6);
             }
 
-            // Rim: kerb points (with their inner point, shoulder and skirt) by the kerb's own change, seam points by their own.
+            public float Height(double2 p, float own)
+            {
+                float main = OnMain(p, out double beyond); double t = math.saturate(1 - beyond / reach), near = fade; if (t <= 0) return Side(p, own);
+                foreach (var (a, b) in Cuts) { var ab = b - a; near = math.min(near, math.distance(p, a + ab * math.saturate(math.dot(p - a, ab) / math.max(1e-9, math.lengthsq(ab))))); }
+                double c = near / fade, share = t * t * (3 - 2 * t) * (c * c * (3 - 2 * c)); return share >= 1 ? main : math.lerp(Side(p, own), main, (float)share);
+            }
+
+            /// <summary>The main road's height beside p (at its edge where p lies outside), and how far outside its carriageway p is.</summary>
+            float OnMain(double2 p, out double beyond)
+            {
+                double best = double.MaxValue; float y = 0; beyond = 0;
+                foreach (var (a, b, la, ra, lb, rb, half) in Main)
+                {
+                    double2 ab = b - a; double l2 = math.max(1e-9, math.lengthsq(ab)), t = math.saturate(math.dot(p - a, ab) / l2), off = math.distance(p, a + ab * t), d = math.max(0, off - half), score = d * 1000 + off; if (score >= best) continue;
+                    double2 r = new double2(ab.y, -ab.x) / math.sqrt(l2); float x = (float)math.saturate(math.dot(p - (a + ab * t), r) / (2 * half) + 0.5); best = score; beyond = d; y = math.lerp(math.lerp(la, lb, (float)t), math.lerp(ra, rb, (float)t), x);
+                }
+                return y;
+            }
+
+            /// <summary>The nearest side road's height at p; none: the point's own.</summary>
+            float Side(double2 p, float own)
+            {
+                double best = double.MaxValue; float y = own;
+                foreach (var w in Sides)
+                    for (int i = 0; i + 1 < w.N; i++)
+                    {
+                        double2 a = w.C[i], ab = w.C[i + 1] - a; double t = math.saturate(math.dot(p - a, ab) / math.max(1e-9, math.lengthsq(ab))), d = math.distancesq(p, a + ab * t); if (d >= best) continue;
+                        double2 l = math.lerp(w.Row(i, 2), w.Row(i + 1, 2), t), r = math.lerp(w.Row(i, 3), w.Row(i + 1, 3), t), lr = r - l; float x = (float)math.saturate(math.dot(p - l, lr) / math.max(1e-9, math.lengthsq(lr)));
+                        best = d; y = math.lerp(math.lerp(w.RowY(i, 2), w.RowY(i + 1, 2), (float)t), math.lerp(w.RowY(i, 3), w.RowY(i + 1, 3), (float)t), x);
+                    }
+                return y;
+            }
+
+            public static void AddWalk(List<(double2, double2, float, float, float, float, float)> main, Walk w)
+            {
+                for (int i = 0; i + 1 < w.N; i++)
+                {
+                    // Row 2 lies left or right of the way out, by the way's own direction.
+                    double2 ab = w.C[i + 1] - w.C[i], r = new double2(ab.y, -ab.x); int right = math.dot(w.Row(i, 3) - w.C[i], r) > 0 ? 3 : 2, left = 5 - right;
+                    main.Add((w.C[i], w.C[i + 1], w.RowY(i, left), w.RowY(i, right), w.RowY(i + 1, left), w.RowY(i + 1, right), (float)(math.distance(w.Row(i, 2), w.Row(i, 3)) / 2)));
+                }
+            }
+        }
+
+        /// <summary>The shape of a crossing (no road above the others, or a priority junction drawn as one piece): the through arms, else the widest road and its continuation.</summary>
+        static void ShapeCrossing(JPoly poly, Walk[] walks, bool[] through, int top, Station[] cuts, List<Strip> strips)
+        {
+            if (!KeepThrough || poly == null || poly.VN == 0) return;
+            int n = walks.Length; var main = new bool[n]; bool any = false; for (int k = 0; k < n; k++) any |= main[k] = through[k];
+            if (!any)
+            {
+                main[top] = true; double2 o = Out(walks[top]);
+                for (int k = 0; k < n; k++) if (k != top && math.dot(Out(walks[k]), o) < -0.82 && strips[walks[k].Strip].Line.Kind == strips[walks[top].Strip].Line.Kind) main[k] = true;   // the same road, 35° at most
+            }
+            var shape = new JunctionShape { Main = new List<(double2, double2, float, float, float, float, float)>(), Sides = new List<Walk>(), Cuts = new List<(double2, double2)>() };
+            for (int k = 0; k < n; k++) if (main[k]) JunctionShape.AddWalk(shape.Main, walks[k]); else { shape.Sides.Add(walks[k]); shape.Cuts.Add((cuts[k].RowP[1], cuts[k].RowP[4])); }
+            ShapeJunction(poly, shape);
+        }
+
+        /// <summary>The shape of a side road's mouth: the main road runs past it, unbroken.</summary>
+        static void ShapeMouth(JPoly poly, NodePlan node, SideArm arm, Walk side, Station cut, List<Strip> strips)
+        {
+            if (!KeepThrough || poly == null || poly.VN == 0) return;
+            var shape = new JunctionShape { Main = new List<(double2, double2, float, float, float, float, float)>(), Sides = new List<Walk> { side }, Cuts = new List<(double2, double2)> { (cut.RowP[1], cut.RowP[4]) } };
+            float lift = RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, node.HalfM); var done = new HashSet<int>();
+            foreach (var pc in arm.Pieces)
+            {
+                if (!done.Add(pc.Strip)) continue; var s = strips[pc.Strip].Smp; float half = strips[pc.Strip].Line.Lanes.Half;
+                for (int i = 0; i + 1 < s.Count; i++)
+                {
+                    if (math.distancesq(s[i].P, node.J.P) > 900 && math.distancesq(s[i + 1].P, node.J.P) > 900) continue;
+                    float ya = s[i].RoadY + lift, yb = s[i + 1].RoadY + lift, ca = s[i].Bank * half, cb = s[i + 1].Bank * half; shape.Main.Add((s[i].P, s[i + 1].P, ya + ca, ya - ca, yb + cb, yb - cb, half));   // Bank: rise per metre to the left
+                }
+            }
+            if (shape.Main.Count > 0) ShapeJunction(poly, shape);
+        }
+
+        static void ShapeJunction(JPoly poly, JunctionShape shape)
+        {
+            shape.Measure();
+            // Rim: kerb points (with their inner point) take the shape's height, their shoulder and skirt the kerb's change; seam points their own.
             int at = poly.V0;
             for (int c = 0; c < poly.KerbP.Length; c++)
                 for (int k = 0; k < poly.KerbP[c].Length; k++, at += 4)
                 {
-                    float y = jv[at].Y, to = math.lerp(y, Main(jv[at].P, out double beyond), Share(jv[at].P, beyond)); poly.KerbY[c][k] = to;
-                    float inner = Main(jv[at + 1].P, out double within);
-                    jv[at + 1].Y = math.lerp(jv[at + 1].Y, inner, Share(jv[at + 1].P, within)); jv[at].Y = to; jv[at + 2].Y += to - y; jv[at + 3].Y += to - y;
+                    float y = jv[at].Y, to = shape.Height(jv[at].P, y); poly.KerbY[c][k] = to; jv[at + 1].Y = shape.Height(jv[at + 1].P, jv[at + 1].Y); jv[at].Y = to; jv[at + 2].Y += to - y; jv[at + 3].Y += to - y;
                 }
-            for (; at < poly.V0 + poly.VN; at++) { float y = Main(jv[at].P, out double beyond); jv[at].Y = math.lerp(jv[at].Y, y, Share(jv[at].P, beyond)); }
+            for (; at < poly.V0 + poly.VN; at++) jv[at].Y = shape.Height(jv[at].P, jv[at].Y);
 
-            // Inner edges whose middle lies beside the surface, the longest first; the rim stays as it is (the roads' last rows meet it there).
-            var edges = new Dictionary<(int, int), (int a, int b)>(); int added = 0;
-            void Add(int t) { for (int e = 0; e < 3; e++) { var key = Key(jt[t + e], jt[t + (e + 1) % 3]); edges[key] = edges.TryGetValue(key, out var x) ? (x.a, t) : (t, -1); } }
-            for (int t = poly.T0; t < poly.T0 + poly.TN; t += 3) Add(t);
+            // Inner edges whose middle lies beside the surface, the worst first; the rim stays as it is (the roads' last rows meet it there).
+            var edges = new Dictionary<(int, int), (int a, int b, float off, float y)>(); int added = 0;
+            void Put(int t)
+            {
+                for (int e = 0; e < 3; e++)
+                {
+                    int i = jt[t + e], j = jt[t + (e + 1) % 3]; var key = Key(i, j); if (edges.TryGetValue(key, out var x)) { edges[key] = (x.a, t, x.off, x.y); continue; }
+                    float off = 0, y = 0;
+                    if (jv[i].Uv.x >= -1e-3f && jv[j].Uv.x >= -1e-3f && math.distancesq(jv[i].P, jv[j].P) >= ThroughEdge * ThroughEdge) { float mid = (jv[i].Y + jv[j].Y) / 2; y = shape.Height((jv[i].P + jv[j].P) / 2, mid); off = math.abs(y - mid); }   // the shoulders keep theirs
+                    edges[key] = (t, -1, off, y);
+                }
+            }
+            void Drop((int, int) key, int t) { var x = edges[key]; if (x.a == t) x.a = x.b; x.b = -1; if (x.a < 0) edges.Remove(key); else edges[key] = x; }
+            for (int t = poly.T0; t < poly.T0 + poly.TN; t += 3) Put(t);
             while (added < ThroughMost)
             {
-                (int i, int j) worst = default; float most = ThroughOff, worstY = 0;
-                foreach (var kv in edges)
-                {
-                    if (kv.Value.b < 0) continue; var (i, j) = kv.Key; var p = (jv[i].P + jv[j].P) / 2; if (jv[i].Uv.x < -1e-3f || jv[j].Uv.x < -1e-3f || math.distancesq(jv[i].P, jv[j].P) < ThroughEdge * ThroughEdge) continue;   // the shoulders keep theirs
-                    float y = (jv[i].Y + jv[j].Y) / 2, m = Main(p, out double beyond), want = math.lerp(y, m, Share(p, beyond)); if (math.abs(want - y) > most) { most = math.abs(want - y); worst = (i, j); worstY = want; }
-                }
+                (int i, int j) worst = default; float most = ThroughOff; foreach (var kv in edges) if (kv.Value.b >= 0 && kv.Value.off > most) { most = kv.Value.off; worst = kv.Key; }
                 if (worst.i == worst.j) break;
                 var two = edges[worst]; if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
-                var A = jv[worst.i]; var B = jv[worst.j]; int v = jvN++; jv[v] = new JVert { P = (A.P + B.P) / 2, Y = worstY, Uv = (A.Uv + B.Uv) / 2, Uv1 = A.Uv1, Uv2 = (A.Uv2 + B.Uv2) / 2 }; added++;
+                var A = jv[worst.i]; var B = jv[worst.j]; int v = jvN++; jv[v] = new JVert { P = (A.P + B.P) / 2, Y = two.y, Uv = (A.Uv + B.Uv) / 2, Uv1 = A.Uv1, Uv2 = (A.Uv2 + B.Uv2) / 2 }; added++;
                 foreach (int t in new[] { two.a, two.b })
                 {
                     // The triangle keeps the half at its first end, a new one takes the other; both turn as it did.
@@ -78,26 +150,6 @@ namespace Rally.Roads
                 }
             }
             poly.VN = jvN - poly.V0; poly.TN = jtN - poly.T0; LastThroughVerts += added;
-
-            void Drop((int, int) key, int t) { var x = edges[key]; if (x.a == t) x = (x.b, -1); else x.b = -1; if (x.a < 0) edges.Remove(key); else edges[key] = x; }
-            void Put(int t) { for (int e = 0; e < 3; e++) { var key = Key(jt[t + e], jt[t + (e + 1) % 3]); edges[key] = edges.TryGetValue(key, out var x) ? (x.a, t) : (t, -1); } }
-            // The through road's surface beside p (at its edge where p lies outside), and how far outside its carriageway p is.
-            float Main(double2 p, out double beyond)
-            {
-                double best = double.MaxValue; float y = 0; beyond = 0;
-                foreach (int k in main)
-                {
-                    var w = walks[k];
-                    for (int i = 0; i + 1 < w.N; i++)
-                    {
-                        double2 a = w.C[i], ab = w.C[i + 1] - a; double t = math.saturate(math.dot(p - a, ab) / math.max(1e-9, math.lengthsq(ab)));
-                        double2 l = math.lerp(w.Row(i, 2), w.Row(i + 1, 2), t), r = math.lerp(w.Row(i, 3), w.Row(i + 1, 3), t), lr = r - l; double x = math.dot(p - l, lr) / math.max(1e-9, math.lengthsq(lr)), off = math.distance(p, a + ab * t), half = math.length(lr) / 2, d = math.max(0, off - half);
-                        double score = d * 1000 + off; if (score >= best) continue;
-                        best = score; beyond = d; y = math.lerp(math.lerp(w.RowY(i, 2), w.RowY(i + 1, 2), (float)t), math.lerp(w.RowY(i, 3), w.RowY(i + 1, 3), (float)t), (float)math.saturate(x));
-                    }
-                }
-                return y;
-            }
         }
 
         static (int, int) Key(int a, int b) => a < b ? (a, b) : (b, a);

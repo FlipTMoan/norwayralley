@@ -958,6 +958,7 @@ namespace Rally.Roads
                 bool fullWidth = one < 0 || !RoadConstants.IsTwoLane(halfS);
                 plan.Poly = MouthPolygon(strips, node, arm, w, corner, cut, o, nL, nOut, RoadMarkings.JunctionCode(ctl, RoadMarkings.Wide(arm.Kmh, halfS), fullWidth) | st.Line.Style | DeckCode(st.Line, node.J.P), out fail);
                 if (plan.Poly == null) continue;
+                ShapeMouth(plan.Poly, node, arm, w, cut, strips);
                 fail = null;
                 return plan;
             }
@@ -1266,7 +1267,7 @@ namespace Rally.Roads
                 plan.Poly = CrossPolygon(walks, corners, straight, cuts, j.P, topLine.Paved, topLine.Lanes.Half, RoadMarkings.JunctionCode(JunctionControl.None, wide, false) | topLine.Style | DeckCode(topLine, j.P), out var why);
                 if (plan.Poly == null) { node.Fail = why; continue; }
                 var goesOn = new bool[n]; for (int k = 0; k < n; k++) goesOn[k] = j.Arms[order[k]].Through;
-                LevelThrough(plan.Poly, walks, goesOn, top, cuts, strips);
+                ShapeCrossing(plan.Poly, walks, goesOn, top, cuts, strips);
                 node.Fail = null;
                 node.Cross = plan;
                 if (j.Kind == JunctionKind.Priority && Owns(planOwn, j.P)) PieceDecals(strips, node, order, walks, corners, straight, cuts, kmh, zone, plan);
