@@ -117,30 +117,20 @@ namespace Rally.Roads
 
             // Inner edges whose middle lies beside the surface; the rim stays as it is (the roads' last rows meet it there). The polygon's triangles are long and thin: turned to well-shaped ones first and after
             // every new point, or the same thin triangle is split without end. Not in the strip along the kerbs, which carries the edge line.
-            var edges = new Dictionary<(int, int), (int a, int b, float off, float y)>(); var wrong = new Queue<(int, int)>(); int added = 0, rim = 0; foreach (var c in poly.KerbP) rim += 4 * c.Length;
-            var strip = new HashSet<int>(); for (int v = 0; v < rim; v++) if (v % 4 != 1) strip.Add(poly.V0 + v);
-            void Put(int t)
-            {
-                for (int e = 0; e < 3; e++)
-                {
-                    int i = jt[t + e], j = jt[t + (e + 1) % 3]; var key = Key(i, j); if (edges.TryGetValue(key, out var x)) { edges[key] = (x.a, t, x.off, x.y); continue; }
-                    float off = 0, y = 0;
-                    if (jv[i].Uv.x >= -1e-3f && jv[j].Uv.x >= -1e-3f && math.distancesq(jv[i].P, jv[j].P) >= ThroughEdge * ThroughEdge) { float mid = (jv[i].Y + jv[j].Y) / 2; y = shape.Height((jv[i].P + jv[j].P) / 2, mid); off = math.abs(y - mid); }   // the shoulders keep theirs
-                    edges[key] = (t, -1, off, y); if (off > ThroughOff) wrong.Enqueue(key);
-                }
-            }
+            var edges = shapeEdges; var look = shapeLook; var turn = shapeTurn; edges.Clear(); look.Clear(); turn.Clear(); int added = 0, rim = 0, first = jvN; foreach (var c in poly.KerbP) rim += 4 * c.Length;
+            var strip = shapeStrip; strip.Clear(); bool Strip(int v) => v >= first ? strip[v - first] : v - poly.V0 < rim && (v - poly.V0) % 4 != 1;
+            void Put(int t) { for (int e = 0; e < 3; e++) { long key = Key(jt[t + e], jt[t + (e + 1) % 3]); if (edges.TryGetValue(key, out var x)) edges[key] = (x.a, t); else { edges[key] = (t, -1); look.Enqueue(key); } } }
             void Drop(int t)
             {
-                for (int e = 0; e < 3; e++) { var key = Key(jt[t + e], jt[t + (e + 1) % 3]); if (!edges.TryGetValue(key, out var x)) continue; if (x.a == t) x.a = x.b; x.b = -1; if (x.a < 0) edges.Remove(key); else edges[key] = x; }
+                for (int e = 0; e < 3; e++) { long key = Key(jt[t + e], jt[t + (e + 1) % 3]); if (!edges.TryGetValue(key, out var x)) continue; int left = x.a == t ? x.b : x.a; if (left < 0) edges.Remove(key); else edges[key] = (left, -1); }
             }
-            int Third(int t, (int, int) key) { for (int e = 0; e < 3; e++) if (jt[t + e] != key.Item1 && jt[t + e] != key.Item2) return jt[t + e]; return -1; }
+            int Third(int t, int i, int j) { for (int e = 0; e < 3; e++) if (jt[t + e] != i && jt[t + e] != j) return jt[t + e]; return -1; }
             // The other diagonal, where that makes better triangles (Delaunay).
-            var turn = new Stack<(int, int)>();
             void Turn()
             {
                 for (int guard = 0; turn.Count > 0 && guard < 4000; guard++)
                 {
-                    var key = turn.Pop(); if (!edges.TryGetValue(key, out var x) || x.b < 0) continue; int r = Third(x.a, key), s = Third(x.b, key); if (r < 0 || s < 0 || r == s || strip.Contains(key.Item1) || strip.Contains(key.Item2) || strip.Contains(r) || strip.Contains(s)) continue;
+                    long key = turn.Pop(); int i = (int)(key >> 32), j = (int)key; if (Strip(i) || Strip(j) || !edges.TryGetValue(key, out var x) || x.b < 0) continue; int r = Third(x.a, i, j), s = Third(x.b, i, j); if (r < 0 || s < 0 || r == s || Strip(r) || Strip(s)) continue;
                     int e = 0; while (jt[x.a + e] == r || jt[x.a + (e + 1) % 3] == r) e++; int p = jt[x.a + e], q = jt[x.a + (e + 1) % 3];
                     double2 P = jv[p].P, Q = jv[q].P, R = jv[r].P, S = jv[s].P; double way = math.sign(Cross2(Q - P, R - P)), n1 = way * Cross2(S - P, R - P), n2 = way * Cross2(Q - S, R - S); if (n1 < 1e-3 || n2 < 1e-3) continue;
                     double cr = Cross2(P - R, Q - R) * way, cs = Cross2(Q - S, P - S) * way; if (cr * math.dot(P - S, Q - S) + cs * math.dot(P - R, Q - R) >= -1e-6 || edges.ContainsKey(Key(r, s))) continue;
@@ -149,21 +139,19 @@ namespace Rally.Roads
                 turn.Clear();
             }
             for (int t = poly.T0; t < poly.T0 + poly.TN; t += 3) Put(t);
-            foreach (var key in edges.Keys) turn.Push(key); Turn();
-            while (added < ThroughMost && wrong.Count > 0)
+            foreach (long key in look) turn.Push(key); Turn();
+            while (added < ThroughMost && look.Count > 0)
             {
-                var worst = wrong.Dequeue(); if (!edges.TryGetValue(worst, out var two) || two.b < 0) continue;
-                var A = jv[worst.Item1]; var B = jv[worst.Item2]; var at0 = (A.P + B.P) / 2;
-                if (math.distance(at0, jv[Third(two.a, worst)].P) < ThroughEdge / 2 || math.distance(at0, jv[Third(two.b, worst)].P) < ThroughEdge / 2) { edges[worst] = (two.a, two.b, 0, two.y); continue; }
-                jv.Room(jvN + 1);
-                int v = jvN++; jv[v] = new JVert { P = at0, Y = two.y, Uv = (A.Uv + B.Uv) / 2, Uv1 = A.Uv1, Uv2 = (A.Uv2 + B.Uv2) / 2 }; added++; if (strip.Contains(worst.Item1) || strip.Contains(worst.Item2)) strip.Add(v);
-                foreach (int t in new[] { two.a, two.b })
+                long key = look.Dequeue(); if (!edges.TryGetValue(key, out var two) || two.b < 0) continue; int i = (int)(key >> 32), j = (int)key; var A = jv[i]; var B = jv[j]; var at0 = (A.P + B.P) / 2;
+                if (A.Uv.x < -1e-3f || B.Uv.x < -1e-3f || math.distancesq(A.P, B.P) < ThroughEdge * ThroughEdge) continue;   // the shoulders keep theirs
+                float mid = (A.Y + B.Y) / 2, want = shape.Height(at0, mid); if (math.abs(want - mid) <= ThroughOff || math.distance(at0, jv[Third(two.a, i, j)].P) < ThroughEdge / 2 || math.distance(at0, jv[Third(two.b, i, j)].P) < ThroughEdge / 2) continue;
+                jv.Room(jvN + 1); int v = jvN++; jv[v] = new JVert { P = at0, Y = want, Uv = (A.Uv + B.Uv) / 2, Uv1 = A.Uv1, Uv2 = (A.Uv2 + B.Uv2) / 2 }; added++; strip.Add(Strip(i) || Strip(j));
+                for (int side = 0; side < 2; side++)
                 {
                     // The triangle keeps the half at its first end, a new one takes the other; both turn as it did.
-                    int e = 0; while (Key(jt[t + e], jt[t + (e + 1) % 3]) != worst) e++;
+                    int t = side == 0 ? two.a : two.b, e = 0; while (Key(jt[t + e], jt[t + (e + 1) % 3]) != key) e++;
                     int p = jt[t + e], q = jt[t + (e + 1) % 3], r = jt[t + (e + 2) % 3]; Drop(t);
-                    jt.Room(jtN + 3);
-                    jt[t] = p; jt[t + 1] = v; jt[t + 2] = r; int u = jtN; jt[jtN++] = v; jt[jtN++] = q; jt[jtN++] = r; Put(t); Put(u); turn.Push(Key(q, r)); turn.Push(Key(r, p));
+                    jt.Room(jtN + 3); jt[t] = p; jt[t + 1] = v; jt[t + 2] = r; int u = jtN; jt[jtN++] = v; jt[jtN++] = q; jt[jtN++] = r; Put(t); Put(u); turn.Push(Key(q, r)); turn.Push(Key(r, p));
                 }
                 Turn();
             }
@@ -171,7 +159,9 @@ namespace Rally.Roads
         }
 
         static double Cross2(double2 a, double2 b) => a.x * b.y - a.y * b.x;
-        static (int, int) Key(int a, int b) => a < b ? (a, b) : (b, a);
+        static long Key(int a, int b) => a < b ? (long)a << 32 | (uint)b : (long)b << 32 | (uint)a;
+        static readonly Dictionary<long, (int a, int b)> shapeEdges = new Dictionary<long, (int a, int b)>(LongKeys.Comparer); static readonly Queue<long> shapeLook = new Queue<long>(); static readonly Stack<long> shapeTurn = new Stack<long>();
+        static readonly List<bool> shapeStrip = new List<bool>();
         static double2 Out(Walk w) { int i = 1; while (i + 1 < w.N && math.distance(w.C[i], w.C[0]) < 8) i++; return math.normalizesafe(w.C[math.min(i, w.N - 1)] - w.C[0]); }
     }
 }
