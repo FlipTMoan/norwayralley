@@ -310,6 +310,7 @@ namespace Rally.World
             posts.RemoveAll(v =>
             {
                 if (!v.Valve) return false;
+                if (posts.Exists(o => o.Valve && o.Id > v.Id && math.dot(o.Wall, v.Wall) > 0.5 && math.distance(P(o.Position), P(v.Position)) < FittingApart)) return true;
                 SignPost InTheWay() => posts.Find(o => o != v && o.OnWall && math.dot(o.Wall, v.Wall) > 0.5 && math.distance(P(o.Position), P(v.Position)) < ValveClear
                     && (o.Door || o.Cabinet || o.Valve || Flat(o)));
                 for (int k = 0; k < 2 && InTheWay() is { } by; k++)

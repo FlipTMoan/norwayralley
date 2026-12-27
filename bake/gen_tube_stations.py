@@ -1,7 +1,7 @@
 """Tunnels without a registered emergency station -> unity/Assets/_Rally/Runtime/Geo/Signs/TubeStationTable.g.cs
 
 python3 bake/gen_tube_stations.py DATA    (the map bundle's folder, ~3 min; nothing is fetched)
-A tube (NVDB 67 Tunnelloep) of 500 m and more with none of the plates 605, 606, 600 or U604 (NVDB 96) in it: within 9 m of its line and, where the plate has a height, -3 to 7 m from the road.
+A tube (NVDB 67 Tunnelloep) of 500 m and more with none of the plates 605, 606, 600 or U604 (NVDB 96) in it: within 25 m of its line (twin tubes often have one line in the middle for both) and, where the plate has a height, -3 to 7 m from the road.
 """
 import sys, glob, json, math, collections, os, gzip, re
 from multiprocessing import Pool
@@ -32,10 +32,12 @@ if __name__ == '__main__':
     with Pool(3) as pool:
         for a, b in pool.imap_unordered(cell, glob.glob(D + 'nvdb/*.gtnd'), 16):
             plates.update(a); tubes.update(b)
+    tied = set()
     for f in glob.glob(os.path.expanduser('~/rally-bake/raw/nvdb/500/*.json.gz')):   # and none of NVDB's emergency stations (500), drawn from TubeObjectTable
         for o in json.load(gzip.open(f))['objekter']:
             w = re.search(r'\(([^)]*)\)', (o.get('geometri') or {}).get('wkt') or '')
             if w: plates[o['id']] = [float(v) for v in w[1].split()]
+            tied.update(v for x in (o.get('relasjoner') or {}).get('foreldre', []) if x['type']['id'] == 67 for v in x['vegobjekter'])
     grid = collections.defaultdict(list); length = collections.Counter()
     for (i, _, _), (reg, l) in tubes.items():
         length[i] = max(length[i], reg, sum(math.dist(s[:2], t[:2]) for s, t in zip(l, l[1:])))
@@ -43,7 +45,7 @@ if __name__ == '__main__':
             n = int(math.dist(s[:2], t[:2]) // 40) + 1
             for k in range(n + 1):
                 grid[(int((s[0] + (t[0] - s[0]) * k / n) // 50), int((s[1] + (t[1] - s[1]) * k / n) // 50))].append((i, s, t))
-    has = set()
+    has = tied
     for p in plates.values():
         for x in (-1, 0, 1):
             for y in (-1, 0, 1):
@@ -51,7 +53,7 @@ if __name__ == '__main__':
                     u = (t[0] - s[0], t[1] - s[1]); q = u[0] ** 2 + u[1] ** 2
                     f = max(0, min(1, ((p[0] - s[0]) * u[0] + (p[1] - s[1]) * u[1]) / q)) if q else 0
                     z = s[2] + (t[2] - s[2]) * f if len(s) > 2 and len(t) > 2 else None
-                    if math.hypot(p[0] - s[0] - u[0] * f, p[1] - s[1] - u[1] * f) < 9 and (len(p) < 3 or p[2] < -9000 or z is None or -3 < p[2] - z < 7):
+                    if math.hypot(p[0] - s[0] - u[0] * f, p[1] - s[1] - u[1] * f) < 25 and (len(p) < 3 or p[2] < -9000 or z is None or -3 < p[2] - z < 7):
                         has.add(i)
     ids = sorted(i for i in length if length[i] >= 500 and i not in has)
     rows = ['            ' + ' '.join(f'{i},' for i in ids[k:k + 14]) for k in range(0, len(ids), 14)]

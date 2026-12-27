@@ -659,7 +659,7 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
   formula with `TubeWalls`); where two tubes are one room there is no wall and no plate. Across the road from 2 m up (914 from 0.5 m), clear of the edge line or drawn smaller; 570.2 always flat, 1.1 m up, V and H
   side by side. 570.1 and 914 take their hand from the wall, not from the register's letter. No posts and no colliders. Distances to exits are quads from one strip of digits (`SignDesign.Letters`): a face each needed
   three sign pages in a long tunnel. Faces and fittings are lit as the tunnel's wall (vertex alpha `SignMesh.InTube`, `FittingInTube`). `TubeSpeedPlates`: a 362 / 366 in a tube names the game's limit there; the log lists what was registered.
-  `Geo/Signs/TubeObjects` (table by `bake/gen_tube_objects.py`: NVDB 500, 801, 209 within a tube's walls; one within 25 m of its sign in the same tube is that sign's) gives the register's stations, exits
+  `Geo/Signs/TubeObjects` (table by `bake/gen_tube_objects.py`: NVDB 500, 801, 209 in a tube: tied to it by the register and within 25 m of its line, or within 12 m; one within 30 m of its sign in the same tube is that sign's) gives the register's stations, exits
   and hydrants as plates, so they find road and wall as signs do. `TubeEquipment` adds what the rules fix by length where nothing is registered (stations by `TubeStationTable`, repeated limits);
   `SignPlacement.Fittings`: one cabinet or kiosk per station, one door per exit, none under a sign flat on the wall, a hydrant 1.75 m clear of them (`SignPost.Cabinet/Kiosk/Door/Valve`, `SignMesh.Fitting`).
   Never made up: exits, hydrants, no overtaking, bays, kilometres.

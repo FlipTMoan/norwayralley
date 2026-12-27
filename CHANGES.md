@@ -7,13 +7,15 @@ _Updated 2026-12-27 (Unity: emergency stations, exits and hydrants in tunnels; t
 Not published yet.
 
 - **From the road register**: 10,926 emergency stations, 1,372 emergency exits and 2,121 hydrants (NVDB 500, 801, 209), those that stand in a tunnel. Under the phone and extinguisher signs a red cabinet, or, where the
-  register says kiosk, a door with a window; under an exit sign a green double door; a hydrant as a plain grey cabinet. 1,220 stations and 205 exits had no sign of their own registered and get one.
+  register says kiosk, a door with a window; under an exit sign a green double door; a hydrant as a plain grey cabinet. 1,166 stations and 224 exits had no sign of their own registered and get one.
 - The register's stations and its signs agree: 80 % of the stations have their sign within 10 m, 78 % of the exits. What is one station or one exit hangs once: 0 doubles, nothing low on the wall in something else.
-- **By rule only where nothing is registered**: 82 of the 743 tunnels of 500 m and more have neither a station nor a sign for one; they get one every 125 m, on alternate walls. A limit of 70 km/h or less is repeated on
+- Many twin tunnels have one line in the register for both tubes: there an object belongs to the tube on its side. In five of them (Nøstvett, Hanekleiv, Rælingen, Frodeås, Skui) each tube has the stations and
+  exits the register gives it, but one or two by the mouths.
+- **By rule only where nothing is registered**: 56 of the 743 tunnels of 500 m and more have neither a station nor a sign for one; they get one every 125 m, on alternate walls. A limit of 70 km/h or less is repeated on
   the right every 500 m, 90 and 100 every 5 km, always the game's own limit.
 - **Not made up**: emergency exits, hydrants, no overtaking (the game's centre lines never forbid it), breakdown bays. **Ours, not the register's**: the shapes and colours; it names only the kinds. Everything is flat on
   the wall, 7 cm at the most. Hydrants outdoors are not drawn.
-- Table of 43 kB in the build, nothing more to load. Spacing: Statens vegvesen N500 (hearing draft 2021) and N300 (hearing draft 2008); the editions in force were not at hand. Tests: `TubePlateTests`.
+- Table of 45 kB in the build, nothing more to load. Spacing: Statens vegvesen N500 (hearing draft 2021) and N300 (hearing draft 2008); the editions in force were not at hand. Tests: `TubePlateTests`.
   `bake/gen_tube_objects.py`, `bake/gen_tube_stations.py`; `bake/download_nvdb.py` asks for packed answers and stops at `--max-mb`.
 
 ## 2026-12-27 — Unity: a tunnel keeps its own speed limit

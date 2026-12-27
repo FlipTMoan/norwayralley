@@ -2741,3 +2741,10 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Rule:** a value that must reach the shader is read back from the finished mesh in a test (road-sand's edge value rode on the normals' length and RecalculateNormals wiped it; its pictures
   looked right for another reason).
 - **Rule:** an "it frees X" fix is measured (the start files' fix of 26 Dec gave back a copy, not the original).
+
+## 2026-12-27 — A line in the register is not where a tube is (tunnel equipment)
+- **Mistake pattern:** stations were matched to tunnels by distance to the tunnel's line. Twin tubes often share one line in the middle, 12 to 15 m from either: hundreds of real stations fell out, and 26 long tunnels that
+  have stations passed for tunnels without any, so the rule hung a second row beside the real one. "0 doubles" was true of the count over the register's lines and false of the tubes the game draws.
+- **Rule:** use the register's own ties (a station's parent tube) before geometry, count over the tubes as they are drawn, and set registered against drawn for a few places by name: the table showed in a minute what
+  the totals hid.
+- The bundle's line layers are thinned in plan (`bake_nvdb.py`, 0.5 m rounding): heights between the points left are wrong by up to 60 m on straight undersea tunnels. Read heights from raw/nvdb.
