@@ -254,7 +254,12 @@ namespace Rally.Roads
             {
                 if (under == null || under.Count == 0) return false;
                 var d = math.normalizesafe(pb - pa); var p = P64((pa + pb) * 0.5 + new double2(d.y, -d.x) * 0.1 + o);
-                foreach (var t in under) if (Clipper.PointInPolygon(p, t) != PointInPolygonResult.IsOutside) return true;
+                foreach (var t in under)
+                {
+                    long x0 = System.Math.Min(t[0].X, System.Math.Min(t[1].X, t[2].X)), x1 = System.Math.Max(t[0].X, System.Math.Max(t[1].X, t[2].X));
+                    if (p.X < x0 || p.X > x1 || p.Y < System.Math.Min(t[0].Y, System.Math.Min(t[1].Y, t[2].Y)) || p.Y > System.Math.Max(t[0].Y, System.Math.Max(t[1].Y, t[2].Y))) continue;
+                    if (Clipper.PointInPolygon(p, t) != PointInPolygonResult.IsOutside) return true;
+                }
                 return false;
             }
             // Heights and the kerb distance (to outline edges that are not a carriageway's edge).
@@ -528,7 +533,7 @@ namespace Rally.Roads
                 // The road wins (owner 2026-12-17, Solli plass): no railway or tram bed over a junction piece or car park this build drew (a tram
                 // turning through a junction's corner, outside both streets' bands): their surface goes on, the rails lie flush in it (RailMesh.SurfaceY).
                 // Nor a foot or cycle path (2026-12-27): the car's ground is the road there, and the path drawn up to 0.4 m over it swallowed the wheels.
-                var under = RoadWinsOverBeds ? DrivableUnder(lo - la.Width, hi + la.Width, P64) : null;
+                var under = RoadWinsOverBeds ? DrivableUnder(lo - la.Width, hi + la.Width, P64, la.Points, la.Width) : null;
                 if (under != null && under.Count > 0) shape = Clipper.Difference(shape, under, FillRule.NonZero);
                 if (shape.Count == 0) continue;
                 // Only the runs near this line take part in its carriageway cut and heights.
@@ -560,17 +565,37 @@ namespace Rally.Roads
 
         /// <summary>The triangles (counter-clockwise) of the junction pieces and car parks this build has written so far (<see cref="LastJunctionSurfaces"/>:
         /// the build's own list while it steps) that reach into the box: what a railway bed must leave whole.</summary>
-        static Paths64 DrivableUnder(double2 lo, double2 hi, System.Func<double2, Point64> p64)
+        /// <param name="line">a path or bed: only the triangles within <paramref name="pad"/> m of the box of one of its pieces. A path winding through a town has a box that holds hundreds of
+        /// junctions; all of them went into the cut and the edge test, a third of a second in one step (Fetsund, 2026-12-27).</param>
+        static Paths64 DrivableUnder(double2 lo, double2 hi, System.Func<double2, Point64> p64, IReadOnlyList<double2> line = null, double pad = 0)
         {
-            var q = new Paths64();
+            var q = new Paths64(); underSegs.Clear();
             foreach (var jp in LastJunctionSurfaces)
             {
                 if (jp.NoCars || jp.Road) continue;
+                jp.Box(out var jlo, out var jhi);
+                if (jhi.x < lo.x || jlo.x > hi.x || jhi.y < lo.y || jlo.y > hi.y) continue;
+                if (line != null)
+                {
+                    underSegs.Clear();
+                    for (int i = 0; i + 1 < line.Count; i++)
+                    {
+                        double2 sl = math.min(line[i], line[i + 1]) - pad, sh = math.max(line[i], line[i + 1]) + pad;
+                        if (!(jhi.x < sl.x || jlo.x > sh.x || jhi.y < sl.y || jlo.y > sh.y)) underSegs.Add((sl, sh));
+                    }
+                    if (underSegs.Count == 0) continue;
+                }
                 for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
                 {
                     double2 a = jp.TriP[jp.Tri[t]], b = jp.TriP[jp.Tri[t + 1]], c = jp.TriP[jp.Tri[t + 2]];
                     double2 tlo = math.min(a, math.min(b, c)), thi = math.max(a, math.max(b, c));
                     if (thi.x < lo.x || tlo.x > hi.x || thi.y < lo.y || tlo.y > hi.y) continue;
+                    if (line != null)
+                    {
+                        bool near = false;
+                        foreach (var (sl, sh) in underSegs) if (!(thi.x < sl.x || tlo.x > sh.x || thi.y < sl.y || tlo.y > sh.y)) { near = true; break; }
+                        if (!near) continue;
+                    }
                     double cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
                     if (math.abs(cross) < 1e-9) continue;
                     q.Add(cross > 0 ? new Path64(3) { p64(a), p64(b), p64(c) } : new Path64(3) { p64(a), p64(c), p64(b) });
@@ -578,6 +603,7 @@ namespace Rally.Roads
             }
             return q;
         }
+        static readonly List<(double2 lo, double2 hi)> underSegs = new List<(double2, double2)>();
 
         /// <summary>An outer ring and its holes from a Clipper tree node (islands in a hole are parts of their own); slivers under 1 m² dropped.</summary>
         static void AreaParts(PolyPath64 pp, List<(Path64 outer, List<Path64> holes)> parts)

@@ -54,10 +54,12 @@ namespace Rally.Roads
             if (sb - sa < 0.01f) return;
             var o = new double2(origin.E, origin.N); var smp = st.Smp;
             int drawn = ((gap & 1) != 0 || v[a + 1].UV3.y > 0 || v[b + 1].UV3.y > 0 ? 0 : 1) | 2 | ((gap & 2) != 0 || v[a + 4].UV3.y > 0 || v[b + 4].UV3.y > 0 ? 0 : 4);
-            for (int i = 0; i + 1 < smp.Count; i++)
+            // The quads come in order along the run: on from where the last one began.
+            if (ovAt + 1 >= smp.Count || smp[ovAt].S > sa) ovAt = 0;
+            while (ovAt + 2 < smp.Count && smp[ovAt + 1].S <= sa + 0.01f) ovAt++;
+            for (int i = ovAt; i + 1 < smp.Count && smp[i].S < sb - 0.01f; i++)
             {
                 if (smp[i + 1].S <= sa + 0.01f || (mask[i] & drawn) == 0) continue;
-                if (smp[i].S >= sb - 0.01f) break;
                 int bits = mask[i] & drawn, j = i;
                 while (j + 2 < smp.Count && smp[j + 1].S < sb - 0.01f && (mask[j + 1] & drawn) == bits) j++;
                 float f0 = math.saturate((smp[i].S - sa) / (sb - sa)), f1 = math.saturate((smp[j + 1].S - sa) / (sb - sa));
@@ -76,8 +78,11 @@ namespace Rally.Roads
             }
         }
 
+        static int ovAt;
+
         static void OverlapsDone(bool paved)
         {
+            ovAt = 0;
             if (ovT.Count > 0)
             {
                 var patch = new JunctionPatch { At = ovP[0], Paved = paved, Road = true, TriP = new NearPoints(ovP[0], ovP.Count), TriY = ovY.ToArray(), Tri = new Corners(ovT.Count, ovP.Count) };
