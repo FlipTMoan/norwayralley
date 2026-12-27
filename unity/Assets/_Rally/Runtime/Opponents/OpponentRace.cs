@@ -31,13 +31,13 @@ namespace Rally.Opponents
         public OpponentRace(StageRoute route, ulong seed, int n, Skill skill)
         {
             Skill = skill;
-            Who = Roster.Pick(seed, n);
+            Who = Roster.Pick(seed, n, skill);
             Cars = new OpponentCar[Who.Length];
             for (int i = 0; i < Cars.Length; i++)
             {
                 var c = Roster.All[Who[i]];
                 Cars[i] = new OpponentCar(c.Car, route, seed ^ (ulong)(i + 1) * 0x9E37ul);
-                Cars[i].Path.Skill = Roster.GripUse(skill, c.Pace);
+                Cars[i].Path.Skill = Roster.GripUse(skill, c.Pace); Cars[i].Path.Attack = Roster.AttackOf(skill);
                 Cars[i].Path.Margin = c.Aggression > 0.5f ? 0.3f : 0.5f;   // §3.2: an aggressive driver uses more of the road
             }
             seen = new RaceCar[Cars.Length + 1 + MaxPeople];
@@ -128,6 +128,14 @@ namespace Rally.Opponents
         /// One frame: each car sees the others and <paramref name="player"/> (when <paramref name="hasPlayer"/>), decides, then steps;
         /// <paramref name="physics"/>(i) says which model car i wants; <paramref name="frozen"/>: the countdown.
         /// </summary>
+        /// <summary>A frame however long, in steps of at most <see cref="MaxStep"/>: on a slow device a frame was cut to 50 ms and the field raced in slow motion (a third slower at 13 frames a second).</summary>
+        public void Frame(float dt, IGround ground, IRoute route, in RaceCar player, bool hasPlayer, Func<int, bool> physics, bool frozen)
+        {
+            int n = math.clamp((int)math.ceil(dt / MaxStep - 1e-3f), 1, 5);
+            for (int i = 0; i < n; i++) Step(math.min(dt / n, MaxStep), ground, route, player, hasPlayer, physics, frozen);
+        }
+        public const float MaxStep = 0.05f;
+
         public void Step(float dt, IGround ground, IRoute route, in RaceCar player, bool hasPlayer, Func<int, bool> physics, bool frozen)
         {
             int n = Cars.Length;

@@ -142,7 +142,7 @@ namespace Rally.Vehicle
         }
 
         static readonly Color SnowColour = new Color(0.92f, 0.96f, 1f, 1f);   // the shader lights it: white in the sun, sky-grey in shade
-        static readonly Color DustColour = new Color(0.72f, 0.52f, 0.3f, 1f);   // warm tan: the bluish sky light greys it
+        static readonly Color DustColour = new Color(0.66f, 0.6f, 0.51f, 1f);   // grey-beige as crushed rock; a warm tan came out orange (26 Dec 2026)
         static readonly int SnowSeasonId = Shader.PropertyToID("_SnowSeason");
         static readonly int BrightId = Shader.PropertyToID("_Bright"), SunWeightId = Shader.PropertyToID("_SunWeight");
         /// <summary>Light of the shared powder material (Rally/Smoke's _Bright, _SunWeight): paler than exhaust smoke and

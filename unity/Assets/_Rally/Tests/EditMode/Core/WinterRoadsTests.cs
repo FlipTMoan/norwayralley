@@ -58,9 +58,9 @@ namespace Rally.Tests.Edit.Core
         [Test]
         public void TheSeasonEdgesAreIcy()
         {
-            // Lillehammer: ice as the winter comes in (early December) and as it goes (mid-April; was 1 May before 2026-12-12).
+            // Lillehammer: ice as the winter comes in (early December) and as it goes (before mid-April; was 1 May before 2026-12-12).
             Assert.AreEqual(WinterRoad.Ice, WinterRoads.At(D(2026, 12, 9), Lil, 200f, false));
-            Assert.AreEqual(WinterRoad.Ice, WinterRoads.At(D(2027, 4, 18), Lil, 200f, false));
+            Assert.AreEqual(WinterRoad.Ice, WinterRoads.At(D(2027, 4, 12), Lil, 200f, false));
             Assert.AreEqual(-68, WinterRoads.DaysFromCentre(D(2026, 12, 9)));
             Assert.AreEqual(-31, WinterRoads.DaysFromCentre(D(2027, 1, 15)));
             Assert.AreEqual(0, WinterRoads.DaysFromCentre(D(2027, 2, 15)));

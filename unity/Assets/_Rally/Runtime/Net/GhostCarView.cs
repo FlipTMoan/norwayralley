@@ -29,6 +29,9 @@ namespace Rally.Net
         /// <summary>Called once per ghost with its grid paint (RoomCodes.PaintForSlot) so the car can be recoloured.</summary>
         [NonSerialized] public Action<GameObject, Color> OnPaint;
 
+        /// <summary>Called every frame for every ghost shown, after it is placed (its lamps).</summary>
+        [NonSerialized] public Action<GameObject, GhostPose> Placed;
+
         readonly Dictionary<string, Ghost> ghosts = new Dictionary<string, Ghost>();
         readonly List<string> gone = new List<string>();
 
@@ -53,6 +56,7 @@ namespace Rally.Net
                 if (stale) continue;
                 var (pos, rot) = ToWorld(pose);
                 ghost.Go.transform.SetPositionAndRotation(pos, rot);
+                Placed?.Invoke(ghost.Go, pose);
             }
             gone.Clear();
             foreach (var id in ghosts.Keys) if (!Session.Peers.ContainsKey(id)) gone.Add(id);

@@ -83,7 +83,8 @@ namespace Rally.World
         NativeArray<float4> originsCpu;
         NativeArray<uint> zero;
         // Placed trees appended after a tile's scatter (cemetery avenues): grown on demand, GPU buffer or CPU copy.
-        GraphicsBuffer extraBuffer, tileCopy;
+        GraphicsBuffer extraBuffer, tileCopy, pathBuffer;
+        NativeArray<uint> pathBits;   // PathMask of the tile being planted
         NativeArray<float4> extraCpu;
         // CPU path
         NativeArray<TreeInstance> cpuInstances;
@@ -93,13 +94,23 @@ namespace Rally.World
         NativeArray<int> bucketCounts, cullTiles;
         NativeArray<float4> cullPlanes, cullLod;
         static readonly int OffsetId = Shader.PropertyToID("_InstanceOffset"), BillboardId = Shader.PropertyToID("_Billboard"), SnowLineId = Shader.PropertyToID("_TreeSnowLine"),
-            DeciduousId = Shader.PropertyToID("_Deciduous"), LodFadeId = Shader.PropertyToID("_LodFade"), AutumnId = Shader.PropertyToID("_AutumnColor"),
+            DeciduousId = Shader.PropertyToID("_Deciduous"), LodFadeId = Shader.PropertyToID("_LodFade"), AutumnId = Shader.PropertyToID("_AutumnColor"), LeafGainId = Shader.PropertyToID("_LeafGain"),
             ShapeAId = Shader.PropertyToID("_TreeShape"), ShapeBId = Shader.PropertyToID("_TreeShape2"), ShapeCId = Shader.PropertyToID("_TreeShape3");
         /// <summary>Autumn colours (Rally/Tree _AutumnColor, LeafSeason): birch and mountain birch golden yellow, the heath shrubs
         /// (dwarf birch, bilberry) red-orange.</summary>
         static readonly Color BirchAutumn = new Color(0.85f, 0.70f, 0.12f), ShrubAutumn = new Color(0.66f, 0.27f, 0.12f);
         /// <summary>Broadleaf autumn: aspen gold-orange (Rally/Tree turns a per-tree share of it red: aspen and rowan, TreeVariety AutumnRed).</summary>
         static readonly Color BroadleafAutumn = new Color(0.88f, 0.52f, 0.08f);
+
+        /// <summary>
+        /// Linear gain on the leaves and needles, near trees and impostors alike (Rally/Tree _LeafGain), by species: the painted foliage had hue 128–158° and
+        /// up to twice the chroma of trees in photos (birch 111–118°, spruce about 125–135°). About the same brightness, other hue (2026-12-26).
+        /// </summary>
+        static readonly Vector4[] LeafGain =
+        {
+            new Vector4(1.61f, 0.93f, 0.84f), new Vector4(1.20f, 0.90f, 1.02f), new Vector4(1.17f, 0.86f, 1.50f),   // spruce, pine, birch
+            new Vector4(1.17f, 0.86f, 1.50f), new Vector4(1.60f, 0.85f, 2.8f), new Vector4(1.22f, 0.86f, 1.75f),   // mountain birch, shrub, broadleaf
+        };
 
         /// <param name="phoneBudget">DETAIL RANGE NEAR at the start: the phone's tree budget and store.</param>
         public VegetationRenderer(VegetationSetSO set, ComputeShader scatterShader, TileAtlas coarseAtlas, TreeIndex treeIndex, bool phoneBudget = false)
@@ -125,6 +136,7 @@ namespace Rally.World
                 int species = b / VegetationSetSO.Lods;   // bare in winter (Core/SnowCover, SnowSeason.hlsl); spruce and pine keep their needles
                 materials[b].SetFloat(DeciduousId, species == VegetationSetSO.Birch || species == VegetationSetSO.MountainBirch || species == VegetationSetSO.Shrub || species == VegetationSetSO.Broadleaf ? 1 : 0);
                 materials[b].SetColor(AutumnId, species == VegetationSetSO.Shrub ? ShrubAutumn : species == VegetationSetSO.Broadleaf ? BroadleafAutumn : BirchAutumn);
+                materials[b].SetVector(LeafGainId, LeafGain[species]);
                 var shape = TreeVariety.Shapes[species];   // every tree its own shape (TreeVariety, Tree.shader TreeShape)
                 materials[b].SetVector(ShapeAId, shape.A); materials[b].SetVector(ShapeBId, shape.B); materials[b].SetVector(ShapeCId, shape.C);
                 materials[b].enableInstancing = true;   // the fallback draws with RenderMeshInstanced
@@ -179,7 +191,7 @@ namespace Rally.World
         /// (tile-local x, z, scale, prototype; may be null): trees placed by a rule rather than the land cover, the cemetery avenues
         /// (Cemeteries), on the ground and off the mask like the rest.
         /// </summary>
-        public void ScatterTile(TerrainTile tile, List<float4> extra = null)
+        public void ScatterTile(TerrainTile tile, List<float4> extra = null, List<PathMask.Line> paths = null)
         {
             if (tile.Key.Kind != TileKind.Coarse || !tile.HasHeights) return;
             int slot = SlotOf(tile);
@@ -189,8 +201,14 @@ namespace Rally.World
             bySlot[slot] = tile; plantedAt[slot] = Time.realtimeSinceStartup;
             uint seed = ScatterJob.Hash3(new uint3((uint)tile.Key.I, (uint)tile.Key.J, 7u));
             int res = atlas.SplatRes;
+            bool masked = paths != null && paths.Count > 0;
+            if (!pathBits.IsCreated) pathBits = new NativeArray<uint>(PathMask.Words, Allocator.Persistent);
+            if (masked) PathMask.Fill(pathBits, paths);
             if (gpu)
             {
+                pathBuffer ??= new GraphicsBuffer(GraphicsBuffer.Target.Structured, PathMask.Words, 4);
+                if (masked) pathBuffer.SetData(pathBits);
+                cs.SetBuffer(kScatter, "_Paths", pathBuffer); cs.SetInt("_PathsN", masked ? PathMask.N : 0);
                 counts.SetData(zero, 0, slot, 1);
                 cs.SetTexture(kScatter, "_CoverAtlas", atlas.Cover);
                 cs.SetTexture(kScatter, "_HeightsCoarse", atlas.Heights);
@@ -246,7 +264,7 @@ namespace Rally.World
                     Broadleaf = tile.Broadleaf, Belt = ShrubBelt.Share(VegetationQuality.Current) * tile.BeltScale,
                     Cover = tile.Cover, Heights = tile.Grid.Heights, Mask = tile.Mask,
                     Out = cpuInstances.GetSubArray(slot * Capacity, Capacity), Count = jobCount,
-                    Extra = extraCpu, ExtraCount = extraCount, Blocks = cpuBlocks.GetSubArray(slot * TreeBlock.PerTile, TreeBlock.PerTile),
+                    Paths = masked ? pathBits : default, Extra = extraCpu, ExtraCount = extraCount, Blocks = cpuBlocks.GetSubArray(slot * TreeBlock.PerTile, TreeBlock.PerTile),
                 };
                 job.Run();
                 cpuCounts[slot] = jobCount[0];
@@ -421,7 +439,7 @@ namespace Rally.World
 
         public void Dispose()
         {
-            originsCpu.Dispose(); zero.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); tileCopy?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose();
+            originsCpu.Dispose(); zero.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); tileCopy?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose(); pathBuffer?.Dispose(); if (pathBits.IsCreated) pathBits.Dispose();
             instances?.Dispose(); counts?.Dispose(); visible?.Dispose(); drawCounts?.Dispose(); args?.Dispose();
             if (cpuInstances.IsCreated) cpuInstances.Dispose();
             if (cpuCounts.IsCreated) { cpuBlocks.Dispose(); cpuCounts.Dispose(); jobCount.Dispose(); matrices.Dispose(); bucketCounts.Dispose(); cullTiles.Dispose(); cullPlanes.Dispose(); cullLod.Dispose(); }

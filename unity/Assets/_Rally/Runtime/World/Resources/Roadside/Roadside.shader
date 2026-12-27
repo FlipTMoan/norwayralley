@@ -16,6 +16,7 @@ Shader "Rally/Roadside"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "../../Shaders/SnowSeason.hlsl"
     #include "../../Shaders/AdditionalLights.hlsl"
+    float4 _PoleBend[8]; int _PoleBends;   // Roads/PoleBend: poles a car drives over: foot xz, angle, direction
     float4 _RoadWeather;   // x rain wetness, y fresh snow, z thaw (GameController.RoadsideWinter)
     #define RALLY_BANK_SINK 0.06
     struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 slope : TEXCOORD1; float4 color : COLOR; };
@@ -35,6 +36,16 @@ Shader "Rally/Roadside"
         p.y += RallyEdgeShift(p.xz);
         float3 n = TransformObjectToWorldNormal(v.normalOS);
         o.amount = 0;
+        if (v.uv.y < 0)
+            for (int k = 0; k < _PoleBends; k++)
+            {
+                if (dot(p.xz - _PoleBend[k].xy, p.xz - _PoleBend[k].xy) > 0.36) continue;   // poles stand 25 m apart
+                float h = max(v.uv.x, 0), a = _PoleBend[k].z;
+                float2 way = float2(sin(_PoleBend[k].w), cos(_PoleBend[k].w));
+                p.xz += way * (h * sin(a));
+                p.y -= h * (1 - cos(a)) - 0.03 * saturate(a);
+                break;
+            }
         if (v.uv.y < 0 && n.y < 0.5)
         {
             // A pole is 3 cm thick (R610: 25 mm): past ~25 m it is thinner than a pixel and drops out of the picture. Its sides move out

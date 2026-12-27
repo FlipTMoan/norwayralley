@@ -275,5 +275,61 @@ namespace Rally.Tests.World
             Assert.AreEqual(101f, heights[4 * n + 5], "east of the outline: unchanged");
             heights.Dispose();
         }
+
+        /// <summary>Where the white water of a tile's river areas is drawn (UV.x over 2): the middles of its triangles, tile-local.</summary>
+        static List<float2> WhiteWater(WaterBodies b, System.Func<Utm33, float> ground)
+        {
+            Water.BuildMeshes(b, ground, out _, out var rivers);
+            var o = new List<float2>();
+            if (rivers == null) return o;
+            var v = rivers.vertices; var uv = rivers.uv; var t = rivers.triangles;
+            for (int k = 0; k < t.Length; k += 3) if (uv[t[k]].x > 2f) { var m = (v[t[k]] + v[t[k + 1]] + v[t[k + 2]]) / 3f; o.Add(new float2(m.x, m.z)); }
+            return o;
+        }
+
+        [Test]
+        public void SteepWaterComesFromAbove_AnOutlineUpTheRockIsTheBank()
+        {
+            // A river runs north through a gorge, over a 60 m fall at y 1000–1060; its outline (x 600–660) laps 40 m up the wall on the east side at y 500–600.
+            var key = Tile(100, 3000); double e = 100 * S, n = 3000 * S;
+            float Ground(Utm33 p)
+            {
+                float x = (float)(p.E - e), y = (float)(p.N - n);
+                return 300f - 60f * math.saturate((y - 1000f) / 60f) + math.max(0f, x - 670f) * 2f;
+            }
+            var river = Lake(7, float.NaN, new double2(e + 600, n + 100), new double2(e + 660, n + 100), new double2(e + 660, n + 500), new double2(e + 720, n + 500), new double2(e + 720, n + 600),
+                new double2(e + 660, n + 600), new double2(e + 660, n + 1900), new double2(e + 600, n + 1900));
+            river.Water = "river";
+            var b = Water.Build(With(river), key, Ground);
+            var white = WhiteWater(b, Ground);
+            Assert.IsTrue(white.Exists(p => p.y > 1000 && p.y < 1060), "the fall is white water");
+            Assert.IsFalse(white.Exists(p => p.y < 700), "the wall beside the river is not");
+            // The same with a named fall whose bed is narrower than the outline: all of it is that fall's to draw.
+            b.Falls.Add((new float2(610, 1000), new float2(610, 1060), 5f));
+            Assert.AreEqual(0, WhiteWater(b, Ground).Count, "the named fall draws its water alone");
+        }
+
+        [Test]
+        public void NoFlatSquareOfRiverOverANamedFall_ThePoolStays()
+        {
+            // 5 m of drop in 16 m at y 1000–1032: calm by the map's river, but in a named fall's bed.
+            var key = Tile(100, 3000); double e = 100 * S, n = 3000 * S;
+            float Ground(Utm33 p) => 300f - 20f * math.saturate(((float)(p.N - n) - 1000f) / 64f);
+            var river = Lake(8, float.NaN, new double2(e + 600, n + 100), new double2(e + 640, n + 100), new double2(e + 640, n + 1900), new double2(e + 600, n + 1900));
+            river.Water = "river";
+            var b = Water.Build(With(river), key, Ground);
+            bool Calm(float y)
+            {
+                Water.BuildMeshes(b, Ground, out var lakes, out _);
+                var v = lakes.vertices; var t = lakes.triangles;
+                for (int k = 0; k < t.Length; k += 3) { var m = (v[t[k]] + v[t[k + 1]] + v[t[k + 2]]) / 3f; if (math.abs(m.z - y) < 8f) return true; }
+                return false;
+            }
+            Assert.IsTrue(Calm(1032), "without a named fall the river is drawn there");
+            b.Falls.Add((new float2(620, 990), new float2(620, 1100), 12f));
+            Assert.IsFalse(Calm(1032), "the fall draws its own water");
+            Assert.IsTrue(Calm(1090), "the pool at its foot stays");
+            Assert.IsTrue(Calm(900), "and the river above");
+        }
     }
 }

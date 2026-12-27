@@ -151,7 +151,11 @@ def write_tables(out, groups):
 
 
 def write_manifest(out, m):
-    """manifest.json and manifest.bin."""
+    """manifest.json and manifest.bin. New files, never written through: a copy made with hard links (cp -al) shares them with the bundle it was made from."""
+    for name in ("manifest.json", "manifest.bin"):
+        path = os.path.join(out, name)
+        if os.path.exists(path):
+            os.unlink(path)
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(m, f, separators=(",", ":"))
     data = gtnd.encode_manifest(m)

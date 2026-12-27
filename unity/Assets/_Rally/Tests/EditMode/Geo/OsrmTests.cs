@@ -48,7 +48,7 @@ namespace Rally.Tests.Geo
             cache.Canned["https://router.project-osrm.org/route/v1/driving/6,59;6.2,59.1?overview=full&geometries=geojson&steps=false&radiuses=1000;1000"] = "{\"code\":\"NoSegment\"}";
             var router = new OsrmRouter(cache);
             var ex = Assert.Throws<RouteException>(() => router.Route(Pts[0], Pts[1], RouteProfile.Driving, default).Sync());
-            StringAssert.Contains("No driving road within 1 km", ex.Message);
+            StringAssert.Contains("No driving road within 1 km", ex.Message); Assert.IsTrue(ex.NoWay);
         }
 
         [Test]
@@ -65,7 +65,7 @@ namespace Rally.Tests.Geo
 
             cache.Canned[key] = "{\"code\":\"Ok\",\"routes\":[{\"distance\":30,\"duration\":9,\"geometry\":{\"coordinates\":[[6,59],[6.0001,59]]}}],\"waypoints\":[{\"distance\":1},{\"distance\":2}]}";
             var ex = Assert.Throws<RouteException>(() => new OsrmRouter(cache).Route(Pts[0], Pts[1], RouteProfile.Driving, default).Sync());
-            StringAssert.Contains("same road or trail", ex.Message);
+            StringAssert.Contains("same road or trail", ex.Message); Assert.IsTrue(ex.NoWay, "asking again gives the same: the game starts a free drive (owner's phone, 26 Dec 2026)");
         }
 
         const string TwoPoints = "{\"code\":\"Ok\",\"routes\":[{\"distance\":15000,\"duration\":900,\"geometry\":{\"coordinates\":[[6,59],[6.2,59.1]]}}],\"waypoints\":[{\"distance\":12},{\"distance\":40}]}";
@@ -93,7 +93,7 @@ namespace Rally.Tests.Geo
             int asked = 0;
             var router = new OsrmRouter(new RecordingCache(), (url, ms, ct) => { asked++; return System.Threading.Tasks.Task.FromException<string>(new HttpException("no connection")); });
             var ex = Assert.Throws<RouteException>(() => router.Route(Pts[0], Pts[1], RouteProfile.Driving, default).Sync());
-            StringAssert.Contains("could not be reached", ex.Message);
+            StringAssert.Contains("could not be reached", ex.Message); Assert.IsFalse(ex.NoWay, "an outage may pass: START ENGINE tries again");
             Assert.AreEqual(2, asked);
         }
 

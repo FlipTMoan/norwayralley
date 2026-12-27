@@ -22,6 +22,11 @@ namespace Rally.Gameplay
     {
         Tyres tyres;
         bool jumpOn;
+        /// <summary>
+        /// SETTINGS > BIRDWATCHING (owner 2026-12-26: "a toggle to turn on and off birding features(show birds, but no sounds, listing and names on clicking)"): on by default, kept on the device. Off: the birds are drawn, nothing
+        /// else; the list stays stored.
+        /// </summary>
+        bool birding = true;
         WinterRoad winter;
         float nextWinter, nextSettings;
         double winterLat;
@@ -56,6 +61,7 @@ namespace Rally.Gameplay
                 case "cameraBtn": if (Rig != null) Rig.CurrentMode = (CameraRig.Mode)((((int)Rig.CurrentMode - 1 + dir) % 3 + 3) % 3 + 1); SettingChosen("cam"); break;
                 case "speedoBtn": Hud.SpeedoDial = !Hud.SpeedoDial; BrowserDom.LocalSet("rally.speedo", SpeedDial.ToStored(Hud.SpeedoDial)); break;   // a device preference: not in links
                 case "jumpBtn": jumpOn = !jumpOn; if (car != null) car.JumpOn = jumpOn; BrowserDom.LocalSet("rally.jump", jumpOn ? "1" : "0"); break;   // a device preference: not in links
+                case "birdingBtn": birding = !birding; if (!birding && named.Bird >= 0) HideName(); BrowserDom.LocalSet("rally.birding", birding ? "1" : "0"); break;   // a device preference: not in links
                 case "steerBtn": StepSteer(); break;   // GameController.Tilt.cs
                 case "debugBtn": Hud.DebugVisible = !Hud.DebugVisible; break;
                 case "qualityBtn": StepQuality(dir); break;   // GameController.Quality.cs
@@ -91,6 +97,7 @@ namespace Rally.Gameplay
         void UpdateWinter()
         {
             EaseSnowSeason();        // GameController.Snow.cs
+            if (Sky != null) Sky.SnowOnGround = SnowCover.CoverFromParams(snowSeason, winterHeight);
             UpdateVegetationFrame(); // GameController.Vegetation.cs: the wind's gusts, the car's capsule for the verge plants
             UpdateGroundFog();       // GameController.GroundFog.cs: fog over lakes, bogs and valley floors when the weather allows
             if (Sky != null) Sky.Sheltered = world != null && world.CameraInTube;   // tunnels: no cloud shadows or slope mist (SkyAndTime)
@@ -164,6 +171,8 @@ namespace Rally.Gameplay
         {
             if (Hud == null) return;
             RefreshTopTenSettings();   // GameController.TopTen.cs
+            Hud.SetSetting("birdingBtn", $"BIRDWATCHING: {(birding ? "ON" : "OFF")}", birding ? "songs with the engine off, names on a click, MY BIRDS" : "birds are only seen: no songs, names or list");
+            Hud.ShowSettingRow("birdsRow", birding);
             Hud.SetSetting("birdsBtn", null, $"{BirdList().Seen} of {BirdBook.SpeciesTotal} species seen");
             bool start = OnStartScreen;
             Hud.SetSetting("carBtn", $"CAR: {Garage.Info(ChosenCar).Name}", start ? Garage.Stats(CarSpec.For(ChosenCar)) : "change on the start screen (Esc)");

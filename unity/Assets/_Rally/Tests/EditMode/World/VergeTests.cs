@@ -25,6 +25,8 @@ namespace Rally.Tests.World
             public bool IsReady = true;
             public int SegmentCalls;
 
+            public System.Func<Utm33, bool> Path = p => false;
+            public bool Paved(Utm33 p) => Path(p);
             public bool Ready(Utm33 p) => IsReady;
             public void Segments(Bounds25833 b, Utm33 o, List<CarveSegment> output)
             {
@@ -178,6 +180,20 @@ namespace Rally.Tests.World
             foreach (var k in snow.Keys) Assert.That(k == VergeKind.Mown || k == VergeKind.TallGrass, $"no flowers under snow: {k}");
             s.Snow = false;
             Assert.AreEqual(0, Census(s, 500, 0f, 0.2f).Count, "nothing against the shoulder edge");
+        }
+
+        /// <summary>By Digernestunnelen the verge's grass grew through the cycle path beside the road (26 Dec 2026).</summary>
+        [Test]
+        public void NoPlantsOnAPathBesideTheRoad()
+        {
+            var w = new FakeWorld(); w.Roads.Add((new double2(Origin.E, Origin.N + 32), new double2(Origin.E + 64, Origin.N + 32), 3f, 0));
+            bool OnPath(double n) => math.abs(n - (Origin.N + 41)) < 1.5;
+            int before = 0, after = 0;
+            foreach (var p in Build(w, false, null)) if (OnPath(Origin.N + p.Pos.y)) before++;
+            w.Path = u => OnPath(u.N);
+            var kept = Build(w, false, null);
+            foreach (var p in kept) if (OnPath(Origin.N + p.Pos.y)) after++;
+            Assert.Greater(before, 5, "the path lies in the verge"); Assert.AreEqual(0, after); Assert.Greater(kept.Count, 50, "the verge beside it stays");
         }
 
         [Test]

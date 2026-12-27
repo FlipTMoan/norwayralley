@@ -393,7 +393,7 @@ namespace Rally.Geo
         async Task<T> LoadCell<T>(string path, string built, Func<byte[], T> parse)
         {
             var bytes = await Load(path, built, false);
-            await ParseBudget.Take(bytes.Length * 4L);   // inflated and decoded in a frame with room for it (~4× the packed size)
+            if (!Unpacker.On || (typeof(T) != typeof(GtdmCell) && typeof(T) != typeof(FineBlock))) await ParseBudget.Take(bytes.Length * 4L);   // inflated and decoded in a frame with room for it (~4× the packed size)
             return parse(bytes);
         }
 
@@ -430,6 +430,9 @@ namespace Rally.Geo
                     // the first layer was decoded), the roads' second dictionary (roadx) queued behind the NVDB and feature loads of
                     // the whole start area, and every road region landed 6–9 s late, after the tiles' forest and NVDB data, which were
                     // then applied before the roads and again with them (tasks/road_types_20261211.md, 2026-12-11).
+                    var ready = new Task[layerNames.Length];
+                    for (int n = 0; n < layerNames.Length; n++) ready[n] = cell.Prepare(layerNames[n]);
+                    foreach (var t in ready) await t;
                     var dicts = new Task<GDict>[layerNames.Length];
                     for (int n = 0; n < layerNames.Length; n++)
                         if (cell.Has(layerNames[n]) && cell.GdictOf(layerNames[n]) is string dn) dicts[n] = Dict(dn, m.Built);
@@ -479,7 +482,7 @@ namespace Rally.Geo
                 return GtdmCell.Sea;
             }
             string path = DemGroup + "/" + key + ".gtdm";
-            try { return await Cached(state.DemCells, state.DemOrder, MaxDemCells, path, m.Built, b => new GtdmCell(b)); }
+            try { return await Cached(state.DemCells, state.DemOrder, MaxDemCells, path, m.Built, b => Unpacker.On ? new GtdmCell(b) : new GtdmCell(b).Decode()); }
             catch (Exception e)
             {
                 if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); asking Kartverket there");
@@ -709,6 +712,7 @@ namespace Rally.Geo
             {
                 var cell = await Cell("global/global.gtnd", m.Built);
                 if (!cell.Has(name)) return null;
+                await cell.Prepare(name);
                 var dictName = cell.GdictOf(name);
                 var layer = cell.Decode(name, dictName != null ? await Dict(dictName, m.Built) : null);
                 var list = new List<Dictionary<string, object>>(layer.Count);

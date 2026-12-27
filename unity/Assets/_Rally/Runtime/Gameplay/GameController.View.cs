@@ -108,7 +108,7 @@ namespace Rally.Gameplay
             {
                 if (Time.unscaledTime < nextViewCheck) return;
                 nextViewCheck = Time.unscaledTime + 0.4f;
-                var v = car == null || nature == null || flow.Phase != Phase.Racing ? null : ViewFor(FloatingOrigin.ToUtm((float3)car.transform.position), car.State.Speed, ClockRuns) ?? DebugView();
+                var v = car == null || gpsOn || nature == null || flow.Phase != Phase.Racing ? null : ViewFor(FloatingOrigin.ToUtm((float3)car.transform.position), car.State.Speed, ClockRuns) ?? DebugView();
                 if (v == viewOffered) return;
                 viewOffered = v;
                 Hud?.SetView(v?.Name);

@@ -169,6 +169,7 @@ namespace Rally.Gameplay
                 float step = math.min(left, 0.05f);
                 left = left - step < 0.002f ? 0f : left - step;
                 trafficSim.Step(step, new double2(me.E, me.N), view, trafficObstacles);
+                if (gpsOn) { trafficSim.MakeWay(new double2(me.E, me.N), fwd, s.Speed); continue; }   // GameController.Gps.cs: no contacts
                 foreach (var hit in trafficSim.Hits)
                 {
                     // Impulse by the masses, restitution 0.15 (plan §2.6): a heavy vehicle stops the player.

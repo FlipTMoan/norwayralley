@@ -11,8 +11,8 @@ namespace Rally.Editor
     /// <summary>
     /// <c>-previewViews "PREIKESTOLEN,TROLLTUNGA"</c> (with PreviewShots.Run -previewLive): the lookouts' VIEW (GameController.View) of each name (or
     /// ALL) held at its first, middle and last pose, 12 s after the world was asked for there, and the survey of the lookouts' solids on roads.
-    /// The world streams round the view, so one start serves the views of a region. <c>-previewSnaps "NAME|LAT,LON,Y|LAT,LON,Y;…"</c>: a
-    /// camera at heights above the sea.
+    /// The world streams round the view, so one start serves the views of a region. <c>-previewSnaps "NAME|LAT,LON,Y|LAT,LON,Y[|WAITS];…"</c>: a
+    /// camera at heights above the sea; WAITS of 0.6 s for its ground (14; 45 for a place far from the start).
     /// </summary>
     public static partial class PreviewShots
     {
@@ -24,10 +24,10 @@ namespace Rally.Editor
                 foreach (var one in snaps.Split(';'))
                 {
                     var f = one.Split('|');
-                    if (f.Length != 3) continue;
+                    if (f.Length < 3) continue;
                     double3 P(string s) { var v = s.Split(','); var inv = System.Globalization.CultureInfo.InvariantCulture; return new double3(double.Parse(v[0], inv), double.Parse(v[1], inv), double.Parse(v[2], inv)); }
                     var v = new ViewSpec { Name = f[0], Lat = P(f[1]).x, Lon = P(f[1]).y, From = P(f[1]), To = P(f[1]), Look = P(f[2]) };
-                    Held($"21_{f[0]}", v, 0f, 14);
+                    Held($"21_{f[0]}", v, 0f, f.Length > 3 ? int.Parse(f[3]) : 14);
                 }
             string names = Arg(args, "-previewViews");
             if (names != null)

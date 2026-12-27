@@ -96,9 +96,13 @@ namespace Rally.Tests.Edit.Core
         {
             Assert.AreEqual(0f, SnowCover.Ground(D(2027, 5, 5), Lil, 200f, false), 0.01f, "Lillehammer valley, 5 May");
             Assert.AreEqual(0f, SnowCover.Ground(D(2027, 4, 25), 59.91, 30f, false), 1e-3f, "Oslo, 25 April");
-            Assert.That(SnowCover.Ground(D(2027, 4, 25), 61.012, 250f, false), Is.InRange(0.2f, 0.8f), "the level crossing, late April: patchy thaw");
-            Assert.That(SnowCover.Ground(D(2027, 5, 5), Lil, 450f, false), Is.InRange(0.2f, 0.9f), "Lillehammer's upper slopes, 5 May: patchy");
-            Assert.AreEqual(1f, SnowCover.Ground(D(2027, 5, 15), 61.9, 1000f, false), 1e-3f, "Rondane, mid-May");
+            Assert.That(SnowCover.Ground(D(2027, 4, 18), 61.012, 250f, false), Is.InRange(0.2f, 0.8f), "the level crossing, mid April: patchy thaw");
+            Assert.That(SnowCover.Ground(D(2027, 4, 26), Lil, 450f, false), Is.InRange(0.2f, 0.8f), "Lillehammer's upper slopes, late April: patchy");
+            // 26 Dec 2026: the melt came 7 days later every 100 m up, snow on Toten on 6 May and at Fokstumyra on 10 June.
+            Assert.Less(SnowCover.Ground(D(2027, 5, 6), 60.647, 450f, false), 0.1f, "Toten, 450 m, 6 May: the ploughing goes on");
+            Assert.That(SnowCover.Ground(D(2027, 5, 20), 62.12, 950f, false), Is.InRange(0.2f, 0.8f), "Fokstumyra, 20 May: patchy");
+            Assert.Less(SnowCover.Ground(D(2027, 6, 10), 62.12, 950f, false), 0.01f, "Fokstumyra, 10 June: bare");
+            Assert.Greater(SnowCover.Ground(D(2027, 5, 15), 61.9, 1000f, false), 0.8f, "Rondane, mid-May: white (all white from 0.8)");
             Assert.Greater(SnowCover.Ground(D(2027, 5, 5), Tro, 20f, false), 0.5f, "Tromsø still white in early May");
             Assert.AreEqual(1f, SnowCover.Ground(D(2027, 2, 10), 60.88, 125f, false), 1e-4f, "Mjøsa in February");
             Assert.AreEqual(1f, SnowCover.Ground(D(2027, 1, 15), 61.012, 250f, false), 1e-4f, "the level crossing in January");

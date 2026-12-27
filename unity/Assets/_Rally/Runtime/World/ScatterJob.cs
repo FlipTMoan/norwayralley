@@ -61,6 +61,10 @@ namespace Rally.World
         /// <summary>Where each 128 m block's trees lie in <see cref="Out"/> (TreeBlock.PerTile; the last one holds the extra trees). May be left out.</summary>
         [Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction] public NativeArray<TreeBlock> Blocks;
 
+        /// <summary>Where a drawn footpath, cycle path or railway bed lies (<see cref="PathMask"/>): no tree there. May be left out. Scatter.compute OnPath is the GPU twin.</summary>
+        [ReadOnly, Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction] public NativeArray<uint> Paths;
+        bool OnPath(float2 local) => Paths.IsCreated && PathMask.At(Paths, local);
+
         void EndBlock(int block, int first, int end)
         {
             if (!Blocks.IsCreated) return;
@@ -194,7 +198,7 @@ namespace Rally.World
                 float hx = HeightAt(local + new float2(2, 0)) - HeightAt(local - new float2(2, 0));
                 float hz = HeightAt(local + new float2(0, 2)) - HeightAt(local - new float2(0, 2));
                 if (math.length(new float2(hx, hz)) / 4f > 0.62f) continue;
-                if (MaskAt(local) > 0.25f) continue;
+                if (MaskAt(local) > 0.25f || OnPath(local)) continue;
                 if (Rand(i, j, key + 2) >= ShrubBelt.Weight(h, TreeLine, SnowLine)) continue;
                 bool birch = Rand(i, j, key + 3) < ShrubBelt.BirchShare;
                 float s = Rand(i, j, key + 4);
@@ -239,7 +243,7 @@ namespace Rally.World
                         float hx = HeightAt(local + new float2(2, 0)) - HeightAt(local - new float2(2, 0));
                         float hz = HeightAt(local + new float2(0, 2)) - HeightAt(local - new float2(0, 2));
                         if (math.length(new float2(hx, hz)) / 4f > maxSlope) continue;
-                        if (MaskAt(local) > 0.25f) continue;
+                        if (MaskAt(local) > 0.25f || OnPath(local)) continue;
                         float r = Rand((uint)i, (uint)j, 3 + k * 4);
                         int proto = Prototype(species, cls, h, r, TreeLine, hcode > 0, out float scaleMul);
                         if (proto < 0) continue;
@@ -253,7 +257,7 @@ namespace Rally.World
                             var centre = (new float2(i, j) + 0.2f + 0.6f * new float2(Rand((uint)i, (uint)j, 0xA000u), Rand((uint)i, (uint)j, 0xA001u))) * CoverCell;
                             var g = math.lerp(local, centre, clump);
                             float hg = HeightAt(g);
-                            if (MaskAt(g) <= 0.25f && hg >= 1.5f && math.abs(hg - h) < 3f) { local = g; h = hg; }
+                            if (MaskAt(g) <= 0.25f && !OnPath(g) && hg >= 1.5f && math.abs(hg - h) < 3f) { local = g; h = hg; }
                         }
                         float scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) * (0.85f + crown * 0.25f) * scaleMul * Scale;
                         // The map's stand height (mountain birch without one: by the tree line). Scatter.compute twin.

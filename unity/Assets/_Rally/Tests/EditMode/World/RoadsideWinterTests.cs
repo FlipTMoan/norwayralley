@@ -47,6 +47,23 @@ namespace Rally.Tests.Edit.World
             return o;
         }
 
+        /// <summary>Owner 26 Dec 2026: "The snow sticks should not stop the car wen driven into, the should bend down and pop back up when car has passed".</summary>
+        [Test]
+        public void ASnowPoleBendsUnderACarAndSwingsBackUp([Values(60f, 12f)] float fps)
+        {
+            var b = new PoleBend(); var foot = new double2(100.9, 50); float dt = 1f / fps; float most = 0f, back = 0f; int up = -1;
+            PoleBend.Body At(double n) => new PoleBend.Body { At = new double2(100, n), Yaw = 0f, HalfLength = 2.2f, HalfWidth = 0.95f, Way = 1f };
+            Assert.IsFalse(PoleBend.Covers(At(40), foot)); Assert.IsTrue(PoleBend.Covers(At(49), foot));
+            double pos = 30;
+            for (int k = 0; k < 4f * fps; k++)
+            {
+                pos += 20.0 / fps; b.Touch(At(pos), foot); b.Step(dt);
+                float a = b.Poles.Count > 0 ? b.Poles[0].Angle : 0f; most = math.max(most, a); if (pos > 53) back = math.min(back, a);
+                if (pos > 53 && b.Poles.Count == 0 && up < 0) up = k;
+            }
+            Assert.AreEqual(PoleBend.Flat, most, 0.01f, "flat under the car"); Assert.Less(back, -0.1f, "it swings past upright"); Assert.Greater(up, 0, "and stands again");
+        }
+
         [Test]
         public void PolesShowFromOctoberToFebruaryOnlyWithSnow()
         {
@@ -255,8 +272,9 @@ namespace Rally.Tests.Edit.World
             Assert.AreEqual(0f, RoadsideWinter.Thaw(0f, 0f, 12f), 1e-4, "summer");
             Assert.Greater(RoadsideWinter.Thaw(1f, 1f, 4f), 0.9f, "above freezing on a snowy road");
             Assert.Less(RoadsideWinter.Thaw(0.6f, 0f, -8f), 0.5f, "a hard frost holds the melt");
-            Assert.AreEqual(0.7f, RoadsideWinter.WetFromQuery("?drive=61,10&wet=0.7").Value, 1e-5);
-            Assert.AreEqual(1f, RoadsideWinter.WetFromQuery("wet=3").Value, 1e-5);
+            Assert.AreEqual((0.7f, 0.7f), RoadsideWinter.WetFromQuery("?drive=61,10&wet=0.7").Value);
+            Assert.AreEqual((0.5f, 0.25f), RoadsideWinter.WetFromQuery("?wet=0.5,0.25&t=noon").Value, "after the rain: a half dry film, puddles left");
+            Assert.AreEqual(1f, RoadsideWinter.WetFromQuery("wet=3").Value.film, 1e-5);
             Assert.IsNull(RoadsideWinter.WetFromQuery("?drive=61,10"));
         }
 

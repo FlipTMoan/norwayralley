@@ -82,6 +82,16 @@ float _Belt;   // ShrubBelt.Share of the VEGETATION level x the tile's belt scal
 uint _Seed;
 StructuredBuffer<float4> _Extra;          // AppendTrees: tile-local x, z, scale, prototype (Cemeteries' avenues)
 int _ExtraCount;
+StructuredBuffer<uint> _Paths;            // PathMask: a bit per 2 m cell with a drawn footpath, cycle path or railway bed (none: _PathsN 0)
+int _PathsN;
+
+bool OnPath(float2 local)
+{
+    int2 c = (int2)floor(local * 0.5);
+    if (_PathsN <= 0 || any(c < 0) || any(c >= _PathsN)) return false;
+    uint k = (uint)(c.y * _PathsN + c.x);
+    return ((_Paths[k >> 5] >> (k & 31)) & 1) != 0;
+}
 
 // pcg3d-style integer hash, identical in ScatterJob.cs: the same cell gives the same trees on every client.
 uint Hash3(uint3 v)
@@ -166,7 +176,7 @@ void ScatterBelt(uint2 id, uint cls)
         float hx = HeightAt(local + float2(2, 0)) - HeightAt(local - float2(2, 0));
         float hz = HeightAt(local + float2(0, 2)) - HeightAt(local - float2(0, 2));
         if (length(float2(hx, hz)) / 4.0 > 0.62) continue;
-        if (MaskAt(local) > 0.25) continue;
+        if (MaskAt(local) > 0.25 || OnPath(local)) continue;
         if (Rand(id.x, id.y, key + 2) >= BeltWeight(h)) continue;
         bool birch = Rand(id.x, id.y, key + 3) < BELT_BIRCH_SHARE;
         float s = Rand(id.x, id.y, key + 4);
@@ -208,7 +218,7 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
         float hx = HeightAt(local + float2(2, 0)) - HeightAt(local - float2(2, 0));
         float hz = HeightAt(local + float2(0, 2)) - HeightAt(local - float2(0, 2));
         if (length(float2(hx, hz)) / 4.0 > maxSlope) continue;    // too steep
-        if (MaskAt(local) > 0.25) continue;                       // road band, terrace or building pad
+        if (MaskAt(local) > 0.25 || OnPath(local)) continue;      // road band, terrace or building pad
         float r = Rand(id.x, id.y, 3 + k * 4);
         int proto = Prototype(species, cls, h, r, hcode > 0);
         float scaleMul = cls == 5 ? 0.55 : 1;                                     // stunted bog pines
@@ -223,7 +233,7 @@ void ScatterTile(uint3 id : SV_DispatchThreadID)
             float2 centre = (float2(id.xy) + 0.2 + 0.6 * float2(Rand(id.x, id.y, 0xA000u), Rand(id.x, id.y, 0xA001u))) * _CoverCell;
             float2 g = lerp(local, centre, clump);
             float hg = HeightAt(g);
-            if (MaskAt(g) <= 0.25 && hg >= 1.5 && abs(hg - h) < 3) { local = g; h = hg; }
+            if (MaskAt(g) <= 0.25 && !OnPath(g) && hg >= 1.5 && abs(hg - h) < 3) { local = g; h = hg; }
         }
         float scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) * (0.85 + crown * 0.25) * scaleMul * _Scale;
         // The height of the wood (DOM or SR16, LandcoverSplat; mountain birch without one: by the tree line), each tree spread round it; shrubs as before.

@@ -272,7 +272,7 @@ namespace Rally.Vehicle
             if (FallRoar > 0.01f && fallRoar == null) fallRoar = Voice("waterfall", NoiseClip(Biquad.Lowpass(1100f, 0.5f)), true);
             if (fallRoar != null)
             {
-                fallRoar.volume = Fade(fallRoar.volume, Mathf.Min(0.42f, FallRoar * 0.42f) * master * (1f - 0.4f * cabinW), 0.4f, dt);
+                fallRoar.volume = Fade(fallRoar.volume, FallRoar * (car.EngineOff ? 0.65f : 0.42f) * master * (1f - 0.4f * cabinW), 0.4f, dt);
                 fallRoar.pitch = 0.75f + 0.25f * FallRoar;
                 if (fallRoar.volume > 0.002f) { if (!fallRoar.isPlaying) fallRoar.Play(); } else if (fallRoar.isPlaying) fallRoar.Stop();
             }
