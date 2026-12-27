@@ -708,7 +708,7 @@ Known chains (2026-12-22): `World/Shops/ShopBrands.cs` holds 112 chains' plate, 
 **Espa Bolleland** (2026-12-27, `World/Shops/EspaBolleland.cs`): the St1 station by the E6 in Stange, OSM n6082909887, is the ordinary station with its own dress in the same mesh and sign pages (1,360 vertices,
 71 kB, 7 % of one page): the pump roof's white, yellow and red edge with "St1" and a 24t sign, the BOLLELAND front with windows full of buns, posters, the board on the north wall, a stand with trays of buns, yellow
 pump feet and bins. The white shop is a landmark (`LandmarkTable.Espa`). `GameController.Espa.cs`: a seller in yellow and by day two customers (they go with TRAFFIC like the other people), and `BunStop`: 2 s
-at a standstill within 15 m of the shop is a bun, once a visit, counted in `rally.buns`. In the SIGHTS list as `espa-bolleland`. Tests: `EspaTests`.
+at a standstill within 12 m of the shop or the pump roof is a bun, once a visit, counted in `rally.buns`. In the SIGHTS list as `espa-bolleland`. Tests: `EspaTests`.
 
 ## Road signs
 

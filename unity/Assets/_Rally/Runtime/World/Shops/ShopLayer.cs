@@ -367,7 +367,7 @@ namespace Rally.World
                     if (roads.Nearest(canopy.Centre, ShopRules.StationRoadM, out var rh)) Forecourt(s, canopy, rh, world, roads, houses, m, st, origin, Face, closed);
                 }
                 else if (mapped && ShopRules.OwnRoof(s, canopy.Roof) && edged.Add(canopy.Roof.Id))
-                    MappedBand(canopy.Roof, world.BuildingsAt(canopy.Centre) ?? set, Face(s.Id == EspaBolleland.Station ? EspaBolleland.RoofEdge() : ShopRules.CanopyBand(ShopBrands.Of(s.Brand, s.Name))), closed, origin, m, st);
+                    MappedBand(canopy.Roof, world.BuildingsAt(canopy.Centre) ?? set, Face(s.Id == EspaBolleland.Station ? EspaBolleland.RoofEdge() : ShopRules.CanopyBand(ShopBrands.Of(s.Brand, s.Name))), closed || s.Id == EspaBolleland.Station, origin, m, st);
                 if (s.Id == EspaBolleland.Station) EspaBolleland.Build(set, canopy, world, m, st, origin, Face);
                 foreach (var isl in islands)
                 {

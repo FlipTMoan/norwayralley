@@ -215,8 +215,10 @@ namespace Rally.World
                     {
                         // plate mm → font units relative to the glyph's bitmap corner (atlas rows run bottom-up)
                         float u = (p.x - penX) / sx - bx, v = by - (baseline - p.y) / sy;
-                        float ax = r.x + u, ay = r.y + r.height - v;
-                        float dpx = SignFont.Distance(data, tw, th, ax, ay);
+                        // Never past the glyph's own padding: beyond it lie its neighbours in the font's atlas, and coarse pixels (a phone's signs) or squeezed letters reached them:
+                        // slivers of other letters round every word (2026-12-27).
+                        float cu = math.clamp(u, -SignFont.Padding, r.width + SignFont.Padding), cv = math.clamp(v, -SignFont.Padding, r.height + SignFont.Padding);
+                        float dpx = SignFont.Distance(data, tw, th, r.x + cu, r.y + r.height - cv) + math.length(new float2(u - cu, v - cv));
                         return dpx * math.min(sx, sy);   // atlas pixels are font units: back to mm
                     });
                 }

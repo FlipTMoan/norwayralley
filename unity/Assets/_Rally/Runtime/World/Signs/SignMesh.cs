@@ -212,7 +212,7 @@ namespace Rally.World
                         // A pair: the arrow to the left on the left, tail to tail.
                         float beside = m == 1 ? 0 : (w / 2 + 0.01f) * (d.Key.EndsWith("V", StringComparison.Ordinal) ? -1 : 1);
                         var c = at + up * (y - h / 2) + (flat ? n * (Standoff + Thickness / 2) + math.cross(up, -n) * beside : room * (gap + w / 2));
-                        Plate(b, it.f, d, c, n, !flat && it.p.TwoSided, s, d.Letters != null ? faceOf(SignCatalog.Digits) : null);
+                        Plate(b, it.f, d, c, n, !flat && it.p.TwoSided, s, d.Letters != null ? faceOf(SignCatalog.Digits) : null, InTube);
                         if (!flat && !marker) foreach (float dy in new[] { -0.25f, 0.25f }) Box(b, it.f.Page, at + up * (y - h / 2 + dy * h) + room * (gap / 2 + 0.02f), room * (gap / 2 + 0.02f), up * 0.02f, n * 0.004f, BracketColour);
                         plates?.Add(new PlateInfo { Centre = c + n * Thickness / 2, Normal = n, Width = w, Height = d.HeightMm / 1000f * s, Key = d.Key });
                     }
@@ -222,11 +222,15 @@ namespace Rally.World
         }
 
         static float Scaled(in PostPlate p) => p.Scale > 0 ? p.Scale : 1;
+        /// <summary>Vertex alpha of a painted face on a tunnel's wall: Rally/Sign lights it evenly day and night, as the tunnel's lamps light the wall, and not by the sun and the sky (N500: signs in tunnels are lit
+        /// from inside or fully reflective). Taken: 1 a face in the open, 0 metal, 0.75 and 0.85 the shops' signs.</summary>
+        public const float InTube = 0.65f;
         /// <summary>The lower edge of a tunnel's plates over the road: across it, flat on the wall, the way to the exit, and a marker (914).</summary>
         public const float AcrossBottom = 2f, FlatBottom = 1.5f, ExitBottom = 1.1f, MarkerOnWall = 0.5f, StackTop = 4.1f;
 
-        static void Plate(Builder b, SignAtlas.Face f, SignDesign d, float3 centre, float3 n, bool twoSided, float scale = 1, SignAtlas.Face digits = null)
+        static void Plate(Builder b, SignAtlas.Face f, SignDesign d, float3 centre, float3 n, bool twoSided, float scale = 1, SignAtlas.Face digits = null, float light = 1)
         {
+            var painted = new Color(1, 1, 1, light);
             var outline = d.Outline();
             var up = new float3(0, 1, 0);
             var right = math.cross(up, -n);                      // the reader's right
@@ -240,16 +244,16 @@ namespace Rally.World
             var tris = b.T(f.Page);
             float2 mid = new float2(w / 2, h / 2);
             // face
-            int c0 = b.Add(Pos(mid, 1), n, Color.white, Uv(mid, false));
+            int c0 = b.Add(Pos(mid, 1), n, painted, Uv(mid, false));
             int start = b.V.Count;
-            foreach (var p in outline) b.Add(Pos(p, 1), n, Color.white, Uv(p, false));
+            foreach (var p in outline) b.Add(Pos(p, 1), n, painted, Uv(p, false));
             for (int i = 0; i < outline.Count; i++)
             {
                 int a = start + i, c = start + (i + 1) % outline.Count;
                 if (ccw) { tris.Add(c0); tris.Add(c); tris.Add(a); } else { tris.Add(c0); tris.Add(a); tris.Add(c); }
             }
             // back: aluminium, or the same face again on a two-sided plate (mirrored so it reads right from behind)
-            var backCol = twoSided ? Color.white : BackColour;
+            var backCol = twoSided ? painted : BackColour;
             int c1 = b.Add(Pos(mid, -1), -n, backCol, Uv(mid, true));   // (the middle: the same either way)
             start = b.V.Count;
             bool mirror = !SignCatalog.HasWallSide(d);   // an exit's figure runs towards its door from either side
@@ -272,7 +276,7 @@ namespace Rally.World
                         // The quad is a letter's pitch wide, so that neighbours do not cover each other.
                         float half = pitch / 2, u0 = (cell + 0.5f - half / cw) * strip.WidthMm / SignCatalog.DigitChars.Length, u1 = (cell + 0.5f + half / cw) * strip.WidthMm / SignCatalog.DigitChars.Length; int k = b.V.Count;
                         foreach (var (qx, qy) in new[] { (0, 0), (1, 0), (1, 1), (0, 1) })
-                            b.Add(Pos(new float2(x + (qx - 0.5f) * 2 * half, d.LettersAt.y + (qy - 0.5f) * ch), 1) + n * 0.004f, n, Color.white,
+                            b.Add(Pos(new float2(x + (qx - 0.5f) * 2 * half, d.LettersAt.y + (qy - 0.5f) * ch), 1) + n * 0.004f, n, painted,
                                 new Vector2(digits.UvOrigin.x + (qx == 0 ? u0 : u1) * digits.UvPerMm.x, digits.UvOrigin.y + qy * strip.HeightMm * digits.UvPerMm.y));
                         dt.Add(k); dt.Add(k + 1); dt.Add(k + 2); dt.Add(k); dt.Add(k + 2); dt.Add(k + 3);
                     }

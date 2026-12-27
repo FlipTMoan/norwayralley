@@ -36,10 +36,10 @@ namespace Rally.Tests.World
         }
 
         /// <summary>
-        /// Plates whose face has no border of one colour and thickness all round: the obstacle markers' stripes run to the
+        /// Plates whose face has no border of one colour and thickness all round: the obstacle and tunnel markers' stripes run to the
         /// edge; 302 and the green road-number shield are one field with a symbol or number in it.
         /// </summary>
-        static readonly HashSet<string> NoUniformBorder = new HashSet<string> { "906V", "906H", "906VH", "302", "723.11" };
+        static readonly HashSet<string> NoUniformBorder = new HashSet<string> { "906V", "906H", "906VH", "914V", "914H", "302", "723.11" };
 
         [Test]
         public void EveryDesignIsCutToTheShapeOfItsFace()

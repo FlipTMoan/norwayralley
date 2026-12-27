@@ -3,8 +3,8 @@ using Rally.World;
 namespace Rally.Gameplay
 {
     /// <summary>
-    /// A bun at Espa (owner 2026-12-27; the place: World/Shops/EspaBolleland): the car stands still by the shop for <see cref="HoldS"/>, and there is one more bun in the count, kept on
-    /// this device. One a visit: the next after the car has been <see cref="AwayM"/> from the shop. It costs nothing and repairs nothing. Pure, for the tests.
+    /// A bun at Espa (owner 2026-12-27; the place: World/Shops/EspaBolleland): the car stands still by the shop or at the pumps for <see cref="HoldS"/>, and there is one more bun in the count, kept on
+    /// this device. One a visit: the next after the car has been <see cref="AwayM"/> away. It costs nothing and repairs nothing. Pure, for the tests.
     /// </summary>
     public sealed class BunStop
     {
@@ -17,7 +17,7 @@ namespace Rally.Gameplay
 
         public BunStop(string stored) { Count = int.TryParse(stored, out int n) && n > 0 ? n : 0; }
 
-        /// <summary>After <paramref name="dt"/> s at this distance from the shop's walls (m) and speed (m/s): true when a bun was bought.</summary>
+        /// <summary>After <paramref name="dt"/> s at this distance from the shop and the pumps (m) and speed (m/s): true when a bun was bought.</summary>
         public bool Step(float dt, float distanceM, float speed)
         {
             if (distanceM > AwayM) served = false;

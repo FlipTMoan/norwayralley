@@ -68,6 +68,7 @@ namespace Rally.World
             var pri = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);
             var leaf = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);   // OSM leaf_type hint
             if (features != null) Rasterize(features.Areas, grid.Origin, cell, res, cls, pri, leaf);    // water and wetland polygons are Areas too
+            RasterizeSquares(grid.Origin, cell, res, cls, pri, leaf);   // Slottsplassen (LandcoverSplat.Sights.cs)
             RasterizeFallBeds(grid.Origin, cell, res, cls, pri, leaf);   // the named waterfalls' beds (LandcoverSplat.Sights.cs)
             if (features != null) RasterizeSights(features.Sights, grid.Origin, cell, res, cls, pri, leaf);   // cliffs, lookouts (LandcoverSplat.Sights.cs)
             var by = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);
@@ -87,13 +88,13 @@ namespace Rally.World
                     var (species, crown) = Trees(c, sr16, dn, leaf[k], i, j, ref c);
                     if (k2 >= 0 && cover.Canopy != null && cover.Canopy[k2] != 255) Canopy(cls[k], cover.Canopy[k2], cover.CanopyHeight[k2], leaf[k], i, j, ref c, ref species, ref crown, out hcode);
                     if (hcode == 0 && sr16 != SpeciesNone && cover.TreeHeight != null && c != Wetland) hcode = HeightCode(cover.TreeHeight[k2]);   // the stand's height; a bog's pines stay stunted
-                    if (leaf[k] == ClearMark) ClearLookout(ref c, ref species, ref crown);   // no trees at a lookout (LandcoverSplat.Sights.cs)
+                    if (leaf[k] >= ClearMark) ClearLookout(ref c, ref species, ref crown);   // no trees at a lookout (LandcoverSplat.Sights.cs)
                     float x = (i + 0.5f) * cell, y = (j + 0.5f) * cell;
                     float h = grid.SampleCells(x / grid.CellM, y / grid.CellM);
                     float slope = SlopeAt(grid, x, y);
                     if (h > treeLine && hcode == 0) crown *= math.saturate(1f - (h - treeLine) / 100f);   // the forest thins out to the tree line; a wood the map has a height for is there
                     byte scatter = c;
-                    if (sr16 == SpeciesNone && hcode == 0 && leaf[k] != ClearMark && (c == Residential || crown <= 0f && (c == Open || c == Built)))
+                    if (sr16 == SpeciesNone && hcode == 0 && leaf[k] < ClearMark && (c == Residential || crown <= 0f && (c == Open || c == Built)))
                     {
                         crown = OutsideTrees(c, by[k], treeLine - h, e0 + i, n0 + j);
                         if (crown > 0f)
@@ -106,6 +107,7 @@ namespace Rally.World
                     }
                     bool shore = c != Water && (h < 2f || NextToWater(cls, res, i, j));
                     var w = Weights(c, species, crown, h, slope, treeLine, snowLine, shore);
+                    if (leaf[k] == SquareMark) w = (default, new float4(0, 0, 0, 0.95f));   // all gravel
                     splat[k] = new Color32(B(w.c0.x), B(w.c0.y), B(w.c0.z), B(w.c0.w));
                     splat2[k] = new Color32(B(w.c1.x), B(w.c1.y), B(w.c1.z), B(w.c1.w));
                     coverOut[k] = new Color32((byte)(species * 64 + hcode), B(crown), (byte)(scatter * ClassStep), ForestCover.Code(ForestCover.PerCell(species, crown, scatter, hcode, treeLine - h)));   // R: species × 64 + canopy height code
