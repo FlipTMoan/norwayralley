@@ -50,7 +50,7 @@ the game falls back to an estimate or a default when a live service does not ans
 | The bird sites' facts, viewpoints and starts (2026-12-25, Unity) | **Wikipedia** (Norwegian, the sites' articles), **NIBIO** "Fugleturisme" fact sheets for Finnmark, **Statsforvalteren**, **Miljødirektoratet** (wetland visitor centres), birdingplaces.eu; car parks, bird towers and roads **© OpenStreetMap contributors**, names **Kartverket** stedsnavn, starts **OSRM** | facts only; ODbL, CC BY 4.0 | in the web page (`birdsites.json`) |
 | Glaciers | **NVE** glacier inventory 2018–19 (Bre2) | NLOD | bundle |
 | Place names on the status line: towns, villages, cities, city districts and suburbs (2026-12-21) | **© OpenStreetMap contributors** (Geofabrik extract, `place=*` nodes and areas, Oslo's bydeler `admin_level=9`) | ODbL | bundle |
-| Norway's land borders and economic zone (route map) | **© OpenStreetMap contributors** (Geofabrik extract) | ODbL | bundle |
+| Norway's land borders and economic zone (route map), and where roads cross the border (closed booms, 2026-12-27) | **© OpenStreetMap contributors** (Geofabrik extract) | ODbL | bundle |
 | National outline (JS game map) | **geoBoundaries** | CC BY 4.0 | bundled file |
 | Weather: clouds, fog, temperature | **MET Norway** Locationforecast (api.met.no) | CC BY 4.0 | live (season climate when offline) |
 | Routes between START and FINISH | **OSRM** (router.project-osrm.org, in the Unity game routing.openstreetmap.de when it does not answer; foot / bike: routing.openstreetmap.de) on OpenStreetMap data | ODbL data | live |

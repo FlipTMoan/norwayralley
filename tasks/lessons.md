@@ -2736,3 +2736,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Rule:** a value that must reach the shader is read back from the finished mesh in a test (road-sand's edge value rode on the normals' length and RecalculateNormals wiped it; its pictures
   looked right for another reason).
 - **Rule:** an "it frees X" fix is measured (the start files' fix of 26 Dec gave back a copy, not the original).
+
+## 2026-12-27 — booms at the border: a second way of asking found what the first one's own count could not
+- The maker counted "crossings without a boom: 0" by its own rules. A separate walk over the road graph (can a car get 150 m abroad without passing a boom?) found Rotnemovegen open: a piece of Norway between two crossings had
+  been called "reached from abroad only", although a road along the border led to it. Rule: check a rule-made table with a question that knows nothing of the rules.
+- That check was wrong itself twice (it started on the bridge beyond the boom; it cut the wrong piece of road), and both looked like leaks at Svinesund. Rule: look at one named place before believing either side.
+- Norway's own relation (admin_level=2) does not come whole out of the Geofabrik extract; ogr2ogr gave three islands and said nothing. The mainland counties together have the same land border.

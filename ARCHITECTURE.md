@@ -447,6 +447,7 @@ flowchart LR
   TC --> TV[TrainView<br/>nearest trains on the drawn track]
   TC --> LC[LevelCrossings<br/>lamps + barriers by seconds to go]
   LC -->|dark TrafficPlant, Flashing| SL[SignalLayer: traffic, red light rule]
+  BT[Border/Crossings.txt<br/>make_border_crossings.py] --> BB[BorderBooms<br/>closed booms at the border] -->|Shut| TN[TrafficNet]
   TM[TrainSets + TrainMesh<br/>types, paint] --> TV
   TV --> HIT[contact · sound · click]
 ```
