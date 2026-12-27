@@ -62,6 +62,16 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void ANarrowRoad_ThatJoinsOnTheDeckOrJustPastIt_IsNotBlocked()
+        {
+            foreach (float at in new[] { 21f, 22.5f, 24f, 52f, 53.5f, 57f, 59f })   // on the deck (0-50) and past its end, wherever the samples lie
+            {
+                var side = new RoadPolyline { Id = 9, Lanes = new LaneSpec(1.25f, 0), Samples = new List<RoadSample>() }; for (int k = 0; k <= 6; k++) side.Samples.Add(new RoadSample { P = new double2(k * 5, at), RoadY = 100, S = k * 5 });
+                foreach (var p in Of(new List<RoadPolyline> { Road(1, 0, -50, 100, 0, 50), side }, 0)) if (p.A.x > 0) Assert.IsFalse(math.min(p.A.y, p.B.y) < at && math.max(p.A.y, p.B.y) > at && math.min(p.Ha, p.Hb) > 0, $"a rail across the road at {at}");
+            }
+        }
+
+        [Test]
         public void AWiderStretchOfTheSameRoad_TakesNoRailAway()
         {
             var a = Road(1, 0, 0, 20, 0, 20); var b = Road(1, 0, 20, 50, 20, 50); b.Lanes = new LaneSpec(6.5f, 0); var c = Road(2, 0, -60, 0, 999, 999); c.Lanes = new LaneSpec(6.5f, 0);

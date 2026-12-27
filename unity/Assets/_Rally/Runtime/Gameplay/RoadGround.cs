@@ -103,12 +103,21 @@ namespace Rally.Gameplay
         /// </summary>
         public float HeightOrNaN(Utm33 p)
         {
-            if (!tiles.TryGetValue(TileKey.At(TileKind.Coarse, p), out var t) || t.Status != TaskStatus.RanToCompletion || t.Result == null) return float.NaN;
-            return t.Result.Sample(p);
+            // A tile's readers ask point by point in one place: the tile of the last answer first.
+            var key = TileKey.At(TileKind.Coarse, p);
+            if (last == null || !key.Equals(lastKey))
+            {
+                if (!tiles.TryGetValue(key, out var t) || t.Status != TaskStatus.RanToCompletion || t.Result == null) return float.NaN;
+                last = t.Result; lastKey = key;
+            }
+            return last.Sample(p);
         }
+
+        HeightGrid last; TileKey lastKey;
 
         void Trim(List<TileKey> inUse)
         {
+            last = null;
             while (tiles.Count > Keep)
             {
                 TileKey oldest = default; long at = long.MaxValue; bool found = false;
@@ -122,6 +131,7 @@ namespace Rally.Gameplay
 
         public void Dispose()
         {
+            last = null;
             foreach (var t in tiles.Values) if (t.Status == TaskStatus.RanToCompletion) t.Result?.Dispose();
             tiles.Clear(); lastUse.Clear();
         }

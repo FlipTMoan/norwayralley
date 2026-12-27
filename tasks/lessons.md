@@ -2654,3 +2654,29 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   Rule: a changed `.compute` or `.shader` is compiled on every path before it is committed. Without Unity: `libdxcompiler.so` in the editor's `Data/Tools` compiles kernels and URP passes from a script.
 - Black tree stems had been taken for a colour or shadow matter for weeks: the mesh was wound inwards and `SV_IsFrontFace` flipped the normal. Rule: a surface dark on its sunny side: check winding and
   normals (cross product against the vertex normal) before touching colours.
+
+## 2026-12-27 — lines that were edged because of how the map bundle rounds
+
+- `bake_osm.py` keeps places to `Q = 4e-6` degrees: 0.44 m north, 0.22 m east at 60 degrees north. Where OSM has a point every metre or two, that alone turns a line by 20 degrees and more (tram rails in Storgata,
+  Oslo). Rounding the corners made it a smooth snake; `RailCurve.Fair` takes the rounding out first (a fitted curve, no point moved farther than the rounding can have moved it).
+- The first check of the curve used the precise OSM extract and saw nothing. Rule: test geometry on the points the game gets, from the bundle or rounded the same way, and look at one picture before saying it is done.
+- What rounding alone does to other lines, within a kilometre of Storgata (bend at a point against OSM's own; `trains-runs/rounding.py`). They read the same points and are NOT changed:
+
+  | lines | median spacing | 90 % of points | 99 % | over 5 degrees |
+  |---|---|---|---|---|
+  | Storgata itself (77 points) | 6.6 m | 10 | 37 | 19 % |
+  | main streets | 7.0 m | 5 | 17 | 11 % |
+  | residential streets | 7.2 m | 5 | 14 | 10 % |
+  | service roads | 6.4 m | 6 | 16 | 15 % |
+  | cycle paths, footways, paths | 4.1 m | 10 | 28 | 26 % |
+  | fences, walls, hedges | 4.2 m | 14 | 49 | 31 % |
+  | tram tracks | 4.2 m | 9 | 25 | 23 % |
+
+  Streets are fitted again in `NetworkFit`, so this is what goes in, not what is drawn; kerbs follow the fitted street. Paths (`RibbonMesh.LineAreasOf`), fences (`SceneryBuilder`), railway beds and streams are drawn from the
+  points as they are. Remedies: `RailCurve.Fair` when read, or a finer `Q` for the line layers in the next bake (1e-6 is 11 cm; costs bytes, the site is near its 1 GB).
+
+## 2026-12-27 — a better total can hide a road that is closed
+- Step C of the road laws took 459 low places away under bridges and left 13 places, the motorway at 59.75236, 10.78451 and the E39 at Kvinesdal among them, with less than the 3 m they had. The total (70 -> 50 places under 3 m) looked
+  like a pure gain. Rule: next to every count goes the list of places that were fine before and are not now, and what holds a release is that list, not the total.
+- **To remove:** `DeckShadows.AsBefore` (15 bridges on the rules of before) is a stopgap. It goes out when the change that lowers the road under a bridge is merged; then `RoomUnderBridgesTests` must still pass.
+- Two explanations of mine for Vesterveien were wrong before the third was tested: with a small fixture every switch takes seconds. Rule: cut the place out and try the switches before explaining.

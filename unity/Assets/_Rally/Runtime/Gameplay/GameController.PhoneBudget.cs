@@ -25,6 +25,12 @@ namespace Rally.Gameplay
     public sealed partial class GameController
     {
         public const float NearScale = 0.15f;
+        /// <summary>NEAR in a heavy town (<see cref="PhoneRingTick"/>): streamed tiles to ~0.44 km round the car and the view ring to ~0.7 km. There the houses hide what lies
+        /// further off, and a dense Oslo tile holds some 25 MB in the game's heap and as much on the graphics side (2026-12-27: an older phone's page has 1 GB in all).</summary>
+        public const float NearTight = 0.10f;
+        /// <summary>Managed MB in use from which NEAR is tight, and under which it opens again.</summary>
+        const int TightFrom = 220, OpenUnder = 165;
+        bool ringTight; float nextRing;
         /// <summary>A world made in NEAR has texture arrays for this many coarse and fine tiles (TileWorld: 96 and 32; 0.8 MB of GPU memory a coarse one).
         /// At most 8 coarse tiles are alive in NEAR on a winding stage at 180 km/h, 17 at <see cref="SmallWorldScale"/> (PhoneBudgetTests; 48 until 2026-12-27).</summary>
         public const int NearCoarseSlices = 24, NearFineSlices = 16;
@@ -84,7 +90,7 @@ namespace Rally.Gameplay
         {
             Clipmap.Rings = Clipmap.RingsFor(nearDetail, QualityLadder.Current);
             NatureLook.Phone = nearDetail; NatureLook.Apply();
-            if (world != null) world.Scheduler.Budget = nearDetail ? NearScale : world.CoarseAtlas.Slices < TileWorld.CoarseSlices ? SmallWorldScale : 1f;
+            if (world != null) world.Scheduler.Budget = nearDetail ? ringTight ? NearTight : NearScale : world.CoarseAtlas.Slices < TileWorld.CoarseSlices ? SmallWorldScale : 1f;
             if (roads != null) roads.KeepIdle = nearDetail ? 0 : RoadGraph.KeepNetworks;
             if (signs != null) { signs.RadiusScale = nearDetail ? SignScale : 1; signs.ChunkRadius = nearDetail ? SignChunkRadius : 0; }
             if (scenery != null) scenery.PhoneBudget = nearDetail;   // fewer headstones (Cemeteries.DrawBudget)
@@ -93,9 +99,23 @@ namespace Rally.Gameplay
             // NEAR: at most this much managed garbage per frame from the streaming (WorkBudget.FrameAllocBytes; the start's heap peak).
             WorkBudget.HeapUsed = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong;
             WorkBudget.FrameAllocBytes = nearDetail ? NearFrameAllocMB << 20 : 0;
+            ChunkRoom.Kept = nearDetail ? 12 : 64;
             BundleSource.CellsKept = nearDetail ? 8 : BundleSource.MaxCells;
             if (roadRegions != null) roadRegions.KeepRegions = nearDetail ? (RoadRegions.Tiles == 1 ? 16 : 6) : RoadRegions.Keep;
             if (safeStart && !safeSaid) { safeSaid = true; Say("SAFE START: THE LAST START STOPPED, SO DETAIL RANGE IS NEAR", 10f); }
+        }
+
+        /// <summary>Every second: NEAR's rings by the managed heap in use, with a wide gap between closing and opening (no tile comes and goes).</summary>
+        void PhoneRingTick()
+        {
+            if (!nearDetail || world == null || car == null || Time.unscaledTime < nextRing) return;
+            nextRing = Time.unscaledTime + 1f;
+            long mb = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() >> 20;
+            bool tight = ringTight ? mb >= OpenUnder : mb > TightFrom;
+            if (tight == ringTight) return;
+            ringTight = tight;
+            world.Scheduler.Budget = tight ? NearTight : NearScale;
+            RallyLog.Info($"detail range: NEAR {(tight ? "drawn in, a heavy town" : "opened again")} ({mb} MB in use)");
         }
 
         /// <summary>NEAR: how far ahead (m) the route's tiles are held, by the managed heap in use: all of it up to 180 MB (country roads), less where the tiles are

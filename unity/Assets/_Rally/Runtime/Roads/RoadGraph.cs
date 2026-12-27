@@ -1577,6 +1577,48 @@ namespace Rally.Roads
 
         /// <summary>Links leaving a node (both directions of every way through it), or null for an unknown node.</summary>
         public IReadOnlyList<RoadLink> LinksFrom(long node) => links.TryGetValue(node, out var l) ? l : null;
+
+        /// <summary>From this much road on (m, every branch counted) a side of a start leads somewhere (<see cref="WayOut"/>).</summary>
+        public const float LeadsOn = 1000f;
+
+        /// <summary>
+        /// The way out of a blind alley (owner 2026-12-27: a free start stood at the end of a cul-de-sac facing its end): the direction (east, north) along the road
+        /// <paramref name="way"/> at <paramref name="p"/> whose side leads on, when the other one ends within <see cref="LeadsOn"/> m of road, all its branches counted; where
+        /// both end, the side with clearly more road. Zero: both lead on, a one-way road, or the road is not in the network.
+        /// </summary>
+        public double2 WayOut(Utm33 p, long way)
+        {
+            RoadLink on = null; int at = 0; double best = 30 * 30;
+            foreach (var r in linkRefs.Values)
+            {
+                var l = r.fwd;
+                if (l == null || l.Id != way || l.Points == null) continue;
+                for (int i = 0; i + 1 < l.Points.Count; i++)
+                {
+                    double2 a = l.Points[i], ab = l.Points[i + 1] - a, ap = new double2(p.E, p.N) - a;
+                    double d2 = math.lengthsq(ap - ab * math.saturate(math.dot(ap, ab) / math.max(math.lengthsq(ab), 1e-9)));
+                    if (d2 < best) { best = d2; on = l; at = i; }
+                }
+            }
+            if (on == null || on.Oneway != 0) return default;
+            float ahead = 0; for (int i = at; i + 1 < on.Points.Count; i++) ahead += (float)math.distance(on.Points[i], on.Points[i + 1]);
+            float to = Beyond(on, on.To, ahead), from = Beyond(on, on.From, on.Length - ahead);
+            if (to >= LeadsOn && from >= LeadsOn || math.max(to, from) < 1.5f * math.min(to, from)) return default;
+            return math.normalizesafe(on.Points[at + 1] - on.Points[at]) * (to > from ? 1 : -1);
+        }
+
+        /// <summary>Metres of road beyond <paramref name="node"/> without going back over <paramref name="from"/>, every branch once, <paramref name="sofar"/> counted in; stops at <see cref="LeadsOn"/>.</summary>
+        float Beyond(RoadLink from, long node, float sofar)
+        {
+            var seen = new HashSet<(long way, long a, long b)>(); var todo = new Queue<long>();
+            static (long, long, long) KeyOf(RoadLink l) => (l.Id, math.min(l.From, l.To), math.max(l.From, l.To));
+            seen.Add(KeyOf(from)); todo.Enqueue(node);
+            while (todo.Count > 0 && sofar < LeadsOn)
+                if (LinksFrom(todo.Dequeue()) is IReadOnlyList<RoadLink> next)
+                    foreach (var l in next)
+                        if (l.Oneway >= 0 && seen.Add(KeyOf(l))) { sofar += l.Length; todo.Enqueue(l.To); }
+            return sofar;
+        }
         /// <summary>Every node with links leaving it (the loaded link graph; Rally.Traffic.TrafficNet snapshots it).</summary>
         public IReadOnlyCollection<long> LinkNodes => links.Keys;
         public bool TryNodePosition(long node, out Utm33 p) => nodes.TryGetValue(node, out p);

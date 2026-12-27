@@ -23,7 +23,7 @@ namespace Rally.Vehicle
         /// <summary>A head lamp is dark from this much damage on (as its beam: CarEffects).</summary>
         public const float BrokenAt = 0.6f;
         /// <summary>The high beam's brightness, and the dipped one's by day and in the dark: at night the road beside a meeting car must be seen (owner 2026-12-27).</summary>
-        const float HighBeam = 1.4f, DippedDay = 1f, DippedDark = 0.2f;
+        const float HighBeam = 1.4f, DippedDay = 1f, DippedDark = 0.13f;
 
         /// <summary>What a car does without pedals to ask (opponents, friends): <see cref="CarLampSense"/>.</summary>
         public CarLampSense Sense;

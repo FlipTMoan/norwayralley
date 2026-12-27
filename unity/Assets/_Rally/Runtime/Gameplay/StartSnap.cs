@@ -16,7 +16,7 @@ namespace Rally.Gameplay
         /// <summary>
         /// The start nearest <paramref name="p"/> within <paramref name="radius"/> m of the loaded roads: <paramref name="pos"/> (EPSG:25833)
         /// and <paramref name="yaw"/> (CarSim's sense), facing along the way unless <paramref name="guide"/> (east, north; zero: none)
-        /// says the other direction; <paramref name="hit"/> the road taken. False when no car road is that near.
+        /// says the other direction, or (no guide) out of a blind alley (<see cref="RoadGraph.WayOut"/>); <paramref name="hit"/> the road taken. False when no car road is that near.
         /// </summary>
         public const float LevelMargin = 1f;
 
@@ -43,6 +43,7 @@ namespace Rally.Gameplay
             int layer = LocatedStart.PickLayer(g ? gh.Distance : double.PositiveInfinity, d ? dh.Distance : double.PositiveInfinity, t ? th.Distance : double.PositiveInfinity);
             if (layer < 0) return false;
             hit = layer == 0 ? gh : layer == 1 ? dh : th;
+            if (math.lengthsq(guide) == 0) guide = roads.WayOut(new Utm33(hit.Point.x, hit.Point.y), hit.Id);   // not nose first into a blind alley
             var (at, dir) = Recovery.Pose(hit.Point, hit.Tangent, hit.Half, guide);
             pos = at; yaw = Recovery.Yaw(dir);
             return true;

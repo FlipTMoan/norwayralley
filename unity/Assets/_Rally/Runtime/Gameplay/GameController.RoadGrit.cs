@@ -57,7 +57,7 @@ namespace Rally.Gameplay
             float k = math.saturate(Time.unscaledDeltaTime * 0.7f);
             gritShown = roadWinterSet && gritShown.z == target.z ? math.lerp(gritShown, target, k) : target;
             Shader.SetGlobalVector(RoadGritId, (Vector4)gritShown);
-            // Where the fine terrain is not in (phones; much of the north), the coarse ground is carved some 0.4 m under every road's edge: no ragged rim to see through (RibbonMesh.WholeEdge).
+            // Where the fine terrain is not in (phones; much of the north), the coarse ground is carved some 0.4 m under every road's edge: no ragged rim to see through ("Road hanging air", Gamvik 2026-12-26).
             Shader.SetGlobalFloat(RoadRimId, world != null && Rally.Roads.RibbonMesh.CloseEnds ? 1f - world.FineCover(FloatingOrigin.ToUtm(p)) : 0f);
         }
 

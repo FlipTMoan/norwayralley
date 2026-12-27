@@ -152,25 +152,28 @@ namespace Rally.Roads
         static void Thin(List<Station> run)
         {
             if (run.Count < 3) return;
-            int kept = 1, from = 0;   // run[from], the last station kept (kept - 1 in the list written over run)
-            var a = run[0];
+            // One pass (as RibbonMesh.Thin): the slopes, per metre along the kerb, a straight line from the last station kept may have so that all those passed lie on it.
+            int kept = 1, from = 0; var a = run[0];
+            double4 lo = double.NegativeInfinity, hi = double.PositiveInfinity; double s = 0;
+            static double4 Of(in Station c) => new double4(c.P.x, c.P.y, c.Inner, c.Outer);
             for (int i = 1; i < run.Count; i++)
             {
+                var m = run[i];
                 bool needed = i == run.Count - 1 || i + 1 - from > ThinReach;
+                double sm = s + math.distance(run[i - 1].P, m.P);
                 if (!needed)
                 {
-                    var c = run[i + 1]; double2 d = c.P - a.P; double len = math.length(d);
-                    needed = len < 1e-6 || math.dot(a.N, c.N) < 0.99995;   // a bend under 0.6 degrees moves the outer edge by millimetres
-                    if (!needed) d /= len;
-                    for (int k = from + 1; k <= i && !needed; k++)
-                    {
-                        var m = run[k]; var r = m.P - a.P; double at = math.dot(r, d); float f = (float)(at / len);
-                        needed = at < 0 || at > len || math.abs(r.x * d.y - r.y * d.x) > ThinTolerance || math.dot(a.N, m.N) < 0.99995
-                            || math.abs(math.lerp(a.Inner, c.Inner, f) - m.Inner) > ThinTolerance || math.abs(math.lerp(a.Outer, c.Outer, f) - m.Outer) > ThinTolerance;
-                    }
+                    var c = run[i + 1]; double sc = sm + math.distance(m.P, c.P);
+                    double4 d = Of(m) - Of(a);
+                    lo = math.max(lo, (d - ThinTolerance) / sm); hi = math.min(hi, (d + ThinTolerance) / sm);
+                    double4 slope = (Of(c) - Of(a)) / sc;
+                    // a bend under 0.6 degrees moves the outer edge by millimetres
+                    needed = sm < 1e-6 || math.any(slope < lo) || math.any(slope > hi) || math.dot(a.N, m.N) < 0.99995 || math.dot(a.N, c.N) < 0.99995;
                 }
+                s = sm;
                 if (!needed) continue;
-                a = run[i]; from = i; run[kept++] = a;
+                a = m; from = i; run[kept++] = a; s = 0;
+                lo = double.NegativeInfinity; hi = double.PositiveInfinity;
             }
             run.RemoveRange(kept, run.Count - kept);
         }

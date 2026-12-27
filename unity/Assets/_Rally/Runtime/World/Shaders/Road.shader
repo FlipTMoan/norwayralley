@@ -71,7 +71,7 @@ Shader "Rally/Road"
         #endif
         o.cover = v.uv3.y;   // metres inside another carriageway (RibbonMesh.CoverDepth); junction polygons and old builds 0
         if (v.uv1.y < 0) o.cover = -1;
-        o.normalWS = TransformObjectToWorldNormal(v.normalOS) * length(v.normalOS);   // its length: 1, up to 2 where the ground falls away beside the edge (RibbonMesh.WholeEdge)
+        o.normalWS = TransformObjectToWorldNormal(v.normalOS);
         // UV1.x = half + 16 × code (each triangle has one code: RibbonMesh writes a station twice where it changes).
         float code = floor(v.uv1.x / 16 + 1e-4);
         o.uv = v.uv; o.halfW = max(v.uv1.x - 16 * code, 1); o.mouth = v.uv2;
@@ -105,7 +105,7 @@ Shader "Rally/Road"
     bool OnDeck(Varyings i) { return !Junction(i) && fmod(round(i.mark.x), 2048) > 1023.5; }
     // The ragged outer edge of the shoulder: 1 = keep. Skirts (|across| past the shoulder) are kept; in a mouth nothing past
     // the carriageway edge is.
-    float _RoadRim;   // GameController.RoadGrit: 1 = the edge whole everywhere, the coarse ground lies far under it; 0 = as the ground beside it says
+    float _RoadRim;   // GameController.RoadGrit: 1 = the edge whole everywhere, the coarse ground lies far under it; 0 = ragged: the fine ground is carved up to the edge
     float EdgeKeep(Varyings i)
     {
         float across = abs(AcrossOf(i)), outer = i.halfW + RALLY_SHOULDER_OF(i.halfW);
@@ -116,7 +116,7 @@ Shader "Rally/Road"
         if (!Junction(i) && across > i.halfW + 0.02 && i.cover > 0) return -1;
         if (across > outer + 0.01 || kerbed || InTube(i)) return 1;
         float ragged = VNoise(i.positionWS.xz * 2.3) * 0.65 + VNoise(i.positionWS.xz * 7.1) * 0.35;
-        return ragged - saturate((across - (outer - 0.45)) / 0.45) * saturate(2 - length(i.normalWS) - max(_RoadRim, saturate(distance(i.positionWS, _WorldSpaceCameraPos) / 50 - 1))) + 0.02;   // whole over falling ground, and past 100 m (the coarse ground again): no gap to the skirt
+        return ragged - saturate((across - (outer - 0.45)) / 0.45) * (1 - max(_RoadRim, saturate(distance(i.positionWS, _WorldSpaceCameraPos) / 50 - 1))) + 0.02;   // whole over coarse ground (_RoadRim), and past 100 m (the coarse ground again): no gap to the skirt
     }
     half4 DepthFrag(Varyings i) : SV_Target { clip(EdgeKeep(i)); return 0; }
     ENDHLSL

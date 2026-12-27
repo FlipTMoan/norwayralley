@@ -33,6 +33,7 @@ namespace Rally.Tests.World
             Assert.Less(phone * 3, full, $"standing: phone {phone} vs full {full}");
             int fullD = LiveCoarse(1f, 7000f, new double2(30, 0), 600), phoneD = LiveCoarse(GameController.NearScale, 7000f, new double2(30, 0), 600);
             Assert.Less(phoneD * 2, fullD, $"driving: phone {phoneD} vs full {fullD}");
+            Assert.LessOrEqual(LiveCoarse(GameController.NearTight, 7000f, new double2(14, 0), 600), 4, "a heavy town at 50 km/h");
         }
 
         /// <summary>The most tiles of either kind alive at once on a winding 40 km stage driven at 180 km/h.</summary>
@@ -54,6 +55,7 @@ namespace Rally.Tests.World
             return (mostC, mostF);
         }
 
+        [TestCase(GameController.NearTight)]
         [TestCase(GameController.NearScale)]
         [TestCase(GameController.SmallWorldScale)]
         public void TheRingsFitTheSmallerTextureArrays(float budget)

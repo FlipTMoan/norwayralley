@@ -155,9 +155,9 @@ namespace Rally.Editor
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.WebGL, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetIl2CppCompilerConfiguration(NamedBuildTarget.WebGL, Il2CppCompilerConfiguration.Release);
-            // One shared body for the generic methods instead of one per type: a smaller program, which the browser keeps three ways (the file, its own
-            // copy, the machine code; tasks/plan_20261227_phone_memory.md).
-            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, Il2CppCodeGeneration.OptimizeSize);
+            // Fast code, not small: OptimizeSize (one shared body for all generic methods) made the program a tenth smaller and the frames 12-18 % longer
+            // (Fetsund 27 Dec 2026: phone size 37.0 -> 43.6 ms, desktop 67.8 -> 75.6).
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, Il2CppCodeGeneration.OptimizeSpeed);
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL, ManagedStrippingLevel.Medium);   // library code nothing calls stays out (Assets/_Rally/link.xml keeps the game's own)
             PlayerSettings.runInBackground = true;
             AssetDatabase.SaveAssets();

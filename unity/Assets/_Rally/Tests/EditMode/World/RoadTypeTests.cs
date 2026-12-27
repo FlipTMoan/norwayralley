@@ -411,7 +411,9 @@ namespace Rally.Tests.World
                 tracks = RailMesh.Build(d.Rails, Key.Origin, Key.Bounds, (double2 p, out bool st) => RailMesh.SurfaceY(b.Roads, p, out st), out float metres);
                 Assert.AreEqual(400, metres, 3, "rails all along: on the bed and across the road");
                 int flush = 0, raised = 0;
-                foreach (var q in tracks.vertices)
+                // (all along the strips: they have few vertices on a straight)
+                var at = tracks.vertices; var tri = tracks.GetTriangles(1); var points = new List<Vector3>(); for (int k = 0; k < tri.Length; k++) { Vector3 e = at[tri[k]], f = at[tri[k % 3 == 2 ? k - 2 : k + 1]]; int n = Mathf.CeilToInt(Vector3.Distance(e, f)); for (int j = 0; j <= n; j++) points.Add(Vector3.Lerp(e, f, j / (float)Mathf.Max(1, n))); }
+                foreach (var q in points)
                 {
                     var p = new double2(q.x + Key.Origin.E, q.z + Key.Origin.N);
                     float top = Top(b, p, out _);
