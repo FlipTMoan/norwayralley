@@ -95,12 +95,15 @@ namespace Rally.Tests.World
             var c = new SignCanvas(500, 300, px, 0);
             c.Fill(Color.black);
             float w = c.Text(text, 250, 150, 90, Color.white, true, 200);
+            // A squeezed letter's own edge is softer up and down: its distances are taken at the narrow scale, so half a pixel (3.1 mm) becomes that much more. BOLLELAND, squeezed to
+            // about 0.27, has an O with 2 % of its colour 14 mm under it: its own edge, inside its own padding, no neighbour.
+            float soft = Mathf.Max(12f, 4f + 3.5f * SignCanvas.TextWidth(text, 90) / w);
             int lit = 0;
             for (int y = 0; y < c.Height; y++)
                 for (int x = 0; x < c.Width; x++)
                 {
                     float mx = (x + 0.5f) / px - 250, my = (y + 0.5f) / px - 150;
-                    bool near = Mathf.Abs(mx) < w / 2 + 8 && my > -45 - 12 && my < 45 + (text.Contains("p") ? 35 : 12);
+                    bool near = Mathf.Abs(mx) < w / 2 + 8 && my > -45 - soft && my < 45 + (text.Contains("p") ? 35 : soft);
                     if (c.Pixels[y * c.Width + x].r > 0.02f) { lit++; Assert.IsTrue(near, $"{text}: a speck at {mx:0},{my:0} mm"); }
                 }
             Assert.Greater(lit, 20, "the word itself");
