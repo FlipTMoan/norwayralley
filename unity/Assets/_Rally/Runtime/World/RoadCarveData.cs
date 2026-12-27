@@ -53,6 +53,10 @@ namespace Rally.World
         public float Keeps => (Flags & (Layer | RoadBody.Stream | Yields)) != 0 ? 0f : (Flags & (RoadBody.Body | Path)) != 0 ? HalfWidth : (Flags & Kerb) != 0 ? KerbKeep : 0f;
         /// <summary>… and only beside it, this far (m) past its ends: an end's round cap reached into the hill over a portal and off a bridge's abutment.</summary>
         public const float KeepPast = 0.5f;
+        /// <summary>Less than this (m) under the nearest line's ground it changes nothing: a road's own next segment on a grade or a bend is a little lower too, and the ground would leave the ribbon's edge (RoadEdgeFitTests). The ground lies as much under the edge.</summary>
+        public const float KeepFrom = RoadConstants.EdgeTuck;
+        /// <summary><paramref name="h"/>, or the lowest road's height that covers the cell.</summary>
+        public static float Lowered(float h, float low) => low < h - KeepFrom ? low : h;
         /// <summary>A tunnel footprint is masked where the natural ground is less than this above its road (portals, thin cover).</summary>
         public const float TunnelMaskCover = 10f;
         /// <summary>

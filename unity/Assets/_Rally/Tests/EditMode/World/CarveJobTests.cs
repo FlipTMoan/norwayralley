@@ -189,14 +189,14 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void NearestWinsStillAtACrossing_RoadBodies()
+        public void NearestWinsAtACrossing_TheLowerInsideBothBands_RoadBodies()
         {
             var a = new CarveSegment { A = new float2(20, -10), B = new float2(20, 50), Ha = 100, Hb = 100, HalfWidth = 6f, Shoulder = 2f, Flags = RoadBody.Body | RoadBody.Ditches };
             var b = new CarveSegment { A = new float2(-10, 20), B = new float2(50, 20), Ha = 101, Hb = 101, HalfWidth = 6f, Shoulder = 2f, Flags = RoadBody.Body | RoadBody.Ditches };
             var r = RunBody((x, z) => 99f, a, b);
             Assert.AreEqual(101f, AtB(r, 5f, 21f), 1e-5f, "1 m from B's centre, 15 m from A: B's band");
             Assert.AreEqual(100f, AtB(r, 21f, 5f), 1e-5f, "1 m from A, 15 m from B: A's band");
-            Assert.AreEqual(101f, AtB(r, 24f, 23f), 1e-5f, "inside both bands, nearer B: B wins");
+            Assert.AreEqual(100f, AtB(r, 24f, 23f), 1e-5f, "inside both bands, nearer B: the lower road keeps its ground (CarveSegment.Keeps, owner 2026-12-27; B won here before)");
             Assert.AreEqual(100f, AtB(r, 23f, 25f), 1e-5f, "inside both bands, nearer A: A wins");
             // In the quadrant between them nothing is higher than either band.
             for (float x = 21f; x < 35f; x += 1f)

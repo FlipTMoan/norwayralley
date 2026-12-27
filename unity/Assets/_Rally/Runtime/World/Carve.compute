@@ -66,6 +66,7 @@ float _CellM;
 #define PATH_FLAG 512u        // CarveSegment.Path
 #define KERB_KEEP 3.5         // CarveSegment.KerbKeep
 #define KEEP_PAST 0.5         // CarveSegment.KeepPast
+#define KEEP_FROM 0.04        // CarveSegment.KeepFrom
 
 float Smoothstep01(float t) { t = saturate(t); return t * t * (3.0 - 2.0 * t); }
 float EarthworkWidth(float roadY, float ground, float shoulder)
@@ -166,7 +167,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
         bool footprint = layD <= layFlat + ((layFlags & 1u) != 0 ? 0.0 : TUNNEL_TREE_MARGIN) && ((layFlags & 1u) != 0 || ground - layY < TUNNEL_MASK_COVER);
         mask = footprint ? 0.5 : 0.0;
     }
-    if (low < h) { h = low; if (!layNew || layD >= bestD) mask = 1.0; }   // the lowest road whose own band covers the texel, whichever line is nearer
+    if (low < h - KEEP_FROM) { h = low; if (!layNew || layD >= bestD) mask = 1.0; }   // the lowest road whose own band covers the texel, whichever line is nearer
     _BestD[id.xy] = bestD;
     _BestY[id.xy] = bestY;
     _LayerD[id.xy] = layD;
