@@ -1370,6 +1370,8 @@ namespace Rally.World
                     : RoadProfile.Height(top, ground, d, band, RoadProfile.ShoulderFor(q.Half, q.Cut));
                 // A junction kerb nearer than the road's line is what the carve flattened here (nearest wins, as in CarveJob).
                 if (js != null && js.NearestJunctionKerb(p, d, out double kd, out float ky, out float kf)) carved = RoadProfile.Height(ky, ground, (float)kd, kf, RoadProfile.FilletShoulder);
+                // A lower road beside it keeps the ground down over its own band, whichever line is nearer (CarveSegment.Keeps).
+                if (Roads is ILowerRoads lr) carved = math.min(carved, lr.LowestBand(p));
                 return carved + math.max(0f, RoadConstants.SurfaceLift(d, q.Half) - RoadConstants.CarveLift);
             }
             float carvedHere = CarvedHeightAt(p);
