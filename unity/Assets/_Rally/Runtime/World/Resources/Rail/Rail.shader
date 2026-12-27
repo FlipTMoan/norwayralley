@@ -8,6 +8,7 @@ Shader "Rally/Rail"
     {
         _Near ("Sleepers fade from, to (m)", Vector) = (60, 110, 0, 0)
         _MinPixels ("Least width (px)", Float) = 1.2
+        _Glint ("Glint toward the sun", Float) = 1.5
     }
     SubShader
     {
@@ -37,6 +38,7 @@ Shader "Rally/Rail"
             CBUFFER_START(UnityPerMaterial)
             float4 _Near;
             float _MinPixels;
+            float _Glint;
             CBUFFER_END
             struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float2 across : TEXCOORD0; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float4 color : TEXCOORD2; float fog : TEXCOORD3; };
@@ -61,6 +63,9 @@ Shader "Rally/Rail"
             {
                 float3 n = normalize(i.normalWS); Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 float3 color = i.color.rgb * (light.color * saturate(dot(n, light.direction)) * light.shadowAttenuation + SampleSH(n) + RallyAdditionalLights(i.positionWS, n, i.positionCS));
+                // polished steel glints toward a low sun; the dark edge and the groove hardly
+                float glint = saturate(dot(n, normalize(light.direction + normalize(_WorldSpaceCameraPos - i.positionWS)))); glint *= glint; glint *= glint; glint *= glint; glint *= glint; glint *= glint;
+                color += light.color * light.shadowAttenuation * glint * glint * i.color.g * _Glint;
                 return half4(RallyHeightFog(MixFog(color, i.fog), i.positionWS), i.color.a);
             }
             ENDHLSL
