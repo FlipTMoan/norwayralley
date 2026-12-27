@@ -115,7 +115,9 @@ Shader "Rally/TrafficBody"
         albedo = lerp(albedo, float3(0.80, 0.82, 0.86), snow); gloss *= 1 - snow; glass *= 1 - snow; paint *= 1 - snow;
         Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS.xyz));
         float3 sun = light.color * light.shadowAttenuation;
-        float3 color = albedo * (sun * saturate(dot(n, light.direction)) + i.ambient.rgb + RallyAdditionalLights(i.positionWS.xyz, n, i.positionCS));
+        float3 beam = albedo * RallyAdditionalLights(i.positionWS.xyz, n, i.positionCS);
+        beam /= 1 + 2.5 * max(beam.r, max(beam.g, beam.b));   // white paint in our headlights is bright, not a lamp of its own; dark paint, and a parked car far ahead, keep their light
+        float3 color = albedo * (sun * saturate(dot(n, light.direction)) + i.ambient.rgb) + beam;
         UNITY_BRANCH if (_Plain > 0.5) color += i.mirrored.rgb * (gloss * i.mirrored.a + glass * i.ambient.a);
         else
         {
