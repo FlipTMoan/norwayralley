@@ -2674,3 +2674,13 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   like a pure gain. Rule: next to every count goes the list of places that were fine before and are not now, and what holds a release is that list, not the total.
 - **To remove:** `DeckShadows.AsBefore` (15 bridges on the rules of before) is a stopgap. It goes out when the change that lowers the road under a bridge is merged; then `RoomUnderBridgesTests` must still pass.
 - Two explanations of mine for Vesterveien were wrong before the third was tested: with a small fixture every switch takes seconds. Rule: cut the place out and try the switches before explaining.
+
+## 2026-12-27 — Espa Bolleland: read the map and the ground before asking which wall
+- The brief said the map might still say Shell. One look in the bundle (`bake/gtnd.py`, layer `shop`) showed St1 already, 1.9 km from the position in the brief. Rule: decode the place first, then plan; no table of corrections
+  for a fault that is not there.
+- No page said which wall has the big board. The picture did, together with the 2 m heights: rocks and a guard rail rise behind the wall's left end, and only the road on the east side lies 5 m over the station. Rule: a picture's
+  background and the ground model give the direction a caption does not.
+- What was wrong at Espa (a grey pump roof, a shop without a name) was wrong at every mapped station. Rule: look at the ordinary case of a special place first.
+- "By the nearest road" put the price pylon 0.7 m from the shop's wall, because the nearest road was a loop on the forecourt. Found only because a test on the real outlines looked at every lettered face. Other stations may
+  have the same (not surveyed).
+- `git stash` is one list for ALL worktrees of the repository. A drop could have taken another agent's work. Rule: no stash in a shared repository; commit on your own branch and amend.

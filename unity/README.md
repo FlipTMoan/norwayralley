@@ -704,6 +704,11 @@ station per 40 m; pumps, posts, pylons and chargers are solid (pooled colliders)
 Known chains (2026-12-22): `World/Shops/ShopBrands.cs` holds 112 chains' plate, letter and accent colours, matched on the OSM
 `brand` or a name only the chain has. Colours only, no logos: names and colours are their owners' trademarks. A new chain is one line.
 
+**Espa Bolleland** (2026-12-27, `World/Shops/EspaBolleland.cs`): the St1 station by the E6 in Stange, OSM n6082909887, is the ordinary station with its own dress in the same mesh and sign pages (1,360 vertices,
+71 kB, 7 % of one page): the pump roof's white, yellow and red edge with "St1" and a 24t sign, the BOLLELAND front with windows full of buns, posters, the board on the north wall, a stand with trays of buns, yellow
+pump feet and bins. The white shop is a landmark (`LandmarkTable.Espa`). `GameController.Espa.cs`: a seller in yellow and by day two customers (they go with TRAFFIC like the other people), and `BunStop`: 2 s
+at a standstill within 15 m of the shop is a bun, once a visit, counted in `rally.buns`. In the SIGHTS list as `espa-bolleland`. Tests: `EspaTests`.
+
 ## Road signs
 
 Every sign plate in Statens vegvesen's NVDB (Skiltplate, type 96) stands beside the road where it stands in reality,
@@ -1852,7 +1857,7 @@ Owner: "Add a checklist of birds seen and clicked which is stored locally. List 
   (real) and last place; ALL / SEEN / NOT SEEN; the search finds Norwegian and English names and places. A click on a species: its sightings, newest first, with PLACE (at most 60
   characters) and NOTE (200) to type in and DELETE. The tick box ticks a species by hand (a sighting without a place until one is typed) or unticks it (asks when that deletes
   more than a bare tick). DELETE ALL asks YES / NO. Enter keeps what is typed, Esc takes it back. Esc goes from the species to the list to the game; red X or a click outside close. Rows are 40 px high on a phone.
-- **SHOW ON MAP** opens the route screen on the place with a named pin (`rallyMap.open({bird})`). **DRIVE THERE** starts free drive on the nearest road (`?drive=`), as for the 50 sights; not
+- **SHOW ON MAP** opens the route screen on the place with a named pin (`rallyMap.open({bird})`). **DRIVE THERE** starts free drive on the nearest road (`?drive=`), as for the sights; not
   offered in a friends' room, where it would move everybody there. Ticks by hand have no position, so neither.
 - **Stored** in localStorage `rally.birds` only: `{"v":1,"s":[{"b":"Waxwing","n":"Dombås","p":[62.075,9.125],"g":"2026-06-10 14:00","d":"2026-12-25","x":"mf","c":"Porsche 911","k":2,"t":"note"}]}`,
   about 150 characters a sighting. At most 1,000: then the oldest sighting of the species with the most goes, but never a species' first, and those with a note last. A species is stored by its name in `BirdSpecies`, never its number, so a list lives through new species (a new one must
@@ -1924,7 +1929,7 @@ opens at the same spot. In the browser it uses `navigator.clipboard`, else a hid
 | `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
 | `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, quality (AUTO: all on, one feature off at a time while driving is slow; HIGH, MEDIUM, LOW fixed), sound, pedals |
 
-NATIONAL TOURIST ROUTES, 50 SIGHTS and 25 BIRD SITES on the CHOOSE ROUTE screen: see "Tourist routes and sights" below.
+NATIONAL TOURIST ROUTES, SIGHTS and BIRD SITES on the CHOOSE ROUTE screen: see "Tourist routes and sights" below.
 | `U` / `V` | Time of day (NOW, DAWN, NOON, DUSK, NIGHT) / weather (LIVE, CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG, RAIN, SNOW): the next one, `Shift` back; while driving also the **TIME** and **WEATHER** buttons in the top row, which open a bar of chips (red X or `Esc` closes it; the game keeps running); TIME also shows SETTINGS → TIME's season band, a month moving the date to the nearest such month with the time of day kept (2026-12-20). The same choices as SETTINGS: remembered, in the link, the host's in a friends room (2026-12-19, `GameController.QuickSky.cs`) |
 | `G` | Automatic / manual gearbox |
 | `R` | RECOVER (also the button): all damage repaired, back at the start, the clock at zero (after a route's finish, where the drive carries on as free drive, the route again) |
@@ -1960,7 +1965,7 @@ The touch controls (BRAKE, GAS, DRIFT and the steering circles) show only on tou
 
 Mouse and touch: **MENU** (top row) goes back to the start screen; **CHOOSE ROUTE** on the start screen (and the **MAP**
 button while driving) opens the route screen in the web build: one screen with the Leaflet map and its place search,
-three lists right of the map (under it below 760 px), one at a time under its tab (2026-12-24): MY ROUTES (with FRIENDS' ROUTES), NATIONAL TOURIST ROUTES and 50 SIGHTS, with one SEARCH box that looks in the tab in view and says when another tab has matches. The last tab is remembered (`rally.routeTab`); a first visit opens on MY ROUTES when there are some, else on the tourist routes. Every route has its name, which way it goes ("A → B"), its length, **⇄** and **DRIVE**, and a click on a row draws that route on the map with arrows the way DRIVE goes and a yellow start and red finish dot; the start screen no longer lists routes
+three lists right of the map (under it below 760 px), one at a time under its tab (2026-12-24): MY ROUTES (with FRIENDS' ROUTES), NATIONAL TOURIST ROUTES and SIGHTS (the tab says how many the list has), with one SEARCH box that looks in the tab in view and says when another tab has matches. The last tab is remembered (`rally.routeTab`); a first visit opens on MY ROUTES when there are some, else on the tourist routes. Every route has its name, which way it goes ("A → B"), its length, **⇄** and **DRIVE**, and a click on a row draws that route on the map with arrows the way DRIVE goes and a yellow start and red finish dot; the start screen no longer lists routes
 itself. Opened while driving (a stage or free drive running, or paused on the start screen mid-drive) the map centres on the
 car: a small magenta car seen from above, turned the way it faces, with a white edge; in a friends room the friends' cars are
 smaller icons in their paint. They follow twice a second while the screen is open (`GameController.MapCars.cs` →

@@ -102,6 +102,26 @@ namespace Rally.World
             if (bottom) F(foot, x, z, -up);
         }
 
+        /// <summary>A bun: a dome of six sides on <paramref name="foot"/>, radius <paramref name="r"/>, height <paramref name="h"/>.</summary>
+        public void Dome(float3 foot, float r, float h, Color col)
+        {
+            int i = V.Count; const int sides = 6;
+            for (int ring = 0; ring < 2; ring++)
+                for (int k = 0; k < sides; k++)
+                {
+                    float a = 2f * math.PI * k / sides; var d = new float3(math.cos(a), 0, math.sin(a));
+                    V.Add(foot + d * r * (ring == 0 ? 1f : 0.72f) + new float3(0, ring * h * 0.72f, 0)); N.Add(math.normalize(d + new float3(0, ring == 0 ? 0.2f : 1.2f, 0)));
+                }
+            V.Add(foot + new float3(0, h, 0)); N.Add(Vector3.up);
+            for (int k = i; k < V.Count; k++) { C.Add(col); UV.Add(Vector2.zero); }
+            var t = T(-1);
+            for (int k = 0; k < sides; k++)
+            {
+                int a = i + k, b = i + (k + 1) % sides, c = a + sides, d = b + sides;
+                t.Add(a); t.Add(c); t.Add(b); t.Add(b); t.Add(c); t.Add(d); t.Add(c); t.Add(i + 2 * sides); t.Add(d);
+            }
+        }
+
         /// <summary>A sign face (the atlas cell of <paramref name="f"/>) on a plate centred at <paramref name="c"/>, <paramref name="w"/> × <paramref name="h"/> m,
         /// facing <paramref name="n"/> (horizontal), read upright from that side; <paramref name="lit"/>: glows after dark.</summary>
         public void Face(SignAtlas.Face f, float3 c, float3 n, float w, float h, bool lit, bool dim = false)
@@ -346,7 +366,9 @@ namespace Rally.World
                     foreach (var p in ShopRules.Footprint(canopy, ShopRules.HouseClear)) if (!SightRules.ClearOfHouses(houses, p, 0)) st.CanopiesInHouses++;
                     if (roads.Nearest(canopy.Centre, ShopRules.StationRoadM, out var rh)) Forecourt(s, canopy, rh, world, roads, houses, m, st, origin, Face, closed);
                 }
-                else if (mapped && ShopRules.OwnRoof(s, canopy.Roof) && edged.Add(canopy.Roof.Id)) MappedBand(canopy.Roof, world.BuildingsAt(canopy.Centre) ?? set, Face(ShopRules.CanopyBand(ShopBrands.Of(s.Brand, s.Name))), closed, origin, m, st);
+                else if (mapped && ShopRules.OwnRoof(s, canopy.Roof) && edged.Add(canopy.Roof.Id))
+                    MappedBand(canopy.Roof, world.BuildingsAt(canopy.Centre) ?? set, Face(s.Id == EspaBolleland.Station ? EspaBolleland.RoofEdge() : ShopRules.CanopyBand(ShopBrands.Of(s.Brand, s.Name))), closed, origin, m, st);
+                if (s.Id == EspaBolleland.Station) EspaBolleland.Build(set, canopy, world, m, st, origin, Face);
                 foreach (var isl in islands)
                 {
                     float g = world.Ground(isl);
@@ -357,13 +379,14 @@ namespace Rally.World
                         var pp = Local(isl, g) + iax * sgn * (len / 2 - 0.9f);
                         m.Box(pp + up * ShopRules.IslandKerb, ShopRules.PumpSize, iax, iaz, PumpBody);
                         m.Box(pp + up * (ShopRules.IslandKerb + ShopRules.PumpSize.y), new float3(ShopRules.PumpSize.x + 0.04f, 0.12f, ShopRules.PumpSize.z + 0.04f), iax, iaz, Dark);
+                        if (s.Id == EspaBolleland.Station) EspaBolleland.PumpSkirt(m, pp + up * ShopRules.IslandKerb, iax, iaz);
                         var foot = new Utm33(origin.E + pp.x, origin.N + pp.z);
                         st.Solids.Add(new SightSolid { Shape = PropShape.Box, Pos = pp + up * (ShopRules.IslandKerb + ShopRules.PumpSize.y / 2), Size = new float3(ShopRules.PumpSize.x, ShopRules.PumpSize.y, ShopRules.PumpSize.z), Yaw = Yaw(iax) });
                         st.Placed.Add((foot, 0.55f));
                     }
                     st.Islands++;
                 }
-                if (ShopRules.Pylon(s, roads, houses, canopy, out var pf, out var along))
+                if (s.Id == EspaBolleland.Station ? EspaBolleland.Pylon(out var pf, out var along) : ShopRules.Pylon(s, roads, houses, canopy, out pf, out along))
                 {
                     float g = world.Ground(pf);
                     var pal = new float3((float)along.x, 0, (float)along.y);
@@ -462,7 +485,7 @@ namespace Rally.World
             st.MappedBands++;
         }
 
-        static float Yaw(float3 ax) => math.atan2(ax.z, ax.x) * -1f;
+        internal static float Yaw(float3 ax) => math.atan2(ax.z, ax.x) * -1f;
 
         /// <summary>Closed now by the mapped opening hours (counted); unknown hours: open (lit every night).</summary>
         static bool Closed(string hours, DateTime local, ShopStats st)

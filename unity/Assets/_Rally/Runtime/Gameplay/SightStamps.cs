@@ -6,7 +6,7 @@ using Rally.Geo;
 namespace Rally.Gameplay
 {
     /// <summary>
-    /// 50 SIGHTS (owner 2026-12-24) and 25 BIRD SITES (2026-12-25): the stamps, one for each sight the car has been within sight of, with the
+    /// SIGHTS (owner 2026-12-24) and BIRD SITES (2026-12-25): the stamps, one for each sight the car has been within sight of, with the
     /// date and the car, kept on this device (localStorage <see cref="StorageKey"/> and <see cref="BirdSitesKey"/>; the route screen's lists read
     /// them there). The sights are the template's sights.json and birdsites.json: name, the place on the road they are seen from and how near it counts.
     /// </summary>
