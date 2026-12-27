@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Rally.Core;
 using Unity.Mathematics;
 
@@ -111,6 +112,8 @@ namespace Rally.Roads
             public bool SurfaceOnly;
             /// <summary>Its kerb lines, one after the other, are its whole outline (mouths and crossings; not merged pieces and areas).</summary>
             public bool Outline;
+            /// <summary>The ground under a shaped junction: lines along its roads, and the most the ground may reach there and at the kerbs.</summary>
+            public double2[][] LineP; public float[][] LineY, LowY;
             /// <summary>Closed to cars (learner mode: <see cref="JunctionPatch.NoCars"/>): a path, a railway bed or a pedestrian square.</summary>
             public bool NoCars;
             /// <summary>A path's or railway bed's outline: its kerb lines are carved flat this far (its own half width + apron), not
@@ -1924,7 +1927,8 @@ namespace Rally.Roads
             // Markings over a piece or a cluster (decals, DecalLift over it) are the ground too: they are drawn opaque over the whole
             // carriageway of a through run, and with the piece under them as the ground the tyres stood 3 cm inside them (owner 2026-12-12).
             // The car's ground: the drawn triangles but the skirts (UV0.x = metres inside the kerb, the skirt ring at −2), each corner once.
-            var patch = new JunctionPatch { Outline = p.Outline, At = p.At, Paved = p.Paved, KerbP = p.KerbP, KerbY = p.KerbY, Area = tag == AreaTag, NoCars = p.NoCars, KerbFlat = p.KerbFlat };
+            var patch = new JunctionPatch { Rim = p.Outline ? p.KerbP.Length : 0, RimY = p.KerbY, At = p.At, Paved = p.Paved, KerbP = p.KerbP, KerbY = p.LowY ?? p.KerbY, Area = tag == AreaTag, NoCars = p.NoCars, KerbFlat = p.KerbFlat };
+            if (p.LineP != null) { patch.KerbP = patch.KerbP.Concat(p.LineP).ToArray(); patch.KerbY = patch.KerbY.Concat(p.LineY).ToArray(); }
             if (patchCorner.Length < p.VN) patchCorner = new int[math.max(p.VN, patchCorner.Length * 2)];
             for (int i = 0; i < p.VN; i++) patchCorner[i] = -1;
             int kept = 0, corners = 0;

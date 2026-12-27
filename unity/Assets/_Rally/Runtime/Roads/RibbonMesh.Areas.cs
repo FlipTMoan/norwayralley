@@ -756,8 +756,8 @@ namespace Rally.Roads
             var q = new Paths64();
             foreach (var jp in LastJunctionSurfaces)
             {
-                if (!jp.Outline) continue; jp.Box(out var jlo, out var jhi); if (jhi.x < lo.x || jlo.x > hi.x || jhi.y < lo.y || jlo.y > hi.y) continue;
-                var ring = new Path64(); foreach (var c in jp.KerbP) foreach (var p in c) ring.Add(p64(p)); q.Add(ring);
+                if (jp.Rim == 0) continue; jp.Box(out var jlo, out var jhi); if (jhi.x < lo.x || jlo.x > hi.x || jhi.y < lo.y || jlo.y > hi.y) continue;
+                var ring = new Path64(); for (int c = 0; c < jp.Rim; c++) foreach (var p in jp.KerbP[c]) ring.Add(p64(p)); q.Add(ring);
             }
             return q;
         }
@@ -778,7 +778,7 @@ namespace Rally.Roads
                 this.strips = strips; this.grid = grid; this.ground = ground;
                 foreach (var jp in LastJunctionSurfaces)
                 {
-                    if (!jp.Outline) continue; jp.Box(out var lo, out var hi); int id = junctions.Count; junctions.Add(jp); over.Add(null);
+                    if (jp.Rim == 0) continue; jp.Box(out var lo, out var hi); int id = junctions.Count; junctions.Add(jp); over.Add(null);
                     for (int x = (int)math.floor((lo.x - Reach) / Cell); x <= (int)math.floor((hi.x + Reach) / Cell); x++)
                         for (int z = (int)math.floor((lo.y - Reach) / Cell); z <= (int)math.floor((hi.y + Reach) / Cell); z++) { long key = GridKey(x, z); if (!cells.TryGetValue(key, out var l)) cells[key] = l = new List<int>(4); l.Add(id); }
                 }
@@ -791,8 +791,8 @@ namespace Rally.Roads
                 {
                     var jp = junctions[id]; jp.Box(out var lo, out var hi); if (math.any(p < lo - Reach) || math.any(p > hi + Reach)) continue; var d = over[id] ??= Over(jp);
                     // The kerb lines, one after the other, are the outline: inside or not, how far, and the differences by nearness.
-                    bool inside = false; double near = double.MaxValue, sum = 0, all = 0; double2 was = jp.KerbP[jp.KerbP.Length - 1][^1];
-                    for (int c = 0; c < jp.KerbP.Length; c++)
+                    bool inside = false; double near = double.MaxValue, sum = 0, all = 0; double2 was = jp.KerbP[jp.Rim - 1][^1];
+                    for (int c = 0; c < jp.Rim; c++)
                         for (int k = 0; k < jp.KerbP[c].Length; k++)
                         {
                             var q = jp.KerbP[c][k]; if (q.y > p.y != was.y > p.y && p.x < (was.x - q.x) * (p.y - q.y) / (was.y - q.y) + q.x) inside = !inside;
@@ -806,8 +806,8 @@ namespace Rally.Roads
 
             float[][] Over(JunctionPatch jp)
             {
-                var d = new float[jp.KerbP.Length][];
-                for (int c = 0; c < d.Length; c++) { d[c] = new float[jp.KerbP[c].Length]; for (int k = 0; k < d[c].Length; k++) d[c][k] = jp.KerbY[c][k] - AreaSurfaceY(strips, grid, jp.KerbP[c][k], ground); }
+                var d = new float[jp.Rim][];
+                for (int c = 0; c < d.Length; c++) { d[c] = new float[jp.KerbP[c].Length]; for (int k = 0; k < d[c].Length; k++) d[c][k] = jp.RimY[c][k] - AreaSurfaceY(strips, grid, jp.KerbP[c][k], ground); }
                 return d;
             }
         }

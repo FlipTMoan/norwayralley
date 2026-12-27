@@ -105,6 +105,51 @@ namespace Rally.Roads
             if (main.Parts.Count > 0) { shape.Arms.Add(main); ShapeJunction(poly, shape); }
         }
 
+        /// <summary>A junction's ground lines go on this far past its cuts (m), and the roads' own begin there.</summary>
+        public const double GroundPast = 1.25;
+        /// <summary>
+        /// The most the ground may reach under a junction's asphalt: at the kerbs what the surface has there or a metre and a half inside, along each road through it the lowest of its breadth there and of the next points'. The ground is
+        /// drawn on a 1 m grid from the nearest of these lines, so each answers for what lies beside it.
+        /// </summary>
+        static void GroundUnder(JPoly poly, JunctionShape shape)
+        {
+            poly.LowY = new float[poly.KerbP.Length][]; int at = poly.V0;
+            for (int c = 0; c < poly.KerbP.Length; c++)
+            {
+                poly.LowY[c] = new float[poly.KerbP[c].Length];
+                for (int k = 0; k < poly.KerbP[c].Length; k++, at += 4) { var p = jv[at].P; float y = jv[at].Y; var inward = math.normalizesafe(p - jv[at + 2].P); poly.LowY[c][k] = math.min(y, math.min(shape.Height(p + inward * 0.75, y), shape.Height(p + inward * 1.5, y))); }
+            }
+            bool Inside(double2 p)
+            {
+                bool inside = false; double2 was = poly.KerbP[poly.KerbP.Length - 1][^1];
+                foreach (var line in poly.KerbP) foreach (var q in line) { if (q.y > p.y != was.y > p.y && p.x < (was.x - q.x) * (p.y - q.y) / (was.y - q.y) + q.x) inside = !inside; was = q; }
+                return inside;
+            }
+            var lines = new List<double2[]>(); var heights = new List<float[]>(); var ps = new List<double2>(); var ys = new List<float>();
+            void Close()
+            {
+                if (ps.Count > 1) { var low = new float[ys.Count]; for (int i = 0; i < low.Length; i++) low[i] = math.min(ys[i], math.min(ys[math.max(0, i - 1)], ys[math.min(low.Length - 1, i + 1)])); lines.Add(ps.ToArray()); heights.Add(low); }
+                ps.Clear(); ys.Clear();
+            }
+            foreach (var arm in shape.Arms)
+            {
+                foreach (var (a, b, _, _, _, _, half) in arm.Parts)
+                {
+                    double len = math.distance(a, b); int n = math.max(1, (int)math.ceil(len / 2)); var across = math.normalizesafe(new double2(b.y - a.y, a.x - b.x)) * half;
+                    float Low(double2 p) { float y = math.min(shape.Height(p, 0), math.min(shape.Height(p + across * 0.6, 0), shape.Height(p - across * 0.6, 0))); return half < 3 ? y : math.min(y, math.min(shape.Height(p + across * 1.2, 0), shape.Height(p - across * 1.2, 0))); }
+                    for (int i = ps.Count > 0 && math.distancesq(ps[ps.Count - 1], a) < 1e-4 ? 1 : 0; i <= n; i++)
+                    {
+                        var p = math.lerp(a, b, i / (double)n); if (Inside(p)) { ps.Add(p); ys.Add(Low(p)); continue; } if (ps.Count == 0) continue;
+                        // Out over the cut and GroundPast on: the road may climb away from it, and the ground's grid reaches a metre back under the junction.
+                        double2 io = ps[ps.Count - 1], ou = p; for (int z = 0; z < 6; z++) { var m = (io + ou) / 2; if (Inside(m)) io = m; else ou = m; }
+                        float y = Low(io); ps.Add(io); ys.Add(y); ps.Add(io + (b - a) / math.max(1e-6, len) * GroundPast); ys.Add(y); Close();
+                    }
+                }
+                Close();
+            }
+            if (lines.Count > 0) { poly.LineP = lines.ToArray(); poly.LineY = heights.ToArray(); }
+        }
+
         static void ShapeJunction(JPoly poly, JunctionShape shape)
         {
             // Rim: kerb points (with their inner point) take the shape's height, their shoulder and skirt the kerb's change; seam points their own.
@@ -115,6 +160,7 @@ namespace Rally.Roads
                     float y = jv[at].Y, to = shape.Height(jv[at].P, y); poly.KerbY[c][k] = to; jv[at + 1].Y = shape.Height(jv[at + 1].P, jv[at + 1].Y); jv[at].Y = to; jv[at + 2].Y += to - y; jv[at + 3].Y += to - y;
                 }
             for (; at < poly.V0 + poly.VN; at++) jv[at].Y = shape.Height(jv[at].P, jv[at].Y);
+            GroundUnder(poly, shape);
 
             // Inner edges whose middle lies beside the surface; the rim stays as it is (the roads' last rows meet it there). The polygon's triangles are long and thin: turned to well-shaped ones first and after
             // every new point, or the same thin triangle is split without end. Not in the strip along the kerbs, which carries the edge line.
