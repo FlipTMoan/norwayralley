@@ -1690,7 +1690,7 @@ stats.json); sheets beside the references in `~/rally-bake/review/stavechurch/` 
 
 ### Famous landmarks (2026-12-14, `tasks/plan_20261214_landmarks.md`)
 
-26 landmarks look like themselves (Nidarosdomen, Akershus, Ishavskatedralen, the Opera, Holmenkollbakken, Slottet, Rådhuset,
+27 landmarks look like themselves (the shop of Espa Bolleland since 2026-12-27; Nidarosdomen, Akershus, Ishavskatedralen, the Opera, Holmenkollbakken, Slottet, Rådhuset,
 Stortinget, Nordkapp, Lindesnes, Stavanger domkirke, Bergenhus, Stegastein, Fredriksten, Vikingskipet, Røros kirke, Vardøhus,
 Domkirkeodden, The Twist, Fram/Gjøa, since 2026-12-15 Munkholmen (kastell + walls) and the Olav Tryggvason column on Torvet, and since 2026-12-17 the Vigeland installation in Frognerparken (below); Bryggen, Stiftsgården, Eidsvollsbygningen and Kristiansten restyled). `LandmarkTable.All`
 holds a `LandmarkSpec` per landmark, keyed by OSM type and id (`Landmarks.TypeOf`: a bundle/Overpass polygon tagged

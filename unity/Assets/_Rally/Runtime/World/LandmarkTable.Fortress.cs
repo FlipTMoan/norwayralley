@@ -109,7 +109,7 @@ namespace Rally.World
 
         static LandmarkSpec AkershusWalls()
         {
-            var w = Walls(AkershusWallsLines, 0, 3.6f, 1.8f); float[][] foot = AkershusWallsFoot(), crown = AkershusWallsCrown();
+            var w = Walls(AkershusWallsLines, 0, 0, 1.8f); float[][] foot = AkershusWallsFoot(), crown = AkershusWallsCrown();
             for (int i = 0; i < w.Length; i++) { w[i].Foot = foot[i]; w[i].Crown = crown[i]; }
             return new LandmarkSpec
             {

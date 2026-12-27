@@ -51,7 +51,7 @@ namespace Rally.Gameplay
             view.MapClicked += key => { var s = (BirdSighting)key; Hud.BirdsVisible = false; OpenMap(s.At, BirdName(s.Species)); };
             view.DriveClicked += async key =>
             {
-                // As DRIVE THERE on one of the 50 sights: free drive from the road nearest to the place.
+                // As DRIVE THERE on one of the sights: free drive from the road nearest to the place.
                 var s = (BirdSighting)key;
                 if (!(s.At is LatLon at)) return;
                 Hud.BirdsVisible = false;

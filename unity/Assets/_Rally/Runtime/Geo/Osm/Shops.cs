@@ -109,18 +109,21 @@ namespace Rally.Geo
         /// <summary>
         /// Puts every shop with a sign text on the building it lies in (<see cref="ShopTag"/>: the names, one per line, each once, at most
         /// <see cref="MaxPerBuilding"/>): the building gets a shopfront (World/FacadeUse) and the names a sign (World/Shops). A shop in
-        /// no building gets nothing. Returns how many shops found their building.
+        /// no building gets nothing. A petrol station's shop building without a name of its own gets the station's (owner 2026-12-27,
+        /// <see cref="StationShop"/>). Returns how many shops and stations found their building.
         /// </summary>
         public static int TagBuildings(Features f)
         {
             if (f == null || f.Shops == null || f.Shops.Count == 0 || f.Buildings.Count == 0) return 0;
             int n = 0;
             List<(double minE, double minN, double maxE, double maxN)> boxes = null;
+            var stations = new List<ShopPlace>();
             foreach (var s in f.Shops)
             {
-                if (s.Kind != ShopKind.Shop) continue;
+                if (s.Kind == ShopKind.Charging) continue;
                 var text = s.SignText;
                 if (text == null) continue;
+                if (s.Kind == ShopKind.Fuel) { stations.Add(s); continue; }
                 if (boxes == null)
                 {
                     boxes = new List<(double, double, double, double)>(f.Buildings.Count);
@@ -154,7 +157,38 @@ namespace Rally.Geo
                     break;
                 }
             }
+            foreach (var s in stations)   // after the shops: a shop mapped in the building keeps its own sign
+            {
+                var b = StationShop(s, f.Buildings);
+                if (b == null || b.Tags != null && b.Tags.ContainsKey(ShopTag)) continue;
+                b.Tags = b.Tags == null ? new Dictionary<string, string>() : new Dictionary<string, string>(b.Tags);
+                b.Tags[ShopTag] = s.SignText; b.Tags[HoursTag] = (s.Hours ?? "").Replace('\n', ' '); b.Tags[BrandTag] = (s.Brand ?? "").Replace('\n', ' ');
+                n++;
+            }
             return n;
+        }
+
+        /// <summary>A station's shop: this far (m) from its point when only the register says what it is.</summary>
+        public const double StationShopM = 45;
+        /// <summary>
+        /// The shop building of a petrol station: the one its point (its outline's middle) lies in, else the nearest within <see cref="StationShopM"/>
+        /// that Matrikkelen calls a petrol station (building type 323). Never a roof on posts, and never a guess: null when neither.
+        /// </summary>
+        public static Building StationShop(ShopPlace s, List<Building> buildings)
+        {
+            Building best = null; double bestD = StationShopM;
+            foreach (var b in buildings)
+            {
+                if (b.Polygon.Count < 3) continue;
+                if (b.Tags != null && b.Tags.TryGetValue("building", out var kind) && kind == "roof") continue;
+                double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+                foreach (var p in b.Polygon) { if (p.E < x0) x0 = p.E; if (p.E > x1) x1 = p.E; if (p.N < y0) y0 = p.N; if (p.N > y1) y1 = p.N; }
+                double dx = System.Math.Max(0, System.Math.Max(x0 - s.Pos.E, s.Pos.E - x1)), dy = System.Math.Max(0, System.Math.Max(y0 - s.Pos.N, s.Pos.N - y1));
+                double d = System.Math.Sqrt(dx * dx + dy * dy);
+                if (d == 0 && Inside(b.Polygon, s.Pos)) return b;
+                if (d < bestD && b.Tags != null && b.Tags.TryGetValue(BundleSource.TypeTag, out var type) && type.StartsWith("323 ")) { best = b; bestD = d; }
+            }
+            return best;
         }
     }
 }

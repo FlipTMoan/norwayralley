@@ -69,6 +69,42 @@ namespace Rally.Tests.World
             Assert.AreEqual(SightRules.MaxTall, SightRules.HeightOf(Point(SightKind.Mast, At(0, 0), height: 900f)), "clamped");
         }
 
+        /// <summary>The map's height is the blade tip's (the aviation obstacle register): 150 m drawn is 150 m, not 232 (2026-12-27).</summary>
+        [Test]
+        public void ATurbineOfTheMapReachesItsHeightWithTheBladeTip()
+        {
+            foreach (float tip in new[] { 100f, 146f, 150f, 200f, 217f })
+            {
+                var t = Point(SightKind.Turbine, At(0, 0), height: tip); float hub = SightRules.HeightOf(t);
+                Assert.AreEqual(tip, hub + SightRules.RotorOf(t, hub) / 2, 0.1f); Assert.That(hub / tip, Is.InRange(0.55f, 0.66f));
+            }
+        }
+
+        /// <summary>All of Norway's wind parks are in the skyline's table, where they are.</summary>
+        [Test]
+        public void TheWindParksAreWhereTheyAre()
+        {
+            var all = WindParks.Read(System.IO.File.ReadAllBytes(System.IO.Path.Combine(Folder(), "../../../Runtime/World/Resources/Sights/WindTurbines.bytes")));
+            Assert.Greater(all.Length, 1400);
+            int Near(double lat, double lon, double km) { var u = Proj.ToUtm(new LatLon(lat, lon)); int n = 0; foreach (var t in all) if (math.distance(t.At, new double2(u.E, u.N)) < km * 1000) n++; return n; }
+            Assert.Greater(Near(63.881, 10.146, 7), 70, "Storheia"); Assert.Greater(Near(63.406, 7.919, 5), 60, "Smøla"); Assert.Greater(Near(69.588, 18.154, 7), 60, "Kvitfjell and Raudfjell"); Assert.AreEqual(0, Near(59.913, 10.752, 25), "Oslo");
+            foreach (var t in all) { Assert.That(t.Hub + t.Rotor / 2, Is.InRange(10f, 230f)); Assert.That(t.At.x, Is.InRange(-200000, 1120000)); }
+        }
+        static string Folder([System.Runtime.CompilerServices.CallerFilePath] string here = "") => System.IO.Path.GetDirectoryName(here);
+
+        /// <summary>A turbine on the skyline: light, facing the eye from both sides of its rotor, the tip at its height, and no blade under half a pixel.</summary>
+        [TestCase(8000f, 0f)]
+        [TestCase(-9000f, 3000f)]
+        [TestCase(100f, -25000f)]
+        public void AFarTurbineIsLightAndFacesTheEye(float x, float z)
+        {
+            var m = new SightMesh(); float d = math.length(new float2(x, z)); m.FarTurbine(new float3(x, 300, z), 90, 120, SightLayer.WindYaw, 0, d);
+            Assert.AreEqual(36, m.Vertices); Assert.AreEqual(1, m.Lights.Count);
+            var c = new List<float3>(m.Corners()); float top = 0; foreach (var p in c) top = math.max(top, p.y);
+            Assert.AreEqual(300 + 90 + 60, top, 0.5f, "the upright blade's tip");
+            for (int i = 18; i < 36; i += 3) Assert.Greater(math.dot(math.cross(c[i + 1] - c[i], c[i + 2] - c[i]), -c[i]), 0, "a blade seen from behind");
+        }
+
         [Test]
         public void AviationLightsOnTurbinesAndFromSixtyMetres()
         {

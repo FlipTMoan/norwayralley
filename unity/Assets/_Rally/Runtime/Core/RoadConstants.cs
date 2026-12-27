@@ -142,6 +142,13 @@ namespace Rally.Core
         /// A road's drivable half width: carriageway and shoulder, up to the wall where a registered tube (<paramref name="tube"/>) is narrower.
         /// </summary>
         public static float FlatHalf(float half, TubeShape tube) => tube.Half > 0f ? math.min(FlatHalf(half), tube.Half) : FlatHalf(half);
+        /// <summary>
+        /// The wall that stands between two tubes side by side: its face from the centre line of a road <paramref name="half"/> wide whose carriageway edge is <paramref name="gap"/> m from
+        /// the other's (Rally.Roads.TubeWalls); NaN nearer than <see cref="TubeNose"/>, where the two are one room.
+        /// </summary>
+        public static float WallBetween(float half, float gap) => gap < TubeNose ? float.NaN : half + gap / 2 - math.min(TubeHalfWall, gap / 2 - TubeWallClear);
+        /// <summary>That wall begins where the carriageways are this far apart, its face stands this far from the middle between them, and at least this far from either.</summary>
+        public const float TubeNose = 0.9f, TubeHalfWall = 0.2f, TubeWallClear = 0.3f;
         /// <summary>The band a tunnel's fittings (signs, cameras) are set back from: <see cref="TunnelSideRoom"/> inside the wall, so they hang on the wall as wide as the tube is.</summary>
         public static float FittingBand(float half, TubeShape tube) => TunnelHalf(half, tube) - TunnelSideRoom;
         /// <summary>

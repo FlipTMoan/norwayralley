@@ -31,7 +31,7 @@ namespace Rally.Tests.World
         public void EveryRecordIsKeyedOnceSourcedAndHasAShape()
         {
             var keys = new HashSet<(char, long)>(); var slugs = new HashSet<string>();
-            Assert.AreEqual(32, LandmarkTable.All.Length, "the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
+            Assert.AreEqual(33, LandmarkTable.All.Length, "the shop of Espa Bolleland (2026-12-27); the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
                 + "Stiftsgården, Eidsvoll and Kristiansten are restyled houses; 2026-12-15 Munkholmen (kastell + walls) and the Olav Tryggvason column; "
                 + "2026-12-17 Vigelandsparken and Torghatten; 2026-12-27 Munks tårn, Det dobbelte batteri and Slottsplassen");
             foreach (var s in LandmarkTable.All)
@@ -347,54 +347,118 @@ namespace Rally.Tests.World
             Assert.Greater(windows, 200);
         }
 
+        /// <summary>The service roads in and through the fortress (OSM, 0.3 m; metres from E 261000, N 6648000), the bridge and the short passages under the gatehouses as plain roads. All of them, to tell a gate from a dead end: the graph leaves out the last
+        /// metres of a road that ends, so a way cut off in a test at a gate would prove nothing.</summary>
+        static readonly string[] FortressRoads =
+        {
+            "24876016: 697.0 961.8 694.5 957.5 692.6 955.8 683.3 954.6 672.2 956.7 665.3 960.3 658.4 965.2 645.3 977.6 606.6 1018.1 603.6 1020.5 599.0 1021.3 597.3 1020.0 596.0 1017.4 595.3 1013.5 593.9 995.2 592.5 982.8 592.9 972.5 595.4 955.0 594.9 946.9 590.9 917.3 588.3 912.1 574.9 901.3 574.3 899.6 574.4 897.8",
+            "24883681: 656.4 989.4 658.6 992.9 658.5 994.7 657.7 996.5 648.4 1007.8 636.4 1021.1 634.1 1022.6 629.0 1023.4 626.2 1022.6 612.5 1015.0",
+            "24883687: 640.3 904.3 636.8 908.1 634.5 911.3 632.7 915.0 631.9 922.2 632.6 931.1 632.4 934.7 631.5 938.3 629.3 942.5 626.8 944.9 624.4 946.4 619.8 947.1",
+            "24883769: 710.6 689.3 748.8 673.5",
+            "24883770: 748.8 673.5 829.7 639.7",
+            "68425248: 797.1 906.2 775.4 869.2",
+            "131444630: 699.7 693.6 680.8 738.6 679.7 742.2 679.7 745.8 681.1 752.9 686.1 765.5 694.3 780.6 696.2 786.3 697.6 793.4 706.1 863.4 705.2 870.1 703.2 877.4 699.3 883.5 693.2 889.7 686.3 893.7 673.5 896.3 656.5 897.0 648.0 894.8 643.6 892.0 635.9 832.2 631.3 788.7",
+            "131444632: 705.6 691.4 699.7 693.6 694.9 679.2 683.2 646.9 676.6 632.1 673.2 627.4 667.0 625.1 636.2 621.3",
+            "131495512: 613.9 869.8 617.2 924.5 620.7 958.2",
+            "396465421: 697.0 961.8 693.7 966.5 673.9 979.4 672.5 981.7 672.2 983.9 673.0 987.0 689.0 1021.7",
+            "732262828: 608.3 828.6 621.6 829.5",
+            "776370945: 723.1 859.2 741.2 854.4 751.0 850.2 760.2 845.6 766.6 841.2 770.6 836.4 772.4 832.8 773.2 827.8 773.5 822.9 772.0 814.0 769.7 809.3 766.7 804.5 761.6 798.6 742.6 778.8 738.0 772.9 735.0 767.7",
+            "776370952: 592.6 700.5 592.9 686.6 594.5 674.0 596.5 663.2 603.3 640.0 604.7 636.7 609.2 630.2 612.8 626.8 623.5 621.7 628.8 620.9 633.1 621.1",
+            "783779150: 808.4 451.6 789.4 445.7 777.1 439.8 768.7 437.7 760.4 437.8 754.5 440.8 749.0 446.1 746.0 452.5 740.4 476.6",
+            "131444633: 705.6 691.4 710.6 689.3", "906864672: 633.1 621.1 634.6 621.0", "394213406: 605.0 829.7 608.3 828.6",
+            "883403746: 1004.7 699.9 981.0 658.5",
+            "892799837: 568.5 820.0 566.4 816.1 546.6 815.2",
+            "904552997: 591.8 739.0 592.5 701.9",
+            "906864671: 634.6 621.0 636.2 621.3 638.7 607.3",
+            "913114958: 552.0 929.2 561.4 925.4 575.8 915.1 577.2 912.8",
+            "915823101: 735.0 767.7 717.7 725.5 699.7 693.6",
+            "921611561: 645.3 977.6 656.4 989.4",
+            "921611562: 612.5 1015.0 610.6 1013.8",
+            "922060658: 632.6 798.0 630.2 798.6",
+            "922066932: 574.4 897.8 585.1 882.4 586.1 880.1 578.9 855.5 581.6 846.4 581.7 843.7 578.5 829.6",
+            "922066934: 620.8 823.3 621.6 829.5 621.6 833.1 616.1 858.9 613.6 865.8 613.9 869.8",
+            "1263963911: 756.8 654.2 750.3 640.3 748.0 625.7 745.8 597.7 737.4 520.1 738.9 494.1 740.4 476.6",
+            "1457452475: 585.9 1037.8 592.2 1009.7 594.6 980.5 595.1 937.1",
+            "1457452476: 613.1 961.8 594.5 962.6",
+            "1457452477: 608.7 980.4 618.4 936.9 620.1 900.2 618.6 877.1 607.2 801.0 608.2 791.5 609.1 774.0",
+            "1457452478: 679.7 968.3 646.7 978.0 638.4 975.4 631.6 970.9 615.5 950.1",
+        };
+        static readonly (long id, string kind, int[] at)[] FortressStreets =   // 0.4 m
+        {
+            (4252516, "unclassified", new[] { 550, 1079, 555, 1031, 556, 1010, 549, 872, 550, 853, 547, 815, 553, 762, 562, 720, 583, 627, 586, 619, 593, 600, 604, 582, 618, 565, 635, 550, 652, 538, 676, 517, 698, 492 }),   // Akershusstranda
+            (437868327, "unclassified", new[] { 698, 492, 702, 486, 713, 469, 719, 454, 735, 417, 743, 405, 749, 399, 756, 394, 769, 386, 779, 381, 788, 378 }),
+            (314295814, "trunk", new[] { 875, 376, 883, 381, 887, 384, 893, 393, 902, 407, 934, 465, 945, 482 }),
+            (124903468, "unclassified", new[] { 844, 879, 775, 761, 756, 728, 747, 708, 740, 690, 734, 669, 728, 639, 727, 630, 719, 530, 717, 513, 712, 503, 698, 492 }),   // Kongens gate
+        };
+
+        static LandmarkWall[] OpenRamparts(LandmarkSpec spec, out RoadGraph roads)
+        {
+            var d = new RoadGraphData();
+            RoadWay Way(long id, string kind) { var w = new RoadWay { Id = id }; w.Tags["highway"] = kind; d.Ways.Add(w); return w; }
+            foreach (var (id, kind, at) in FortressStreets) { var w = Way(id, kind); w.Tags["width"] = "7"; for (int i = 0; i < at.Length; i += 2) w.Nodes.Add(new Utm33(261000 + at[i], 6648000 + at[i + 1])); }
+            foreach (var row in FortressRoads)
+            {
+                int c = row.IndexOf(':'); var at = row.Substring(c + 2).Split(' '); var w = Way(long.Parse(row.Substring(0, c)), "service");
+                double N(int i) => double.Parse(at[i], System.Globalization.CultureInfo.InvariantCulture);
+                for (int i = 0; i < at.Length; i += 2) w.Nodes.Add(new Utm33(261000 + N(i), 6648000 + N(i + 1)));
+            }
+            roads = new RoadGraph(); roads.SetTile(TileKey.At(TileKind.Coarse, new Utm33(261700, 6648700)), d, _ => 5f);
+            return Buildings.OpenAtRoads(spec.Walls, spec.Anchor, _ => 5f, roads);
+        }
+
+        /// <summary>How far a point is outside the nearest carriageway drawn on the ground (m; below 0: on it).</summary>
+        static float ClearOfRoads(RoadGraph roads, double2 p) => roads.Nearest(new Utm33(p.x, p.y), 40, RoadLayer.Ground, out var h) && !h.Bridge ? (float)h.Distance - h.Half : 40f;
+
         /// <summary>
-        /// The drawn ramparts and the real streets round them (OSM, 0.4 m): no part of a wall, from the foot that leans out to the back of its crown, stands on or hangs over Akershusstranda or Kongens
-        /// gate; the gate road (59.90666, 10.73787) goes through with room on both sides.
+        /// The drawn ramparts and the real roads round and through them: no part of a wall, from the foot that leans out to the back of its crown, stands on a carriageway or hangs over Akershusstranda
+        /// or Kongens gate; the gates (the bridge road at 59.90666, 10.73787, and the one by Munks tårn) are open over the wall's whole thickness, and the rampart goes on beside them.
         /// </summary>
         [Test]
         public void TheRampartsStandClearOfAkershusstrandaAndTheGateIsOpen()
         {
-            var ways = new (long id, string kind, float half, int[] at)[]   // metres from E 261000, N 6648000
-            {
-                (4252516, "unclassified", 3.5f, new[] { 550, 1079, 555, 1031, 556, 1010, 549, 872, 550, 853, 547, 815, 553, 762, 562, 720, 583, 627, 586, 619, 593, 600, 604, 582, 618, 565, 635, 550, 652, 538, 676, 517, 698, 492 }),
-                (437868327, "unclassified", 3.5f, new[] { 698, 492, 702, 486, 713, 469, 719, 454, 735, 417, 743, 405, 749, 399, 756, 394, 769, 386, 779, 381, 788, 378 }),
-                (314295814, "trunk", 3.5f, new[] { 875, 376, 883, 381, 887, 384, 893, 393, 902, 407, 934, 465, 945, 482 }),
-                (124903468, "unclassified", 3.5f, new[] { 844, 879, 775, 761, 756, 728, 747, 708, 740, 690, 734, 669, 728, 639, 727, 630, 719, 530, 717, 513, 712, 503, 698, 492 }),   // Kongens gate
-                (131444632, "service", 2.5f, new[] { 711, 689, 706, 691, 700, 694, 683, 647, 677, 632, 667, 625, 636, 621 }),   // the gate road
-            };
-            var d = new RoadGraphData();
-            foreach (var (id, kind, half, at) in ways)
-            {
-                var w = new RoadWay { Id = id }; w.Tags["highway"] = kind; w.Tags["width"] = (2 * half).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                for (int i = 0; i < at.Length; i += 2) w.Nodes.Add(new Utm33(261000 + at[i], 6648000 + at[i + 1]));
-                d.Ways.Add(w);
-            }
-            var roads = new RoadGraph(); roads.SetTile(TileKey.At(TileKind.Coarse, new Utm33(261700, 6648700)), d, _ => 5f);
-            var spec = Get("akershus-festning"); var walls = Buildings.OpenAtRoads(spec.Walls, spec.Anchor, _ => 5f, roads);
-            float Clear(float2 q, int way)
-            {
-                float best = float.MaxValue; var at = ways[way].at; var p = (float2)(spec.Anchor - new double2(261000, 6648000)) + q;
-                for (int i = 0; i + 3 < at.Length; i += 2) { float2 a = new float2(at[i], at[i + 1]), b = new float2(at[i + 2], at[i + 3]) - a; best = math.min(best, math.distance(p, a + b * math.saturate(math.dot(p - a, b) / math.lengthsq(b)))); }
-                return best - ways[way].half;
-            }
-            float street = float.MaxValue, gate = float.MaxValue; int near = 0;
+            var spec = Get("akershus-festning"); var walls = OpenRamparts(spec, out var roads);
+            float street = float.MaxValue, road = float.MaxValue; string where = "", wayside = ""; var gates = new[] { new double2(261706.5, 6648691), new double2(261635.5, 6648621) }; var beside = new int[2]; var inGate = new float[] { 99, 99 };
             foreach (var w in walls)
                 for (int i = 0; i + 1 < w.Line.Length; i++)
                 {
                     float2 a = w.Line[i], b = w.Line[i + 1], u = math.normalizesafe(b - a), right = new float2(u.y, -u.x);
-                    for (float t = 0; t <= 1; t += 0.5f / math.max(math.distance(a, b), 0.5f))
+                    for (float t = 0; t <= 1; t += 0.4f / math.max(math.distance(a, b), 0.4f))
                     {
-                        float lean = 0.1f * math.lerp(w.Crown[i] - w.Foot[i], w.Crown[i + 1] - w.Foot[i + 1], t); var c = math.lerp(a, b, t);
-                        foreach (var q in new[] { c + right * lean, c, c - right * w.Top })
+                        float lean = 0.1f * math.lerp(w.Crown[i] - w.Foot[i], w.Crown[i + 1] - w.Foot[i + 1], t);
+                        for (int q = 0; q <= 8; q++)
                         {
-                            for (int k = 0; k < 4; k++) street = math.min(street, Clear(q, k));
-                            float g = Clear(q, 4); gate = math.min(gate, g); if (g < 12) near++;
+                            var p = spec.Anchor + (double2)(math.lerp(a, b, t) + right * math.lerp(lean, -w.Top, q / 8f));
+                            foreach (var (id, _, at) in FortressStreets)
+                                for (int k = 0; k + 3 < at.Length; k += 2)
+                                {
+                                    var s0 = new double2(261000 + at[k], 6648000 + at[k + 1]); var s1 = new double2(261000 + at[k + 2], 6648000 + at[k + 3]) - s0;
+                                    float d = (float)math.distance(p, s0 + s1 * math.saturate(math.dot(p - s0, s1) / math.lengthsq(s1))) - 3.5f; if (d < street) { street = d; wayside = $"way {id}, E {p.x:0.0} N {p.y:0.0}"; }
+                                }
+                            float c = ClearOfRoads(roads, p); if (c < road) { road = c; where = $"E {p.x:0.0} N {p.y:0.0}"; }
+                            for (int g = 0; g < 2; g++) { float gd = (float)math.distance(p, gates[g]); inGate[g] = math.min(inGate[g], gd); if (gd < 14) beside[g]++; }
                         }
                     }
                 }
-            Assert.Greater(street, 2.5f, "Akershusstranda and Kongens gate, with their kerbs");
-            Assert.Greater(gate, 0f, "the gate road");
-            Assert.Greater(near, 20, "the rampart goes on beside the gate");
+            float Metres(LandmarkWall[] ws) { float m = 0; foreach (var w in ws) for (int i = 0; i + 1 < w.Line.Length; i++) m += math.distance(w.Line[i], w.Line[i + 1]); return m; }
+            Assert.Greater(Metres(walls) / Metres(spec.Walls), 0.93f, "only the gates are open");
+            Assert.Greater(street, 2.5f, "Akershusstranda and Kongens gate, with their kerbs: " + wayside);
+            Assert.Greater(road, 0.2f, "a wall on a carriageway: " + where);
+            for (int g = 0; g < 2; g++) { Assert.Greater(inGate[g], 1.5f, "gate " + g); Assert.Greater(beside[g], 20, "the rampart goes on beside gate " + g); }
+        }
+
+        /// <summary>What stops the car is open there too: the solid of the ramparts, every point of its faces.</summary>
+        [Test]
+        public void TheRampartsColliderIsOpenAtTheGates()
+        {
+            var spec = Get("akershus-festning"); var walls = OpenRamparts(spec, out var roads); float road = float.MaxValue; string where = "";
+            Assert.IsTrue(Buildings.LandmarkWallFaces(spec.With(walls), 0, _ => 0f, out var v, out var t));   // what LandmarkWallCollider makes its mesh of
+            for (int k = 0; k < t.Length; k += 3)
+                for (int i = 0; i < 3; i++)
+                {
+                    float3 a = v[t[k + i]], b = v[t[k + (i + 1) % 3]]; int n = math.max(1, (int)math.ceil(math.distance(a, b) / 0.4f));
+                    for (int j = 0; j <= n; j++) { var q = math.lerp(a, b, j / (float)n); var p = spec.Anchor + new double2(q.x, q.z); float c = ClearOfRoads(roads, p); if (c < road) { road = c; where = $"E {p.x:0.0} N {p.y:0.0}"; } }
+                }
+            Assert.Greater(road, 0f, "solid on a carriageway: " + where);
         }
 
         /// <summary>A long landmark's pad follows its footprint (2026-12-27): it does not level the ground a building's length out beside it.</summary>

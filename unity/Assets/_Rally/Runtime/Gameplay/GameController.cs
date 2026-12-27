@@ -863,6 +863,10 @@ namespace Rally.Gameplay
             var steps = SignPlacement.PlaceSteps(plates, roads, p => SignCatalog.For(p, SignPlacement.IsZonePlate(p) ? SignPlacement.ZoneKmhAt(set.SpeedLimits, p.Position) : 0), key.Bounds, result);
             while (steps.MoveNext()) yield return null;
             var posts = result.Posts;
+            // A tunnel's speed plates name the limit the game holds there (TubeSpeedPlates).
+            var disagree = new List<string>();
+            TubeSpeedPlates.Agree(posts, set.SpeedLimits, post => roads.Nearest(post.Position, SignPlacement.SearchRadius, RoadLayer.Tunnel, out var tube) ? tube.Distance : 0, disagree);
+            if (disagree.Count > 0) RallyLog.Info($"signs: {key} {disagree.Count} speed plates in tunnels name another limit than the road has: {string.Join("; ", disagree.GetRange(0, Math.Min(3, disagree.Count)))}");
             // A barrier across each street end closed to cars (the street goes on past it for walkers): not a cut into the verge.
             int barriers = 0;
             if (overlays.TryGetValue(key, out var rd) && rd.Roads != null)
@@ -1929,7 +1933,8 @@ namespace Rally.Gameplay
             if (audio != null) audio.InTunnel = world != null && world.CameraInTube;   // CarAudio: deeper and louder in tunnels (owner 2026-12-19)
             UpdateFireworks();       // GameController.Fireworks.cs: houses, device budget and rumble for the New Year fireworks
             UpdateMiniMap();
-            UpdateSightStamps();     // GameController.SightStamps.cs: 50 SIGHTS, a stamp for one within sight
+            UpdateSightStamps();     // GameController.SightStamps.cs: SIGHTS, a stamp for one within sight
+            UpdateEspa();            // GameController.Espa.cs: a bun at Espa Bolleland
             UpdateMapCars();         // GameController.MapCars.cs: the car icons on CHOOSE ROUTE while it is open
             if (flow.Phase == Phase.Intro || flow.Phase == Phase.Loading) { UpdateTimeMenu(); UpdateStartTitle(); }
             UpdateRoomSky();         // GameController.RoomSky.cs: one time and weather for everyone in a room
@@ -2991,7 +2996,7 @@ namespace Rally.Gameplay
                         break;
                     }
                     case "tourist": CloseMap(); DriveTouristRoute(e.Str("id"), e.Get("reverse") is true); break;
-                    case "sight":   // DRIVE THERE on one of the 50 sights: a spot (drive= and at=) on the road to it
+                    case "sight":   // DRIVE THERE on one of the sights: a spot (drive= and at=) on the road to it
                     {
                         string query = e.Str("query");
                         if (ShareLinks.ParseState(query).At is not ShareLinks.Spot at) break;

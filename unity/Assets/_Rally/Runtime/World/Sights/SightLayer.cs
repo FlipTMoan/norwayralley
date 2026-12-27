@@ -127,6 +127,11 @@ namespace Rally.World
 
         public int TileCount => tiles.Count;
 
+        /// <summary>The tall sights at <paramref name="p"/> are drawn here, on their tile (<see cref="WindParks"/> leaves them out).</summary>
+        public bool Has(Utm33 p) => tiles.ContainsKey(TileKey.At(TileKind.Coarse, p));
+        internal Material Solid => solid;
+        internal Material Glow => glow;
+
         /// <summary>The sums over the tiles drawn now.</summary>
         public SightStats Totals()
         {
@@ -234,7 +239,7 @@ namespace Rally.World
             return true;
         }
 
-        static void Part(Transform parent, string name, Mesh mesh, Material mat, bool shadows)
+        internal static void Part(Transform parent, string name, Mesh mesh, Material mat, bool shadows)
         {
             if (mesh == null || mat == null) return;
             var go = new GameObject(name);
