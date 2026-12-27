@@ -66,7 +66,7 @@ namespace Rally.Roads
                 {
                     wSeg = after ? 0 : st.P.Length - 2; wNear = 0;
                     while (wNear < st.Near.Count && st.Near[wNear].seg < wSeg - 1) wNear++;
-                    blind = CoverDepth(st, stations[i].P, stations[i].Y) <= 0f;   // it ends on another road's carriageway: nothing past it
+                    blind = CoverDepth(st, stations[i].P, stations[i].Y, true) <= 0f;   // it ends on another road's carriageway: nothing past it
                 }
                 if (EndsRecord != null && (blind || !JunctionEnd(st, stations[i].S)))
                     EndsRecord.Add((st.Line.Id, stations[i].P, new double2(stations[i].N.y, -stations[i].N.x) * (after ? -1 : 1), st.Line.Lanes.Half, blind));
@@ -159,7 +159,7 @@ namespace Rally.Roads
                 if (st.Near != null && k > 0 && k < EndArc)
                 {
                     // Another road's carriageway beside the end: the gravel stops at its edge.
-                    float On(float t) { var p = math.lerp(centre, sh, t); return CoverDepth(st, new double2(origin.E + p.x, origin.N + p.z), q.Y); }
+                    float On(float t) { var p = math.lerp(centre, sh, t); return CoverDepth(st, new double2(origin.E + p.x, origin.N + p.z), q.Y, true); }
                     if (On(1f) > 0f)
                     {
                         shut = true; float free = 0f, on = 1f;

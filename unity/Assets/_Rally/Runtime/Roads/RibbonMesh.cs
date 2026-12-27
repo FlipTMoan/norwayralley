@@ -865,7 +865,8 @@ namespace Rally.Roads
         /// <summary>How far the point lies inside the drawn carriageway of another run near the segment being written (<see cref="Strip.Near"/>;
         /// within 0.6 m of <paramref name="y"/>): its half width minus the distance from its centre line, the deepest of them, clamped to
         /// ±<see cref="CoverClamp"/> (−CoverClamp: none near).</summary>
-        static float CoverDepth(Strip st, double2 p, float y)
+        /// <remarks>With <paramref name="cut"/> where the other run is left out too: a junction polygon is its surface there.</remarks>
+        static float CoverDepth(Strip st, double2 p, float y, bool cut = false)
         {
             float best = -CoverClamp;
             for (int k = wNear; k < st.Near.Count && st.Near[k].seg <= wSeg + 1; k++)
@@ -878,7 +879,7 @@ namespace Rally.Roads
                 float inside = o.Line.Lanes.Half - (float)math.distance(p, ap + ab * t);
                 if (inside <= best) continue;
                 if (math.abs(math.lerp(o.Y[oseg], o.Y[oseg + 1], (float)t) - y) > 0.6f) continue;
-                if (!IsDrawn(o.Drawn, math.lerp(o.Smp[oseg].S, o.Smp[oseg + 1].S, (float)t))) continue;
+                if (!cut && !IsDrawn(o.Drawn, math.lerp(o.Smp[oseg].S, o.Smp[oseg + 1].S, (float)t))) continue;
                 best = inside;
             }
             return math.clamp(best, -CoverClamp, CoverClamp);
