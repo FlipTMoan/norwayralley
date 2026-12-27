@@ -113,6 +113,8 @@ namespace Rally.Roads
             /// <summary>Its kerb lines, one after the other, are its whole outline (mouths and crossings; not merged pieces and areas).</summary>
             public bool Outline;
             /// <summary>The ground under a shaped junction: lines along its roads, and the most the ground may reach there and at the kerbs.</summary>
+            /// <summary>A crossing's shape, for the markings laid over it.</summary>
+            public JunctionShape Shape;
             public double2[][] LineP; public float[][] LineY, LowY;
             /// <summary>Closed to cars (learner mode: <see cref="JunctionPatch.NoCars"/>): a path, a railway bed or a pedestrian square.</summary>
             public bool NoCars;
@@ -659,7 +661,7 @@ namespace Rally.Roads
             for (int i = 1; i < wb.N; i++) { float d = math.abs(wb.S[i] - wb.S[0]); if (d < dB - 0.05f) Station(wb, 1, wb.S[i], d, codeB, halfB); }
             Station(wb, 1, sCutB, dB, codeB, halfB);
             poly.VN = jvN - poly.V0; poly.TN = jtN - poly.T0;
-            if (poly.TN > 0) plan.Decals.Add(poly);
+            DrapeDecal(poly, piece); if (poly.TN > 0) plan.Decals.Add(poly);
             // Give-way quads on the side arms.
             double2 tdir = math.normalizesafe(j.Arms[order[kB]].Dir - j.Arms[order[kA]].Dir);
             float halfM = math.max(halfA, halfB);
@@ -691,7 +693,7 @@ namespace Rally.Roads
                     foreach (var x in new[] { -xw, 0f, xw })
                         DecalVertex(piece, xe + o * ((g - RoadConstants.EdgeInset(halfM)) / sinT) + tx * x, new float2(halfS, 0), uv1, new float2(g, x));
                 QuadGrid(q.V0, (tx.x * o.y - tx.y * o.x) > 0);
-                q.VN = 6; q.TN = 12;
+                q.VN = 6; q.TN = 12; DrapeDecal(q, piece);
                 plan.Decals.Add(q);
             }
         }
