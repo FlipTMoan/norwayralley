@@ -1875,7 +1875,7 @@ namespace Rally.Roads
         }
 
         /// <summary>Append a node's junction polygons when the tile owns the node.</summary>
-        static void EmitJunction(NodePlan node, List<Strip> strips, Bounds25833? own, Utm33 origin, ref Vertex[] verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
+        static void EmitJunction(NodePlan node, List<Strip> strips, Bounds25833? own, Utm33 origin, ref VertexBuffer verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
         {
             if (node.InUnion) return;   // a merged cluster's surface is written instead (EmitUnion)
             {
@@ -1891,10 +1891,10 @@ namespace Rally.Roads
             }
         }
 
-        static void Emit(JPoly p, float layer, Bounds25833? own, Utm33 origin, ref Vertex[] verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel, float tag = 0)
+        static void Emit(JPoly p, float layer, Bounds25833? own, Utm33 origin, ref VertexBuffer verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel, float tag = 0)
         {
             if (!Owns(own, p.At)) return;
-            if (nv + p.VN > verts.Length) { System.Array.Resize(ref verts, More(verts.Length, nv + p.VN)); scratchVerts = verts; }
+            verts.Room(nv + p.VN);
             int b = nv;
             for (int i = 0; i < p.VN; i++)
             {
@@ -1902,6 +1902,14 @@ namespace Rally.Roads
                 ref var vx = ref verts[nv++];
                 vx.Pos = new float3((float)(q.P.x - origin.E), q.Y, (float)(q.P.y - origin.N));
                 vx.Normal = new float3(0, 1, 0); vx.UV = q.Uv; vx.UV1 = q.Uv1; vx.UV2 = q.Uv2; vx.UV3 = new float2(layer, tag);
+                // A skirt's foot (written after its shoulder's edge) follows falling ground down.
+                if (wGround == null || i == 0 || q.Uv1.y >= 0f || q.Uv.x > jv[p.V0 + i - 1].Uv.x - SkirtOut * 0.9f || jv[p.V0 + i - 1].Uv.x > -0.05f) continue;
+                if (((int)(q.Uv1.x / 16) & RoadMarkings.DeckBit) != 0) continue;   // on a bridge the skirt ends at the slab
+                ref var sh = ref verts[nv - 2];
+                wKerbed = ((int)(q.Uv1.x / 16) & RoadMarkings.KerbBit) != 0;
+                float under = wGround(new Utm33(q.P.x, q.P.y));
+                if (float.IsNaN(under) || sh.Pos.y - under > PolySkirtMost) continue;
+                sh.Normal.y = vx.Normal.y = 1 + WholeEdge(sh.Pos, ref vx.Pos, true, origin);
             }
             var idx = p.Paved ? tarmac : gravel;
             for (int t = 0; t < p.TN; t++) idx.Add((uint)(b + jt[p.T0 + t] - p.V0));

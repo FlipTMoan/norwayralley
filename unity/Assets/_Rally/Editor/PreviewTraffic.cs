@@ -119,7 +119,7 @@ namespace Rally.Editor
             var mat = new Material(Resources.Load<Material>(TrafficView.MaterialPath));
             mat.SetFloat("_Plain", phone ? 1f : 0f); mat.SetVector("_Dirt", TrafficView.Dirt(Vector4.zero, 0f));
             var c = VehicleSheet.Colours[(i + 1) % VehicleSheet.Colours.Length];
-            if (t.WhiteShare > 0) c = VehicleSheet.Colours[0];
+            if (t.WhiteShare > 0) c = VehicleSheet.Colours[1];   // white
             if (level < 0) level = TrafficView.Level(d, phone ? 30f : 60f, 300f, !phone);
             var body = level == 0 ? VehicleMesh.Near(t) : level == 1 ? VehicleMesh.Body(t) : level == 2 ? VehicleMesh.Mid(t) : VehicleMesh.Far(t);
             Part(root, body, mat, Skin(t), new Vector4(c.r, c.g, c.b, 0.65f), lamps);

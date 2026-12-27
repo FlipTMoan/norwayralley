@@ -16,14 +16,15 @@ namespace Rally.World
     /// </summary>
     public sealed class SignAtlas : IDisposable
     {
-        public const int PageSize = 2048, Gutter = 6, MaxPages = 12;   // 12 (owner 2026-12-10: towns filled 6): ~22 MB GPU + ~22 MB CPU copy per page, made only when needed
+        public const int PageSize = 2048, Gutter = 6, MaxPages = 12;   // 12 (owner 2026-12-10: towns filled 6): ~22 MB GPU per page (the editor: + ~22 MB CPU copy), made only when needed
         /// <summary>Face resolution: 0.32 px per mm (a 900 mm warning triangle is 288 px wide).</summary>
         public const float PxPerMm = 0.32f;
         /// <summary>Share of <see cref="PxPerMm"/> the next atlas paints with: 1, or <see cref="PhoneDensity"/> under the phone memory budget
         /// (GameController.PhoneBudget.cs). Set before the world is made.</summary>
         public static float Density = 1f;
-        /// <summary>0.22 px per mm: a 900 mm warning triangle is 200 px, more than a phone shows of it from the car; half the pages (21 MB each, twice).</summary>
-        public const float PhoneDensity = 0.7f;
+        /// <summary>0.16 px per mm: a 900 mm warning triangle is 144 px. A phone's picture is 590 px across its short side (1.5 x), where that sign is 46 px
+        /// at 10 m and 115 at 4 m. A quarter of the area of a desktop's faces: central Oslo in one page (22 MB) instead of two at 0.7 (2026-12-27).</summary>
+        public const float PhoneDensity = 0.5f;
         readonly float px = PxPerMm * Density;
 
         public sealed class Face
@@ -40,7 +41,8 @@ namespace Rally.World
 
         sealed class Page
         {
-            public Texture2D Texture;
+            /// <summary>In the player a render texture (<see cref="cellCopy"/>), else a readable Texture2D.</summary>
+            public Texture Texture;
             public Material Material;
             public readonly List<(int y, int h, int x)> Shelves = new List<(int, int, int)>();
             public int Top;
@@ -58,6 +60,11 @@ namespace Rally.World
         SignCanvas canvas;
         int paintRow;
         readonly Shader shader;
+        /// <summary>In the player: draws a painted face into its cell of a page that lives on the graphics side only (2026-12-27: the readable pages
+        /// kept 21 MB each in the web heap beside the 21 MB of the texture, and every new face sent its whole page up again). Null in the editor,
+        /// where the tests and the sheets read the pages.</summary>
+        readonly Material cellCopy;
+        static readonly int CellId = Shader.PropertyToID("_Cell");
         public int Painted { get; private set; }
         public double PaintMs { get; private set; }
         public int PageCount { get { int n = 0; foreach (var p in pages) if (p != null) n++; return n; } }
@@ -66,7 +73,12 @@ namespace Rally.World
         /// <summary>Every face painted and every page uploaded: the faces show right on a mesh built now.</summary>
         public bool Settled { get { if (Pending > 0) return false; foreach (var p in pages) if (p != null && p.Dirty) return false; return true; } }
 
-        public SignAtlas(Shader shader) { this.shader = shader; }
+        public SignAtlas(Shader shader)
+        {
+            this.shader = shader;
+            var copy = Application.isEditor ? null : Resources.Load<Shader>("Signs/SignCell");
+            if (copy != null && copy.isSupported) cellCopy = new Material(copy) { name = "SignCell" };
+        }
 
         /// <summary>
         /// The cell key of a design: its key and its size. The plate maps its millimetres onto the cell at
@@ -114,6 +126,17 @@ namespace Rally.World
 
         Page NewPage()
         {
+            if (cellCopy != null)
+            {
+                var rt = new RenderTexture(new RenderTextureDescriptor(PageSize, PageSize, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB, 0) { useMipMap = true, autoGenerateMips = false })
+                {
+                    name = "SignAtlas", anisoLevel = 8, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp,
+                };
+                rt.Create();
+                var was = RenderTexture.active;
+                RenderTexture.active = rt; GL.Clear(false, true, ((Color)new Color32(200, 200, 200, 255)).linear); RenderTexture.active = was;
+                return new Page { Texture = rt, Material = PageMaterial(rt), Dirty = true };
+            }
             var tex = new Texture2D(PageSize, PageSize, TextureFormat.RGBA32, true, false)
             {
                 name = "SignAtlas", anisoLevel = 8, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp,
@@ -123,9 +146,15 @@ namespace Rally.World
             var texels = tex.GetPixelData<Color32>(0);
             for (int i = 0; i < PageSize; i++) texels[i] = new Color32(200, 200, 200, 255);
             for (int done = PageSize; done < texels.Length; done *= 2) Unity.Collections.NativeArray<Color32>.Copy(texels, 0, texels, done, System.Math.Min(done, texels.Length - done));
-            var mat = shader != null ? new Material(shader) { name = "SignPlates" } : null;
-            if (mat != null) mat.SetTexture("_BaseMap", tex);
-            return new Page { Texture = tex, Material = mat, Dirty = true };
+            return new Page { Texture = tex, Material = PageMaterial(tex), Dirty = true };
+        }
+
+        Material PageMaterial(Texture tex)
+        {
+            if (shader == null) return null;
+            var mat = new Material(shader) { name = "SignPlates" };
+            mat.SetTexture("_BaseMap", tex);
+            return mat;
         }
 
         void FreePage(int i)
@@ -221,7 +250,16 @@ namespace Rally.World
                     pixels[dst + col] = new Color32((byte)(Mathf.Clamp01(v.r) * 255f + 0.5f), (byte)(Mathf.Clamp01(v.g) * 255f + 0.5f), (byte)(Mathf.Clamp01(v.b) * 255f + 0.5f), 255);
                 }
             }
-            page.Texture.SetPixels32(f.Cell.x, f.Cell.y, f.Cell.width, f.Cell.height, pixels);
+            if (page.Texture is Texture2D tex) tex.SetPixels32(f.Cell.x, f.Cell.y, f.Cell.width, f.Cell.height, pixels);
+            else
+            {
+                var face = new Texture2D(f.Cell.width, f.Cell.height, TextureFormat.RGBA32, false, false) { filterMode = FilterMode.Point };
+                face.SetPixels32(pixels);
+                face.Apply(false, true);
+                cellCopy.SetVector(CellId, new Vector4(f.Cell.x, f.Cell.y, f.Cell.width, f.Cell.height));
+                Graphics.Blit(face, (RenderTexture)page.Texture, cellCopy);
+                RallyObjects.Destroy(face);
+            }
             page.Dirty = true;
             f.Painted = true;
             Painted++;
@@ -231,16 +269,17 @@ namespace Rally.World
         void UploadOne()
         {
             foreach (var p in pages)
-                if (p != null && p.Dirty) { long t0 = FrameProbe.Start(); p.Texture.Apply(true, false); p.Dirty = false; FrameProbe.Stop(".signs.upload", t0); return; }
+                if (p != null && p.Dirty) { long t0 = FrameProbe.Start(); if (p.Texture is Texture2D t) t.Apply(true, false); else ((RenderTexture)p.Texture).GenerateMips(); p.Dirty = false; FrameProbe.Stop(".signs.upload", t0); return; }
         }
 
         /// <summary>The page texture (tests, the preview tool).</summary>
-        public Texture2D TextureOf(int page) => page >= 0 && page < pages.Count ? pages[page]?.Texture : null;
+        public Texture2D TextureOf(int page) => page >= 0 && page < pages.Count ? pages[page]?.Texture as Texture2D : null;
 
         public void Dispose()
         {
             for (int i = 0; i < pages.Count; i++) if (pages[i] != null) FreePage(i);
             pages.Clear(); faces.Clear(); toPaint.Clear();
+            if (cellCopy != null) RallyObjects.Destroy(cellCopy);
             painting = null; canvas = null;
         }
     }

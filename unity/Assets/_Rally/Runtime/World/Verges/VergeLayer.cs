@@ -298,6 +298,7 @@ namespace Rally.World
             signs?.PostsIn(b, posts);
             lights?.PostsIn(b, posts);
             foreach (var p in posts) output.Add(new double3(p.x, p.y, 0.1));
+            world.ParkedIn?.Invoke(b, output);
         }
 
         public void Houses(Bounds25833 b, List<FootprintBox> output)

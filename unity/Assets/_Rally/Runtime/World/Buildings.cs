@@ -163,8 +163,8 @@ namespace Rally.World
 
         sealed class Builder
         {
-            public readonly List<Vertex> Verts = new List<Vertex>(4096);
-            public readonly List<int> Idx = new List<int>(8192);
+            public readonly ChunkList<Vertex> Verts = new ChunkList<Vertex>();
+            public readonly ChunkList<int> Idx = new ChunkList<int>();
             /// <summary>Rally/House's per-face parameters (UV1, UV2; see House.shader) for the next faces.</summary>
             public float4 P1; public half4 P2;
             /// <summary>
@@ -344,7 +344,7 @@ namespace Rally.World
                 // the natural ground round the ring and a road's cut or ditch beside it, not one slope read at the centre (that was the
                 // carved grid's, flat on a road's band).
                 // No house on a road (owner 2026-12-16): a wall on a drivable road's carriageway or shoulder, at grade, drops the house.
-                if (OnRoadBand(ring, origin, roads)) { set.OnRoadDropped++; continue; }
+                if (OnRoadBand(ring, origin, roads) || RailLines.HousesInTheWay.Contains(poly.Id)) { set.OnRoadDropped++; continue; }
                 float low = GroundUnderRing(ring, origin, ground, roads);
                 float sink = math.max(0.4f + s * math.max(length, width) * 0.5f, h - low + 0.4f);   // foundations reach the downhill ground
                 var wall = Hex(HouseStyles.WallRgb(style));
@@ -540,6 +540,7 @@ namespace Rally.World
                     set.ColliderMeshes.Add(ColliderOf(b, houses));
                 }
             }
+            b.Verts.Free(); b.Idx.Free();
             done(set);
         }
 
@@ -811,7 +812,7 @@ namespace Rally.World
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4));
             var vb = md.GetVertexData<Vertex>();
-            for (int i = 0; i < b.Verts.Count; i++) vb[i] = b.Verts[i];
+            b.Verts.CopyTo(vb);
             md.SetIndexBufferParams(b.Idx.Count, IndexFormat.UInt32);
             var ib = md.GetIndexData<uint>();
             for (int i = 0; i < b.Idx.Count; i++) ib[i] = (uint)b.Idx[i];
@@ -822,6 +823,8 @@ namespace Rally.World
             mesh.RecalculateBounds();
             return mesh;
         }
+
+        static float3[] colliderAt = new float3[256]; static int[] colliderOf = new int[256];   // ColliderOf: one house's corners, and where each went
 
         /// <summary>
         /// The houses' body ranges of <paramref name="b"/> as a positions-only mesh (the MeshCollider's): the walls and the roof with its
@@ -835,13 +838,24 @@ namespace Rally.World
             int pv = 0, pi = 0;
             foreach (var (h, o) in houses)
             {
-                for (int i = h.z; i < h.w; i++) idx[pi++] = b.Idx[i] - h.x + pv;
-                for (int v = h.x; v < h.y; v++) pos[pv + v - h.x] = b.Verts[v].Pos;
-                for (int k = o.x; k < o.y; k++) pos[pv + b.SolidPos[k].v - h.x] = b.SolidPos[k].p;
-                pv += h.y - h.x;
+                int n = h.y - h.x;
+                if (colliderAt.Length < n) { colliderAt = new float3[n * 2]; colliderOf = new int[n * 2]; }
+                for (int v = 0; v < n; v++) colliderAt[v] = b.Verts[h.x + v].Pos;
+                for (int k = o.x; k < o.y; k++) colliderAt[b.SolidPos[k].v - h.x] = b.SolidPos[k].p;
+                // A corner once: the drawn faces each have their own vertices there (normals, window rows), the collider needs only the place
+                // (1.2 M vertices, twice 16 MB, on seven Oslo tiles, 2026-12-27).
+                int first = pv;
+                for (int v = 0; v < n; v++)
+                {
+                    int at = -1; var p = colliderAt[v];
+                    for (int k = first; k < pv && at < 0; k++) if (math.all(math.abs((float3)pos[k] - p) < 1e-3f)) at = k;
+                    if (at < 0) { at = pv; pos[pv++] = p; }
+                    colliderOf[v] = at;
+                }
+                for (int i = h.z; i < h.w; i++) idx[pi++] = colliderOf[b.Idx[i] - h.x];
             }
-            var mesh = new Mesh { name = "BuildingsCollider", indexFormat = nv > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            mesh.SetVertices(pos);
+            var mesh = new Mesh { name = "BuildingsCollider", indexFormat = pv > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertices(pos, 0, pv);
             mesh.SetTriangles(idx, 0);
             return mesh;
         }

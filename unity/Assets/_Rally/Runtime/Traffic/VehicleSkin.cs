@@ -306,7 +306,7 @@ namespace Rally.Traffic
                 }
                 c.Line(new Ink(0, 0.95f, 1, 0.8f), 0.016f, 0, false, V(in0 + 0.02f, y1 - 0.016f), V(ix, y1 - 0.014f + rise * 0.8f));
                 c.Poly(Turn, 1, V(ix + 0.012f, y0 + 0.02f + rise), V(out0 - 0.03f, y0 + 0.03f + rise * 1.4f), V(out0 - 0.03f, y1 - 0.02f + rise * 0.9f), V(ix + 0.012f, y1 - 0.02f + rise * 0.7f));
-                if (t.LightBar) c.Line(new Ink(0, 0.8f, 1, 0.55f), 0.018f, 0, false, V(-0.05f, y1 - 0.02f), V(in0, y1 - 0.018f));
+                if (t.LightBar) c.Line(new Ink(0, 0.8f, 1, 0.35f), 0.018f, 0, false, V(-0.05f, y1 - 0.02f), V(in0, y1 - 0.018f));
                 // The air curtain slot (a fog lamp's place) low at the corner.
                 float fx = s.Arc(0.80f, true);
                 if (!s.Box) c.Poly(Hole, 1, V(fx, sill + 0.14f), V(fx + 0.12f, sill + 0.15f), V(fx + 0.10f, sill + 0.30f), V(fx + 0.03f, sill + 0.28f));

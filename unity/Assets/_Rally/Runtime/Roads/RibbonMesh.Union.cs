@@ -2108,7 +2108,7 @@ namespace Rally.Roads
         // ---- Writing --------------------------------------------------------------------------------------------------------------------
 
         /// <summary>A merged cluster's surface (the car's ground, <see cref="Emit"/>) and its overlays one layer up, by the anchor's tile.</summary>
-        static void EmitUnion(UCluster c, Bounds25833? own, Utm33 origin, ref Vertex[] verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
+        static void EmitUnion(UCluster c, Bounds25833? own, Utm33 origin, ref VertexBuffer verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
         {
             if (c.Base == null) return;
             Emit(c.Base, c.Layer, own, origin, ref verts, ref nv, tarmac, gravel, UnionTag);

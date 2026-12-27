@@ -64,7 +64,7 @@ if __name__ == "__main__":
     W = tunnels() if TUBES else [w for w in json.load(open(os.path.join(sys.argv[1], "osm/bridges.json"))) if w["hw"] in DRIVE and w["bridge"] not in ("no", "culvert")]
     if TUBES: OUT = OUT.replace("Heights", "Tubes"); TOL = 0.2; COVER = 0.6
     with mp.Pool(2) as p: R = np.concatenate(list(p.imap_unordered(lines, sorted(glob.glob(RAW + "/67/*.gz") if TUBES else glob.glob(RAW + "/825/*.gz") + glob.glob(RAW + "/640/*.gz")), 8)))
-    T = cKDTree(R[:, :2]); print("ways", len(W), "points of road lines", len(R)); why = collections.Counter(); km = collections.Counter(); rec = {}; bad = []
+    T = cKDTree(R[:, :2]); print("ways", len(W), "points of road lines", len(R)); why = collections.Counter(); km = collections.Counter(); rec = {}; bad = []; off = {}
     for w in W:
         P = np.array([utm33(*q)[:2] for q in w["ll"]]); st = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))]); L = st[-1]
         if L < 4: why["under 4 m"] += 1; continue
@@ -83,6 +83,7 @@ if __name__ == "__main__":
                 new = [i for i in m if np.isnan(z[i])]; had = np.flatnonzero(~np.isnan(z))
                 if had.size and any(abs(m[i][1] - z[(k := had[np.argmin(np.abs(had - i))])]) > 1 + 0.12 * abs(s[i] - s[k]) for i in new): continue
                 for i in new: z[i] = m[i][1]
+                off[w["id"]] = max(off.get(w["id"], 0), sum(v[0] for v in m.values()) / len(m))
         for i, near in enumerate([] if TUBES else T.query_ball_point(q, REACH)):
             if not near: continue
             c = R[near]; c = c[np.abs(c[:, 3:5] @ u[i]) > COS]
@@ -95,6 +96,25 @@ if __name__ == "__main__":
         if ok != "taken": bad.append((ok, w["id"], w["hw"], L, q[len(q) // 2])); continue
         z = np.interp(s, s[have], z[have]); k = simplify(s, z, TOL); rec[w["id"]] = [(round(s[i] * 2), round(z[i] * 10)) for i in k]
     print(dict(why), {k: round(v, 1) for k, v in km.items()}, "km")
+    # Two tunnel ways that meet more than 1 m apart took different tubes' lines: the one farther from its line goes, until all agree.
+    if TUBES:
+        at = collections.defaultdict(list); byid = {w["id"]: w for w in W}
+        for i in rec: at[byid[i]["ll"][0]].append((i, 0)); at[byid[i]["ll"][-1]].append((i, -1))
+        clash = True; gone = 0
+        while clash:
+            clash = collections.Counter()
+            for l in at.values():
+                l = [v for v in l if v[0] in rec]
+                for a in range(len(l)):
+                    for c in range(a):
+                        if l[a][0] != l[c][0] and abs(rec[l[a][0]][l[a][1]][1] - rec[l[c][0]][l[c][1]][1]) > 10: clash[l[a][0]] += 1; clash[l[c][0]] += 1
+            if clash: del rec[max(clash, key=lambda i: (clash[i], off[i]))]; gone += 1
+        print("tunnel ways dropped where two met at different heights:", gone)
+    # Bridges the national scan (unity/Tools/roadscan) found too low over a road with their line: the line is an older road's or the one below's.
+    skip = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bridge_heights_skip.txt")
+    if not TUBES and os.path.exists(skip):
+        for l in open(skip):
+            if l.strip() and l[0] != "#": rec.pop(int(l.split()[0]), None)
     b = bytearray(b"BHI1" + struct.pack("<I", len(rec))); last = 0
     for i in sorted(rec):
         b += varint(i - last) + varint(len(rec[i])); last = i; ps = pz = 0

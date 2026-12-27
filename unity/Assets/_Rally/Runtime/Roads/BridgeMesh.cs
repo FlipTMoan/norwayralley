@@ -28,8 +28,8 @@ namespace Rally.Roads
 
         internal sealed class Buf
         {
-            public readonly List<Vertex> V = new List<Vertex>(4096);
-            public readonly List<int> I = new List<int>(8192);
+            public readonly ChunkList<Vertex> V = new ChunkList<Vertex>();
+            public readonly ChunkList<int> I = new ChunkList<int>();
 
             /// <summary>One flat quad; the winding is chosen so its face looks along <paramref name="outward"/> (Unity: clockwise is front).</summary>
             public void Quad(float3 a, float3 b, float3 c, float3 d, float3 outward, Color32 col)
@@ -240,14 +240,15 @@ namespace Rally.Roads
 
         internal static Mesh ToMesh(Buf b, string name) => ToMesh(b, null, name);
 
-        /// <summary>One mesh, <paramref name="b"/> as submesh 0 and <paramref name="second"/> (when given) as submesh 1 (TunnelMesh: tubes, then galleries).</summary>
+        /// <summary>One mesh (and both lists empty again), <paramref name="b"/> as submesh 0 and <paramref name="second"/> (when given) as submesh 1 (TunnelMesh: tubes, then galleries).</summary>
         internal static Mesh ToMesh(Buf b, Buf second, string name)
         {
             if (second != null)
             {
                 int baseV = b.V.Count, baseI = b.I.Count;
                 b.V.AddRange(second.V);
-                foreach (var k in second.I) b.I.Add(k + baseV);
+                for (int k = 0; k < second.I.Count; k++) b.I.Add(second.I[k] + baseV);
+                second.V.Free(); second.I.Free();
                 return ToMeshSplit(b, baseI, name);
             }
             return ToMeshSplit(b, b.I.Count, name);
@@ -262,7 +263,7 @@ namespace Rally.Roads
                 new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
                 new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4));
             var vb = md.GetVertexData<Vertex>();
-            for (int i = 0; i < b.V.Count; i++) vb[i] = b.V[i];
+            b.V.CopyTo(vb);
             md.SetIndexBufferParams(b.I.Count, IndexFormat.UInt32);
             var ib = md.GetIndexData<uint>();
             for (int i = 0; i < b.I.Count; i++) ib[i] = (uint)b.I[i];
@@ -272,6 +273,7 @@ namespace Rally.Roads
             var mesh = new Mesh { name = name };
             Mesh.ApplyAndDisposeWritableMeshData(data, mesh);
             mesh.RecalculateBounds();
+            b.V.Free(); b.I.Free();
             return mesh;
         }
     }

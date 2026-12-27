@@ -98,6 +98,7 @@ namespace Rally.Gameplay
                 sb.Append(FireworksDebug());   // GameController.Fireworks.cs
                 sb.Append(FerriesDebug());     // GameController.Weather.cs
                 sb.Append(ShipsDebug());       // GameController.Ships.cs
+                sb.Append(TrainsDebug());      // GameController.Trains.cs
                 sb.Append(PrecipDebug()).Append('\n');   // GameController.Weather.cs
             }
             sb.Append("[view and machine]\n");

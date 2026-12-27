@@ -89,7 +89,7 @@ namespace Rally.Opponents
 
             // The nearest car in the way ahead (overlapping sideways with where this car is, or where it aims).
             // Seen as far as this car needs to stop, so a car standing after a bend or a sudden stop ahead is braked for in time.
-            float decel = StopShare * SpeedProfile.Grip(me.Spec, here.Surface, me.Path.Winter, me.Path.Tyres).mu * CarSim.Gravity;
+            float decel = StopShare * SpeedProfile.Grip(me.Spec, here.Surface, me.Path.Winter, me.Path.Tyres, me.Path.Grit).mu * CarSim.Gravity;
             int j = -1; float best = math.clamp(a.Speed * a.Speed / (2f * decel) + 20f, Ahead, MaxAhead);
             float aimLat = float.IsNaN(d.LatTarget) ? here.Offset : d.LatTarget;
             for (int k = 0; k < cars.Length; k++)
@@ -133,6 +133,18 @@ namespace Rally.Opponents
                 float can = math.max(0f, ahead.Speed);   // never faster than it can brake down to the car ahead's speed within the gap
                 d.SpeedCap = math.min(d.SpeedCap, math.sqrt(can * can + 2f * decel * math.max(0f, gap - MinGap)));
             }
+        }
+
+        /// <summary>
+        /// Before a closed level crossing (<paramref name="at"/>: the stage's metre of its stop line): stands <see cref="MinGap"/> before it, as the player must. While its lamps have only begun to
+        /// flash (not <paramref name="down"/>) a car too near to stop drives on, as LEARNER does.
+        /// </summary>
+        public static void StopAt(OpponentCar me, float at, bool down)
+        {
+            float gap = at - me.S - 0.5f * me.Spec.BodySize.z, v = me.Speed; if (gap < 0f || gap > MaxAhead * 2f) return;
+            float decel = StopShare * SpeedProfile.Grip(me.Spec, me.Path.At(me.S).Surface, me.Path.Winter, me.Path.Tyres).mu * CarSim.Gravity;
+            if (!down && v * v > 2f * decel * gap + 1f) return;
+            float free = gap - MinGap; me.Driver.SpeedCap = math.min(me.Driver.SpeedCap, free < 0.4f ? 0f : math.sqrt(2f * decel * free));
         }
 
         /// <summary>

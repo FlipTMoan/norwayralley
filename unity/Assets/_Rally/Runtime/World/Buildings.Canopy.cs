@@ -87,7 +87,7 @@ namespace Rally.World
                 var pos = new Vector3[solid.Verts.Count];
                 for (int i = 0; i < pos.Length; i++) pos[i] = solid.Verts[i].Pos;
                 var m = new Mesh { name = "CanopyPosts" };
-                m.SetVertices(pos); m.SetTriangles(solid.Idx, 0);
+                m.SetVertices(pos); m.SetTriangles(solid.Idx.ToArray(), 0);
                 set.ColliderMeshes.Add(m);
             }
             // The box, ring and style every house gets (their indices follow set.Count: Flagpoles, ChristmasDecor); no pad (the forecourt

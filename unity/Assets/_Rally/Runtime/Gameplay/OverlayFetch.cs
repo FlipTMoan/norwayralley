@@ -25,6 +25,10 @@ namespace Rally.Gameplay
         public SignalSet Signals;
         /// <summary>Landed since the overlay last applied it.</summary>
         public OverlayData Pending;
+        /// <summary>When its data was asked for (Time.realtimeSinceStartup).</summary>
+        public float AskedAt;
+        /// <summary>Its map data is in memory and not all built yet.</summary>
+        public bool Open => !RoadsIn || Pending != OverlayData.None;
         /// <summary>The first NVDB surface answer (or its failure) is in: the roads wait for that once, never for a retry.</summary>
         public bool SurfacesTried;
         /// <summary>The roads are graded and drawn: signs, lights and traffic signals can be placed against them.</summary>

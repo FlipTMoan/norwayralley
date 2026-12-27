@@ -64,6 +64,16 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void AHeavyTownHoldsLessOfTheRouteAhead()
+        {
+            Assert.Greater(GameController.NearAhead(150L << 20), 5000f, "a country road: the whole buffer");
+            Assert.AreEqual(1500f, GameController.NearAhead(240L << 20), 1f);
+            Assert.AreEqual(1500f, GameController.NearAhead(500L << 20), 1f, "never less");
+            float last = float.MaxValue;
+            for (int mb = 100; mb < 300; mb += 10) { float a = GameController.NearAhead((long)mb << 20); Assert.LessOrEqual(a, last); last = a; }
+        }
+
+        [Test]
         public void TheFirstHiddenPicturesHoldLittleAndTheLaterOnesAll()
         {
             const int world = ~0;

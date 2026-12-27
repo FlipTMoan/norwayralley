@@ -555,7 +555,7 @@ namespace Rally.Roads
         /// Register a tile's roads: its runs inside the padded tile (for the ribbon mesh) cut from the networks of the regions the
         /// padded tile touches (<see cref="RegionsFor"/>), so overlapping copies agree exactly whatever the load order.
         /// <paramref name="surfaces"/> (NVDB Vegdekke and Vegbredde, optional) sets the material and the width per 5 m sample: the
-        /// nearest polyline within <see cref="SurfaceMaxDist"/> wins, else the OSM tag / road class (<see cref="ProfileGrader.IsPaved"/>).
+        /// nearest polyline within <see cref="SurfaceMaxDist"/> wins, else the OSM tag / road class (<see cref="ProfileGrader.IsPaved"/>); a small road without a tag may be marked as gravel (<see cref="DeadEnds"/>).
         /// A run is cut where the material or the width changes (the pieces share the boundary sample), so each RoadPolyline, its
         /// segments and its links have one material. A region without a network yet gets one built from <paramref name="data"/>,
         /// <paramref name="ground"/> and <paramref name="wet"/> (tests, and the game when a region's answer is missing): the data must
@@ -671,6 +671,7 @@ namespace Rally.Roads
                     int n = pc.Points.Count;
                     bool closed = NodeKey(way.Nodes[0]) == NodeKey(way.Nodes[way.Nodes.Count - 1]);
                     bool osmPaved = ProfileGrader.IsPaved(way.Tags);
+                    var gravelMark = osmPaved ? DeadEnds.Of(way) : null;   // baked: a small road without a surface tag that is gravel
                     var fallback = way.Tags != null && way.Tags.TryGetValue("surface", out var st) && !string.IsNullOrEmpty(st) ? SurfaceSource.OsmTag : SurfaceSource.Default;
                     var paved = new bool[n];
                     var source = new SurfaceSource[n];
@@ -678,10 +679,13 @@ namespace Rally.Roads
                     {
                         var tangent = math.normalizesafe(pc.Points[math.min(i + 1, n - 1)] - pc.Points[math.max(i - 1, 0)]);
                         var measured = surfaceIndex?.Nearest(pc.Points[i], tangent, SurfaceMaxDist);
-                        paved[i] = measured.HasValue ? measured.Value == Surface.Asphalt : osmPaved;
+                        paved[i] = measured.HasValue ? measured.Value == Surface.Asphalt : osmPaved && !DeadEnds.At(gravelMark, pc.S[i]);
                         source[i] = measured.HasValue ? SurfaceSource.Nvdb : fallback;
                     }
                     AbsorbShortRuns(paved, MinSurfaceRun);
+                    // The asphalt of the road it leaves runs on a little into a gravel road's mouth (drawn without kerb and lines of its own).
+                    bool[] apron = null;
+                    if (gravelMark != null) for (int i = 0; i < n; i++) if (!paved[i] && DeadEnds.InApron(gravelMark, pc.S[i])) { (apron ??= new bool[n])[i] = true; paved[i] = true; }
                     // The drawn width per sample (RoadWidths): NVDB where it registers one, else the way's OSM tag or norm width.
                     float ownWidth = RoadWidths.Quantize(RoadWidths.OfTags(way.Tags, out var ownWidthSource));
                     var widthSource = new WidthSource[n];
@@ -730,7 +734,7 @@ namespace Rally.Roads
                     var run = new List<RoadSample>();
                     var runSource = new List<SurfaceSource>();
                     var runWidthSource = new List<WidthSource>();
-                    bool runPaved = false;
+                    bool runPaved = false, runApron = false;
                     LaneSpec runLanes = spec;
                     void Flush()
                     {
@@ -740,7 +744,7 @@ namespace Rally.Roads
                             if (shared != null)
                                 foreach (var (nk, ns) in shared)
                                     if (ns >= run[0].S - 0.01f && ns <= run[run.Count - 1].S + 0.01f) (runNodes ??= new List<(long, float)>(2)).Add((nk, ns));
-                            var line = new RoadPolyline { Id = way.Id, Name = name, Kind = kind, Lanes = runLanes, Paved = runPaved, Samples = run, Length = run[run.Count - 1].S - run[0].S, WayLength = wayLength, Nodes = runNodes, Kmh = kmh, Oneway = oneway, Roundabout = ring, Style = RoadMarkings.StyleOf(way.Tags, runPaved), Tags = way.Tags };
+                            var line = new RoadPolyline { Id = way.Id, Name = name, Kind = kind, Lanes = runLanes, Paved = runPaved, Samples = run, Length = run[run.Count - 1].S - run[0].S, WayLength = wayLength, Nodes = runNodes, Kmh = kmh, Oneway = oneway, Roundabout = ring, Style = runApron ? RoadMarkings.StyleOf(way.Tags, true) & ~RoadMarkings.KerbBit | RoadMarkings.UnmarkedBit : RoadMarkings.StyleOf(way.Tags, runPaved), Tags = way.Tags };
                             lines.Add(line);
                             for (int k = 0; k + 1 < run.Count; k++)
                             {
@@ -782,7 +786,7 @@ namespace Rally.Roads
                         var p = pc.Points[i];
                         if (!Inside(p)) { Flush(); continue; }
                         var lanesHere = LaneSpec.OfWidth(width[i], tubeAt[i]);
-                        if (run.Count == 0) { runPaved = paved[i]; runLanes = lanesHere; }
+                        if (run.Count == 0) { runPaved = paved[i]; runLanes = lanesHere; runApron = apron != null; }
                         else if (paved[i] != runPaved || lanesHere.Half != runLanes.Half || lanesHere.Tube != runLanes.Tube)
                         {
                             // Material or width change: close the run and start the next one at its last sample (S keeps counting, so the UVs
@@ -790,8 +794,9 @@ namespace Rally.Roads
                             var last = run[run.Count - 1]; var lastSource = runSource[runSource.Count - 1]; var lastWidthSource = runWidthSource[runWidthSource.Count - 1];
                             Flush();
                             run.Add(last); runSource.Add(lastSource); runWidthSource.Add(lastWidthSource);
-                            runPaved = paved[i]; runLanes = lanesHere;
+                            runPaved = paved[i]; runLanes = lanesHere; runApron = apron != null;
                         }
+                        runApron &= apron != null && apron[i];
                         run.Add(new RoadSample
                         {
                             // S is the station along the whole way (raw OSM arc length), so the runs two tiles cut from it carry the same V (RibbonMesh).
@@ -1969,7 +1974,7 @@ namespace Rally.Roads
             var pt = new PatchTile { Key = key, Patches = list.ToArray(), Lo = new double2(double.MaxValue), Hi = new double2(double.MinValue) };
             // Entries in the order they used to be added to the per-cell lists (patch, then triangle / chain and point): a cell's
             // entries keep it, so ties go as before.
-            var cells = new List<long>(); var ep = new List<int>(); var et = new List<int>();
+            List<long> cells = csrCells; List<int> ep = csrPatch, et = csrT, ek = csrK; cells.Clear(); ep.Clear(); et.Clear(); ek.Clear();
             for (int pi = 0; pi < pt.Patches.Length; pi++)
             {
                 var jp = pt.Patches[pi];
@@ -1987,7 +1992,7 @@ namespace Rally.Roads
             var order = Csr(cells, out pt.TriCells, out pt.TriStart);
             pt.TriPatch = new int[order.Length]; pt.TriT = new int[order.Length];
             for (int e = 0; e < order.Length; e++) { pt.TriPatch[e] = ep[order[e]]; pt.TriT[e] = et[order[e]]; }
-            cells.Clear(); ep.Clear(); et.Clear(); var ek = new List<int>();
+            cells.Clear(); ep.Clear(); et.Clear();
             for (int pi = 0; pi < pt.Patches.Length; pi++)
             {
                 var jp = pt.Patches[pi];
@@ -2008,6 +2013,10 @@ namespace Rally.Roads
             patchTiles.Add(pt);
         }
 
+        /// <summary>Work lists of <see cref="SetJunctionSurfaces"/> and <see cref="Csr"/>, kept: a dense town tile's were 12 MB of doubling lists in one frame (2026-12-27).</summary>
+        static readonly List<long> csrCells = new List<long>(); static readonly List<int> csrPatch = new List<int>(), csrT = new List<int>(), csrK = new List<int>(), csrCounts = new List<int>();
+        static readonly Dictionary<long, int> csrSlot = new Dictionary<long, int>(LongKeys.Comparer); static int[] csrKOf = new int[1024];
+
         /// <summary>
         /// Compressed rows: the distinct cells of <paramref name="cellOf"/> sorted, each one's first entry in <paramref name="start"/>
         /// (one more at the end), and the entries' indexes into <paramref name="cellOf"/> grouped by cell, in their order within each.
@@ -2016,8 +2025,9 @@ namespace Rally.Roads
         {
             // Counting sort: the distinct cells (sorted), the count of each, then every entry into its cell's next place in its order.
             int n = cellOf.Count;
-            var slot = new Dictionary<long, int>(LongKeys.Comparer);
-            var counts = new List<int>(); var kOf = new int[n];
+            var slot = csrSlot; slot.Clear(); var counts = csrCounts; counts.Clear();
+            if (csrKOf.Length < n) csrKOf = new int[n + n / 4];
+            var kOf = csrKOf;
             for (int e = 0; e < n; e++)
             {
                 if (!slot.TryGetValue(cellOf[e], out int k)) { slot[cellOf[e]] = k = counts.Count; counts.Add(0); }

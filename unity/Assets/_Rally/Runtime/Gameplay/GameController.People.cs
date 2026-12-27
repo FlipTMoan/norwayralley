@@ -39,7 +39,6 @@ namespace Rally.Gameplay
         bool peopleTestDone;
         string peopleLink;
         bool peopleLinkRead;
-        Func<float2, bool> peopleAvoid;
         static readonly Func<double2, float2> PersonToWorld = p => FloatingOrigin.ToWorldXZ(new Utm33(p.x, p.y));
 
         /// <summary>The people about now (surveys, tests).</summary>
@@ -126,7 +125,6 @@ namespace Rally.Gameplay
                 trafficSim.People.Clear();
                 foreach (var p in people) if (p.Person.OnFeet) trafficSim.People.Add(new TrafficPerson { Position = p.Person.Pos, Velocity = p.Person.Velocity, HalfLength = p.Person.HalfLength });
             }
-            car.Guide.Avoid = people.Count > 0 ? peopleAvoid ??= AvoidPeople : null;
             FrameProbe.Stop(".people", t0);
         }
 
@@ -259,7 +257,7 @@ namespace Rally.Gameplay
             return z > 0 ? z : RoadMarkings.DefaultKmh(roads.KindOf(l.Id));
         }
 
-        /// <summary>No house within half a metre and no water. The houses about are kept while the questions stay in one place: a way is asked at every 5 m.</summary>
+        /// <summary>No house or parked car within half a metre and no water. The houses about are kept while the questions stay in one place: a way is asked at every 5 m.</summary>
         bool PersonFree(double2 p)
         {
             var u = new Utm33(p.x, p.y);
@@ -275,7 +273,7 @@ namespace Rally.Gameplay
                 float2 along = CarSim.Forward(b.Yaw);
                 if (math.abs(math.dot(d, along)) < b.HalfLength + 0.5f && math.abs(d.x * along.y - d.y * along.x) < b.HalfWidth + 0.5f) return false;
             }
-            return world.WaterAt(PersonToWorld(p)).Depth <= 0.05f;
+            return world.WaterAt(PersonToWorld(p)).Depth <= 0.05f && (parked == null || !parked.StandsAt(p, 0.5f, 0.4f));
         }
 
         /// <summary>What he stands or lies on: the road as the car has it; past the road's shoulder the terrain as it is drawn, which lies up to 0.3 m under the car's ground there.</summary>

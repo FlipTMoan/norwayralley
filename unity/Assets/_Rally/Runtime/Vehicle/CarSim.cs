@@ -477,7 +477,7 @@ namespace Rally.Vehicle
             }
             int steps = math.clamp((int)math.ceil(dt / SubstepDt), 1, MaxSubsteps);
             float h = dt / steps;
-            var surface = TyreGrip.Apply(SurfaceModel.For(s.SurfaceKind), s.SurfaceKind, input.Winter, input.Tyres);   // winter road and tyres
+            var surface = TyreGrip.Apply(SurfaceModel.For(s.SurfaceKind), s.SurfaceKind, input.Winter, input.Tyres, s.OnRoad ? input.Grit : 0f);   // winter road, tyres, sand
             var drivetrain = UpdateDrivetrain(ref s, spec, input, dt);
             s.Throttle = drivetrain.Throttle;
             bool jumpRequested = false;
@@ -624,7 +624,7 @@ namespace Rally.Vehicle
                 {
                     // Over the stream governor's cap: eased down at GovernorDecel in all (drag and rolling count towards it; no braking jolt).
                     float over = math.abs(vF) - s.Governor;
-                    float topUp = math.max(0f, GovernorDecel * h - (math.abs(vGov) - math.abs(vF)));
+                    float topUp = math.max(0f, math.max(GovernorDecel, s.GovernorPull) * h - (math.abs(vGov) - math.abs(vF)));
                     if (over > 0f) vF -= Sign(vF) * math.min(over, topUp);
                 }
                 if (s.WaterDepth > 0f)

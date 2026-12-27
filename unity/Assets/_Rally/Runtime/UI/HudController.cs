@@ -573,6 +573,9 @@ namespace Rally.UI
         public BirdListView Birds { get; private set; }
         /// <summary>A clicked bird's name label was itself clicked or tapped.</summary>
         public event System.Action BirdNameClicked;
+        /// <summary>The red cross beside a train's name.</summary>
+        public event System.Action NameClosed;
+        Button tagCross;
         VisualElement birdOverlay;
 
         void WireBirds()
@@ -1281,26 +1284,30 @@ namespace Rally.UI
             tag.style.left = x; tag.style.top = y;
         }
 
-        Label animalTag;
+        VisualElement animalTag; Label animalText;
 
         /// <summary>The name of a clicked animal just over it (viewport point 0..1, y up), kept inside the screen; null hides it. <paramref name="opens"/>: a click on it
         /// opens MY BIRDS (a bird); else it takes none.</summary>
-        public void ShowAnimal(string text, Vector2 at, float alpha, bool opens = false)
+        public void ShowAnimal(string text, Vector2 at, float alpha, bool opens = false, bool cross = false)
         {
             if (hud == null) return;
             if (animalTag == null)
             {
                 if (text == null) return;
-                animalTag = new Label { pickingMode = PickingMode.Ignore };
+                animalTag = new VisualElement { pickingMode = PickingMode.Ignore };
+                animalTag.Add(animalText = new Label { pickingMode = PickingMode.Ignore });   // of its own: a label with the cross in it is not measured by its text
                 animalTag.AddToClassList("animalTag");
-                animalTag.RegisterCallback<PointerDownEvent>(_ => BirdNameClicked?.Invoke());   // the press: the label follows a flying bird
+                animalTag.RegisterCallback<PointerDownEvent>(_ => { if (animalTag.pickingMode == PickingMode.Position) BirdNameClicked?.Invoke(); });   // the press: the label follows a flying bird
+                tagCross = new Button(() => NameClosed?.Invoke()) { text = "X", tooltip = "Close" }; tagCross.AddToClassList("closeX"); tagCross.AddToClassList("tagCross");
+                animalTag.Add(tagCross);
                 hud.Insert(0, animalTag);   // under the buttons and the instruments
             }
             float w = hud.layout.width, h = hud.layout.height;
             bool on = text != null && !menu && !float.IsNaN(w) && at.x > 0f && at.x < 1f && at.y > 0f && at.y < 1f;
             animalTag.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             if (!on) return;
-            animalTag.text = text;
+            animalText.text = text;
+            animalTag.EnableInClassList("crossed", cross); tagCross.style.display = cross ? DisplayStyle.Flex : DisplayStyle.None;   // a name that stays longer (a train's) has its red cross
             animalTag.pickingMode = opens ? PickingMode.Position : PickingMode.Ignore;
             float half = float.IsNaN(animalTag.layout.width) ? 90f : animalTag.layout.width * 0.5f + 4f;
             animalTag.style.left = Mathf.Clamp(at.x * w, half, Mathf.Max(half, w - half));

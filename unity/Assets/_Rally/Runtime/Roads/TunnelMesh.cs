@@ -922,7 +922,7 @@ namespace Rally.Roads
             // tube: a shallow tunnel or an underpass stays under the surface). Galleries stand on the ground: never hidden.
             int tubeVerts = draw.V.Count;
             var groundY = new List<Vector2>(tubeVerts + open.V.Count);
-            foreach (var v in draw.V) groundY.Add(new Vector2(ground(new Utm33(origin.E + v.Pos.x, origin.N + v.Pos.z)), 0));
+            for (int k = 0; k < draw.V.Count; k++) { var v = draw.V[k]; groundY.Add(new Vector2(ground(new Utm33(origin.E + v.Pos.x, origin.N + v.Pos.z)), 0)); }
             foreach (var (from, to) in mouth) for (int i = from; i < to; i++) groundY[i] = new Vector2(NeverHidden, 0);
             for (int i = 0; i < open.V.Count; i++) groundY.Add(new Vector2(NeverHidden, 0));
             var mesh = BridgeMesh.ToMesh(draw, open, "Tunnels");

@@ -1,0 +1,58 @@
+using System;
+using System.Collections.Generic;
+using Unity.Collections;
+
+namespace Rally.Core
+{
+    /// <summary>
+    /// A growing list in blocks of <see cref="Size"/> values that are handed back and used again (<see cref="Free"/>). For the mesh builders: a
+    /// List doubles into ever larger arrays, and each one left behind is a hole the web player's managed heap (which never shrinks) fills with
+    /// something small, so the next tile's arrays make it grow again: 300 MB in use lay in a heap of 563 MB in Oslo (2026-12-27,
+    /// tasks/plan_20261227_phone_memory.md). Main thread only.
+    /// </summary>
+    public sealed class ChunkList<T> where T : struct
+    {
+        const int Bits = 12;
+        public const int Size = 1 << Bits;
+        /// <summary>Blocks kept for the next list, at most this many of each type.</summary>
+        const int MaxKept = 64;
+        static readonly Stack<T[]> kept = new Stack<T[]>();
+        readonly List<T[]> blocks = new List<T[]>();
+
+        public int Count { get; private set; }
+
+        public T this[int i]
+        {
+            get => blocks[i >> Bits][i & (Size - 1)];
+            set => blocks[i >> Bits][i & (Size - 1)] = value;
+        }
+
+        public void Add(T v)
+        {
+            if (Count >> Bits == blocks.Count) blocks.Add(kept.Count > 0 ? kept.Pop() : new T[Size]);
+            blocks[Count >> Bits][Count & (Size - 1)] = v;
+            Count++;
+        }
+
+        public void AddRange(ChunkList<T> other) { for (int i = 0; i < other.Count; i++) Add(other[i]); }
+
+        public void CopyTo(NativeArray<T> to)
+        {
+            for (int b = 0, at = 0; at < Count; b++, at += Size) NativeArray<T>.Copy(blocks[b], 0, to, at, Math.Min(Size, Count - at));
+        }
+
+        public T[] ToArray()
+        {
+            var a = new T[Count];
+            for (int b = 0, at = 0; at < Count; b++, at += Size) Array.Copy(blocks[b], 0, a, at, Math.Min(Size, Count - at));
+            return a;
+        }
+
+        /// <summary>Empty, its blocks ready for the next list.</summary>
+        public void Free()
+        {
+            foreach (var b in blocks) if (kept.Count < MaxKept) kept.Push(b);
+            blocks.Clear(); Count = 0;
+        }
+    }
+}

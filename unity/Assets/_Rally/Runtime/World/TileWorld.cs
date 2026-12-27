@@ -1165,6 +1165,9 @@ namespace Rally.World
             return null;
         }
 
+        /// <summary>How much of the ground drawn at a point is the fine (1 m) terrain, 0..1.</summary>
+        public float FineCover(Utm33 p) => TileFor(TileKind.Fine, p) is { } f ? FineWeight(f, p) : 0f;
+
         /// <summary>
         /// The fine tile's value blended into the coarse one by <see cref="FineWeight"/> (TerrainGround.hlsl does the same), the
         /// coarse value alone outside fine tiles, the fine value alone where the coarse tile is not in, else 0 (the sea).
