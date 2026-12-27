@@ -92,6 +92,8 @@ namespace Rally.Roads
             l = lo; h = hi;
         }
         public double2[][] KerbP; public float[][] KerbY;
+        /// <summary>The kerb lines, one after the other, are its whole outline (a mouth, a crossing).</summary>
+        public bool Outline;
     }
 
     /// <summary>Points round one place kept as floats from it, half the bytes of <c>double2[]</c> (2026-12-27: a town's paved triangles were some 25 MB of a phone's heap). On a

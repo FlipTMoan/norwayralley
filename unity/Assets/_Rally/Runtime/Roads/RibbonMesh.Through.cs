@@ -118,7 +118,7 @@ namespace Rally.Roads
             // Inner edges whose middle lies beside the surface; the rim stays as it is (the roads' last rows meet it there). The polygon's triangles are long and thin: turned to well-shaped ones first and after
             // every new point, or the same thin triangle is split without end. Not in the strip along the kerbs, which carries the edge line.
             var edges = shapeEdges; var look = shapeLook; var turn = shapeTurn; edges.Clear(); look.Clear(); turn.Clear(); int added = 0, rim = 0, first = jvN; foreach (var c in poly.KerbP) rim += 4 * c.Length;
-            var strip = shapeStrip; strip.Clear(); bool Strip(int v) => v >= first ? strip[v - first] : v - poly.V0 < rim && (v - poly.V0) % 4 != 1;
+            var strip = shapeStrip; strip.Clear(); bool Kerb(int v) => v - poly.V0 < rim && (v - poly.V0) % 4 == 0; bool Strip(int v) => v >= first ? strip[v - first] : v - poly.V0 < rim && (v - poly.V0) % 4 != 1;
             void Put(int t) { for (int e = 0; e < 3; e++) { long key = Key(jt[t + e], jt[t + (e + 1) % 3]); if (edges.TryGetValue(key, out var x)) edges[key] = (x.a, t); else { edges[key] = (t, -1); look.Enqueue(key); } } }
             void Drop(int t)
             {
@@ -143,7 +143,7 @@ namespace Rally.Roads
             while (added < ThroughMost && look.Count > 0)
             {
                 long key = look.Dequeue(); if (!edges.TryGetValue(key, out var two) || two.b < 0) continue; int i = (int)(key >> 32), j = (int)key; var A = jv[i]; var B = jv[j]; var at0 = (A.P + B.P) / 2;
-                if (A.Uv.x < -1e-3f || B.Uv.x < -1e-3f || math.distancesq(A.P, B.P) < ThroughEdge * ThroughEdge) continue;   // the shoulders keep theirs
+                if (A.Uv.x < -1e-3f || B.Uv.x < -1e-3f || math.distancesq(A.P, B.P) < ThroughEdge * ThroughEdge || Kerb(i) && Kerb(j)) continue;   // the shoulders keep theirs, and the kerb stays the line the carve and a car park take
                 bool Thin(int t) { var C = jv[Third(t, i, j)].P; return math.abs(Cross2(B.P - A.P, C - A.P)) < ThroughThin * math.distance(A.P, B.P) || math.distance(at0, C) < ThroughEdge / 2; }   // beside the rim, which is not split: without end
                 float mid = (A.Y + B.Y) / 2, want = shape.Height(at0, mid); if (math.abs(want - mid) <= ThroughOff || Thin(two.a) || Thin(two.b)) continue;
                 jv.Room(jvN + 1); int v = jvN++; jv[v] = new JVert { P = at0, Y = want, Uv = (A.Uv + B.Uv) / 2, Uv1 = A.Uv1, Uv2 = (A.Uv2 + B.Uv2) / 2 }; added++; strip.Add(Strip(i) || Strip(j));

@@ -109,6 +109,8 @@ namespace Rally.Roads
             /// <summary>Only its surface inside the kerb is the car's ground (a paved area: its shoulder ring is left to the carve, which is
             /// flattened there by the kerb line; registering it cost a town tile tens of MB).</summary>
             public bool SurfaceOnly;
+            /// <summary>Its kerb lines, one after the other, are its whole outline (mouths and crossings; not merged pieces and areas).</summary>
+            public bool Outline;
             /// <summary>Closed to cars (learner mode: <see cref="JunctionPatch.NoCars"/>): a path, a railway bed or a pedestrian square.</summary>
             public bool NoCars;
             /// <summary>A path's or railway bed's outline: its kerb lines are carved flat this far (its own half width + apron), not
@@ -1681,6 +1683,7 @@ namespace Rally.Roads
                 ringMap[i] = jvN; V(ring[i], ringY[i], ringD[i], ringV[i]);
             }
             if (!EarClip()) { fail = "polygon not triangulated"; jvN = poly.V0; jtN = poly.T0; return null; }
+            poly.Outline = true;
             // The kerb lines (fillets and straight pieces), for the carve under the fillets.
             poly.KerbP = new double2[chains.Count][]; poly.KerbY = new float[chains.Count][];
             for (int c = 0; c < chains.Count; c++)
@@ -1921,7 +1924,7 @@ namespace Rally.Roads
             // Markings over a piece or a cluster (decals, DecalLift over it) are the ground too: they are drawn opaque over the whole
             // carriageway of a through run, and with the piece under them as the ground the tyres stood 3 cm inside them (owner 2026-12-12).
             // The car's ground: the drawn triangles but the skirts (UV0.x = metres inside the kerb, the skirt ring at −2), each corner once.
-            var patch = new JunctionPatch { At = p.At, Paved = p.Paved, KerbP = p.KerbP, KerbY = p.KerbY, Area = tag == AreaTag, NoCars = p.NoCars, KerbFlat = p.KerbFlat };
+            var patch = new JunctionPatch { Outline = p.Outline, At = p.At, Paved = p.Paved, KerbP = p.KerbP, KerbY = p.KerbY, Area = tag == AreaTag, NoCars = p.NoCars, KerbFlat = p.KerbFlat };
             if (patchCorner.Length < p.VN) patchCorner = new int[math.max(p.VN, patchCorner.Length * 2)];
             for (int i = 0; i < p.VN; i++) patchCorner[i] = -1;
             int kept = 0, corners = 0;

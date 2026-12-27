@@ -162,7 +162,8 @@ namespace Rally.Roads
             if (holes.Count > 0) shape = Clipper.Difference(shape, holes, FillRule.NonZero);
             int code = RoadMarkings.PlainBit | (RoadMarkings.StyleOf(a.Tags, true) & RoadMarkings.SettsBit);
             // A pedestrian square is no more over a junction piece or car park than a path is (LinePolys).
-            var under = RoadWinsOverBeds && a.Kind != "parking" ? DrivableUnder(lo, hi, P64) : null;
+            // A car park ends at a junction's kerb and meets it there: it lay over its asphalt at the height of its own roads (steps of 10 cm where the junction turns from one slope into the other, 2026-12-27).
+            var under = a.Kind == "parking" ? KeepThrough ? JunctionOutlines(lo, hi, P64) : null : RoadWinsOverBeds ? DrivableUnder(lo, hi, P64) : null;
             if (under != null && under.Count > 0) { shape = Clipper.Difference(shape, under, FillRule.NonZero); if (shape.Count == 0) { why = "all on the road"; return null; } }
             return WriteArea(strips, segs, shape, o, ground, AreaPaved(a), code, null, o, out why, grid: grid, under: under);
         }
@@ -256,8 +257,8 @@ namespace Rally.Roads
                 var d = math.normalizesafe(pb - pa); var p = P64((pa + pb) * 0.5 + new double2(d.y, -d.x) * 0.1 + o);
                 foreach (var t in under)
                 {
-                    long x0 = System.Math.Min(t[0].X, System.Math.Min(t[1].X, t[2].X)), x1 = System.Math.Max(t[0].X, System.Math.Max(t[1].X, t[2].X));
-                    if (p.X < x0 || p.X > x1 || p.Y < System.Math.Min(t[0].Y, System.Math.Min(t[1].Y, t[2].Y)) || p.Y > System.Math.Max(t[0].Y, System.Math.Max(t[1].Y, t[2].Y))) continue;
+                    long x0 = long.MaxValue, x1 = long.MinValue, y0 = long.MaxValue, y1 = long.MinValue; foreach (var c in t) { x0 = System.Math.Min(x0, c.X); x1 = System.Math.Max(x1, c.X); y0 = System.Math.Min(y0, c.Y); y1 = System.Math.Max(y1, c.Y); }
+                    if (p.X < x0 || p.X > x1 || p.Y < y0 || p.Y > y1) continue;
                     if (Clipper.PointInPolygon(p, t) != PointInPolygonResult.IsOutside) return true;
                 }
                 return false;
@@ -266,7 +267,9 @@ namespace Rally.Roads
             var near = grid ?? AreaSegGrid(strips, segs);
             int n = X.Count;
             var ys = new float[n];
-            for (int i = 0; i < n; i++) ys[i] = AreaSurfaceY(strips, near, new double2(X[i], Y[i]) + o, ground, strip, rail);
+            double2 alo = new double2(double.MaxValue), ahi = new double2(double.MinValue); for (int i = 0; i < n; i++) { var p = new double2(X[i], Y[i]) + o; alo = math.min(alo, p); ahi = math.max(ahi, p); }
+            var kerbs = JunctionKerbs(strips, near, alo, ahi, ground, strip, rail);
+            for (int i = 0; i < n; i++) { var p = new double2(X[i], Y[i]) + o; ys[i] = AreaSurfaceY(strips, near, p, ground, strip, rail) + KerbShift(kerbs, p); }
             var kerbEdges = new List<(double2 a, double2 b)>();
             var ringKerb = new List<bool[]>();
             foreach (var r in rings)
@@ -400,7 +403,7 @@ namespace Rally.Roads
                         for (int j = 0; j <= cnt; j++)
                         {
                             pts[j] = new double2(math.lerp(x0, x1, (double)j / cnt), yl) + o;
-                            hy[j] = AreaSurfaceY(strips, near, pts[j], ground);
+                            hy[j] = AreaSurfaceY(strips, near, pts[j], ground) + KerbShift(kerbs, pts[j]);
                         }
                         kerbP.Add(pts); kerbY.Add(hy);
                     }
@@ -742,6 +745,52 @@ namespace Rally.Roads
             double baseY = g + top;
             double rest = 1 - wmax;
             return (float)((sum + rest * baseY) / (wsum + rest));
+        }
+
+        /// <summary>The asphalt of the junctions written so far that reach into the box: their kerb lines, one after the other, closed by the cuts.</summary>
+        static Paths64 JunctionOutlines(double2 lo, double2 hi, System.Func<double2, Point64> p64)
+        {
+            var q = new Paths64();
+            foreach (var jp in LastJunctionSurfaces)
+            {
+                if (!jp.Outline) continue; jp.Box(out var jlo, out var jhi); if (jhi.x < lo.x || jlo.x > hi.x || jhi.y < lo.y || jlo.y > hi.y) continue;
+                var ring = new Path64(); foreach (var c in jp.KerbP) foreach (var p in c) ring.Add(p64(p)); q.Add(ring);
+            }
+            return q;
+        }
+
+        /// <summary>How far from a junction's kerb an area bends to meet it (m).</summary>
+        const double KerbReach = 5;
+        /// <summary>
+        /// The kerbs of the junctions written so far that reach into an area's box, and how much they lie over or under the height the area has there by the roads alone (<see cref="AreaSurfaceY"/>): a junction's surface turns from
+        /// the one road's slope into the other's (<see cref="JunctionShape"/>), so along a side road's mouth it is not the side road's own (a step of 4.5 cm between a car park and its aisle, 2026-12-27).
+        /// </summary>
+        static List<(double2 a, double2 b, float da, float db)> JunctionKerbs(List<Strip> strips, Dictionary<long, List<(int s, int i)>> grid, double2 lo, double2 hi, System.Func<Utm33, float> ground, bool strip, RailTracks.Bed rail)
+        {
+            List<(double2 a, double2 b, float da, float db)> list = null; if (!KeepThrough || rail != null) return null; lo -= KerbReach; hi += KerbReach;
+            foreach (var jp in LastJunctionSurfaces)
+            {
+                if (jp.Area || jp.Road || jp.KerbP == null) continue; jp.Box(out var jlo, out var jhi); if (jhi.x < lo.x || jlo.x > hi.x || jhi.y < lo.y || jlo.y > hi.y) continue;
+                for (int c = 0; c < jp.KerbP.Length; c++)
+                {
+                    float was = 0; bool had = false;
+                    for (int k = 0; k < jp.KerbP[c].Length; k++)
+                    {
+                        var p = jp.KerbP[c][k]; if (math.any(p < lo) || math.any(p > hi)) { had = false; continue; }
+                        float d = jp.KerbY[c][k] - AreaSurfaceY(strips, grid, p, ground, strip); if (had && (math.abs(d) > 0.005f || math.abs(was) > 0.005f)) (list ??= new List<(double2, double2, float, float)>()).Add((jp.KerbP[c][k - 1], p, was, d));
+                        was = d; had = true;
+                    }
+                }
+            }
+            return list;
+        }
+
+        /// <summary>What the nearest of those kerbs adds at <paramref name="p"/>: all of it on the kerb, nothing <see cref="KerbReach"/> m away. A path more than half a metre off is on another level.</summary>
+        static float KerbShift(List<(double2 a, double2 b, float da, float db)> kerbs, double2 p)
+        {
+            if (kerbs == null) return 0; double best = KerbReach * KerbReach; float shift = 0;
+            foreach (var (a, b, da, db) in kerbs) { double2 ab = b - a; double t = math.saturate(math.dot(p - a, ab) / math.max(1e-9, math.lengthsq(ab))), d = math.distancesq(p, a + ab * t); if (d < best) { best = d; shift = math.lerp(da, db, (float)t); } }
+            return math.abs(shift) > 0.5f ? 0 : shift * (float)(1 - Smoothstep01(math.sqrt(best) / KerbReach));
         }
 
         static double Smoothstep01(double t) { t = math.saturate(t); return t * t * (3 - 2 * t); }

@@ -136,7 +136,7 @@ namespace Rally.Tests.World
             float Hill(Utm33 p) => 100 + 0.09f * (float)(p.E - 500) + 0.12f * (float)math.max(0, p.N - 500);
             float Worst(bool shaped, out string where)
             {
-                RibbonMesh.KeepThrough = shaped; var mesh = RibbonMesh.Build(new RoadGraph().SetTile(Key, Tee(false, 90), Hill), Key.Origin); float most = 0; where = "";
+                bool was = RibbonMesh.KeepThrough; RibbonMesh.KeepThrough = shaped; var mesh = RibbonMesh.Build(new RoadGraph().SetTile(Key, Tee(false, 90), Hill), Key.Origin); float most = 0; where = "";
                 try
                 {
                     for (double y = HalfM - 0.5 + Off; y < 14; y += 0.5)
@@ -147,7 +147,7 @@ namespace Rally.Tests.World
                                 float d = math.abs(b[0].Y - a[0].Y); if (d > most) { most = d; where = $"({x:0.0}, {y:0.0})"; }
                             }
                 }
-                finally { Object.DestroyImmediate(mesh); RibbonMesh.KeepThrough = true; }
+                finally { Object.DestroyImmediate(mesh); RibbonMesh.KeepThrough = was; }
                 return most;
             }
             float before = Worst(false, out _), now = Worst(true, out string at); TestContext.WriteLine($"highest change over 10 cm: {before:0.000} m stretched, {now:0.000} m shaped at {at}");

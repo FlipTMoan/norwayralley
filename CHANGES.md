@@ -21,6 +21,7 @@ Not published yet.
   above the others the widest one that goes on leads.
 - The junctions' triangles are turned to well-shaped ones, and points are added only where the surface is more than 1.5 cm off.
 - Counted on a tenth of the country (3,194 km): steep ramps over 20 % 10,458 -> 2,020, edges over 10 cm 1,013 -> 781, over 5 cm 4,623 -> 4,310; no class of road is worse. Most edges that are left lie on private roads.
+- A car park ends at the kerb of a junction and meets it there; it lay over the junction at another height.
 - Test: `RoadJunctionTests.SteepMainRoadPastASteepSideStreet_NoEdgeInTheMouth`.
 
 ## 2026-12-27 — Unity: Akershus castle and fortress as the real place
