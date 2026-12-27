@@ -767,7 +767,12 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
   cutting to the rock over up to a cell in front of the portal. It is cut out over the road, 10.5 m out, and through the cut's open sides one looked under the ground. `World/PortalWings` closes each side
   within 400 m of the camera with a concrete wall, as high as the drawn ground behind it (the higher of the 2 and 4 m rings) and only where the cut goes through ground: none on flat ground, none in another
   road's lane. The cut follows the road's own slope, and where a road runs up beside the mouth it ends at that road's edge (`PortalWings.MouthAt`: the cut's middle moves), so nothing is cut away under a road.
-  Survey `-previewMouths` (`mouths.txt`: open, left, beside, under). Tests: `TunnelTests.ThePortalsCutIsClosedByWallsWhereItGoesThroughGround`, `TheCutEndsAtARoadBesideTheMouth`.
+  Walls stand 0.15 m off the road's shoulder, go round the cut's outer end, and are left out where they would stand on a road or a path (`TileWorld.OnRoad`: in its width and shoulder, less than 4.5 m over it). Under
+  the road's own surface the ground is cut from 0.6 m below it (`Mouth.UnderRoad`): its last centimetres showed as a green line across the lane.
+- **Tubes whole and empty for who looks in** (2026-12-27; owner: "tunnels smooth and empty"). From outside only the first 12 m of a tube were cut free of terrain, and inside every 5 m piece took one of the 48 holes, so
+  in a twin tunnel the ground stood across the tube 120 m ahead. Now the pieces are joined to straight runs (`DryTubes.Join`), and a camera on the road before a portal, lower than its face and within 250 m
+  (`TileWorld.LooksIn`), has the tube as from inside. A foot or cycle path over a tube whose roof stands out of the ground is not drawn on that stretch (`RibbonMesh.TubesInTheOpen`): it hung under the ceiling.
+  Survey `-previewMouths [N]` (`mouths.txt`: open, left, beside, under, walls, touch; pictures of N mouths). Tests: `TunnelTests.ThePortalsCutIsClosedByWallsWhereItGoesThroughGround`, `TheCutEndsAtARoadBesideTheMouth`.
 - **Split mouths and open mouths** (2026-12-12, owner: "Tunnel opening at lat 63.42808, lon 10.36625 is blocked, badly rendered";
   Steinbergtunnelen, Fv 706 at Ila, Trondheim). The two-way tube (OSM 23329938) splits 20–25 m inside into one-way tubes
   (617711518 out, 617711516 in) whose portals are 8 m apart; each tube is ~10 m wide, so they overlap to the portals. Every run

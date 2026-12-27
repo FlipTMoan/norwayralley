@@ -11,7 +11,8 @@ Not published yet.
   road's edge. Counted on
   the game's own tunnel floors: 1,084 of 4,093 portals on public roads stood open like that (941 of them by more than a metre), those where the game has the coarse ground only; at the others until
   the fine ground was in.
-- Survey `-previewMouths`; test in `TunnelTests`.
+- No green line of ground across the lane at the mouth. Looking into a tunnel from the road, or far ahead inside it, no grass stands across the tube any more, and no foot or cycle path hangs under the ceiling.
+- Survey `-previewMouths`; tests in `TunnelTests`.
 
 ## 2026-12-27 — Unity: the Royal Palace and its square
 
