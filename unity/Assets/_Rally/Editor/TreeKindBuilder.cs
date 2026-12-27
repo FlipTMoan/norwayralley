@@ -218,14 +218,14 @@ namespace Rally.Editor
             for (int i = 0; i <= segs; i++) { float y = H * i / segs; trunk.Add(Axis(y)); radii.Add(0.17f * Mathf.Pow(1 - y / H, 0.9f) + 0.012f + 0.05f * Mathf.Exp(-y / 0.3f)); }
             mb.Tube(trunk, radii, lod == 0 ? 7 : 4, y => Smooth(H * 0.45f, H * 0.75f, y), y => 0.4f + 0.6f * Smooth(0, H * 0.6f, y), y => 0.12f * y / H);
             float az0 = 0, spacing = lod == 0 ? 0.4f : 0.8f;
-            for (float y = 0.5f; y < H - 0.7f; y += spacing * R(r, 0.85f, 1.15f) * (y > 0.6f * H ? R(r, 0.8f, 1.7f) : 1f))   // the top is ragged: whorls apart, uneven, some gone
+            for (float y = 0.5f; y < H - 0.7f; y += spacing * R(r, 0.85f, 1.15f) * (y > 0.6f * H ? R(r, 0.8f, lod == 0 ? 1.7f : 1.0f) : 1f))   // the top is ragged: whorls apart, uneven, some gone
             {
                 float t = y / H;
                 int n = lod == 0 ? 5 : 4;
                 az0 += Golden;
                 for (int k = 0; k < n; k++)
                 {
-                    if (r.NextDouble() < 0.12 + 0.3 * Smooth(0.55f, 0.95f, t)) continue;
+                    if (r.NextDouble() < 0.12 + (lod == 0 ? 0.3 : 0.12) * Smooth(0.55f, 0.95f, t)) continue;
                     var h = Horizontal(az0 + k * 6.2832f / n + R(r, -0.3f, 0.3f));
                     float L = (0.36f + 1.25f * Mathf.Pow(1 - t, 0.75f)) * R(r, 0.75f - 0.25f * t, 1.3f + 0.6f * t);
                     float elev = Mathf.Lerp(-34f, 14f, t * t) + R(r, -8, 8);

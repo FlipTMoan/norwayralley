@@ -51,6 +51,7 @@ Material:
     m_Floats:
     - _Berries: 0
     - _Billboard: 0
+    - _BySpecies: 0
     - _Cutoff: 0.4
     - _Deciduous: 0
     - _Early: 0

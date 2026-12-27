@@ -200,11 +200,11 @@ Shader "Rally/Tree"
         return lerp(lerp(Hash21(c), Hash21(c + float2(1, 0)), f.x), lerp(Hash21(c + float2(0, 1)), Hash21(c + 1), f.x), f.y);
     }
 
-    // Rowan berries, the atlas's red texels: they hang from August until the end of November, also when the leaves are gone (red after RallyLateSummer).
-    float Berry(float3 rgb, TreeKind kind)
-    {
-        return kind.berries > 0.5 && _LeafSeason.z > 0.5 && _LeafSeason.x < 2.3 ? saturate((rgb.r / max(rgb.g, 0.01) - 1.8) * 2) : 0;
-    }
+    // Rowan berries, the atlas's red texels: 0..1.
+    float Berry(float3 rgb, TreeKind kind) { return kind.berries > 0.5 ? saturate((rgb.r / max(rgb.g, 0.01) - 1.8) * 2) : 0; }
+    // They hang until the end of November, also when the leaves are gone, and are green until August. (The calendar's autumn half begins on 19 July: before it _LeafSeason.z is 0.)
+    bool BerriesHang() { return _LeafSeason.z > 0.5 && _LeafSeason.x < 2.3; }
+    float BerriesRed(float h) { return _LeafSeason.w > 0.5 ? _LeafSeason.z * smoothstep(-2.2, -1.6, RallyLeafS(h)) : 1; }
 
     // Season (LeafSeason.hlsl RallyLeafOff, Core/TreeWinter): a deciduous tree loses its leaves through leaf fall (a fixed
     // per-texel pattern, so they go one by one) and is bare in winter, the calendar's or wherever snow lies, whichever comes
@@ -223,7 +223,7 @@ Shader "Rally/Tree"
             float2 texel = uv * _ImpostorMap_TexelSize.zw;
             bool missing = _Billboard > 0.5 ? airy > 0.005 && CloudNoise(texel / 5) < 0.155 + 0.85 * airy : Hash21(floor(uv * 14 * _LeafCells.x) + 0.71) < airy;
             bool fallen = Hash21(_Billboard > 0.5 ? floor(texel / 3) : floor(uv * 96 * _LeafCells.x)) < bare;
-            bool gone = LeafPart(i, rgb) > 0.5 && (missing || fallen) && Berry(rgb, kind) < 0.5;
+            bool gone = LeafPart(i, rgb) > 0.5 && (missing || fallen) && !(BerriesHang() && Berry(rgb, kind) > 0.5);
             if (alpha < _Cutoff || gone)
             {
                 float cover = bare <= 0 ? 0 : _Billboard > 0.5 ? (gone && alpha >= _Cutoff ? 0.32 : 0) : i.color.b > 0.5 ? TwigCover(i.uv, fp) * saturate(bare * 2) : 0;
@@ -438,7 +438,7 @@ Shader "Rally/Tree"
         tex.rgb *= lerp(1, kind.gain.rgb, part);
         // Berries (rowan): red from August, green before; the autumn colour leaves them alone.
         float berry = Berry(tex.rgb, kind);
-        tex.rgb = lerp(tex.rgb, dot(tex.rgb, 0.4) * float3(0.55, 0.75, 0.22), berry * (1 - max(RallyLateSummer(i.positionWS.y), step(-1.4, RallyLeafS(i.positionWS.y)))));
+        tex.rgb = lerp(tex.rgb, dot(tex.rgb, 0.4) * float3(0.55, 0.75, 0.22), berry * (1 - BerriesRed(i.positionWS.y)));
         part *= 1 - berry;
         // Per-instance variation: hue (yellower ↔ bluer green) and brightness, mostly on the foliage; a stand shade on top
         // (the same over a few hundred metres: a slope of older, darker spruce, a paler birch stand), then the crown's core
