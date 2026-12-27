@@ -2873,9 +2873,9 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
 - **Memory**: no textures. The tables take 2.6 MB for the whole country, wherever one drives (tracks, ways and patterns 1.9, the index of the tracks 0.25, two days' trains 0.45; the 0.26 MB of files are let go once read). Meshes only where
   trains are drawn: a car 3–25 KB far and up to 84 KB near, a train 130–440 KB, at most 24 unused ones kept (all types together would be 5 MB); 30 s after the last train they and the track's heights are freed.
   Measured in the web build, wasm heap in use, against `&trains=0` (which still reads the tables, about 2 MB: the tracks need them). Hjerkinn and 11.5 km of rv29: 2 to 3 MB more on a PC, -3 to +8 at 393x852.
-  Lillestrøm station at 393x852, six pairs: 557 MB with, 554 without, the most 585 and 627; one pair differs from the next by up to 95 MB either way, so a difference under some 50 MB cannot be seen there. On a PC, four pairs:
-  1,307 MB with, 1,236 without, more every time (23 to 133); meshes and textures are equal, and what the game holds is too (`&memlog=census`: roads 180 and
-  180 MB, no store of the trains reaches the 8 MB it lists), so it is garbage not collected yet; why there is more of it with trains is not known.
+  Lillestrøm station at 393x852, nine pairs: 8 MB more on average, single pairs from 95 less to 73 more. On a PC, four pairs: 71 MB more on average. Neither is held by the trains: every store of the game is as large with as without
+  them (`&memlog=parts`), their code allocates about 5 MB in all while loading (`&memlog=alloc`; roads and houses allocate over 1,000), and after a full collection the run with trains held 10 MB less once and 16 more once.
+  The managed heap grows in steps of up to 190 MB, and which step it ends on depends on when it is collected.
   Sound: 0.9 MB of loops (`TrainNoise`) while one listens near a train with the engine off, freed with `OutsideChoir`'s.
 - **Not done**: freight trains, catenary, doors that open, platforms; 79 pairs of trains on a weekday and 34 on a Sunday still stand in each other somewhere (a survey of every 10 s of daylight).
 - Links: `&trains=0`, `&trains=<seconds>` (the next train here passes then). Tests: `TrainTests`, `TrainPassTests`.
