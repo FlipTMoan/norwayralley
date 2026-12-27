@@ -11,7 +11,7 @@ namespace Rally.Roads
         /// <summary>Vertices added inside junction polygons (<see cref="ShapeJunction"/>), since the last reset.</summary>
         public static int LastThroughVerts;
         /// <summary>A junction's surface may differ this much (m) from its shape before its triangles are split; the shortest edge that is split; the most vertices one polygon gets.</summary>
-        const float ThroughOff = 0.015f; const double ThroughEdge = 0.8; const int ThroughMost = 160;
+        const float ThroughOff = 0.015f; const double ThroughEdge = 0.8, ThroughThin = 0.25; const int ThroughMost = 160;
 
         /// <summary>
         /// The shape of a junction's surface: on the road that goes on that road's own height, at a side road's cut the side road's, between them an even turn from the one's slope into the other's. The polygons had only rim points, each
@@ -144,7 +144,8 @@ namespace Rally.Roads
             {
                 long key = look.Dequeue(); if (!edges.TryGetValue(key, out var two) || two.b < 0) continue; int i = (int)(key >> 32), j = (int)key; var A = jv[i]; var B = jv[j]; var at0 = (A.P + B.P) / 2;
                 if (A.Uv.x < -1e-3f || B.Uv.x < -1e-3f || math.distancesq(A.P, B.P) < ThroughEdge * ThroughEdge) continue;   // the shoulders keep theirs
-                float mid = (A.Y + B.Y) / 2, want = shape.Height(at0, mid); if (math.abs(want - mid) <= ThroughOff || math.distance(at0, jv[Third(two.a, i, j)].P) < ThroughEdge / 2 || math.distance(at0, jv[Third(two.b, i, j)].P) < ThroughEdge / 2) continue;
+                bool Thin(int t) { var C = jv[Third(t, i, j)].P; return math.abs(Cross2(B.P - A.P, C - A.P)) < ThroughThin * math.distance(A.P, B.P) || math.distance(at0, C) < ThroughEdge / 2; }   // beside the rim, which is not split: without end
+                float mid = (A.Y + B.Y) / 2, want = shape.Height(at0, mid); if (math.abs(want - mid) <= ThroughOff || Thin(two.a) || Thin(two.b)) continue;
                 jv.Room(jvN + 1); int v = jvN++; jv[v] = new JVert { P = at0, Y = want, Uv = (A.Uv + B.Uv) / 2, Uv1 = A.Uv1, Uv2 = (A.Uv2 + B.Uv2) / 2 }; added++; strip.Add(Strip(i) || Strip(j));
                 for (int side = 0; side < 2; side++)
                 {

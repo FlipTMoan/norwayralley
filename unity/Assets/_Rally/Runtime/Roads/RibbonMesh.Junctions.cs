@@ -1539,6 +1539,9 @@ namespace Rally.Roads
                     var dir = math.normalizesafe(qb.RowP[eb] - qa.RowP[e]);
                     var inward = new double2(-dir.y, dir.x);   // the road lies left of the kerb (the polygon runs counter-clockwise)
                     PutKerb(qa.RowP[e], qa.RowY[e], qa.RowP[sh], qa.RowY[sh], qa.RowP[sk], qa.RowY[sk], inward, WalkV(wa, qa.S));
+                    // Points between, where the junction's shape bends (JunctionShape): one straight piece ran 25 m across a dip of 2 m (60.46168, 5.27534).
+                    int more = KeepThrough ? (int)(math.distance(qa.RowP[e], qb.RowP[eb]) / 3) : 0; float va = WalkV(wa, qa.S), vb = WalkV(wb, qb.S);
+                    for (int i = 1; i <= more; i++) { float t = i / (more + 1f); PutKerb(math.lerp(qa.RowP[e], qb.RowP[eb], t), math.lerp(qa.RowY[e], qb.RowY[eb], t), math.lerp(qa.RowP[sh], qb.RowP[shb], t), math.lerp(qa.RowY[sh], qb.RowY[shb], t), math.lerp(qa.RowP[sk], qb.RowP[skb], t), math.lerp(qa.RowY[sk], qb.RowY[skb], t), inward, math.lerp(va, vb, t)); }
                     PutKerb(qb.RowP[eb], qb.RowY[eb], qb.RowP[shb], qb.RowY[shb], qb.RowP[skb], qb.RowY[skb], inward, WalkV(wb, qb.S));
                 }
                 else
