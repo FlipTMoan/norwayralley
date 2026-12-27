@@ -3,6 +3,7 @@ using NUnit.Framework;
 using Rally.Core;
 using Rally.Geo;
 using Rally.Roads;
+using Rally.World;
 using Unity.Mathematics;
 
 namespace Rally.Tests.Edit.World
@@ -53,6 +54,25 @@ namespace Rally.Tests.Edit.World
         {
             var p = new List<double2>(); for (int a = 0; a <= 360; a += 24) p.Add(On(20, a)); var w = Way(1, p.ToArray()); var l = new RailCurve(new List<RoadWay> { w }).Line(w);
             var (turn, _) = Shape(l, l); Assert.Less(turn, 5); Assert.Less(math.distance(l[0], l[l.Count - 1]), 0.3); double join = math.dot(math.normalize(l[1] - l[0]), math.normalize(l[l.Count - 1] - l[l.Count - 2])); Assert.Greater(join, math.cos(math.radians(8)));
+        }
+
+        /// <summary>The rails of a bend in a street: 7 cm heads one gauge apart all the way, no gap or corner between their pieces, and few vertices on a straight.</summary>
+        [Test]
+        public void TheRailsOfABendJoinAndKeepTheirGauge()
+        {
+            var key = new TileKey(TileKind.Coarse, 250, 3300); var o = new double2(key.Origin.E + 300, key.Origin.N + 300); RoadWay At(params double2[] p) { var w = new RoadWay { Id = 1 }; w.Tags["railway"] = "tram"; foreach (var q in p) w.Nodes.Add(new Utm33(o.x + q.x, o.y + q.y)); return w; }
+            var bend = At(new double2(-60, 0), On(25, 0), On(25, 22), On(25, 45), On(25, 67), On(25, 90), On(25, 90) + new double2(0, 60)); var rails = new List<RoadWay> { bend };
+            float Flat(double2 p, out bool street) { street = true; return 100f; } var mesh = RailMesh.Build(rails, key.Origin, key.Bounds, Flat, out float metres); var straight = RailMesh.Build(new List<RoadWay> { At(new double2(0, 0), new double2(200, 0)) }, key.Origin, key.Bounds, Flat, out _);
+            try
+            {
+                Assert.AreEqual(159, metres, 3); Assert.AreEqual(2, mesh.subMeshCount); Assert.AreEqual(0u, mesh.GetIndexCount(0), "nothing stands"); Assert.Less(straight.vertexCount, 8 * 20, "a straight is a few long pieces"); Assert.Less(mesh.vertexCount, 8 * 90);
+                // the inner edges of the two heads lie half a gauge from the curve, everywhere along the strips
+                var line = new RailCurve(rails).Line(bend); var v = mesh.vertices; var tri = mesh.GetTriangles(1); var uv = mesh.uv; int n = 0;
+                double Off(double2 p) { double d = 1e9; for (int i = 0; i + 1 < line.Count; i++) { double2 a = line[i], u = line[i + 1] - a; d = math.min(d, math.distance(p, a + u * math.saturate(math.dot(p - a, u) / math.lengthsq(u)))); } return d; }
+                for (int k = 0; k < tri.Length; k += 3) { var m = (v[tri[k]] + v[tri[k + 1]] + v[tri[k + 2]]) / 3f; double d = Off(new double2(m.x + key.Origin.E, m.z + key.Origin.N)); Assert.That(d, Is.InRange(RailMesh.Gauge * 0.5 - RailMesh.GrooveWidth - 0.02, RailMesh.Gauge * 0.5 + RailMesh.HeadWidth + 0.02)); n++; }
+                Assert.Greater(n, 100); foreach (var q in v) Assert.AreEqual(100f + RailMesh.Lift, q.y, 1e-3f); foreach (var q in uv) Assert.That(math.length((float2)q), Is.InRange(0.01f, 0.07f), "its place across the rail");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(mesh); UnityEngine.Object.DestroyImmediate(straight); }
         }
     }
 }

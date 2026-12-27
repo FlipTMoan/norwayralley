@@ -859,6 +859,10 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
   skirt outward. It is a `JunctionPatch`: the car's ground there, and its outline plus lines every 4 m across it are kerb
   lines, so the carve flattens the terrain under it and no tree stands on it. Left out: areas over 300 m across, or reaching
   past the tile's runs (60 m past the tile less half the blend). Log line `overlay: … areas: N car parks and squares drawn`.
+- **Round and seen far off** (2026-12-27, `Roads/RailCurve.cs`, `Rally/Rail`): every corner of OSM's line is an arc, at most 0.28 m from the line; ways that meet are one curve, a switch's branch grows out of its track. Trams' beds
+  and the timetable's trains follow the same curve. The rails are strips of mitred cross sections with shared vertices, 24 bytes each: many in a bend, few on a straight. They have a shader of their own, because `Rally/Road`
+  draws the ribbon at `Offset -1, -1`: something h m over it is hidden from about h x (focal length in pixels) on, 34 m for rails 3 cm high on a phone. `Rally/Rail` draws at `Offset -2, -2` and keeps a rail about a pixel
+  wide, fainter by as much, so it neither ends nor flickers; sleepers fade at 60 to 110 m.
 - Tram rails (`Roads/RailMesh.cs`): where a tram way runs on a drawn street, junction piece or area, two grooved rails
   (gauge 1.435 m: dark groove 4 cm, steel head 7 cm) 3 cm over the car's ground there (graded, never the streamed fine
   terrain), one vertex-coloured mesh per tile under the ribbon object (shown, hidden and dropped with it).
