@@ -762,7 +762,7 @@ namespace Rally.Geo
             var v = new string[keys.Length];
             foreach (var l in layers)
             {
-                var cols = new object[keys.Length][];
+                var cols = new GtndLayer.Column[keys.Length];
                 for (int i = 0; i < keys.Length; i++) { int c = Array.IndexOf(l.Props, keys[i]); cols[i] = c >= 0 ? l.Attrs[c] : null; }
                 for (int k = 0; k < l.Count; k++)
                 {
