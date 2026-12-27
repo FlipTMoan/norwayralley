@@ -84,6 +84,12 @@ namespace Rally.Roads
         /// <summary>The floor of every tube at its surveyed height (<see cref="BridgeHeights.Tube"/>). Without it undersea tunnels stop at −<see cref="SubseaDepth"/> m: <see cref="RoadStubs.Prune"/> drops the bundle's NVDB 67 runs, and those
         /// have a point only where the plan bends. Where a portal is stays decided as before.</summary>
         public static bool RegisterFloors = false;
+        /// <summary>
+        /// The first step of that, on its own: tunnels under the sea have their surveyed floor (Nordkapptunnelen goes down to −212 m, not to −40), all others stay as they are. A tube network counts when a way of it lies under
+        /// −<see cref="DeepFrom"/> m in the register. The first <see cref="MouthKeep"/> m from every portal keep their floor, so nothing changes at the mouths; from there it goes to the register's at <see cref="SeaGrade"/> at most (the steepest such tunnels are built with 10 %).
+        /// </summary>
+        public static bool SeaFloors = true;
+        public const double DeepFrom = 35, MouthKeep = 100, SeaGrade = 0.098;
         /// <summary>A portal keeps the height the ground gave it (the 20 m terrain has many 3-18 m too high), and the floor goes to the register's from there at this grade at most: taking the register's height at the mouth
         /// too cut the approaches metres deep into that terrain (Sædalstunnelen 2026-12-18). 0: the portal takes it where the two agree.</summary>
         public static double PortalEase = 0.09;
@@ -297,6 +303,7 @@ namespace Rally.Roads
             // F1 (owner 2026-12-14, "NVDB wins"): where NVDB 67 has the tube, its surveyed road height is the floor; between and beyond
             // the matched samples the model is shifted by the interpolated difference (portals held), so the floor joins it smoothly.
             if (NetworkTubes && (RegisterFloors || nvdb != null && nvdb.Runs.Count > 0)) ApplyNvdb(nvdb, wayParts, pos, isPortal, portalY, ground, h, adj, RegisterFloors ? PortalEase : 0);
+            bool[] deep = NetworkTubes && SeaFloors && !RegisterFloors ? DeepFloors(wayParts, isPortal, h, adj) : null;
             // Under a road crossing over the tube (over: per tube way, Bridges.UnderPasses of the roads crossing it): the crown at least
             // UnderpassRoof under that road's ground over the road's width, reached at SubseaGrade from there; portals too (the ground at
             // an underpass's portals is the embankment it passes through, so they move down and the approaches follow in the fit).
@@ -335,6 +342,7 @@ namespace Rally.Roads
             for (int sweep = 0; sweep < CurveSweeps; sweep++) { VerticalCurves(adj, isPortal, h, spare); (h, spare) = (spare, h); if (pause()) yield return null; }
             Tell("apart");
             if (NetworkTubes && LevelSplits) for (var steps = ShareFloors(wayParts, pos, adj, isPortal, h, pause); steps.MoveNext();) yield return null;
+            if (deep != null) for (int sweep = 0; sweep < 10; sweep++) { EvenGrade(adj, h, deep); if (sweep < 9) { VerticalCurves(adj, isPortal, h, spare); for (int i = 0; i < total; i++) if (deep[i]) h[i] = spare[i]; } }   // a split's common floor ended in a step of 2 m at the next joint (Finnfast)
             Tell("share");
             // Distance along the tubes to the nearest portal (Dijkstra from every portal).
             var zero = new double[total];
@@ -370,6 +378,41 @@ namespace Rally.Roads
         public const double NvdbPortalReach = 25, NvdbPortalAbove = 5, NvdbPortalBelow = 40;
         /// <summary>A/B switch for previews and tests: false makes a structure joint ignore NVDB 69 heights (the lower ground instead).</summary>
         public static bool NvdbPortalHeights = true;
+
+        /// <summary><see cref="SeaFloors"/>: <paramref name="h"/> of the networks that go deep under the sea, at the register's height as far as the grade from their mouths reaches it.</summary>
+        static bool[] DeepFloors(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<bool> isPortal, double[] h, List<List<(int to, double len)>> adj)
+        {
+            int total = h.Length; double[] z = null; var deep = new Queue<int>();
+            foreach (var (way, idx, st) in wayParts)
+            {
+                if (!BridgeHeights.Tube(way.Id, out var known)) continue; if (z == null) { z = new double[total]; for (int i = 0; i < total; i++) z[i] = double.NaN; }
+                for (int k = 0; k < idx.Count; k++) { double y = RoadNetwork.Interp(known.s, known.h, st[k]); z[idx[k]] = double.IsNaN(z[idx[k]]) ? y : math.min(z[idx[k]], y); if (y < -DeepFrom) deep.Enqueue(idx[k]); }
+            }
+            if (deep.Count == 0) return null;
+            // The whole of each such network, as far as its tubes join.
+            var sea = new bool[total]; while (deep.Count > 0) { int i = deep.Dequeue(); if (sea[i]) continue; sea[i] = true; foreach (var (to, _) in adj[i]) if (!sea[to]) deep.Enqueue(to); }
+            var mouth = new double[total]; for (int i = 0; i < total; i++) mouth[i] = isPortal[i] ? 0 : double.PositiveInfinity; mouth = Spread(adj, mouth, 1);
+            var held = new bool[total]; for (int i = 0; i < total; i++) held[i] = mouth[i] <= MouthKeep; var src = new double[total]; var val = new double[total]; double[] low = null, high = null;
+            // What that grade reaches from what is held. Between two mouths it does not join (their heights are the terrain's, one of them wrong) the floor stays as it was, and is held too.
+            for (int round = 0; round < 8; round++)
+            {
+                low = new double[total]; high = new double[total]; for (int i = 0; i < total; i++) { low[i] = held[i] ? -h[i] : double.PositiveInfinity; high[i] = held[i] ? h[i] : double.PositiveInfinity; }
+                low = Spread(adj, low, SeaGrade); high = Spread(adj, high, SeaGrade); bool more = false; for (int i = 0; i < total; i++) if (!held[i] && !double.IsInfinity(high[i]) && -low[i] > high[i]) held[i] = more = true; if (!more) break;
+            }
+            // A gap in the register takes the difference of the nearest place it has.
+            for (int i = 0; i < total; i++) { src[i] = held[i] || !double.IsNaN(z[i]) ? 0 : double.PositiveInfinity; val[i] = held[i] || double.IsNaN(z[i]) ? 0 : z[i] - h[i]; }
+            var by = Nearest(adj, src, val); var to2 = (double[])h.Clone();
+            for (int i = 0; i < total; i++) if (sea[i] && !held[i]) to2[i] = double.IsInfinity(high[i]) ? h[i] + by[i] : math.clamp(h[i] + by[i], -low[i], math.max(-low[i], high[i]));
+            for (int i = 0; i < total; i++) { h[i] = to2[i]; sea[i] &= !held[i]; }
+            EvenGrade(adj, h, sea); return sea;
+        }
+
+        /// <summary>No steeper than <see cref="SeaGrade"/> between two samples, also where the register ends in the middle of a network: half way between the highest such line under it and the lowest over it. Only <paramref name="free"/> samples move.</summary>
+        static void EvenGrade(List<List<(int to, double len)>> adj, double[] h, bool[] free)
+        {
+            var under = Spread(adj, h, SeaGrade); var up = new double[h.Length]; for (int i = 0; i < up.Length; i++) up[i] = -h[i]; var above = Spread(adj, up, SeaGrade);
+            for (int i = 0; i < h.Length; i++) if (free[i]) h[i] = (under[i] - above[i]) / 2;
+        }
 
         static void ApplyNvdb(NvdbTubes nvdb, List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<bool> isPortal, List<double> portalY,
             Func<Utm33, float> ground, double[] h, List<List<(int to, double len)>> adj, double ease = 0)
