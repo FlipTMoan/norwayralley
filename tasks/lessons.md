@@ -2674,3 +2674,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   like a pure gain. Rule: next to every count goes the list of places that were fine before and are not now, and what holds a release is that list, not the total.
 - **To remove:** `DeckShadows.AsBefore` (15 bridges on the rules of before) is a stopgap. It goes out when the change that lowers the road under a bridge is merged; then `RoomUnderBridgesTests` must still pass.
 - Two explanations of mine for Vesterveien were wrong before the third was tested: with a small fixture every switch takes seconds. Rule: cut the place out and try the switches before explaining.
+
+## 2026-12-27 — drivability: measure the way the car makes, not only its speed
+- Two faults had been in every drive and in no test: beside a bridge's railing the car was pulled and braked (the slope under it was measured 1.8 m to each side, over the edge of the deck), and LEARNER's car stood
+  still at a notch with its speed on the clock. The tests of "the roadside never takes the speed" read the speedometer. Rule: a test about being stopped checks the position, frame by frame.
+- One changed frame sends a drive another way at the next junction: three drives before and after say nothing. Rule: fixed starts, some hundred runs, and the spread next to every number.
