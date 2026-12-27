@@ -142,8 +142,35 @@ namespace Rally.Editor
             m.SetFloat("_Cutoff", 0.4f);
         }
 
+        /// <summary>32 bytes a vertex instead of 64 (2026-12-27): place and texture place as they are, normal, tangent and colour (0..1) in one byte a number. The web build packs neither readable meshes nor the
+        /// kinds' own file well: 0.7 MB less there, 0.3 MB in the file everybody loads, and half the memory.</summary>
+        static void Pack(Mesh m)
+        {
+            var p = m.vertices; var n = m.normals; var t = m.tangents; var c = m.colors; var uv = m.uv; var tri = m.triangles; var bounds = m.bounds;
+            if (n.Length != p.Length || t.Length != p.Length || c.Length != p.Length || uv.Length != p.Length) return;   // the far trees' quad
+            var v = new PackedVertex[p.Length];
+            for (int i = 0; i < v.Length; i++)
+                v[i] = new PackedVertex { Pos = p[i], Normal = Signed(n[i]), Tangent = Signed(t[i]), Colour = c[i], Uv = uv[i] };
+            m.Clear();
+            m.SetVertexBufferParams(v.Length, new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.Tangent, VertexAttributeFormat.SNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2));
+            m.SetVertexBufferData(v, 0, 0, v.Length);
+            m.SetTriangles(tri, 0, false); m.bounds = bounds;
+        }
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct PackedVertex { public Vector3 Pos; public uint Normal, Tangent; public Color32 Colour; public Vector2 Uv; }
+
+        static uint Signed(Vector4 v)
+        {
+            uint B(float x) => (byte)(sbyte)Mathf.RoundToInt(Mathf.Clamp(x, -1f, 1f) * 127f);
+            return B(v.x) | B(v.y) << 8 | B(v.z) << 16 | B(v.w) << 24;
+        }
+
         static Mesh SaveMesh(string path, Mesh mesh)
         {
+            Pack(mesh);
             var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (existing != null)
             {
@@ -213,9 +240,9 @@ namespace Rally.Editor
                 if (rows < FarSpecies)   // the cells after the six are the kinds': empty here
                     for (int y = 0; y < h / rows; y++) for (int x = AtlasW / FarSpecies * (VegetationSetSO.FirstKinds % FarSpecies); x < AtlasW; x++) { a[y * AtlasW + x] = Color.clear; n[y * AtlasW + x] = new Color(0.5f, 0.5f, 1f, 1f); }
                 int size = Mathf.Max(AtlasW, h);
-                // Frame-space normals are data, not a tangent-space normal map: linear, uncompressed-ish, no NormalMap packing.
+                // Frame-space normals are data, not a tangent-space normal map: linear, uncompressed-ish, no NormalMap packing. Half the pictures' size (2026-12-27): a far tree is some 50 pixels high.
                 return (ProcTex.SavePng($"{dir}/{name}.png", a, AtlasW, h, imp => ProcTex.Colour(imp, size, cutout: true, clamp: true)),
-                        ProcTex.SavePng($"{dir}/{name}_n.png", n, AtlasW, h, imp => { ProcTex.Colour(imp, size, clamp: true); imp.sRGBTexture = false; }));
+                        ProcTex.SavePng($"{dir}/{name}_n.png", n, AtlasW, h, imp => { ProcTex.Colour(imp, size / 2, clamp: true); imp.sRGBTexture = false; }));
             }
             var (six, sixN) = Save("far_six", 2); (kinds.Far, kinds.FarNormal) = Save("far_sixteen", FarSpecies);
             var path = $"{dir}/far_trees.mat"; var shader = Shader.Find("Rally/Tree");
