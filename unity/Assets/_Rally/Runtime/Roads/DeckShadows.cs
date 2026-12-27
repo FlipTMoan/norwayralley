@@ -22,6 +22,11 @@ namespace Rally.Roads
         readonly Dictionary<long, List<(RoadWay way, bool start)>> wayEnds; readonly Func<Utm33, float> ground;
         readonly Dictionary<RoadWay, (double[] st, List<(double a, double b, double ga, double gb)> under)> known = new Dictionary<RoadWay, (double[], List<(double, double, double, double)>)>();
 
+        readonly Dictionary<RoadWay, List<(int seg, double u, RoadWay deck, int on, double v)>> crossed = new Dictionary<RoadWay, List<(int, double, RoadWay, int, double)>>();
+        /// <summary>Where road bridges cross over a way: its segment and how far along that, the bridge's way, its segment and how far along that.</summary>
+        public List<(int seg, double u, RoadWay deck, int on, double v)> Crossed(RoadWay way) { if (decks.Count == 0) return none; Of(way); return crossed[way]; }
+        static readonly List<(int seg, double u, RoadWay deck, int on, double v)> none = new List<(int, double, RoadWay, int, double)>();
+
         /// <param name="bridges">every way that may be a bridge: roads, railways, paths</param><param name="wayEnds">the roads by their end nodes, to look on beyond a short way's end</param>
         public DeckShadows(IEnumerable<(RoadWay way, double half)> bridges, Dictionary<long, List<(RoadWay way, bool start)>> wayEnds, Func<Utm33, float> ground)
         {
@@ -73,7 +78,7 @@ namespace Rally.Roads
         {
             if (known.TryGetValue(way, out var k)) return k;
             int n = way.Nodes.Count; var p = new double2[n]; var st = new double[n]; for (int i = 0; i < n; i++) { p[i] = new double2(way.Nodes[i].E, way.Nodes[i].N); if (i > 0) st[i] = st[i - 1] + math.distance(p[i], p[i - 1]); }
-            var spans = new List<(double a, double b)>(); var under = new List<(double, double, double, double)>();
+            var under0 = new List<(int seg, double u, RoadWay deck, int on, double v)>(); var spans = new List<(double a, double b)>(); var under = new List<(double, double, double, double)>();
             if (!Bridges.IsBridgeTag(way.Tags) && Tunnels.KindOf(way.Tags) != TunnelKind.Tube)
             {
                 var seen = new HashSet<(RoadWay, int)>(); long k0 = RoadGraph.NodeKey(way.Nodes[0]), k1 = RoadGraph.NodeKey(way.Nodes[n - 1]);
@@ -87,7 +92,7 @@ namespace Rally.Roads
                                 double2 a = new double2(d.Nodes[seg].E, d.Nodes[seg].N), v = new double2(d.Nodes[seg + 1].E, d.Nodes[seg + 1].N) - a, u = p[i + 1] - p[i], w = a - p[i]; double den = u.x * v.y - u.y * v.x; if (math.abs(den) < 1e-9) continue;
                                 double t = (w.x * v.y - w.y * v.x) / den, q = (w.x * u.y - w.y * u.x) / den; if (t < 0 || t > 1 || q < 0 || q > 1) continue;
                                 if (!seen.Add((d, i * 4096 + seg)) || Meets(d, k0, k1)) continue;
-                                double sin = math.abs(den) / math.max(1e-9, math.length(u) * math.length(v)), at = st[i] + t * (st[i + 1] - st[i]), reach = half / math.max(0.3, sin) + Smear; spans.Add((at - reach, at + reach));
+                                double sin = math.abs(den) / math.max(1e-9, math.length(u) * math.length(v)), at = st[i] + t * (st[i + 1] - st[i]), reach = half / math.max(0.3, sin) + Smear; spans.Add((at - reach, at + reach)); if (ProfileGrader.LaneSpecFor(d.Tags) != null) under0.Add((i, t, d, seg, q));
                             }
                         }
                 spans.Sort((x, y) => x.a.CompareTo(y.a));
@@ -97,7 +102,7 @@ namespace Rally.Roads
                     double ga = Ground(way, p, st, a), gb = Ground(way, p, st, b); if (!double.IsNaN(ga) && !double.IsNaN(gb)) under.Add((a, b, ga, gb));
                 }
             }
-            return known[way] = (st, under);
+            crossed[way] = under0; return known[way] = (st, under);
         }
 
         static bool Meets(RoadWay d, long k0, long k1) { long a = RoadGraph.NodeKey(d.Nodes[0]), b = RoadGraph.NodeKey(d.Nodes[d.Nodes.Count - 1]); return a == k0 || a == k1 || b == k0 || b == k1; }

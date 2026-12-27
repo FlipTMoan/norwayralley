@@ -1526,7 +1526,7 @@ namespace Rally.Roads
             {
                 var l = strips[u.Strip].Line;
                 if (l.Lanes.Half <= widest) continue;
-                widest = l.Lanes.Half; surfCode = RoadMarkings.JunctionCode(JunctionControl.None, RoadMarkings.Wide(KmhOf(l, zone), l.Lanes.Half), false) | l.Style;
+                widest = l.Lanes.Half; surfCode = RoadMarkings.JunctionCode(JunctionControl.None, RoadMarkings.Wide(KmhOf(l, zone), l.Lanes.Half), false) | l.Style | DeckCode(l, c.At);
             }
             for (int i = 0; i < n; i++)
             {

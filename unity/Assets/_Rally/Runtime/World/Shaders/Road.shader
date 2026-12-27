@@ -101,8 +101,8 @@ Shader "Rally/Road"
     float InMouth(Varyings i, float e) { if (Junction(i)) return 0; float mode; float m = MouthAt(i, mode); return mode > 2.5 ? 0 : step(abs(m), 1 - 0.36 * sqrt(clamp(e, 0, 1.6))); }
     // In a road tunnel the surface is one from wall to wall: no gravel, no ragged edge, no skirt (owner 2026-12-24).
     bool InTube(Varyings i) { return i.inside > 0.002; }
-    // On a paved bridge deck (RoadMarkings.DeckBit; no junction polygon): asphalt from railing to railing.
-    bool OnDeck(Varyings i) { return !Junction(i) && fmod(round(i.mark.x), 2048) > 1023.5; }
+    // On a paved bridge deck (RoadMarkings.DeckBit; ribbons and the surfaces of junctions on it): asphalt from railing to railing.
+    bool OnDeck(Varyings i) { return fmod(round(i.mark.x), 2048) > 1023.5; }
     // The ragged outer edge of the shoulder: 1 = keep. Skirts (|across| past the shoulder) are kept; in a mouth nothing past
     // the carriageway edge is.
     float EdgeKeep(Varyings i)

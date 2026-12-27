@@ -209,7 +209,9 @@ namespace Rally.Roads
                         double g = ground(new Utm33(pos[vi].x, pos[vi].y)), outside = RoadGraph.OutsideGround(pts, start, ground);
                         double y = g - outside > RoadConstants.TunnelWall * 2 ? g : math.min(g, outside);
                         // A portal a bridge deck runs into (RoadNetwork.StructureJoins): the joint's one height.
-                        if (pin != null) { double pv = pin(vk); if (!double.IsNaN(pv)) { y = pv; pinned.Add(vi); } }
+                        double pv = pin != null ? pin(vk) : double.NaN;
+                        if (double.IsNaN(pv)) pv = MouthHeights.Mouth(w.Id, start);   // the surveyed road there; the road outside takes it too
+                        if (!double.IsNaN(pv)) { y = pv; pinned.Add(vi); }
                         portalY[vi] = math.min(portalY[vi], math.max(minY, y));
                     }
                     segments.Add((va, vb, len));

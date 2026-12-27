@@ -956,7 +956,7 @@ namespace Rally.Roads
                 if (one > 0) ctl = JunctionControl.None;
                 // A one-lane side road (no centre line) gets its line across the whole width.
                 bool fullWidth = one < 0 || !RoadConstants.IsTwoLane(halfS);
-                plan.Poly = MouthPolygon(strips, node, arm, w, corner, cut, o, nL, nOut, RoadMarkings.JunctionCode(ctl, RoadMarkings.Wide(arm.Kmh, halfS), fullWidth) | st.Line.Style, out fail);
+                plan.Poly = MouthPolygon(strips, node, arm, w, corner, cut, o, nL, nOut, RoadMarkings.JunctionCode(ctl, RoadMarkings.Wide(arm.Kmh, halfS), fullWidth) | st.Line.Style | DeckCode(st.Line, node.J.P), out fail);
                 if (plan.Poly == null) continue;
                 fail = null;
                 return plan;
@@ -1263,7 +1263,7 @@ namespace Rally.Roads
                 for (int k = 0; k < n; k++) if (!straight[k]) plan.Radii.Add(corners[k].R);
                 bool wide = false; for (int k = 0; k < n; k++) wide |= RoadMarkings.Wide(kmh[k], strips[walks[k].Strip].Line.Lanes.Half);
                 var topLine = strips[walks[top].Strip].Line;
-                plan.Poly = CrossPolygon(walks, corners, straight, cuts, j.P, topLine.Paved, topLine.Lanes.Half, RoadMarkings.JunctionCode(JunctionControl.None, wide, false) | topLine.Style, out var why);
+                plan.Poly = CrossPolygon(walks, corners, straight, cuts, j.P, topLine.Paved, topLine.Lanes.Half, RoadMarkings.JunctionCode(JunctionControl.None, wide, false) | topLine.Style | DeckCode(topLine, j.P), out var why);
                 if (plan.Poly == null) { node.Fail = why; continue; }
                 node.Fail = null;
                 node.Cross = plan;

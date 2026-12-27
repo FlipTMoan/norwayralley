@@ -964,6 +964,7 @@ namespace Rally.Roads
                     // 0.3–0.5 m over flat land (0 for town streets); decks and tubes keep their fixed heights.
                     float mound = MoundOf(way);
                     if (mound > 0f) for (int i = 0; i < n; i++) g[i] += tube || tagged ? mound : mound * shadows.Body(way, S[i]);
+                    if (MouthHeights.On && !tube && !tagged) for (int i = 0; i < n; i++) g[i] = MouthHeights.At(way.Id, S[i], g[i]);
                     net.Pieces.Add(piece); fixedH.Add(fx); target.Add(g); along.Add(arc); layered.Add(lay);
                     if (Over()) { Mark(); yield return null; sw.Restart(); }
                 }
@@ -1007,10 +1008,29 @@ namespace Rally.Roads
                 for (int i = 0; i < n; i++) if (v[i] < 0) v[i] = fit.AddVariable();
                 vars.Add(v);
                 var arc = along[pi]; var fx = fixedH[pi]; var g = target[pi];
+                // Under a road bridge the road is held where the bridge's headroom was counted from (LineUnder): the fit of the whole network left 26 roads more than 0.7 m over that.
+                Dictionary<int, double> held = null;
+                if (HoldUnder && DeckShadows.On && pc.Tunnel == TunnelKind.None && !Bridges.IsBridgeTag(pc.Raw.Tags))
+                    foreach (var (us, u, deck, on, dv) in shadows.Crossed(pc.Raw))
+                    {
+                        double Station(RoadWay w, int seg, double part) { double s = 0; for (int i = 0; i <= seg; i++) { double l = math.distance(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N)); s += i < seg ? l : l * part; } return s; }
+                        double sc = Station(pc.Raw, us, u);
+                        if (sc < pc.S[0] || sc > pc.S[n - 1]) continue;
+                        int at = 0; for (int i = 1; i < n; i++) if (math.abs(pc.S[i] - sc) < math.abs(pc.S[at] - sc)) at = i;
+                        double y = LineUnder(pc.Raw, us, u, g[at]);
+                        // The bridge stands where it is surveyed: the road goes down under it (DigMost at most: more is a line of another road).
+                        if (Surveyed(deck) is (double[], double[]) dh)
+                        {
+                            double room = Interp(dh.Item1, dh.Item2, Station(deck, on, dv)) - RoadConstants.OverpassClearance - RoadConstants.DeckThickness;
+                            if (room < y && y - room <= DigMost) y = room;
+                        }
+                        if ((held ??= new Dictionary<int, double>()).TryGetValue(at, out double was)) y = math.min(y, was); held[at] = y;
+                    }
                 for (int i = 0; i < n; i++)
                 {
                     if (!double.IsNaN(fx[i])) { fixes.Add((v[i], fx[i])); continue; }
                     double len = ((i > 0 ? arc[i] - arc[i - 1] : 0) + (i + 1 < n ? arc[i + 1] - arc[i] : 0)) / 2;
+                    if (held != null && held.TryGetValue(i, out double hy)) dataTerms.Add((v[i], hy, GroundWeight * math.max(len, 0.5) * HoldWeight)); else
                     dataTerms.Add((v[i], g[i], GroundWeight * math.max(len, 0.5)));
                 }
                 seqs.Add((v, arc, Lambda(pc.Class)));
@@ -1777,6 +1797,10 @@ namespace Rally.Roads
             return (st, h);
         }
 
+        /// <summary>A/B switch: a road under a bridge is held at the height the bridge measured its headroom from, this much more than by its ground.</summary>
+        public static bool HoldUnder = false;
+        const double HoldWeight = 200, DigMost = 3;
+
         /// <summary>The road body's mound of a way (Core/RoadBody.Mound, from its tags only: the same in every region and load order).</summary>
         public static float MoundOf(RoadWay way) => way?.Tags == null ? 0f : RoadBody.Mound(way.Kind, way.Maxspeed, way.Tag("service"), way.Surface);
 
@@ -1804,7 +1828,7 @@ namespace Rally.Roads
                 double t = math.saturate((s - rawSt[seg]) / math.max(1e-9, rawSt[seg + 1] - rawSt[seg]));
                 var p = math.lerp(raw[seg], raw[seg + 1], t);
                 double own = math.max(RoadGraph.MinGradeGround, ground(new Utm33(p.x, p.y))); if (shadows != null) own = shadows.At(way, s, own, border ? sX : double.NaN);
-                g.Add(Approach(own + (shadows != null ? mound * shadows.Body(way, s, border ? sX : double.NaN) : mound), s, len, approach)); at.Add(k * step);
+                g.Add(Approach(MouthHeights.At(way.Id, s, own + (shadows != null ? mound * shadows.Body(way, s, border ? sX : double.NaN) : mound)), s, len, approach)); at.Add(k * step);
             }
             if (g.Count < 3) return g[zero];
             return NetworkFit.FitLine(g, at, Lambda(cls), GroundWeight)[zero];

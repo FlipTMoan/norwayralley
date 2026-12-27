@@ -728,6 +728,14 @@ namespace Rally.Roads
             }
         }
 
+        /// <summary><see cref="RoadMarkings.DeckBit"/> for a junction's surface where its road is on a bridge there (406 junctions in Norway are).</summary>
+        internal static int DeckCode(RoadPolyline line, double2 at)
+        {
+            var s = line.Samples; if (!line.Paved || s == null || s.Count < 2) return 0;
+            int k = 0; double best = double.PositiveInfinity; for (int i = 0; i < s.Count; i++) { double d = math.distancesq(s[i].P, at); if (d < best) { best = d; k = i; } }
+            return s[k].Bridge && s[math.max(0, k - 1)].Bridge && s[math.min(s.Count - 1, k + 1)].Bridge ? RoadMarkings.DeckBit : 0;
+        }
+
         /// <summary>One station's six vertices with marking <paramref name="code"/> (UV1.x = half + 16 × code, <see cref="RoadMarkings.RibbonCode"/>).</summary>
         static void WriteStation(Strip st, Station q, int code, float half, float along, int i, float[] rowOff, float[] rowSign, float[] rowOut, float[] rowDrop, float[] rowLift, float[] rowU,
             Utm33 origin, Vertex[] verts, ref int nv)
