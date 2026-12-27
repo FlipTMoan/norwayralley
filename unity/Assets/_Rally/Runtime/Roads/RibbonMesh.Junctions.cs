@@ -1265,6 +1265,8 @@ namespace Rally.Roads
                 var topLine = strips[walks[top].Strip].Line;
                 plan.Poly = CrossPolygon(walks, corners, straight, cuts, j.P, topLine.Paved, topLine.Lanes.Half, RoadMarkings.JunctionCode(JunctionControl.None, wide, false) | topLine.Style | DeckCode(topLine, j.P), out var why);
                 if (plan.Poly == null) { node.Fail = why; continue; }
+                var goesOn = new bool[n]; for (int k = 0; k < n; k++) goesOn[k] = j.Arms[order[k]].Through;
+                LevelThrough(plan.Poly, walks, goesOn, top, cuts, strips);
                 node.Fail = null;
                 node.Cross = plan;
                 if (j.Kind == JunctionKind.Priority && Owns(planOwn, j.P)) PieceDecals(strips, node, order, walks, corners, straight, cuts, kmh, zone, plan);

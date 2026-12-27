@@ -66,7 +66,7 @@ namespace Rally.Roads
                         oa = Kind(me, a, na, ya, W, out float at, out _) == Side.Shared ? at : off; ob = Kind(me, b, nb, yb, W, out at, out _) == Side.Shared ? at : off;
                         p.Shared = true; p.Drawn = mine; p.Fill = math.max(0, math.max(oa, ob) - W);
                     }
-                    p.A = a + na * oa; p.B = b + nb * ob; if (Blocks(me, -1, p.A, p.B, (ya + yb) / 2)) continue;   // a road that joins on the bridge
+                    p.A = a + na * oa; p.B = b + nb * ob; if (Blocks(me, -1, p.A, p.B, ya, yb)) continue;   // a road that joins on the bridge
                     list.Add(p);
                     if (kind == Side.Own) { if (i == sp.I0) first = true; if (i == sp.I1 - 1) last = true; }
                 }
@@ -128,7 +128,7 @@ namespace Rally.Roads
         }
 
         /// <summary>A rail from <paramref name="p"/> to <paramref name="q"/> would stand across another road at its height: the points of <see cref="OnRoad"/> lie 5 m apart, a narrow road passed between them (109 in the country, scan 2026-12-27).</summary>
-        bool Blocks(int me, int mine, float2 p, float2 q, float y)
+        bool Blocks(int me, int mine, float2 p, float2 q, float yp, float yq)
         {
             for (int c = 0; c < 2; c++)
             {
@@ -138,7 +138,7 @@ namespace Rally.Roads
                     if (li == me || li == mine) continue;
                     var s = lines[li].Samples; float2 a = At(s, k), v = At(s, k + 1) - a, u = q - p, w = a - p; float den = u.x * v.y - u.y * v.x; if (math.abs(den) < 1e-6f) continue;
                     float t = (w.x * v.y - w.y * v.x) / den, r = (w.x * u.y - w.y * u.x) / den;
-                    if (t >= 0 && t <= 1 && r >= 0 && r <= 1 && math.abs(math.lerp(s[k].RoadY, s[k + 1].RoadY, r) - y) < RoadConstants.PassOver) return true;
+                    if (t >= 0 && t <= 1 && r >= 0 && r <= 1 && math.abs(math.lerp(s[k].RoadY, s[k + 1].RoadY, r) - math.lerp(yp, yq, t)) < RoadConstants.PassOver) return true;
                 }
             }
             return false;
@@ -201,7 +201,7 @@ namespace Rally.Roads
             // The edge is the wider of the two: the next way may have wider lanes than the deck.
             float off = math.max(W, RoadConstants.DeckHalf(lines[line].Lanes.Half)) - Inset; float2 Nrm(int k) => Normal(pts[math.min(pts.Count - 1, k + 1)].p - pts[math.max(0, k - 1)].p) * (side * dir);
             int n = pts.Count - 1;
-            for (int k = 0; k <= n; k++) if (k > 0 && (Blocks(me, -1, pts[k - 1].p + Nrm(k - 1) * off, pts[k].p + Nrm(k) * off, (pts[k - 1].y + pts[k].y) / 2) || OnRoad(me, line, pts[k].p + Nrm(k) * off, pts[k].y, 1f, next))) { n = k - 1; break; }   // a side road's mouth
+            for (int k = 0; k <= n; k++) if (k > 0 && (Blocks(me, -1, pts[k - 1].p + Nrm(k - 1) * off, pts[k].p + Nrm(k) * off, pts[k - 1].y, pts[k].y) || OnRoad(me, line, pts[k].p + Nrm(k) * off, pts[k].y, 1f, next))) { n = k - 1; break; }   // a side road's mouth
             if (n < 1) return;
             for (int k = 0; k < n; k++)
                 list.Add(new Piece { A = pts[k].p + Nrm(k) * (k == 0 ? W - Inset : off), B = pts[k + 1].p + Nrm(k + 1) * off, Na = Nrm(k), Nb = Nrm(k + 1), Ya = RoadConstants.DeckTop(pts[k].y), Yb = RoadConstants.DeckTop(pts[k + 1].y),
