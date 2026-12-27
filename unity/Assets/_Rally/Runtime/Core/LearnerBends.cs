@@ -31,8 +31,8 @@ namespace Rally.Core
         /// <summary>Half the width a car may use at each point (m).</summary>
         public readonly float[] Half = new float[Points];
 
-        /// <summary>With nobody steering the car goes back to the right of the middle of a two-way road by itself; false: only while somebody comes.</summary>
-        public static bool OwnLane = true;
+        /// <summary>With nobody steering the car goes back to the right of the middle of a two-way road by itself; false: only while somebody comes. Off until the owner has decided (asked 27 Dec 2026).</summary>
+        public static bool OwnLane = false;
         /// <summary>Two-way traffic on the road, and somebody comes towards the car in the next seconds: it keeps to the right of the middle.</summary>
         public bool TwoWay, Meets;
 

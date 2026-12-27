@@ -197,7 +197,7 @@ public class Drive
         CarInput given = default; float keys = 0, key = 0, still = 0, away = 0, lastEnsure = 0, hold = 0; bool wasOff = false; float2 roadDir = CarSim.Forward(s.Yaw); var rnd = new System.Random(5); float decide = 0;
         // DRIVE_TRAFFIC=1: the game's traffic (NORMAL) round the car, its contacts by GameController.Traffic's rules (no flight, no roll).
         Rally.Traffic.TrafficNet net = null; Rally.Traffic.TrafficSim sim = null; var others = new List<Rally.Traffic.TrafficObstacle>(); float netAt = -9f; place.Rules.trafficSim = null;
-        if (V("DRIVE_TRAFFIC") != null && ai == null) { net = new Rally.Traffic.TrafficNet(); sim = new Rally.Traffic.TrafficSim(net) { Cap = 32, Reach = 700f }; if (V("DRIVE_BLIND") == null) place.Rules.trafficSim = sim; }
+        LearnerBends.OwnLane = V("DRIVE_OWNLANE") != null; if (V("DRIVE_TRAFFIC") != null && ai == null) { net = new Rally.Traffic.TrafficNet(); sim = new Rally.Traffic.TrafficSim(net) { Cap = 32, Reach = 700f }; if (V("DRIVE_BLIND") == null) place.Rules.trafficSim = sim; }
         for (float t = 0; t < limit; t += dt)
         {
             if (sim != null)

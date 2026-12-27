@@ -75,9 +75,10 @@ namespace Rally.Tests.Edit.Core
             Assert.IsTrue(float.IsPositiveInfinity(Behind(me, 9f, 14f, 9f)), "one on another road"); Assert.IsTrue(float.IsPositiveInfinity(Behind(me, 1.6f, -10f, 9f)), "one behind");
             var left = Car(-1.5f, 0f);
             Assert.Less(Behind(left, -1.6f, 30f, -14f, true), 14f, "held in the other lane by the driver: slowed for the one that comes"); Assert.IsTrue(float.IsPositiveInfinity(Behind(left, 1.6f, 14f, 9f, true)), "he overtakes: let him");
-            Assert.IsTrue(b.Astray(left), "let go it goes back to its own lane"); Assert.IsTrue(b.Lead(left, out float k, out _)); Assert.Greater(k, 0f); Assert.IsFalse(b.Astray(me));
-            try { LearnerBends.OwnLane = false; Assert.IsTrue(b.Astray(left), "switched off: still out of the way of one that comes"); b.Meets = false; Assert.IsFalse(b.Astray(left), "and else where it is"); }
-            finally { LearnerBends.OwnLane = true; }
+            Assert.IsTrue(b.Astray(left), "let go it gets out of the way of the one that comes"); Assert.IsTrue(b.Lead(left, out float k, out _)); Assert.Greater(k, 0f); Assert.IsFalse(b.Astray(me));
+            b.Meets = false; bool was = LearnerBends.OwnLane;
+            try { LearnerBends.OwnLane = false; Assert.IsFalse(b.Astray(left), "nobody comes: it stays where it is"); LearnerBends.OwnLane = true; Assert.IsTrue(b.Astray(left), "or goes back to its lane, where that is switched on"); }
+            finally { LearnerBends.OwnLane = was; }
             b.TwoWay = false; Assert.IsFalse(b.Astray(left), "one way: any lane");
         }
 
