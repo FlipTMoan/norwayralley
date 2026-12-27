@@ -468,7 +468,7 @@ namespace Rally.Gameplay
                         return true;
                     },
                 });
-                if (key.Kind == TileKind.Coarse) await FetchFeatures(key, ct);
+                if (key.Kind == TileKind.Coarse && await OverlayTurn(key, ct)) await FetchFeatures(key, ct);   // GameController.PhoneBudget.cs
             }
             catch (OperationCanceledException) { }
             catch (Exception e)
@@ -497,7 +497,7 @@ namespace Rally.Gameplay
         /// </summary>
         async Task FetchFeatures(TileKey key, CancellationToken ct)
         {
-            var d = new TileOverlay();
+            var d = new TileOverlay { AskedAt = Time.realtimeSinceStartup };
             overlays[key] = d;
             bool Live() => world != null && world.Tiles.ContainsKey(key) && overlays.TryGetValue(key, out var cur) && cur == d;
             var watch = System.Diagnostics.Stopwatch.StartNew();
