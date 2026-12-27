@@ -305,10 +305,20 @@ namespace Rally.Geo
         public static RoadSide SideOf(string sidePos)
             => sidePos == "V" || sidePos == "VT" ? RoadSide.Left : sidePos == "H" || sidePos == "HT" ? RoadSide.Right : RoadSide.Unknown;
 
+        static readonly Dictionary<string, (string number, string code, string label)> names = new Dictionary<string, (string, string, string)>(System.StringComparer.Ordinal);
+
         public static SignPlate ParseSignPlate(Dictionary<string, object> obj)
         {
             var verdi = Property(obj, PropSignNumber);
-            var number = SignNumber(verdi);
+            // The register's few hundred sign names, taken apart once each (three strings of its own for every plate: ~2 MB in central Oslo, 2026-12-27).
+            if (verdi == null) return null;
+            if (!names.TryGetValue(verdi, out var name))
+            {
+                if (names.Count >= 1024) names.Clear();
+                string nr = SignNumber(verdi);
+                names[verdi] = name = (nr, CodeOf(verdi), LabelOf(verdi, nr));
+            }
+            var number = name.number;
             var geometry = Wkt.Parse(obj.Obj("geometri")?.Str("wkt"));
             if (number == null || geometry == null || geometry.Type != "POINT") return null;
             var placements = obj.Obj("lokasjon")?.Arr("stedfestinger");
@@ -318,9 +328,9 @@ namespace Rally.Geo
             {
                 Id = obj.Long("id"),
                 Number = number,
-                Code = CodeOf(verdi),
+                Code = name.code,
                 Size = size.StartsWith("liten", System.StringComparison.Ordinal) ? SignSize.Small : size.StartsWith("stor", System.StringComparison.Ordinal) ? SignSize.Large : SignSize.Medium,
-                Label = LabelOf(verdi, number),
+                Label = name.label,
                 Text = Property(obj, PropText),
                 Facing = Facing(Property(obj, PropFacing)),
                 Order = int.TryParse(Property(obj, PropOrder), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var order) ? order : 0,

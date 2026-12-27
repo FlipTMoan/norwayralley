@@ -139,18 +139,19 @@ namespace Rally.World
         /// <summary>The ground roads (no deck, tunnel or stream) of a power tile in 32 m cells, each segment in every cell its flat band + 1 m reaches.</summary>
         public sealed class RoadIndex
         {
-            public readonly List<CarveSegment> Segs = new List<CarveSegment>();
+            /// <summary>The list it was made of (no copy of it: 3 MB for a dense town tile, 2026-12-27); <see cref="Grid"/> has the numbers of the ground roads in it.</summary>
+            public List<CarveSegment> Segs;
             public readonly Dictionary<(int, int), List<int>> Grid = new Dictionary<(int, int), List<int>>();
             const float Cell = 32;
             public static (int, int) CellOf(float2 p) => ((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell));
             public void Set(List<CarveSegment> roads)
             {
-                Segs.Clear(); Grid.Clear();
+                Segs = roads; Grid.Clear();
                 if (roads == null) return;
-                foreach (var sg in roads)
+                for (int si = 0; si < roads.Count; si++)
                 {
+                    var sg = roads[si];
                     if ((sg.Flags & (CarveSegment.Layer | RoadBody.Stream)) != 0) continue;
-                    int si = Segs.Count; Segs.Add(sg);
                     float r = sg.HalfWidth + RoadClear;
                     var lo = math.min(sg.A, sg.B) - r; var hi = math.max(sg.A, sg.B) + r;
                     for (int x = (int)math.floor(lo.x / Cell); x <= (int)math.floor(hi.x / Cell); x++)
