@@ -1696,7 +1696,7 @@ Domkirkeodden, The Twist, Fram/Gjøa, since 2026-12-15 Munkholmen (kastell + wal
 holds a `LandmarkSpec` per landmark, keyed by OSM type and id (`Landmarks.TypeOf`: a bundle/Overpass polygon tagged
 `type=multipolygon` is a relation), anchored at the footprint's centroid in EPSG:25833. Parts are OSM `building:part` outlines
 with height, min_height, roof shape/height (copied once from the extract into `LandmarkTable.Osm.g.cs`, ODbL), corrected by hand
-(Nidaros spire 87 m, Akershus 10 m rock base, colours) with a source string per record. `Buildings.BuildSteps` hands a matched
+(Nidaros spire 87 m, colours) with a source string per record. `Buildings.BuildSteps` hands a matched
 building to `AddLandmark` before the 90 × 60 m clamp and the road/fjord/cliff skips (and past the tile's house cap); each part
 stands on the ground at its own centroid (walls down to the lowest corner), roofs flat / gable / hipped / pyramid / skillion /
 dome / onion (any outline gets an inset roof), LODs by part size. Bespoke shapes: `Inrun` (Holmenkollen), `Hull` (Vikingskipet),
@@ -1707,6 +1707,13 @@ a 4 m wall ring round the footprint; none for The Twist and Stegastein; no carve
 points. Review: `-executeMethod Rally.Editor.PreviewLandmarks.Run -previewLandmarks -previewOut DIR`; sheets in
 `~/rally-bake/review/landmarks/` beside the references in `~/rally-bake/raw/landmark-refs/` (never shipped). Nothing about the
 landmarks is fetched at run time: the shapes ship in the code, footprints come with the cached map data.
+
+**Akershus festning and the Royal Palace with measured heights** (2026-12-27, `tasks/plan_20261227_akershus.md`): `LandmarkSpec.Asl` = every height is metres above the sea, read in Kartverket's
+1 m surface and terrain models, so nothing depends on the 8 m ground the builder samples; such a record levels no pad. Records: `LandmarkTable.Fortress.cs` (castle, ramparts, Munks tårn, Det
+dobbelte batteri) and `LandmarkTable.Palace.cs` (Slottet, Slottsplassen). `Buildings.Landmark.Masonry.cs` adds `StoneTo` (rough stone below, worn plaster above; Rally/House facade use 4),
+crow-stepped gables (`Steps`), `LandmarkTurn` (tower caps, spires, vanes), `LandmarkOpenings` (rows of single windows, LOD0 only) and ramparts with a foot and a crown per point
+(`LandmarkWall.Foot/Crown`, `LandmarkTable.Akershus.g.cs` from `bake/measure_landmarks.py --walls`): the face stands on OSM's line with the outside on its right and leans out 1:10. Gates are still cut by
+`Buildings.OpenAtRoads`.
 
 **Vigelandsparken** (2026-12-17, `World/VigelandPark.cs`, `tasks/plan_20261217_vigeland.md`): a point record (`LandmarkShape.Park`)
 with `LandmarkSpec.Reach` 800 m, so both coarse tiles its 850 m axis crosses get it from `Landmarks.PointsIn`; each builds the

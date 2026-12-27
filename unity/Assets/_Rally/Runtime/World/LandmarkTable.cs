@@ -85,30 +85,6 @@ namespace Rally.World
             };
         }
 
-        static LandmarkSpec Akershus()
-        {
-            // OSM measures the castle from the quay below its rock (a 10 m base part); the terrain model already holds the rock, so the
-            // parts on it stand 10 m lower. The parts at the quay level (min 0) stay.
-            var ps = AkershusParts();
-            for (int i = 0; i < ps.Length; i++)
-                if (ps[i].MinH >= 9.9f) { ps[i].MinH -= 10; ps[i].H -= 10; }
-            return new LandmarkSpec
-            {
-                Name = "Akershus slott", Slug = "akershus", Type = 'r', Id = 13931023, Anchor = AkershusCentroid, Footprint = Ring(AkershusFootprint), Parts = ps,
-                Cladding = Cladding.Render, Cover = HouseStyles.RedTile,
-                Src = "OSM r13931023 (building=castle, stone) 117 × 54 + 24 building:part: wings 19–31 m and Blåtårnet/Romeriketårnet 31 m "
-                    + "with copper spires to 36 m, all over a 10 m base (dropped: the DTM holds the rock); WP no: grey stone, rendered brick "
-                    + "wings; colours refs 04–06",
-            };
-        }
-
-        static LandmarkSpec AkershusWalls() => new LandmarkSpec
-        {
-            Name = "Akershus festning", Slug = "akershus-festning", Type = 'p', Anchor = AkershusWallsAnchor,
-            Walls = Walls(AkershusWallsLines, 7f, 7f, 3f),
-            Src = "OSM barrier=city_wall lines (29, material=stone) of r12391390; height 7 m est. from refs 04–06 (no published wall height)",
-        };
-
         static LandmarkSpec Ishavskatedralen() => new LandmarkSpec
         {
             Name = "Ishavskatedralen", Slug = "ishavskatedralen", Type = 'r', Id = 21003810, Anchor = IshavskatedralenCentroid, Footprint = Ring(IshavskatedralenFootprint),
@@ -415,7 +391,7 @@ namespace Rally.World
 
         public static readonly LandmarkSpec[] All =
         {
-            Nidarosdomen(), Akershus(), AkershusWalls(), Ishavskatedralen(), Operahuset(), Holmenkollbakken(), Slottet(), Radhuset(),
+            Nidarosdomen(), Akershus(), AkershusWalls(), MunksTarn(), DetDobbelteBatteri(), Ishavskatedralen(), Operahuset(), Holmenkollbakken(), Slottet(), Radhuset(),
             Stortinget(), Nordkapphallen(), NordkappGlobe(), LindesnesFyr(), StavangerDomkirke(), Hakonshallen(), Rosenkrantztarnet(),
             Stegastein(), FredrikstenWalls(), Vikingskipet(), RorosKirke(), VardohusWalls(), Domkirkeodden(), TheTwist(), Frammuseet(), Gjoa(),
             Munkholmen(), MunkholmenWalls(), OlavTryggvason(), Vigelandsparken(), Torghatten(),

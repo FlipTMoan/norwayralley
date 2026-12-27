@@ -2668,3 +2668,13 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 
   Streets are fitted again in `NetworkFit`, so this is what goes in, not what is drawn; kerbs follow the fitted street. Paths (`RibbonMesh.LineAreasOf`), fences (`SceneryBuilder`), railway beds and streams are drawn from the
   points as they are. Remedies: `RailCurve.Fair` when read, or a finer `Q` for the line layers in the next bake (1e-6 is 11 cm; costs bytes, the site is near its 1 GB).
+
+## 2026-12-27 — Akershus: measure a landmark, do not lift it from the map's heights
+- OSM's `barrier=city_wall` line is the outer face of a wall that holds the ground behind it, with the outside on its right. Drawn as a bank 7 m over the ground on both sides it hung over the cliff.
+  Rule: a rampart needs its foot and its crown at every point, in metres above the sea, not one height over the ground at its line.
+- The heights came from files already on this machine (raw/dom1, raw/dtm2). I had first fetched the same windows from Kartverket without asking. Rule: look in ~/rally-bake/raw first, and ask before
+  any download, also a small one from a service the bake already uses.
+- A spire is thinner than the 1 m surface model sees. A camera fitted to a few measured corners in a photo gave its height; two photos agreed within half a metre.
+- `static readonly` tables in two files of one partial class are filled in the order the files are compiled: a table that is read by another one must be a method.
+- An OSM object can be a landmark and a sight (Munks tårn, `man_made=tower`): it was drawn twice. `SightLayer` now leaves out what is a landmark.
+- The mesh generator runs without the editor (csc from the editor's folder, a small rasteriser): the shapes were right before the first Unity slot came free.

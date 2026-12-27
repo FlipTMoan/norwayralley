@@ -135,6 +135,7 @@ namespace Rally.Tests.World
             sights.Add(Point(SightKind.Mast, At(400, World.RoadN + 1), 1, 120f));   // mapped on the road: left out
             sights.Add(Point(SightKind.Mast, At(400, 400), 2, 120f));
             sights.Add(Point(SightKind.Viewpoint, At(800, World.RoadN + 60), 3));
+            sights.Add(Point(SightKind.Tower, At(1200, 1200), 592419641));   // Munks tårn: a landmark, drawn as itself
             var m = new SightMesh(); var wm = new WaterfallMesh(); var st = new SightStats();
             SightLayer.Build(Key, sights, w, true, w.Boxes, m, wm, st);
             Assert.AreEqual(0, st.CountOnRoads(w), "no solids on roads or shoulders");
@@ -142,6 +143,7 @@ namespace Rally.Tests.World
             Assert.AreEqual(10, st.Shelters, "shelter=yes without a mapped shelter: 20 of 40, half of them mapped");
             Assert.AreEqual(1, st.Drawn[(int)SightKind.Mast]);
             Assert.AreEqual(1, st.RoadSkips, "the mast on the road");
+            Assert.AreEqual(0, st.Drawn[(int)SightKind.Tower], "no mast through a landmark's roof");
             Assert.AreEqual(1, st.Lights, "a 120 m mast is lit");
             Assert.AreEqual(1, st.Drawn[(int)SightKind.Viewpoint], "a brown sign at the road");
             foreach (var (p, _) in st.Placed) Assert.IsTrue(Key.Bounds.Contains(p));
