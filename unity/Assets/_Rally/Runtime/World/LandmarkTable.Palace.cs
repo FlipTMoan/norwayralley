@@ -10,7 +10,7 @@ namespace Rally.World
     /// </summary>
     public static partial class LandmarkTable
     {
-        const uint PalaceYellow = 0xe0c08a, PalaceBase = 0xb9b2a3, PalaceTrim = 0xeee3c8, PalaceCornice = 0xd2bd92, PalaceRoof = 0x55585a, Granite = 0x9d8c80;
+        const uint PalaceYellow = 0xdeba7e, PalaceBase = 0xaeaaa0, PalaceTrim = 0xeee3c8, PalaceCornice = 0xd2bd92, PalaceRoof = 0x55585a, Granite = 0x9d8c80;
 
         /// <summary>
         /// The heights, metres above the sea. "D" DOM 1 m, raw/dom1/1017_25976_7x2.nc.gz (the monument 1016_25973_8x3); "T" DTM, raw/dtm2/1019_25976_5x1.nc.gz (the square 1019_25972_5x4), all on this
@@ -110,15 +110,18 @@ namespace Rally.World
             foreach (int x in new[] { -1, 1 }) { B(S + 0.32f * x, T + 1.05f, 0.24f, 0.28f, R - 4.1f, R - 2.5f, Bronze); B(S + 0.32f * x, T - 1.05f, 0.26f, 0.3f, R - 4.1f, R - 2.5f, Bronze); }
             B(S, T, 0.95f, 2.6f, R - 2.7f, R - 1.7f, Bronze, 2); B(S, T + 1.35f, 0.5f, 0.75f, R - 2.1f, R - 0.9f, Bronze); B(S, T + 1.8f, 0.36f, 0.9f, R - 1.3f, R - 0.8f, Bronze); B(S, T - 1.45f, 0.25f, 0.3f, R - 3.2f, R - 1.9f, Bronze);
             B(S, T, 1.3f, 0.45f, R - 2.6f, R - 1.6f, Bronze); B(S, T - 0.05f, 0.75f, 0.5f, R - 1.8f, R - 0.7f, Bronze, 1); B(S, T, 0.3f, 0.34f, R - 0.7f, R - 0.25f, Bronze); B(S, T, 0.75f, 0.3f, R - 0.3f, R, Bronze);
+            // The grass slope under the balustrades.
+            float2[] Arc(int side) => new[] { Front(50.3f + side * 18, 110) + off, Front(50.3f + side * 28, 103) + off, Front(50.3f + side * 34, 91) + off };
             var lamps = new List<LandmarkTurn>();
             foreach (var q in new[] { new float2(-12.6f, 107), new float2(12.6f, 107), new float2(-28, 93), new float2(28, 93) })
                 lamps.Add(new LandmarkTurn { C = Front(50.3f + q.x, q.y) + off, Sides = 4, Arcade = -1, MaxLod = 0, RY = new[] { 0.2f, Sl.Edge, 0.1f, Sl.Edge + 4.6f, 0.7f, Sl.Edge + 5, 0.1f, Sl.Edge + 5.7f }, Rgb = new[] { 0x4b5a50u, 0xe9e8dfu, 0xe9e8dfu } });
             return new LandmarkSpec
             {
                 Name = "Slottsplassen", Slug = "slottsplassen", Type = 'p', Anchor = at, Asl = true, Parts = ps.ToArray(), Turns = lamps.ToArray(),
-                Square = Ring(new[] { -29f, 100, -37, 87, -25, 79, -82, -6, -93, 1, -103, -10, -83, -24, -79, -29, -76, -39, -82, -52, -74, -57, -59, -39, -49, -37, 83, -70, 90, -73, 102, -56, 16, 61, 15, 69, 18, 82, 12, 83, 5, 80, -2, 83, -3, 88, 3, 97, -12, 107, -18, 102 }), Cladding = Cladding.Render, Cover = HouseStyles.MetalGrey,
+                Square = Ring(new[] { -29f, 100, -37, 87, -93, 1, -103, -10, -83, -24, -79, -29, -76, -39, -82, -52, -74, -57, -59, -39, -49, -37, 83, -70, 90, -73, 102, -56, 16, 61, 15, 69, 18, 82, 12, 83, 5, 80, -2, 83, -3, 88, 3, 97, -12, 107, -18, 102 }), Cladding = Cladding.Render, Cover = HouseStyles.MetalGrey,
+                Lawns = new[] { Arc(-1), Arc(1) },
                 Src = "Kartverket DTM/DOM 1 m (CC BY 4.0): the monument at E 261283 N 6649837, the terrace and its stairs, heights in Sl; WP no: Karl Johan by Brynjulf Bergslien, 1875; lokalhistoriewiki: a gravel square, "
-                    + "terrace, stairs and balustrades by Georg Andreas Bull; the square's outline OSM w12806921 (chipseal); pedestal, balustrades, lamps: refs 15–16",
+                    + "terrace, stairs and balustrades by Georg Andreas Bull; the square's outline OSM w12806921 (chipseal), here up to the palace's front; the lawns on the terrace's slope OSM w24934233, w24934234; pedestal, balustrades, lamps: refs 15–16",
             };
         }
     }

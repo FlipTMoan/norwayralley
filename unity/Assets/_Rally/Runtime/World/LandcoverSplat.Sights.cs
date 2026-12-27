@@ -55,7 +55,7 @@ namespace Rally.World
 
         /// <summary>
         /// The landmarks' gravel squares onto the cover cells: Slottsplassen is a mapped square of 16 000 m², but it lies over a tile's edge, past the reach of the tile's roads, so
-        /// Roads/RibbonMesh.Areas leaves it out and the palace stood in a meadow. Mapped lawns in it stay lawns.
+        /// Roads/RibbonMesh.Areas leaves it out and the palace stood in a meadow. Mapped lawns in it stay lawns; the record names those too narrow for the cells.
         /// </summary>
         static void RasterizeSquares(Utm33 origin, float cell, int res, NativeArray<byte> cls, NativeArray<byte> pri, NativeArray<byte> leaf)
         {
@@ -67,6 +67,9 @@ namespace Rally.World
                 Stamp(lo, hi, cell, res, (k, p) =>
                 {
                     if (pri[k] > SquarePri || !Geometry2D.PointInRing(p - at, ring)) return;
+                    foreach (var lawn in spec.Lawns)
+                        for (int n = 0; n + 1 < lawn.Length; n++)
+                            if (SegDist(p - at, lawn[n], lawn[n + 1]) < 4.5f) { cls[k] = Pasture; pri[k] = SquarePri; leaf[k] = ClearMark; return; }
                     cls[k] = Built; pri[k] = SquarePri; leaf[k] = SquareMark;
                 });
             }

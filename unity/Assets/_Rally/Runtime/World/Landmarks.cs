@@ -117,6 +117,8 @@ namespace Rally.World
         public uint Trim = 0xe8e6e0;
         /// <summary>A gravel square round it (metres from the anchor; null: none): ground cover only (LandcoverSplat.RasterizeSquares).</summary>
         public float2[] Square;
+        /// <summary>Grass strips in it, 9 m wide along these lines.</summary>
+        public float2[][] Lawns = new float2[0][];
         public string Src;
         public bool IsPoint => Type == 'p';
     }

@@ -322,7 +322,7 @@ namespace Rally.Tests.World
                     Assert.IsTrue(on, $"{slug}: an opening at {c.x:0.0},{c.y:0.0} is on no wall");
                 }
             }
-            Assert.Less(bytes, 500_000, "the fortress, all levels of detail");
+            Assert.Less(bytes, 440_000, "the fortress, all levels of detail");
             Debug.Log($"Akershus: {bytes} bytes");
         }
 
