@@ -190,6 +190,7 @@ namespace Rally.World
                         scale = (float)math.min(1, room / (d.WidthMm / 1000));
                         if (scale < MinScale) { skipped++; continue; }
                     }
+                    if (Hangs(standing, CellOf(wallAt), wallAt, outward, d.Key, face)) { skipped++; continue; }
                     if (post == null)
                     {
                         post = OnePost(standing, CellOf(wallAt), wallAt, exitWay ? ExitApart : SamePost, outward);
@@ -242,6 +243,24 @@ namespace Rally.World
                     if (standing.TryGetValue((cell.x + dx, cell.y + dy), out var l))
                         foreach (var o in l) if (math.distance(P(o.Position), P(at)) < reach && (o.OnWall ? math.dot(o.Wall, wall) > 0.5 : math.all(wall == 0))) return o;
             return null;
+        }
+        /// <summary>
+        /// A tunnel's wall has a sign once at a place: the register often has the phone of one station two or three times, 1 to 4 m apart (Festningstunnelen: 45 in 1 760 m), and side by side they look like a mistake.
+        /// Markers (914) stand 10 m apart at the least.
+        /// </summary>
+        const double SameSignApart = 5;
+
+        /// <summary>The same design hangs within <see cref="SameSignApart"/> on the same side of the same wall already, for the same reader.</summary>
+        static bool Hangs(Dictionary<(long, long), List<SignPost>> standing, (long x, long y) cell, Utm33 at, double2 wall, string key, double2 face)
+        {
+            int n = (int)math.ceil(SameSignApart / SamePost);
+            for (long dy = -n; dy <= n; dy++)
+                for (long dx = -n; dx <= n; dx++)
+                    if (standing.TryGetValue((cell.x + dx, cell.y + dy), out var l))
+                        foreach (var o in l)
+                            if (o.OnWall && math.dot(o.Wall, wall) > 0.5 && math.distance(P(o.Position), P(at)) < SameSignApart
+                                && o.Plates.Exists(p => p.Design.Key == key && (math.dot(p.Face, face) > 0.7 || p.TwoSided && math.dot(p.Face, face) < -0.7))) return true;
+            return false;
         }
         static void Stand(Dictionary<(long, long), List<SignPost>> standing, (long, long) cell, SignPost post) { if (!standing.TryGetValue(cell, out var l)) standing[cell] = l = new List<SignPost>(); l.Add(post); }
         static void Index(Dictionary<(long, long), List<int>> grid, (long, long) cell, int i) { if (!grid.TryGetValue(cell, out var l)) grid[cell] = l = new List<int>(); l.Add(i); }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using Rally.Core;
 
 namespace Rally.Geo
 {
@@ -19,7 +20,7 @@ namespace Rally.Geo
 
         readonly byte[] data;
         readonly Dictionary<string, (int offset, int packed, int rawLength)> toc = new Dictionary<string, (int, int, int)>();
-        readonly Dictionary<string, byte[]> raws = new Dictionary<string, byte[]>();
+        readonly Dictionary<string, Pieces<byte>> raws = new Dictionary<string, Pieces<byte>>();
         readonly Dictionary<string, GtndLayer> layers = new Dictionary<string, GtndLayer>();
 
         public IEnumerable<string> LayerNames => toc.Keys;
@@ -62,16 +63,15 @@ namespace Rally.Geo
         }
 
         /// <summary>A layer's raw (inflated) bytes, inflated once.</summary>
-        public byte[] Raw(string layer)
+        public Pieces<byte> Raw(string layer)
         {
             if (raws.TryGetValue(layer, out var r)) return r;
             if (!toc.TryGetValue(layer, out var e)) return null;
-            r = new byte[e.rawLength];
+            r = new Pieces<byte>(e.rawLength);
             using (var ms = new MemoryStream(data, e.offset, e.packed, false))
             using (var z = new DeflateStream(ms, CompressionMode.Decompress))
             {
-                int got = 0;
-                while (got < r.Length) { int k = z.Read(r, got, r.Length - got); if (k <= 0) break; got += k; }
+                int got = r.Fill(z.Read);
                 if (got != r.Length) throw new InvalidDataException($"layer {layer}: {got} bytes, expected {r.Length}");
             }
             return raws[layer] = r;
@@ -137,10 +137,10 @@ namespace Rally.Geo
             /// <summary>Steps that stand for no height (NaN), and for the box of an object without points (+∞ / −∞).</summary>
             public const long None = long.MinValue, Above = long.MaxValue, Below = long.MinValue + 1;
             const int NoneAt = int.MinValue, AboveAt = int.MaxValue, BelowAt = int.MinValue + 1, FarAt = int.MinValue + 2;
-            readonly int[] steps; readonly double origin, q; readonly double[] plain;
+            readonly Pieces<int> steps; readonly double origin, q; readonly double[] plain;
             /// <summary>The few steps past what an int holds (one cell of the whole country has some, a wrong coordinate in NVDB).</summary>
             Dictionary<int, long> far;
-            public Axis(int count, double origin, double q) { steps = new int[count]; this.origin = origin; this.q = q; }
+            public Axis(int count, double origin, double q) { steps = new Pieces<int>(count); this.origin = origin; this.q = q; }
             internal void Set(int i, long n)
             {
                 if (n > FarAt && n < AboveAt) steps[i] = (int)n;
@@ -199,10 +199,10 @@ namespace Rally.Geo
 
         struct Reader
         {
-            readonly byte[] b;
+            readonly Pieces<byte> b;
             public int I;
             public readonly int End;
-            public Reader(byte[] bytes, int start, int end) { b = bytes; I = start; End = end; }
+            public Reader(Pieces<byte> bytes, int start, int end) { b = bytes; I = start; End = end; }
 
             public ulong UVar()
             {
@@ -227,7 +227,7 @@ namespace Rally.Geo
             }
         }
 
-        static Reader[] Sections(byte[] raw)
+        static Reader[] Sections(Pieces<byte> raw)
         {
             var all = new Reader(raw, 0, raw.Length);
             var secs = new Reader[10];
@@ -241,20 +241,20 @@ namespace Rally.Geo
             return secs;
         }
 
-        public static Dictionary<string, object> ReadHeader(byte[] raw)
+        public static Dictionary<string, object> ReadHeader(Pieces<byte> raw)
         {
             var h = Sections(raw)[0];
-            return Json.ParseObject(Encoding.UTF8.GetString(raw, h.I, h.End - h.I));
+            return Json.ParseObject(Encoding.UTF8.GetString(raw.Slice(h.I, h.End - h.I)));
         }
 
         /// <summary>gtnd.decode_layer: the same ids, coordinates (<c>origin + delta sum × q</c> in doubles), attributes, relations and extra.</summary>
-        public static GtndLayer Decode(string name, byte[] raw, Dictionary<string, object> gdict) => Decode(name, raw, key => gdict.Arr(key));
+        public static GtndLayer Decode(string name, Pieces<byte> raw, Dictionary<string, object> gdict) => Decode(name, raw, key => gdict.Arr(key));
 
         /// <summary><see cref="Decode(string, byte[], Dictionary{string, object})"/> with the global dictionary as a key → values lookup.</summary>
-        public static GtndLayer Decode(string name, byte[] raw, Func<string, IReadOnlyList<object>> gdict)
+        public static GtndLayer Decode(string name, Pieces<byte> raw, Func<string, IReadOnlyList<object>> gdict)
         {
             var secs = Sections(raw);
-            var header = Json.ParseObject(Encoding.UTF8.GetString(raw, secs[0].I, secs[0].End - secs[0].I));
+            var header = Json.ParseObject(Encoding.UTF8.GetString(raw.Slice(secs[0].I, secs[0].End - secs[0].I)));
             double q = header.Num("q"), zq = header.Num("zq", 0);
             var origin = header.Arr("origin");
             double x0 = (double)origin[0], y0 = (double)origin[1];
@@ -337,7 +337,7 @@ namespace Rally.Geo
                 if (e > 0)
                 {
                     if (secs[9].I + e > secs[9].End) throw new InvalidDataException("GTND: extra past its section");
-                    l.Extra[k] = Encoding.UTF8.GetString(raw, secs[9].I, e);
+                    l.Extra[k] = Encoding.UTF8.GetString(raw.Slice(secs[9].I, e));
                     secs[9].I += e;
                 }
             }

@@ -168,7 +168,7 @@ namespace Rally.Tests.Geo
                         int before = node.Jobs.TryGetValue("inflate", out int n) ? n : 0;
                         cell.Prepare(l).Sync();
                         if ((node.Jobs.TryGetValue("inflate", out n) ? n : 0) > before) through++;
-                        CollectionAssert.AreEqual(game.Raw(l), cell.Raw(l), $"{Path.GetFileName(f)} {l}");
+                        CollectionAssert.AreEqual(game.Raw(l).ToArray(), cell.Raw(l).ToArray(), $"{Path.GetFileName(f)} {l}");
                     }
                 }
                 if (!string.IsNullOrEmpty(real)) Assert.Greater(through, 0, "some layers are worth the way");   // the fixtures' are all small

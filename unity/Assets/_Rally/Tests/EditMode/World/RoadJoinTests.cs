@@ -223,6 +223,35 @@ namespace Rally.Tests.World
             finally { Object.DestroyImmediate(mesh); }
         }
 
+        // ---- Two roads drawn over each other -------------------------------------------------------------------
+
+        /// <summary>A road and a street side by side on a slope lie on each other some 25 cm apart: what the mesh hands the car's ground (IRoadOverlaps) is the topmost drawn surface there,
+        /// not the nearest road's (the car stood inside the asphalt, Oslo 2026-12-27).</summary>
+        [Test]
+        public void WhereTwoRoadsLieOnEachOther_TheTopmostDrawnIsHandedOver()
+        {
+            float Slope(Utm33 p) => 100f + (float)(p.N - 500) * 0.05f;
+            var a = Way(1, "secondary", 300, 500, 700, 500); var b = Way(2, "residential", 300, 505, 700, 505); a.Tags["width"] = b.Tags["width"] = "8";
+            var graph = new RoadGraph(); var lines = graph.SetTile(Key, Data(a, b), Slope);
+            var mesh = RibbonMesh.Build(lines, Key.Origin);
+            try
+            {
+                graph.SetJunctionSurfaces(Key, RibbonMesh.LastJunctionSurfaces);
+                Assert.IsFalse(graph.JunctionSurfaceAt(new Utm33(500, 501), out _, out _), "it is no junction");
+                int two = 0;
+                for (double e = 340; e < 660; e += 7.3) for (double n = 497; n < 508.5; n += 0.4)
+                {
+                    var hits = At(mesh, Key.Origin, new double2(e, n)); float top = float.MinValue; foreach (var h in hits) top = math.max(top, h.Y);
+                    // Where the nearest road's own height lies under what is drawn, the drawn one is handed over.
+                    if (hits.Count == 0 || !graph.Nearest(new Utm33(e, n), 16, RoadLayer.Ground, out var q) || q.Distance > q.Half) continue;
+                    if (top - (q.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift((float)q.Distance, q.Half)) < 0.05f) continue;
+                    two++; Assert.IsTrue(graph.OverlapTop(new Utm33(e, n), out float y), $"({e}, {n})"); Assert.AreEqual(top, y, 0.01f, $"({e}, {n})");
+                }
+                Assert.Greater(two, 50, "they do lie on each other");
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
         // ---- Centre dashes across a join -----------------------------------------------------------------------
 
         [TestCase(false)]

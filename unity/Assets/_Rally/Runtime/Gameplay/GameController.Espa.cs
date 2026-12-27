@@ -31,7 +31,7 @@ namespace Rally.Gameplay
             nextEspa = now + 0.25f;
             if (away < PersonView.DrawM + 60f) BringEspaPeople();
             bunStop ??= new BunStop(BrowserDom.LocalGet(BunStop.StorageKey));
-            if (!bunStop.Step(math.min(dt, 0.5f), away, math.length(car.State.Vel))) return;
+            if (!bunStop.Step(math.min(dt, 0.5f), EspaBolleland.DistanceToGrounds(FloatingOrigin.ToUtm(car.State.Pos)), math.length(car.State.Vel))) return;
             BrowserDom.LocalSet(BunStop.StorageKey, bunStop.Count.ToString(CultureInfo.InvariantCulture));
             Say(bunStop.Says, 5f);
             RallyLog.Info("espa: bun no. " + bunStop.Count);

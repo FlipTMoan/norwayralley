@@ -190,5 +190,30 @@ namespace Rally.Tests.World
             Assert.AreEqual(4, posts.Count); Assert.AreEqual(1, posts.FindAll(p => p.Cabinet).Count); Assert.AreEqual(1, posts.FindAll(p => p.Door).Count); Assert.IsTrue(posts.Find(p => p.Id == 3).Door);
             Assert.LessOrEqual(SignMesh.Proud, 0.1f);
         }
+
+        /// <summary>The light a face gets goes by its vertex alpha (Rally/Sign). On a tunnel's wall every painted face has <see cref="SignMesh.InTube"/>; a post in the open has 1 and 0 (metal) as always, so no sign outside
+        /// changes by day or night.</summary>
+        [Test]
+        public void OnlyFacesInATubeAreLitEvenly([Values("605", "570.1H", "570.2V", "362.80", "914H", "334")] string code, [Values(false, true)] bool outside)
+        {
+            var p = Registered(code, SignFacing.Both); if (outside) p.Position = new Utm33(257040, TubeN + 5);
+            var post = SignPlacement.Place(new List<SignPlate> { p }, new OneTube { From = outside ? 257050 : 0 }, x => SignCatalog.For(x), Tile, out _, out _);
+            Assert.AreEqual(outside, !post[0].OnWall);
+            var mesh = SignMesh.Build(post, new Utm33(257000, TubeN), (_, y) => y, _ => new SignAtlas.Face { UvPerMm = new UnityEngine.Vector2(1e-4f, -1e-4f) }, new List<int>());
+            int lit = 0; foreach (var c in mesh.colors) { if (UnityEngine.Mathf.Abs(c.a - SignMesh.InTube) < 0.01f) lit++; else Assert.IsTrue(c.a == 0f || outside && c.a == 1f || !outside && UnityEngine.Mathf.Abs(c.a - SignMesh.FittingInTube) < 0.01f, $"alpha {c.a}"); }
+            Assert.AreEqual(outside, lit == 0); UnityEngine.Object.DestroyImmediate(mesh);
+            foreach (float taken in new[] { 0f, 0.75f, 0.85f, 1f }) Assert.IsFalse(taken > 0.3f && taken < 0.7f, "the shader's range is its own");
+        }
+
+        /// <summary>One phone at a station, however often the register has it; the other wall, another reader and the next station have their own.</summary>
+        [Test]
+        public void ASignHangsOnceAtAPlace()
+        {
+            SignPlate At(long id, double e, SignFacing f, double side = 4) { var p = Registered("605", f, side, SignSize.Medium, null, id); p.Position = new Utm33(e, TubeN + side); return p; }
+            int Count(params SignPlate[] p) { int n = 0; foreach (var post in SignPlacement.Place(new List<SignPlate>(p), new OneTube(), x => SignCatalog.For(x), Tile, out _, out _)) n += post.Plates.Count; return n; }
+            Assert.AreEqual(1, Count(At(1, 257040, SignFacing.Both), At(2, 257041.5, SignFacing.Both), At(3, 257044, SignFacing.With)), "two-sided: both readers have it");
+            Assert.AreEqual(2, Count(At(1, 257040, SignFacing.With), At(2, 257042, SignFacing.Against)), "one for each way"); Assert.AreEqual(2, Count(At(1, 257040, SignFacing.Both), At(2, 257040, SignFacing.Both, -4)), "one on each wall");
+            Assert.AreEqual(2, Count(At(1, 257040, SignFacing.Both), At(2, 257050, SignFacing.Both)));
+        }
     }
 }

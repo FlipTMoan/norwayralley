@@ -150,6 +150,31 @@ namespace Rally.Tests.World
             RoadWins(d, tram, "a tram line across a car park");
         }
 
+        /// <summary>A path and a pedestrian square drawn over a junction piece or car park, up to 0.4 m higher, swallowed the car's wheels (Oslo centre, 2026-12-27).</summary>
+        [TestCase(true)] [TestCase(false)]
+        public void PathsAndSquaresLeaveCarParksWhole(bool square)
+        {
+            var d = new RoadGraphData();
+            d.Ways.Add(Way(1, "residential", 6, 300, 500, 400, 500, 500, 500, 600, 500, 700, 500));
+            d.Areas.Add(Parking(10, 460, 504, 545, 504, 545, 560, 460, 560));
+            if (square) { var a = new RoadArea { Id = 11, Kind = "pedestrian" }; a.Tags["highway"] = "pedestrian"; foreach (var (e, n) in new[] { (520.0, 520.0), (580.0, 520.0), (580.0, 575.0), (520.0, 575.0), (520.0, 520.0) }) a.Outer.Add(new Utm33(e, n)); d.Areas.Add(a); }
+            else { var w = new RoadWay { Id = 60 }; w.Tags["highway"] = "footway"; foreach (var (e, n) in new[] { (430.0, 530.0), (500.0, 532.0), (580.0, 534.0) }) w.Nodes.Add(new Utm33(e, n)); d.Paths.Add(w); }
+            int Over()
+            {
+                Object.DestroyImmediate(RibbonMesh.Build(new RoadGraph().SetTile(Key, d, Flat), Key.Origin, Key.Bounds, null, d.Areas, Flat, RibbonMesh.LineAreasOf(d)));
+                var (open, closed) = Patches(); int over = 0;
+                Assert.Greater(open.Count, 0); Assert.Greater(closed.Count, 0, "the path or square is there");
+                foreach (var c in closed) for (int t = 0; t + 2 < c.Tri.Length; t += 3)
+                {
+                    var g = (c.TriP[c.Tri[t]] + c.TriP[c.Tri[t + 1]] + c.TriP[c.Tri[t + 2]]) / 3;
+                    foreach (var o in open) if (Inside(o, g, out _)) { over++; break; }
+                }
+                return over;
+            }
+            try { RibbonMesh.RoadWinsOverBeds = false; Assert.Greater(Over(), 0, "before: drawn over it"); RibbonMesh.RoadWinsOverBeds = true; Assert.AreEqual(0, Over()); }
+            finally { RibbonMesh.RoadWinsOverBeds = true; }
+        }
+
         [Test]
         public void TramTurningThroughAJunctionCorner_LeavesThePieceWholeAndTheRailsFlush()
         {

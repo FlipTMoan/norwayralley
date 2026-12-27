@@ -68,7 +68,7 @@ namespace Rally.World
         {
             pos = null; tris = null;
             if (spec.Walls.Length == 0) return false;
-            var c = new LmCtx(spec, anchor, ground, null, 1);
+            var c = new LmCtx(spec, anchor, ground, null, 1) { Solid = true };
             c.EmitWalls();
             if (c.B.Idx.Count == 0) return false;
             pos = new Vector3[c.B.Verts.Count];

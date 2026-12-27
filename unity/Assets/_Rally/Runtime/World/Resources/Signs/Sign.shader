@@ -1,7 +1,7 @@
 // Road sign plates and posts (World/Signs/SignMesh). Vertex colour alpha 1: the face from the sign atlas (_BaseMap, sRGB,
 // mip-mapped, anisotropic); alpha 0: the vertex colour (galvanised post, aluminium back and rim, brackets).
-// Alpha 0.65: a sign in a tunnel, always lit from inside.
 // Alpha 0.75 (World/Shops: shop names, a station's pylon and canopy band): a face lit from inside, glowing as windows do after dark.
+// Alpha 0.65 (SignMesh.InTube): a face on a tunnel's wall, lit evenly whatever the sun does outside; 0.4 (FittingInTube): a cabinet's or a door's own colour there.
 // Faces are retroreflective sheeting: a bright lobe back towards the light (the sun behind the viewer lights them up,
 // as headlights do at night) and a little self-light so they read in shade. Metal gets a soft specular. A faint
 // world-space noise keeps every plate from looking factory new. WebGL 2 / WebGPU, target 3.5, one SubShader.
@@ -71,6 +71,9 @@ Shader "Rally/Sign"
                 float grime = VNoise(i.positionWS.xz * 3.1 + i.positionWS.y * 2.3) * 0.6 + VNoise(i.positionWS.xy * 9.7 + i.positionWS.z * 5.1) * 0.4;
                 albedo *= 1 - (face ? 0.07 : 0.12) * grime;
 
+                // On a tunnel's wall: as bright as its lamps make a white wall (Rally/Tunnel _TunnelLight), day and night, whichever way it faces; under the bloom's threshold (0.9), no glare.
+                if (i.color.a > 0.3 && i.color.a < 0.7) return half4(MixFog(albedo * 0.85, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z)), 1);
+
                 Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 float3 V = normalize(_WorldSpaceCameraPos - i.positionWS);
                 float ndl = saturate(dot(n, light.direction));
@@ -84,8 +87,7 @@ Shader "Rally/Sign"
                     // retroreflection: light returns towards its source, so it is seen when the viewer is near the light's direction
                     float retro = pow(saturate(dot(V, light.direction)), 6) * saturate(dot(n, V) * 2);
                     color += albedo * (light.color * retro * _Retro * shadow + _SelfLight * (1 - _SceneDark));
-                    if (i.color.a < 0.7) color += albedo * 0.85;   // 0.65: a tunnel's sign, lit from inside day and night (SignMesh.LitInside)
-                    else if (i.color.a < 0.9) color += albedo * saturate(_WindowLights * 1.6) * (i.color.a < 0.8 ? 1.1 : 0.25);   // 0.85: a closed shop, dimly lit   // a lit shop sign or canopy band
+                    if (i.color.a < 0.9) color += albedo * saturate(_WindowLights * 1.6) * (i.color.a < 0.8 ? 1.1 : 0.25);   // 0.85: a closed shop, dimly lit   // a lit shop sign or canopy band
                 }
                 else
                 {

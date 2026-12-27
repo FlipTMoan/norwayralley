@@ -1351,7 +1351,7 @@ namespace Rally.World
             // Where a road's carriageway is drawn over the polygon (a car park's or a piece's shoulder ring lying on it), that carriageway.
             var js = Roads as IJunctionSurfaces;
             if (js != null && js.JunctionSurfaceAt(p, out float jy, out _, out bool area))
-                return TopSurface && (area || TopOverPieces) && GroundRoad(p, 24, out var jq) && OnCarriageway(jq, p) ? math.max(jy, CarriagewayTop(jq, jy)) : jy;
+                return Drawn(p, TopSurface && (area || TopOverPieces) && GroundRoad(p, 24, out var jq) && OnCarriageway(jq, p) ? math.max(jy, CarriagewayTop(jq, jy)) : jy);
             if (GroundRoad(p, 24, out var q) && q.Distance <= RoadConstants.CorridorReach(q.Half, q.Cut))
             {
                 float ground = BaseHeightAt(p);
@@ -1362,7 +1362,7 @@ namespace Rally.World
                 // edge, the carve's plane runs on through the apron (CarveSegment.CrossHalf).
                 float edge = RoadConstants.FlatHalf(q.Half), u = (float)d * q.Side;
                 float roadY = q.RoadY + RoadConstants.RoadLift;
-                if (d <= edge) return roadY + RoadConstants.BankHeight(q.Bank, u, edge) + RoadConstants.SurfaceLift(d, q.Half);
+                if (d <= edge) return Drawn(p, roadY + RoadConstants.BankHeight(q.Bank, u, edge) + RoadConstants.SurfaceLift(d, q.Half));
                 // Past the apron: the road body the carve made for this road (Core/RoadBody: its faces and ditch), or the old blend for a road
                 // without one (test fakes).
                 float band = edge + RoadConstants.CarveApron, top = roadY + RoadConstants.CarveLift + RoadConstants.BankHeight(q.Bank, u, band);
@@ -1415,6 +1415,13 @@ namespace Rally.World
         /// the point within its half width, square across its centre line (past a way's end its ribbon has ended).</summary>
         static bool OnCarriageway(in RoadHit r, Utm33 p)
             => r.Distance <= r.Half && math.abs(math.dot(new double2(p.E, p.N) - r.Point, r.Tangent)) < 0.05;   // square across a way's centre line, not round its end
+
+        /// <summary>A/B (PreviewShots -previewTyres): false leaves out the drawn roads lying over the car's (<see cref="IRoadOverlaps"/>), as before 2026-12-27.</summary>
+        public static bool OverlapsCount = true;
+        /// <summary>Another road's surface lies at most this far over the car's for it to be the one the car stands on (m); higher it passes over.</summary>
+        const float OverlapMost = 1f;
+
+        float Drawn(Utm33 p, float y) => OverlapsCount && Roads is IRoadOverlaps o && o.OverlapTop(p, out float top) && top > y && top - y < OverlapMost ? top : y;
 
         static float CarriagewayTop(in RoadHit r, float below)
         {

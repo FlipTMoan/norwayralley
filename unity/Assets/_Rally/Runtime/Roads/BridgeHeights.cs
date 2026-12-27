@@ -23,6 +23,14 @@ namespace Rally.Roads
             return byWay.TryGetValue(way, out e);
         }
 
+        static Dictionary<long, (double[] s, double[] h)> tubes;
+        /// <summary>The surveyed floor of a road tunnel's way (NVDB 67; Resources/Bridges/Tubes.bytes, the same maker and format), for <see cref="Tunnels.RegisterFloors"/>.</summary>
+        public static bool Tube(long way, out (double[] s, double[] h) e)
+        {
+            if (tubes == null) { var t = Resources.Load<TextAsset>("Bridges/Tubes"); tubes = t != null ? Read(t.bytes) : new Dictionary<long, (double[], double[])>(); if (t != null) Resources.UnloadAsset(t); }
+            return tubes.TryGetValue(way, out e);
+        }
+
         public static Dictionary<long, (double[] s, double[] h)> Read(byte[] b)
         {
             if (b.Length < 8 || b[0] != 'B' || b[1] != 'H' || b[2] != 'I' || b[3] != '1') throw new FormatException("not a height file");

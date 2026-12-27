@@ -15,6 +15,8 @@ namespace Rally.World
         {
             const uint RoughStone = 0x91887a, Mortar = 0xb9b2a4, OldBrick = 0xa06e58, Coping = 0x8a8478;
             float stoneTo; bool arcade;
+            /// <summary>For the collider: a rampart's back and crown too.</summary>
+            public bool Solid;
 
             void Masonry(float2 a0, float2 a1, float b0, float b1, float t0, float t1, float3 n, float len, float stone, uint rgb, uint second, float lean = 0)
             {
@@ -141,7 +143,7 @@ namespace Rally.World
                     B.P1 = new float4(WallCode(MasonryUse), Mortar, 0, 0); B.P2 = new half4((half)0.45f, (half)0f, (half)len, (half)(-1f));
                     float u = math.frac(math.abs(a.x * 0.37f + a.y * 0.73f)) * 16f;
                     Quad(P(fa, ga), P(fb, gb), P(b, yb), P(a, ya), new float2(u, ga), new float2(u + len, gb), new float2(u + len, yb), new float2(u, ya), nn, RoughStone);
-                    if (lod == 2) continue;   // from afar only the face shows
+                    if (lod > 0 && !Solid) continue;   // from afar only the face shows
                     Quad(P(bb, gb), P(ba, ga), P(ba, ya), P(bb, yb), new float2(u, gb), new float2(u + len, ga), new float2(u + len, ya), new float2(u, yb), -nn, RoughStone);
                     B.P1 = new float4(2 + 128 * HouseStyles.Turf + 16384, 0x5d7a3e, 0, 0); B.P2 = new half4((half)0f, (half)0f, (half)len, (half)0f);
                     Quad(P(a, ya), P(b, yb), P(bb, yb), P(ba, ya), 0, new float2(len, 0), new float2(len, w.Top), new float2(0, w.Top), new float3(0, 1, 0), 0x5d7a3e);
