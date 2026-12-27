@@ -94,7 +94,7 @@ namespace Rally.Tests.World
 
         // ---- ends closed ----
 
-        /// <summary>Edges of the drawn mesh with one triangle only, but the ends' and skirts' own foot (UV0.x at the skirt: buried): (middle, height).</summary>
+        /// <summary>Edges of the drawn mesh with one triangle only, but the ends' and skirts' own foot (UV0.x at the skirt: buried): (either end, height).</summary>
         static List<(double2 at, float y)> OpenEdges(Mesh m, Utm33 origin)
         {
             var v = m.vertices; var uv = m.uv; var uv1 = new List<Vector2>(); m.GetUVs(1, uv1);
@@ -115,7 +115,7 @@ namespace Rally.Tests.World
             }
             var open = new List<(double2, float)>();
             foreach (var e in edges.Values)
-                if (e.n == 1) { var p = (v[e.a] + v[e.b]) * 0.5f; open.Add((new double2(origin.E + p.x, origin.N + p.z), math.max(v[e.a].y, v[e.b].y))); }
+                if (e.n == 1) foreach (int i in new[] { e.a, e.b }) open.Add((new double2(origin.E + v[i].x, origin.N + v[i].z), v[i].y));   // both ends: an edge may be 60 m long (RibbonMesh.Thin)
             return open;
         }
 
@@ -149,6 +149,22 @@ namespace Rally.Tests.World
             Assert.Greater(mesh.bounds.max.x + Key.Origin.E, 600 + math.min(half, RibbonMesh.EndReach) + RoadConstants.ShoulderOf(half), "it reaches past the way's end");
             RibbonMesh.CloseEnds = false;
             try { Assert.Greater(OverTheGround(RibbonMesh.Build(lines, Key.Origin), 100.1f + (float)(grade * 100)), 0, "before: an open edge"); } finally { RibbonMesh.CloseEnds = true; }
+        }
+
+        [Test]
+        public void TheSkirtReachesTheGroundWhereItFallsAway()
+        {
+            // The ground falls 1 : 1 south of the road from 3 m off its line, and is level to the north.
+            float Ground(Utm33 p) => 100f - (float)math.max(0, 497 - p.N);
+            var lines = new RoadGraph().SetTile(Key, Data(Way(1, "track", null, null, 400, 500, 600, 500)), Flat);
+            float edge = lines[0].Lanes.Half + RoadConstants.ShoulderOf(lines[0].Lanes.Half); int feet = 0;
+            foreach (var p in RibbonMesh.Build(lines, Key.Origin, null, null, null, Ground).vertices)
+            {
+                double n = Key.Origin.N + p.z, e = Key.Origin.E + p.x;
+                if (e < 401 || e > 599 || n > 500 - edge - 0.1) continue;
+                feet++; Assert.Less(p.y, Ground(new Utm33(e, n)) - 0.3f, "the foot is in the ground");
+            }
+            Assert.Greater(feet, 0);
         }
 
         [Test]

@@ -514,8 +514,7 @@ namespace Rally.Roads
                 verts.Room(nv + stations.Count * Rows * 2);
                 int seg = 0, prevCode = -1, runAt = nv, nextQuad = -1;
                 tN = 0;
-                bool kerbed = (line.Style & RoadMarkings.KerbBit) != 0;   // its edge is straight already
-                wGround = CloseEnds ? bp.Ground : null; wKerbed = kerbed;
+                wGround = CloseEnds ? bp.Ground : null;
                 quadsAt.Clear(); rowsAt.Clear();
                 wNear = 0;
                 SortMouths(st);
@@ -836,27 +835,27 @@ namespace Rally.Roads
             // The skirts' feet follow falling ground down (not off a bridge, not in a tube).
             var on = st.Smp[wSeg]; var to = st.Smp[math.min(wSeg + 1, st.Smp.Count - 1)];
             bool deep = wLeft <= 0f && !on.Bridge && !to.Bridge && !on.Tunnel && !to.Tunnel;
-            float wholeNeg = WholeEdge(verts[v0 + 1].Pos, ref verts[v0].Pos, deep, origin), wholePos = WholeEdge(verts[v0 + 4].Pos, ref verts[v0 + 5].Pos, deep, origin);
-            for (int k = 0; k < Rows; k++) verts[v0 + k].Normal.y = 1 + (k <= 2 ? wholeNeg : wholePos);
+            if (!deep) return;
+            FollowGround(verts[v0 + 1].Pos, ref verts[v0].Pos, origin); FollowGround(verts[v0 + 4].Pos, ref verts[v0 + 5].Pos, origin);
         }
 
-        /// <summary>The natural ground (NaN: unknown) while a run is written, else null; a run with kerbs has a straight edge already.</summary>
-        static System.Func<Utm33, float> wGround; static bool wKerbed;
+        /// <summary>The natural ground (NaN: unknown) while a run is written, else null.</summary>
+        static System.Func<Utm33, float> wGround;
         /// <summary>The skirt goes this far under the natural ground (m; the coarse ground is carved some 0.4 m lower), at most so far under the edge.</summary>
-        const float SkirtUnder = 1f, SkirtMost = 4f;
+        const float SkirtUnder = 1f, SkirtMost = 4f, SkirtLevel = 0.45f;
         /// <summary>A junction piece's, car park's or path's skirt follows the ground only so far down (m): higher up it is on a bridge.</summary>
         const float PolySkirtMost = 2f;
 
-        /// <summary>
-        /// 1 where the ground falls away beside the shoulder's edge, 0 where it meets it. Rally/Road leaves a ragged outer edge out of the shoulder; over falling ground the skirt stands
-        /// free there and one saw through between them ("Road hanging air", Gamvik 2026-12-26), so the edge is whole. It rides on the length of the normal (1 + this): no more memory.
-        /// </summary>
-        static float WholeEdge(float3 edge, ref float3 foot, bool deep, Utm33 origin)
+        /// <summary>A skirt's foot follows falling ground down: under a shoulder's edge that stands over a slope one saw below the road (Runde, 2026-12-26).</summary>
+        static void FollowGround(float3 edge, ref float3 foot, Utm33 origin)
         {
             float g = wGround(new Utm33(origin.E + foot.x, origin.N + foot.z));
-            if (float.IsNaN(g)) return 0f;
-            float whole = wKerbed ? 0f : math.smoothstep(0.08f, 0.2f, edge.y - g), depth = edge.y - foot.y, need = edge.y - g + SkirtUnder;
-            if (!deep || need <= depth) return whole;
+            if (float.IsNaN(g)) return;
+            // On level ground the edge lies 28 cm over it (RoadLift, RoadRibbonLift) and the skirt reaches it as it is: nothing moves, so a straight stretch stays thin (RibbonMesh.Thin).
+            float depth = edge.y - foot.y, fall = edge.y - g;
+            if (fall < SkirtLevel) return;
+            float need = fall + 0.1f + (SkirtUnder - 0.1f) * math.saturate((fall - SkirtLevel) * 2f);
+            if (need <= depth) return;
             // Down at about the skirt's own slope, a metre further out at most: a bank of gravel, not a wall.
             var o = foot.xz - edge.xz; float l = math.length(o);
             if (l > 1e-3f)
@@ -866,7 +865,6 @@ namespace Rally.Roads
                 if (!float.IsNaN(g2)) need = math.max(need, edge.y - g2 + SkirtUnder);
             }
             foot.y = edge.y - math.min(need, SkirtMost);
-            return whole;
         }
 
         /// <summary>The build's strips and segment grid while its stations are written (<see cref="MakeMesh"/>), and the strip being written.</summary>

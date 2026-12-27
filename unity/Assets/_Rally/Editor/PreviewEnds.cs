@@ -80,6 +80,27 @@ namespace Rally.Editor
                 }
                 return false;
             }
+            float TopAt(float2 q, float top, float below)
+            {
+                float best = float.NaN; if (!square.TryGetValue(((int)math.floor(q.x / 4), (int)math.floor(q.y / 4)), out var l)) return best;
+                foreach (int i in l)
+                {
+                    var (a, b, c) = tops[i]; float area = Cross(b.xz - a.xz, c.xz - a.xz), wb = Cross(q - a.xz, c.xz - a.xz) / area, wc = Cross(b.xz - a.xz, q - a.xz) / area;
+                    if (wb < 0 || wc < 0 || wb + wc > 1) continue;
+                    float y = a.y + wb * (b.y - a.y) + wc * (c.y - a.y); if (y <= top && y >= below && !(y <= best)) best = y;
+                }
+                return best;
+            }
+            // Steps across a road: the surface 20 cm before a cut end against the one 20 cm past it.
+            var steps = new List<(float step, int i)>();
+            for (int i = 0; i < ends.Count; i++)
+            {
+                if (ends[i].round) continue;
+                var at = FloatingOrigin.ToWorldXZ(new Utm33(ends[i].at.x, ends[i].at.y)); var d = (float2)ends[i].outward; float road = float.NaN;
+                if ((world.Roads as RoadGraph)?.Nearest(new Utm33(ends[i].at.x, ends[i].at.y), 16, RoadLayer.Any, out var h) == true) road = h.RoadY;
+                float here = TopAt(at - d * 0.2f, road + 1.5f, road - 1.5f), past = TopAt(at + d * 0.2f, here + 1.2f, here - 1.2f);
+                if (!float.IsNaN(here) && !float.IsNaN(past) && math.abs(past - here) > 0.05f) steps.Add((past - here, i));
+            }
             Debug.Log(FormattableString.Invariant($"PreviewShots {tops.Count} road triangles sorted after {watch.Elapsed.TotalSeconds:0} s"));
             foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
             {
@@ -87,7 +108,7 @@ namespace Rally.Editor
                 if (mf.GetComponent<Renderer>().bounds.SqrDistance(new Vector3(0, mf.GetComponent<Renderer>().bounds.center.y, 0)) > EndSurveyM * EndSurveyM) continue;   // the tiles round the start
                 var m = mf.sharedMesh; var v = m.vertices; var uv3 = new List<Vector2>(); m.GetUVs(3, uv3); var o = mf.transform.position;
                 verts += v.Length;
-                var nor = m.normals; var uv0 = m.uv; var uv1 = new List<Vector2>(); m.GetUVs(1, uv1);
+                var uv0 = m.uv; var uv1 = new List<Vector2>(); m.GetUVs(1, uv1);
                 for (int i = 0; i < v.Length; i++)
                 {
                     float half = uv1[i].x % 16; int code = (int)(uv1[i].x / 16);
@@ -96,7 +117,7 @@ namespace Rally.Editor
                     if (math.lengthsq(((float3)w).xz) > EndSurveyM * EndSurveyM) continue;
                     rims++;
                     var u = FloatingOrigin.ToUtm(((float3)w).xz + out2 * 0.1f); float lower = w.y - world.CarvedHeightAt(u);
-                    if (lower < 0.15f || nor[i].magnitude > 1.6f || Shader.GetGlobalFloat("_RoadRim") > 0.6f || math.length(((float3)w).xz) > 100f) continue;
+                    if (lower < 0.15f || Shader.GetGlobalFloat("_RoadRim") > 0.6f || math.length(((float3)w).xz) > 100f) continue;
                     slits++; slitAt.Add((lower, new double2(u.E, u.N)));
                 }
                 var ids = new Dictionary<(int, int, int), int>(v.Length); var id = new int[v.Length];
@@ -154,6 +175,8 @@ namespace Rally.Editor
             for (int i = 0; i < ends.Count; i++) if (ends[i].round && gapAt[i] > 0.02f) openBlind++;
             var sb = new StringBuilder();
             sb.Append(FormattableString.Invariant($"ends: {ends.Count} ({blind} blind), open over 2 cm: {open} ({openBlind} blind); open edges elsewhere (sides, junctions, car parks, paths): {side} of {edges}, worst {sideWorst:0.00} m; on bridges {deck}; shoulder edges {rims}, with a gap to the skirt {slits}; ribbons {verts} vertices {tris} triangles; closed {(RibbonMesh.CloseEnds ? "yes" : "no")}\n"));
+            sb.Append(FormattableString.Invariant($"steps over 5 cm across a road at a cut end: {steps.Count}, worst {(steps.Count == 0 ? 0 : steps.Max(s => math.abs(s.step))):0.00} m\n"));
+            foreach (var s in steps.OrderByDescending(s => math.abs(s.step)).Take(30)) sb.Append(FormattableString.Invariant($"  step {s.step:0.00} m at {LL(ends[s.i].at)} way {ends[s.i].way} {(world.Roads as RoadGraph)?.KindOf(ends[s.i].way)} half {ends[s.i].half:0.0}\n"));
             foreach (int i in Enumerable.Range(0, ends.Count).Where(i => gapAt[i] > 0.02f).OrderByDescending(i => gapAt[i]).Take(60))
                 sb.Append(FormattableString.Invariant($"  end {gapAt[i]:0.00} m at {LL(ends[i].at)} way {ends[i].way} {(world.Roads as RoadGraph)?.KindOf(ends[i].way)} half {ends[i].half:0.0} {(ends[i].round ? "blind" : "cut")} edge {edgeAt[i]}\n"));
             foreach (var s in sides.OrderByDescending(s => s.gap).Take(40)) sb.Append(FormattableString.Invariant($"  edge {s.gap:0.00} m at {LL(s.p)} tag {s.tag}\n"));
