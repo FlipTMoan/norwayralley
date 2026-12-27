@@ -443,6 +443,8 @@ namespace Rally.World
         int tunnelHoleCount = -1, tunnelHoleSegs = -1;
         /// <summary>The tubes the drawn water is left out of (<see cref="DryTubes"/>), renewed with the holes.</summary>
         public readonly DryTubes Dry = new DryTubes();
+        /// <summary>Work the holes out again at the next frame (A/B).</summary>
+        public void HolesAgain() => tunnelHoleSegs = -1;
         /// <summary>The holes cut now (bench / tests).</summary>
         public int TunnelHoleCount => math.max(0, tunnelHoleCount);
 
@@ -457,6 +459,8 @@ namespace Rally.World
         /// <summary>From this far (m) before a portal a driver looks into the tube.</summary>
         const float LooksInFrom = 250f;
         bool wholeTubes;
+        /// <summary>A/B (PreviewShots -previewMouths): false as before 2026-12-27, a hole for every 5 m piece and only the mouths for who stands outside.</summary>
+        public static bool WholeTubes = true;
         readonly List<TunnelPiece> holePieces = new List<TunnelPiece>(256), boxPieces = new List<TunnelPiece>(64);
         readonly List<DryTubes.Run> holeRuns = new List<DryTubes.Run>(64);
         readonly HashSet<double4> holeSeen = new HashSet<double4>();
@@ -504,7 +508,7 @@ namespace Rally.World
                 Roads.TunnelSegmentsNear(cam, TunnelHoleRadius, tunnelPieces);
                 tunnelPortals.Clear();
                 foreach (var piece in tunnelPieces) { if (piece.PortalA) tunnelPortals.Add(piece.A); if (piece.PortalB) tunnelPortals.Add(piece.B); }
-                bool looksIn = camInTube || LooksIn(camera, tunnelPieces);
+                bool looksIn = camInTube || WholeTubes && LooksIn(camera, tunnelPieces);
                 if (looksIn != wholeTubes) { wholeTubes = looksIn; Shader.SetGlobalFloat(TunnelCamInsideId, looksIn ? 1f : 0f); }
                 holePieces.Clear(); boxPieces.Clear(); holeSeen.Clear();
                 bool NearPortal(double2 q) { foreach (var p in tunnelPortals) if (math.distancesq(p, q) < PortalHoleIn * PortalHoleIn) return true; return false; }
@@ -536,14 +540,14 @@ namespace Rally.World
                         var m = PortalWings.MouthAt(d < PortalWings.Near ? Roads : null, p, outward, y, inside, RoadConstants.FlatHalf(piece.Half, piece.Tube), cut - UnderFloor);
                         if (mouths.Exists(o => math.distancesq(o.At, m.At) < 0.25f && math.dot(o.Dir, m.Dir) > 0.9f)) continue;   // (a portal on a border comes from both regions)
                         tunnelHoles.Add((d, m.MouthHole.a, m.MouthHole.b)); tunnelHoles.Add((d, m.RoadHole.a, m.RoadHole.b));
-                        if (d < PortalWings.Near) tunnelHoles.Add((d, m.UnderRoad.a, m.UnderRoad.b));
+                        if (d < PortalWings.Near && WholeTubes) tunnelHoles.Add((d, m.UnderRoad.a, m.UnderRoad.b));
                         if (d < PortalWings.Near) mouths.Add(m);
                     }
                 }
                 // The pieces joined to straight runs (as DryTubes): a hole for every 5 m gave out 120 m into a twin tunnel, and the ground stood across it from there on (Tåsentunnelen, 2026-12-27).
                 for (int kind = 0; kind < 2; kind++)
                 {
-                    DryTubes.Join(kind == 0 ? holePieces : boxPieces, holeRuns);
+                    DryTubes.Join(kind == 0 ? holePieces : boxPieces, holeRuns, WholeTubes);
                     foreach (var run in holeRuns)
                     {
                         float2 a = FloatingOrigin.ToWorldXZ(new Utm33(run.A.x, run.A.y)), b = FloatingOrigin.ToWorldXZ(new Utm33(run.B.x, run.B.y));

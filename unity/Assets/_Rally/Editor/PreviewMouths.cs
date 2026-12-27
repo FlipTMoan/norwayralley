@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -13,12 +14,40 @@ namespace Rally.Editor
     /// <c>-previewMouths</c> (2026-12-27, Tåsentunnelen: sky and water through the ground beside a portal; owner's rule: no holes in the ground; editor only, measuring): every portal within
     /// PortalWings.Near of the car. How high the ground stands at the sides of the cut in front of it (<c>open</c>: what one looked in under
     /// before), what of that no wing wall covers (<c>left</c>), how much narrower the cut is for a road beside it (<c>beside</c>), and roads the cut still goes under (<c>under</c>, m); the walls: metres, the longest and the highest, and points of them on a road or a path (<c>touch</c>). DIR/mouths.txt.
-    /// With a number N: pictures of the N mouths most open before, and of the first with a road beside it, from the driver's place at 40 and 14 m, across the road and from above.
+    /// With a number N: pictures of the N mouths most open before, and of the first with a road beside it, from the driver's place at 250, 100 and 20 m and 60 and 150 m inside (_old: with the holes as before), across the road and from above; and what a frame costs (cost.txt).
     /// </summary>
     public static partial class PreviewShots
     {
         static bool mouthSurvey; static int mouthPictures;
         static readonly List<(string, Action)> mouthShots = new List<(string, Action)>();
+
+        /// <summary>Runs before the next picture while it has more to do (PreviewShots, step 2).</summary>
+        static IEnumerator mouthHold;
+
+        /// <summary>
+        /// What a frame costs at the camera's place with the old holes and the new ones, by turns, in the ordinary frame loop: DIR/cost.txt (ms a frame, 2560 × 1440, the GPU waited for; the editor's own
+        /// work is in both).
+        /// </summary>
+        static IEnumerator MouthCost(string where)
+        {
+            var target = cam.targetTexture; var big = new RenderTexture(2560, 1440, 24, RenderTextureFormat.ARGB32); var one = new Texture2D(1, 1, TextureFormat.RGBA32, false); cam.targetTexture = big;
+            var ms = new List<double>[] { new List<double>(), new List<double>() }; var holes = new int[2];
+            for (int round = 0; round < 8; round++)
+            {
+                int k = round % 2; TileWorld.WholeTubes = k == 1; world.HolesAgain(); int frame = Time.frameCount;
+                while (Time.frameCount < frame + 20) yield return null;
+                holes[k] = math.min(TileWorld.MaxTunnelHoles, world.TunnelHoleCount); var clock = System.Diagnostics.Stopwatch.StartNew(); frame = Time.frameCount; double last = 0;
+                while (Time.frameCount < frame + 60)
+                {
+                    int f = Time.frameCount; while (Time.frameCount == f) yield return null;
+                    var was = RenderTexture.active; RenderTexture.active = big; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = was;
+                    double t = clock.Elapsed.TotalMilliseconds; ms[k].Add(t - last); last = t;
+                }
+            }
+            cam.targetTexture = target; UnityEngine.Object.DestroyImmediate(big); UnityEngine.Object.DestroyImmediate(one); TileWorld.WholeTubes = true; world.HolesAgain();
+            foreach (var l in ms) l.Sort(); double Mid(List<double> l) => l[l.Count / 2];
+            File.AppendAllText(Path.Combine(outDir, "cost.txt"), FormattableString.Invariant($"{where}: before {Mid(ms[0]):0.00} ms with {holes[0]} holes, now {Mid(ms[1]):0.00} ms with {holes[1]} (medians of {ms[0].Count} frames; a tenth of them under {ms[0][ms[0].Count / 10]:0.00} and {ms[1][ms[1].Count / 10]:0.00})\n"));
+        }
 
         static void MouthAudit()
         {
@@ -71,8 +100,20 @@ namespace Rally.Editor
                 one |= narrow; pic++; var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(m.At)); string name = FormattableString.Invariant($"mouth{pic}_{o:0.0}m{(narrow ? "_road" : "")}");
                 rows.Append(FormattableString.Invariant($"# {name} {ll.Lat:0.00000},{ll.Lon:0.00000}\n"));
                 float2 P(float t, float lat) => m.At + m.Dir * t + m.Nrm * side * lat;
-                mouthShots.Add((name + "_40", () => Look(P(40, 0), 1.3f, P(0, 0), 2f))); mouthShots.Add((name + "_14", () => Look(P(14, 0), 1.3f, P(2, 2), 2f)));
+                // Along the road, out (+) or into the tube (−): where a driver is, looking 25 m ahead of him towards or into the tube.
+                void Drive(string what, float metres, bool old)
+                {
+                    float2 Trace(float far)
+                    {
+                        float2 p = m.At, go = m.Dir * math.sign(far); var layer = far > 0 ? RoadLayer.Ground : RoadLayer.Tunnel;
+                        for (float s = 0; s < math.abs(far); s += 5f) { p += go * 5f; if (world.Roads.Nearest(FloatingOrigin.ToUtm(p), 12, layer, out var r)) { p = FloatingOrigin.ToWorldXZ(new Utm33(r.Point.x, r.Point.y)); var t = (float2)r.Tangent; go = math.dot(t, go) < 0 ? -t : t; } }
+                        return p;
+                    }
+                    mouthShots.Add((name + what, () => { TileWorld.WholeTubes = !old; world.HolesAgain(); Look(Trace(metres), 1.3f, metres > 25 || metres < 0 ? Trace(metres - 25) : m.At, 1.6f); }));
+                }
+                Drive("_250", 250, false); Drive("_100_old", 100, true); Drive("_100", 100, false); Drive("_20_old", 20, true); Drive("_20", 20, false); Drive("_in60_old", -60, true); Drive("_in60", -60, false); Drive("_in150", -150, false);
                 mouthShots.Add((name + "_across", () => Look(P(9, -m.Inside + 2), 1.6f, P(6, m.Inside), 1.5f))); mouthShots.Add((name + "_above", () => Look(P(24, -12), 12f, P(4, 1), 0f)));
+                if (pic == 1) foreach (var (where, far) in new[] { ("100 m before the mouth", 100f), ("20 m before it", 20f), ("60 m inside", -60f) }) { Drive("_cost" + far.ToString("0"), far, false); mouthShots.Add((name + "_costs" + far.ToString("0"), () => mouthHold = MouthCost(where))); }
             }
             File.WriteAllText(Path.Combine(outDir, "mouths.txt"), head + rows);
         }

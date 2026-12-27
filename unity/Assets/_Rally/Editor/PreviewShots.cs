@@ -288,6 +288,7 @@ namespace Rally.Editor
                         step = stageSpec != null ? 40 : 2;
                         return;
                     case 2:   // pose → render one frame into the target → read back
+                        if (mouthHold != null) { if (mouthHold.MoveNext()) return; mouthHold = null; }   // -previewMouths: what a frame costs
                         if (now < waitUntil || pending != null && Time.frameCount < waitFrame) return;   // (a frame longer than the wait: nothing drawn yet, a black shot)
                         if (pending != null)
                         {
