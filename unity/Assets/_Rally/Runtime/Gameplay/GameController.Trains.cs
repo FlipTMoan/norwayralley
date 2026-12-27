@@ -145,6 +145,24 @@ namespace Rally.Gameplay
             return cap;
         }
 
+        /// <summary>
+        /// A RACE's opponents stop at closed level crossings as the player must: the stop line of each on the stage. Those the game has loaded (near the player), as with red lights; one farther off
+        /// is not closed for anybody.
+        /// </summary>
+        void RaceStops(List<(float s, bool down)> stops)
+        {
+            stops.Clear(); if (crossings == null || stage == null) return;
+            foreach (var c in crossings.All)
+            {
+                if (!c.Flash) continue;
+                foreach (var l in c.Plant.Lines)
+                {
+                    var q = stage.Nearest(FloatingOrigin.ToWorldXZ(new Utm33(l.Point.x, l.Point.y)), (float)l.Half + 3f);
+                    if (q.Distance < l.Half + 2f && math.dot(q.Tangent, (float2)l.Dir) > 0.7f) stops.Add((q.S, c.Closed > 0f));
+                }
+            }
+        }
+
         /// <summary>The debug window's trains line.</summary>
         string TrainsDebug()
         {

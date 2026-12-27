@@ -1996,7 +1996,7 @@ namespace Rally.Gameplay
             UpdateOutsideSound(dt);   // GameController.OutsideSound.cs: what passes is heard with the engine off
             UpdateTraffic(dt);   // GameController.Traffic.cs: road traffic round the player (&traffic=low|normal; off by default for now)
             UpdateCarContact();   // GameController.CarContact.cs: friends' cars are solid, contacts push and damage
-            UpdateTrainContact();   // GameController.Trains.cs
+            if (!gpsOn) UpdateTrainContact();   // GameController.Trains.cs
             if (Rig != null) Rig.Shake = CameraShake(s.Grounded, s.OnRoad, s.SurfaceKind, s.Speed);
             ShowHud(q);
             UpdateAssist(ref s, q, dt);   // GameController.Assist.cs: speed sign, stuck hint

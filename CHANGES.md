@@ -14,12 +14,12 @@ Not published yet.
   the uncertain ones are marked in `TrainSets.cs`. Lit windows in the dark, white lamps in front and red behind. No logos. No freight trains.
 - **Tracks**: the railways the trains use lie at an even height (fitted to Kartverket's 10 m model) instead of following every bump; their bridges have a deck and piers (lifted up to 2 m where a road runs under them), their tunnels a mouth; they are drawn in city
   centres and at platforms too. Trains keep to the right on a double line.
-- **Level crossings**: lamps flash 38 s before a train, the barriers are down 23 s before it and go up behind it. The traffic stops, and LEARNER brakes. What stands there is OpenStreetMap's; where it does not say, public
+- **Level crossings**: lamps flash 38 s before a train, the barriers are down 23 s before it and go up behind it. The traffic and a RACE's opponents stop, and LEARNER brakes; running the red flash costs 10 s in a RACE once the barriers move. What stands there is OpenStreetMap's; where it does not say, public
   roads get half barriers. A train is solid.
 - A 31 m² garage that stands on Bergensbanen in the map (near Dale) is left out.
 - Owner: "Make sure trains ... make sound when engine is off". With the engine off you hear a train come, pass and go, and a crossing's bell close by; beside a running engine only faintly.
 - A click on a train shows its line, where it runs and the next stop.
-- Known: on a weekday 79 pairs of trains still meet inside each other somewhere in the country (of 1,453 trains, 29 of the pairs at a platform). Opponents in a RACE drive through closed crossings. No overhead line, platforms
+- Known: on a weekday 79 pairs of trains still meet inside each other somewhere in the country (of 1,453 trains, 29 of the pairs at a platform).  No overhead line, platforms
   or opening doors. Memory: about 5 MB on a country road. At Lillestrøm station no difference to be seen at phone size (six pairs), on a PC about 70 MB more, garbage not collected yet and not data the trains hold. Frame time not measured.
 - `&trains=0` leaves them out; `&trains=30` moves the timetable so that the next train on the nearest track passes in 30 seconds.
 

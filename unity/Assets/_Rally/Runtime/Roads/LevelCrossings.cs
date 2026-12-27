@@ -144,7 +144,7 @@ namespace Rally.Roads
             }
             foreach (var c in bySite.Values)
             {
-                c.Plant.Flashing = c.Flash; if (c.Kind < 3) continue;
+                c.Plant.Flashing = c.Flash; c.Plant.Warning = c.Flash && c.Closed <= 0f; if (c.Kind < 3) continue;
                 var w = FloatingOrigin.ToWorldXZ(new Utm33(c.At.x, c.At.y)); float d = math.distance(w, eye.xz);
                 if (d > draw * 1.15f) { Drop(c); continue; }
                 if (d > draw && c.Go == null) continue;

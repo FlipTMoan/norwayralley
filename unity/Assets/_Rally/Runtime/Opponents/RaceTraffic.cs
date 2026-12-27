@@ -136,6 +136,18 @@ namespace Rally.Opponents
         }
 
         /// <summary>
+        /// Before a closed level crossing (<paramref name="at"/>: the stage's metre of its stop line): stands <see cref="MinGap"/> before it, as the player must. While its lamps have only begun to
+        /// flash (not <paramref name="down"/>) a car too near to stop drives on, as LEARNER does.
+        /// </summary>
+        public static void StopAt(OpponentCar me, float at, bool down)
+        {
+            float gap = at - me.S - 0.5f * me.Spec.BodySize.z, v = me.Speed; if (gap < 0f || gap > MaxAhead * 2f) return;
+            float decel = StopShare * SpeedProfile.Grip(me.Spec, me.Path.At(me.S).Surface, me.Path.Winter, me.Path.Tyres).mu * CarSim.Gravity;
+            if (!down && v * v > 2f * decel * gap + 1f) return;
+            float free = gap - MinGap; me.Driver.SpeedCap = math.min(me.Driver.SpeedCap, free < 0.4f ? 0f : math.sqrt(2f * decel * free));
+        }
+
+        /// <summary>
         /// Blocking (§3.4: aggression &gt; 0.5, never on EASY, never against a learner): one move toward an attacker within
         /// <see cref="BlockGap"/> m behind on a straight, held until the straight ends; no second move until the next straight.
         /// Courtesy (§3.4: aggression &lt; 0.3 on EASY / NORMAL): the player right behind for <see cref="CourtesySeconds"/> on a
