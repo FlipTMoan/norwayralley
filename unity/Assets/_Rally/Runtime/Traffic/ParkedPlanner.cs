@@ -26,6 +26,8 @@ namespace Rally.Traffic
         bool LotDrawn(double2 p);
         /// <summary>A field in work or a pasture.</summary>
         bool Farmed(double2 p);
+        /// <summary>A box (middle, unit forward, half length and width) meets a house as it is drawn (its outline may differ from the mapped one).</summary>
+        bool InHouse(double2 p, double2 f, float halfLength, float halfWidth);
     }
 
     /// <summary>A place where a car stands when it is taken (<see cref="ParkedRules.Taken"/>).</summary>
@@ -76,6 +78,7 @@ namespace Rally.Traffic
         readonly List<(double score, double2 p, double2 f)> tries = new List<(double, double2, double2)>();
         readonly List<(Features f, RoadGraphData w)> tiles = new List<(Features, RoadGraphData)>();
         readonly HashSet<long> seen = new HashSet<long>();
+        readonly HashSet<(long, double)> seenHouses = new HashSet<(long, double)>();   // a way and a relation may have the same number
         IParkedMap map; List<ParkedSpot> output;
         double2 lo, hi;
         double2 mid;
@@ -107,7 +110,7 @@ namespace Rally.Traffic
             map = world; output = spots; spots.Clear();
             var b = BoundsOf(cell); lo = new double2(b.MinE, b.MinN); hi = new double2(b.MaxE, b.MaxN); mid = (lo + hi) * 0.5;
             foreach (var h in houses) { h.B = null; pool.Push(h); }
-            houses.Clear(); lines.Clear(); closed.Clear(); obstacles.Clear(); stops.Clear(); drives.Clear(); lots.Clear(); tiles.Clear(); seen.Clear();
+            houses.Clear(); lines.Clear(); closed.Clear(); obstacles.Clear(); stops.Clear(); drives.Clear(); lots.Clear(); tiles.Clear(); seen.Clear(); seenHouses.Clear();
             for (int k = 0; k < 4; k++)
             {
                 if (!map.Tile(TileKey.At(TileKind.Coarse, new Utm33((k & 1) == 0 ? b.MinE - ReadM : b.MaxE + ReadM, (k & 2) == 0 ? b.MinN - ReadM : b.MaxN + ReadM)), out var f, out var w)) yield break;
@@ -176,7 +179,7 @@ namespace Rally.Traffic
             {
                 if ((++n & 511) == 0) yield return null;
                 if (b.Polygon == null || b.Polygon.Count < 3 || !In(P(b.Polygon[0]), 100)) continue;
-                if (seen.Add(b.Id)) houses.Add(HouseOf(b, pool.Count > 0 ? pool.Pop() : new House()));
+                if (seenHouses.Add((b.Id, b.Polygon[0].E))) houses.Add(HouseOf(b, pool.Count > 0 ? pool.Pop() : new House()));
             }
             yield return null;
             foreach (var x in f.Fences) if (Near(x.Points, 5)) AddLine(x.Points, 0.1);
@@ -498,6 +501,7 @@ namespace Rally.Traffic
             if (map.Farmed(p)) return Why.Farmed;
             if (lot && !strip && !map.LotDrawn(p)) return Why.Lot;   // a strip lies on the street's own level band, drawn or not
             for (int k = 0; k < 5; k++) if (!map.Dry(k == 0 ? p : p + f * ((k & 1) == 0 ? -hl : hl) + r * (k < 3 ? -hw : hw))) return Why.Water;
+            if (map.InHouse(p, f, (float)hl + 0.15f, (float)hw + 0.15f)) return Why.House;
             if (street) return Why.None;   // the road's own graded band; ParkedCars.Seat looks at the drawn ground
             double axle = t.Wheelbase * 0.5;
             float a0 = map.PlanGround(p - f * axle), a1 = map.PlanGround(p + f * axle), b0 = map.PlanGround(p - r * 0.8), b1 = map.PlanGround(p + r * 0.8);

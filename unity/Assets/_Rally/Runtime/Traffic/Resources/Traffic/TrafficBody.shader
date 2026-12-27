@@ -76,7 +76,7 @@ Shader "Rally/TrafficBody"
         if (skinned) e *= 1 + min(distance(p, _WorldSpaceCameraPos) * 0.03, 3);
         o.positionWS = float4(p, e);
         o.uv = float3(v.uv.zw, ch > 0.5 && ch < 3.5 ? 2.5 * (v.positionOS.x < 0 ? lamps.z : lamps.w) : 0);
-        if (snowed > 0) o.uv.z = -snowed * smoothstep(0.45, 0.85, normalize(v.normalOS).y);   // on roof, bonnet and boot; less on the screens
+        if (snowed > 0 && (coated || skinned)) o.uv.z = -snowed * smoothstep(0.45, 0.85, normalize(v.normalOS).y);   // on roof, bonnet and boot; less on the screens, none in the wheel arches
         o.normalWS = float4(n, _Dirt.a * paint.w * smoothstep(1.05, 0.15, v.positionOS.y));
         float3 sky = SampleSH(float3(0, 1, 0));
         float ground = 0.7 * SampleSH(float3(0, -1, 0)).g / max(sky.g, 1e-4);

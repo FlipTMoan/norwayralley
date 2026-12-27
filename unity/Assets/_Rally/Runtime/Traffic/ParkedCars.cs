@@ -49,10 +49,14 @@ namespace Rally.Traffic
         /// <summary>The snow cover from which the snowbanks stand (RoadsideWinterLayer.MinBankCover): nobody parks in one.</summary>
         public const float BankCover = 0.25f;
         /// <summary>As far as a car's four wheels may miss the ground (m), and as steep as it may stand on the drawn ground.</summary>
-        public const float MaxTwist = ParkedPlanner.MaxTwist, SeatPitch = 0.17f, SeatRoll = 0.12f;
+        public const float MaxTwist = ParkedPlanner.MaxTwist, SeatPitch = 0.17f, SeatRoll = 0.12f, StreetRoll = 0.17f;   // half on the road, half beside it
+
+        /// <summary>Why a car cannot stand on the drawn ground at its place.</summary>
+        public enum SeatFault : byte { None, Unknown, Twist, Pitch, Roll, Level }
 
         public struct Car
         {
+            public SeatFault Fault;
             public ParkedSpot Spot;
             public bool Out, Bad, Touching;
             /// <summary>It has been set on the ground; and that ground has changed since (it stands as it did until it is set again).</summary>
@@ -234,8 +238,9 @@ namespace Rally.Traffic
             float fl = world.Ground(mid + f * axle - r * track, s.Level), fr = world.Ground(mid + f * axle + r * track, s.Level), bl = world.Ground(mid - f * axle - r * track, s.Level), br = world.Ground(mid - f * axle + r * track, s.Level);
             k.Seated = true; k.Stale = false;
             float along = ((fl + fr) - (bl + br)) * 0.5f, across = ((fr + br) - (fl + bl)) * 0.5f, twist = math.abs(fl + br - fr - bl) * 0.25f;
-            k.Bad = float.IsNaN(along + across) || twist > MaxTwist || math.abs(along) > SeatPitch * t.Wheelbase || math.abs(across) > SeatRoll * 2f * (float)track
-                || !float.IsNaN(s.Level) && math.abs((fl + fr + bl + br) * 0.25f - s.Level) > 0.35f;
+            k.Fault = float.IsNaN(along + across) ? SeatFault.Unknown : twist > MaxTwist ? SeatFault.Twist : math.abs(along) > SeatPitch * t.Wheelbase ? SeatFault.Pitch : math.abs(across) > (s.Kind == ParkedKind.Street ? StreetRoll : SeatRoll) * 2f * (float)track ? SeatFault.Roll
+                : !float.IsNaN(s.Level) && math.abs((fl + fr + bl + br) * 0.25f - s.Level) > 0.35f ? SeatFault.Level : SeatFault.None;
+            k.Bad = k.Fault != SeatFault.None;
             if (k.Bad) return;
             var fwd = math.normalize(new float3((float)f.x * t.Wheelbase, along, (float)f.y * t.Wheelbase)); var side = new float3((float)(r.x * 2 * track), across, (float)(r.y * 2 * track));
             k.Turn = quaternion.LookRotation(fwd, math.normalize(math.cross(fwd, side)));

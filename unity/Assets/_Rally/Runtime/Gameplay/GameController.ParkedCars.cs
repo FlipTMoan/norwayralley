@@ -122,6 +122,9 @@ namespace Rally.Gameplay
             var where = new List<string>();
             string s = parked.Survey(InHouse, where) + "\n" + parked.Numbers(eye, 400f);
             foreach (var w in where) s += "\n  " + w;
+            var bad = new SortedDictionary<string, int>();
+            foreach (var k in parked.All) if (k.Out && k.Bad) { string key = $"{k.Spot.Kind} {k.Fault}"; bad[key] = bad.TryGetValue(key, out int n) ? n + 1 : 1; }
+            s += "\n  ground too rough:"; foreach (var b in bad) s += $" {b.Key} {b.Value};";
             var no = parked.Refused; s += "\n  places refused:";
             for (int k = 0; k < no.GetLength(0); k++) { s += $"\n   {(ParkedKind)k}:"; for (int i = 1; i < no.GetLength(1); i++) if (no[k, i] > 0) s += $" {(ParkedPlanner.Why)i} {no[k, i]}"; }
             return s;
@@ -191,6 +194,23 @@ namespace Rally.Gameplay
 
             public bool LotDrawn(double2 p) => g.roads.JunctionSurfaceAt(new Utm33(p.x, p.y), out _, out _, out bool area) && area;
             public bool Farmed(double2 p) => g.world.FarmedAt != null && g.world.FarmedAt(new Utm33(p.x, p.y));
+
+            public bool InHouse(double2 p, double2 f, float halfLength, float halfWidth)
+            {
+                BuildingSet was = null;
+                for (int k = 0; k < 4; k++)   // a house belongs to the tile of its middle and may reach out of it
+                {
+                    var set = g.world.BuildingsAt(new Utm33(p.x + ((k & 1) == 0 ? -50 : 50), p.y + ((k & 2) == 0 ? -50 : 50)));
+                    if (set == null || set == was) continue;
+                    was = set;
+                    for (int i = 0; i < set.Boxes.Count; i++)
+                    {
+                        var d = p - set.Boxes[i].Centre;
+                        if (math.lengthsq(d) < 80 * 80 && Footprints.Depth((float2)d, (float2)f, halfLength, halfWidth, set.Rings[i]) > 0f) return true;
+                    }
+                }
+                return false;
+            }
 
             public bool Closed(double2 p)
             {

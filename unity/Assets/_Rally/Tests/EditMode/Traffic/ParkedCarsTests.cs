@@ -58,6 +58,7 @@ namespace Rally.Tests.Traffic
             public void Stops(Bounds25833 b, List<double3> output) { }
             public bool LotDrawn(double2 p) => true;
             public bool Farmed(double2 p) => false;
+            public bool InHouse(double2 p, double2 f, float hl, float hw) => false;
             public bool Closed(double2 p) => Works;
         }
 
