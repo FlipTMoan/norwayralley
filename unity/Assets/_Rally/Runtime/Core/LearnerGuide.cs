@@ -179,15 +179,15 @@ namespace Rally.Core
         static float SpeedOn(float2 vel, float2 way, float speed) => math.dot(math.normalizesafe(vel), way) < 0.25f ? math.min(speed, AcrossSpeed) : speed;
 
         /// <summary>The car's way along the road from <paramref name="vel"/>, leaning a little toward its middle.</summary>
-        bool AlongRoad(float2 at, float2 vel, out float2 way, out float2 inward)
+        bool AlongRoad(float2 at, float2 vel, out float2 way, out float2 inward, Func<float2, LearnerGround> ground = null)
         {
             way = inward = 0f;
             if (Road == null || math.lengthsq(vel) < RoadSpeed * RoadSpeed) return false;
             if (!Road(at, vel, out var along, out inward))
             {
                 // The road under the car says it ends (two carriageways run together, a slip road's line stops beside the one it joins) while the line read ahead goes on: the car stood at a notch there for
-                // three seconds at 160 km/h on the clock (Hamar 60.80127, 11.13063; 27 Dec 2026).
-                if (Ahead == null || Ahead.Count < 4 || !Ahead.Beside(at, out var on, out along) || math.dot(along, vel) <= 0f) return false;
+                // three seconds at 160 km/h on the clock (Hamar 60.80127, 11.13063; 27 Dec 2026). Asked only for a car that stands (with the ground), and the car's middle stays on it: past a notch, not over the inside of a hairpin.
+                if (ground == null || Ahead == null || Ahead.Count < 4 || !Ahead.Beside(at, out var on, out along) || math.dot(along, vel) <= 0f || ground(at) == LearnerGround.Blocked || ground(at + along * 3f) == LearnerGround.Blocked) return false;
                 inward = on - at;
             }
             way = math.normalize(along + 0.12f * math.normalizesafe(inward) * math.saturate(math.length(inward)));
@@ -650,7 +650,7 @@ namespace Rally.Core
             // So does its direction: led round a corner of the edge its way was turned by up to 80 degrees in one frame, the car not, and it went on sideways for two seconds and came to a stop turned round.
             bool slowed = math.length(after.Vel) < Kept * speed, stands = speed > NotchSpeed && math.distance(after.Pos, before.Pos) < 0.5f * speed * dt;
             bool thrown = speed > SlowSpeed && math.dot(after.Vel, before.Vel) < ThrownCos * math.length(after.Vel) * math.length(before.Vel);
-            if (speed > RoadSpeed && (slowed || stands || thrown) && AlongRoad(before.Pos, before.Vel, out var way2, out var inward2))
+            if (speed > RoadSpeed && (slowed || stands || thrown) && AlongRoad(before.Pos, before.Vel, out var way2, out var inward2, stands ? ground : null))
             {
                 float keep = SpeedOn(before.Vel, way2, speed);
                 after.Pos = before.Pos + way2 * (keep * dt) + Limit(inward2, RoadIn * dt);
