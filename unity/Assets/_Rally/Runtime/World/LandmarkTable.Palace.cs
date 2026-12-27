@@ -91,22 +91,22 @@ namespace Rally.World
         {
             var ps = new List<LandmarkPart>(); var at = new double2(261283, 6649837); var off = (float2)(SlottetCentroid - at);
             void Add(LandmarkPart p) { for (int i = 0; i < p.Ring.Length; i++) p.Ring[i] += off; ps.Add(p); }
-            void B(float s, float t, float along, float outw, float foot, float top, uint rgb, byte maxLod = 0) => Add(FrontPart(LandmarkRoof.Flat, s - along / 2, s + along / 2, t - outw / 2, t + outw / 2, foot, top, 0, rgb, rgb, maxLod));
+            void B(float s, float t, float along, float outw, float foot, float top, uint rgb, byte maxLod = 0, bool solid = false) { var p = FrontPart(LandmarkRoof.Flat, s - along / 2, s + along / 2, t - outw / 2, t + outw / 2, foot, top, 0, rgb, rgb, maxLod); p.Solid = solid; Add(p); }
             // The stairs: 24 m wide, 3 m down (the straight edge of the terrace), and the terrace's balustrades in an arc on both sides.
             for (int k = 0; k < 9; k++) B(50.3f, 106.4f + 0.9f * k + 0.45f, 24, 0.9f, Sl.Foot - 1.5f, Sl.Edge + 0.15f - 0.33f * k, Granite);
             foreach (int side in new[] { -1, 1 })
             {
-                B(50.3f + side * 12.6f, 107.4f, 1.2f, 3, Sl.Foot - 1, Sl.Edge + 1.3f, Granite, 1);
+                B(50.3f + side * 12.6f, 107.4f, 1.2f, 3, Sl.Foot - 1, Sl.Edge + 1.3f, Granite, 1, true);
                 var arc = new[] { new float2(13.2f, 106.2f), new float2(20.6f, 103f), new float2(26.2f, 97), new float2(29.4f, 85.8f) };
                 for (int i = 0; i + 1 < arc.Length; i++)
                 {
                     float2 a = Front(50.3f + side * arc[i].x, arc[i].y), b = Front(50.3f + side * arc[i + 1].x, arc[i + 1].y), m = (a + b) / 2, d = b - a;
-                    var rail = Block(m.x, m.y, math.length(d) + 0.1f, 0.4f, math.degrees(math.atan2(d.x, d.y)), LandmarkRoof.Flat, Sl.Edge - 0.3f, Sl.Edge + 1.4f, 0, Granite, Granite, 0, 1); rail.Arcade = true; Add(rail);
+                    var rail = Block(m.x, m.y, math.length(d) + 0.1f, 0.4f, math.degrees(math.atan2(d.x, d.y)), LandmarkRoof.Flat, Sl.Edge - 0.3f, Sl.Edge + 1.4f, 0, Granite, Granite, 0, 1); rail.Arcade = rail.Solid = true; Add(rail);
                 }
             }
             // The monument (Brynjulf Bergslien, 1875): a plain horse and rider in the statue's size and stance, not a copy.
             const float S = 49.6f, T = 79, G = Sl.Square, R = Sl.Rider; const uint Bronze = 0x5f8b79, Pedestal = 0x8b6d5e;
-            B(S, T, 4.6f, 6.4f, G - 0.8f, G + 0.8f, Pedestal, 1); B(S, T, 2.6f, 4.2f, G + 0.8f, G + 5.5f, Pedestal, 2); B(S, T, 3, 4.6f, G + 5.5f, R - 4.1f, Pedestal);
+            B(S, T, 4.6f, 6.4f, G - 0.8f, G + 0.8f, Pedestal, 1, true); B(S, T, 2.6f, 4.2f, G + 0.8f, G + 5.5f, Pedestal, 2, true); B(S, T, 3, 4.6f, G + 5.5f, R - 4.1f, Pedestal);
             foreach (int x in new[] { -1, 1 }) { B(S + 0.32f * x, T + 1.05f, 0.24f, 0.28f, R - 4.1f, R - 2.5f, Bronze); B(S + 0.32f * x, T - 1.05f, 0.26f, 0.3f, R - 4.1f, R - 2.5f, Bronze); }
             B(S, T, 0.95f, 2.6f, R - 2.7f, R - 1.7f, Bronze, 2); B(S, T + 1.35f, 0.5f, 0.75f, R - 2.1f, R - 0.9f, Bronze); B(S, T + 1.8f, 0.36f, 0.9f, R - 1.3f, R - 0.8f, Bronze); B(S, T - 1.45f, 0.25f, 0.3f, R - 3.2f, R - 1.9f, Bronze);
             B(S, T, 1.3f, 0.45f, R - 2.6f, R - 1.6f, Bronze); B(S, T - 0.05f, 0.75f, 0.5f, R - 1.8f, R - 0.7f, Bronze, 1); B(S, T, 0.3f, 0.34f, R - 0.7f, R - 0.25f, Bronze); B(S, T, 0.75f, 0.3f, R - 0.3f, R, Bronze);
@@ -118,6 +118,7 @@ namespace Rally.World
             return new LandmarkSpec
             {
                 Name = "Slottsplassen", Slug = "slottsplassen", Type = 'p', Anchor = at, Asl = true, Parts = ps.ToArray(), Turns = lamps.ToArray(),
+                Level = new float2(4.5f, Sl.Square),   // the terrain model has the monument's foot as a mound
                 Square = Ring(new[] { -29f, 100, -37, 87, -93, 1, -103, -10, -83, -24, -79, -29, -76, -39, -82, -52, -74, -57, -59, -39, -49, -37, 83, -70, 90, -73, 102, -56, 16, 61, 15, 69, 18, 82, 12, 83, 5, 80, -2, 83, -3, 88, 3, 97, -12, 107, -18, 102 }), Cladding = Cladding.Render, Cover = HouseStyles.MetalGrey,
                 Lawns = new[] { Arc(-1), Arc(1) },
                 Src = "Kartverket DTM/DOM 1 m (CC BY 4.0): the monument at E 261283 N 6649837, the terrace and its stairs, heights in Sl; WP no: Karl Johan by Brynjulf Bergslien, 1875; lokalhistoriewiki: a gravel square, "
