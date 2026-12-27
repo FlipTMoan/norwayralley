@@ -53,6 +53,7 @@ Not published yet.
 
 - The pump roofs that are on the map were plain grey; only the ones the game makes itself had a coloured edge. Now 845 of Norway's 2,286 stations have the edge in their chain's colours on the real
   roof. A bus shelter, a car wash or a roof more than 30 m from the station gets nothing.
+- Signs on phones: no slivers of other letters round the words, on shops, price signs and road signs.
 - The posts of the mapped pump roofs are light grey: they were black on a brown foot.
 - The pumps stand up: at every station they were 0.9 m high and 1.9 m deep, height and depth swapped.
 - A station's shop has the station's name on its wall when no shop is mapped in it: up to 1,069 more signs. The shop is the building the station stands in on the map, or the nearest one within 45 m
