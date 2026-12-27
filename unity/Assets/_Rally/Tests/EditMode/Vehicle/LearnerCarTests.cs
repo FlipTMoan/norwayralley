@@ -298,6 +298,28 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.IsTrue(ok, log.ToString());
         }
 
+        /// <summary>
+        /// 27 Dec 2026 (Tools/drivescan, Storgata and Fetsund): held at a notch in the edge the car kept 70 km/h on the clock while its place was cut back in every frame: it stood still for up to half a second, then went on.
+        /// While the road goes on it makes the way its speed says.
+        /// </summary>
+        [Test]
+        public void ACarAtSpeedNeverStandsStillAtTheEdge()
+        {
+            bool Way(float2 at, float2 vel, out float2 along, out float2 mid) { along = new float2(0, vel.y < 0 ? -1 : 1); mid = new float2(-at.x, 0); return math.abs(vel.y) > 0.25f * math.length(vel); }
+            var log = new System.Text.StringBuilder(); int stood = 0, runs = 0;
+            foreach (int fps in new[] { 60, 20 }) foreach (float notch in new[] { 0f, 0.8f, 1.5f, 3f }) for (int seed = 1; seed <= 6; seed++) foreach (float kmh in new[] { 50f, 70f, 110f }) foreach (float steer in new[] { 0.4f, 1f, -0.4f, -1f })
+            {
+                float2 was = 0f; float speed = 0f, still = 0f, worst = 0f; bool first = true;
+                Drive(true, 1f / fps, Rough(seed, notch == 0f ? 1f : 0.3f, notch, seed > 3), new float2(0f, -1500f), kmh, (t, s) =>
+                {
+                    if (!first) { bool stands = speed > 12f && s.Speed > 12f && math.distance(s.Pos.xz, was) < 0.3f * math.min(speed, s.Speed) / fps; still = stands ? still + 1f / fps : 0f; worst = math.max(worst, still); }
+                    first = false; was = s.Pos.xz; speed = s.Speed; return t > 0.5f ? steer : 0f;
+                }, 10f, road: Way);
+                runs++; if (worst > 0.07f) { stood++; log.AppendLine($"{fps} fps, notch {notch}, seed {seed}, {kmh} km/h, steer {steer}: stood {worst:0.00} s"); }
+            }
+            Assert.AreEqual(0, stood, $"of {runs} runs\n{log}");
+        }
+
         /// <summary>26 Dec 2026, Fetsund: leaning on the bridge's railing at full gas took the car from 78 to 3 km/h; into a roundabout at 87 km/h it goes round at 40.</summary>
         [Test]
         public void ARailingLeavesTheSpeedAndARoundaboutTakesItTo40()
