@@ -1969,7 +1969,7 @@ namespace Rally.Roads
             var pt = new PatchTile { Key = key, Patches = list.ToArray(), Lo = new double2(double.MaxValue), Hi = new double2(double.MinValue) };
             // Entries in the order they used to be added to the per-cell lists (patch, then triangle / chain and point): a cell's
             // entries keep it, so ties go as before.
-            var cells = new List<long>(); var ep = new List<int>(); var et = new List<int>();
+            List<long> cells = csrCells; List<int> ep = csrPatch, et = csrT, ek = csrK; cells.Clear(); ep.Clear(); et.Clear(); ek.Clear();
             for (int pi = 0; pi < pt.Patches.Length; pi++)
             {
                 var jp = pt.Patches[pi];
@@ -1987,7 +1987,7 @@ namespace Rally.Roads
             var order = Csr(cells, out pt.TriCells, out pt.TriStart);
             pt.TriPatch = new int[order.Length]; pt.TriT = new int[order.Length];
             for (int e = 0; e < order.Length; e++) { pt.TriPatch[e] = ep[order[e]]; pt.TriT[e] = et[order[e]]; }
-            cells.Clear(); ep.Clear(); et.Clear(); var ek = new List<int>();
+            cells.Clear(); ep.Clear(); et.Clear();
             for (int pi = 0; pi < pt.Patches.Length; pi++)
             {
                 var jp = pt.Patches[pi];
@@ -2008,6 +2008,10 @@ namespace Rally.Roads
             patchTiles.Add(pt);
         }
 
+        /// <summary>Work lists of <see cref="SetJunctionSurfaces"/> and <see cref="Csr"/>, kept: a dense town tile's were 12 MB of doubling lists in one frame (2026-12-27).</summary>
+        static readonly List<long> csrCells = new List<long>(); static readonly List<int> csrPatch = new List<int>(), csrT = new List<int>(), csrK = new List<int>(), csrCounts = new List<int>();
+        static readonly Dictionary<long, int> csrSlot = new Dictionary<long, int>(LongKeys.Comparer); static int[] csrKOf = new int[1024];
+
         /// <summary>
         /// Compressed rows: the distinct cells of <paramref name="cellOf"/> sorted, each one's first entry in <paramref name="start"/>
         /// (one more at the end), and the entries' indexes into <paramref name="cellOf"/> grouped by cell, in their order within each.
@@ -2016,8 +2020,9 @@ namespace Rally.Roads
         {
             // Counting sort: the distinct cells (sorted), the count of each, then every entry into its cell's next place in its order.
             int n = cellOf.Count;
-            var slot = new Dictionary<long, int>(LongKeys.Comparer);
-            var counts = new List<int>(); var kOf = new int[n];
+            var slot = csrSlot; slot.Clear(); var counts = csrCounts; counts.Clear();
+            if (csrKOf.Length < n) csrKOf = new int[n + n / 4];
+            var kOf = csrKOf;
             for (int e = 0; e < n; e++)
             {
                 if (!slot.TryGetValue(cellOf[e], out int k)) { slot[cellOf[e]] = k = counts.Count; counts.Add(0); }
