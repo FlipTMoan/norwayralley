@@ -66,14 +66,14 @@ namespace Rally.Roads
                     float y = (jv[i].Y + jv[j].Y) / 2, m = Main(p, out double beyond), want = math.lerp(y, m, Share(p, beyond)); if (math.abs(want - y) > most) { most = math.abs(want - y); worst = (i, j); worstY = want; }
                 }
                 if (worst.i == worst.j) break;
-                var two = edges[worst]; if (jvN == jv.Length) System.Array.Resize(ref jv, jv.Length * 2);
+                var two = edges[worst]; jv.Room(jvN + 1);
                 var A = jv[worst.i]; var B = jv[worst.j]; int v = jvN++; jv[v] = new JVert { P = (A.P + B.P) / 2, Y = worstY, Uv = (A.Uv + B.Uv) / 2, Uv1 = A.Uv1, Uv2 = (A.Uv2 + B.Uv2) / 2 }; added++;
                 foreach (int t in new[] { two.a, two.b })
                 {
                     // The triangle keeps the half at its first end, a new one takes the other; both turn as it did.
                     int e = 0; while (Key(jt[t + e], jt[t + (e + 1) % 3]) != worst) e++;
                     int p = jt[t + e], q = jt[t + (e + 1) % 3], r = jt[t + (e + 2) % 3]; for (int x = 0; x < 3; x++) Drop(Key(jt[t + x], jt[t + (x + 1) % 3]), t);
-                    if (jtN + 3 > jt.Length) System.Array.Resize(ref jt, jt.Length * 2);
+                    jt.Room(jtN + 3);
                     jt[t] = p; jt[t + 1] = v; jt[t + 2] = r; int u = jtN; jt[jtN++] = v; jt[jtN++] = q; jt[jtN++] = r; Put(t); Put(u);
                 }
             }
