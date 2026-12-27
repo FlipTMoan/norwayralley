@@ -91,6 +91,13 @@
 .routeButton { font-size: 15px; padding: 9px 26px; margin: 0 0 10px 0; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 2px; border-color: rgb(255, 196, 64); border-radius: 6px; -unity-font-style: bold; max-width: 520px; white-space: normal; -unity-text-align: middle-center; }
 .routeButton:hover { background-color: rgba(60, 45, 10, 0.85); }
 .bigButton { font-size: 22px; padding: 12px 36px; margin: 0; background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); border-width: 0; border-radius: 6px; }
+/* GPS tracking mode (GameController.Gps.cs, 2026-12-26): the start screen's choice under START ENGINE; while following no pedals, RECOVER or car health. */
+.gpsButton { font-size: 13px; padding: 7px 18px; margin: 10px 0 0 0; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 6px; -unity-font-style: bold; }
+.gpsButton:hover { background-color: rgba(60, 45, 10, 0.85); }
+.touch .gpsButton { font-size: 16px; padding: 13px 24px; }
+.gpsStop { display: none; }
+.gps .gpsStop { display: flex; }
+.gps #recoverButton, .gps .roadButton.on, .gps .health, .gps .learnerBadge, .gps .top { display: none; }
 .friendsRow { flex-wrap: wrap; justify-content: center; }
 .friendsOr { font-size: 10px; color: rgb(200, 200, 200); margin: 0 4px; }
 .smallButton { font-size: 12px; padding: 7px 14px; background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); border-width: 0; border-radius: 4px; margin: 4px; }

@@ -38,6 +38,7 @@ namespace Rally.World
             foreach (var cell in cells.Values)
                 foreach (var g in cell.Groups)
                 {
+                    if (BirdRules.Unit(BirdRules.Hash(g.G.Seed, 31)) >= BirdSong.Among(cell.Site.HousesAround, cell.Site.BuiltShare)) continue;   // silent among the houses
                     var v = BirdSong.Voice(g.G.Species);
                     if (v.Range <= 0f || !BirdSong.Awake(v.Hours, g.G, lastTime) || !BirdRules.Kept(g.G, Share)) continue;
                     int k = (int)((g.G.Seed >> 20) % (ulong)g.M.Length);
@@ -56,9 +57,10 @@ namespace Rally.World
                 {
                     if (!cells.TryGetValue(Key(cx + i, cy + j), out var cell)) continue;
                     if (cell.Unseen == null) BirdRules.PlanCell(cell.Cx + (1L << 20), cell.Cy, cell.Site, date, UnseenShare * BirdSong.ChorusMore * math.min(1f, Density), cell.Unseen = new List<BirdGroup>());   // seeds of their own
+                    float among = more * BirdSong.Among(cell.Site.HousesAround, cell.Site.BuiltShare);
                     foreach (var g in cell.Unseen)
                     {
-                        if (BirdRules.Unit(BirdRules.Hash(g.Seed, 29)) >= more) continue;   // all of them in the dawn chorus only
+                        if (BirdRules.Unit(BirdRules.Hash(g.Seed, 29)) >= among) continue;   // all of them in the dawn chorus only
                         var v = BirdSong.Voice(g.Species);
                         if (v.Range <= 0f || v.Range > UnseenM || (g.Mode != BirdMode.Perched && g.Mode != BirdMode.Ground) || !(placed.Contains(g.Species) || (chorus > 0.3f && v.From > 0)) || !BirdSong.Awake(v.Hours, g, lastTime)) continue;
                         // The thrushes, the robin and their like open the chorus: before the sun they are the strongest, so each has two neighbours singing against it.

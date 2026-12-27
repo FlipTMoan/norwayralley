@@ -75,6 +75,9 @@ namespace Rally.Vehicle
         /// <summary>Changes the player's input before it drives the car (the smooth stop after the finish); null: as given.</summary>
         [NonSerialized] public Func<CarState, CarInput, CarInput> Override;
 
+        /// <summary>Set while the game moves the car instead of driving it (GPS tracking, GameController.Gps.cs): where it is this frame, after dt; null leaves it where it stands. No physics, contacts, learner guide or input then (<see cref="CarMove"/>).</summary>
+        [NonSerialized] public Func<float, CarTrack?> Moved;
+
         public CarSpec Spec;
         CarState state;
         CarInput lastInput;
@@ -297,6 +300,17 @@ namespace Rally.Vehicle
             if (Time.timeScale == 0f) { ApplyPose(); return; }   // paused (the help screen); a car placed in this frame (the first drive's welcome card) still stands on its spot
             float dt = math.min(0.05f, math.max(0.0001f, Time.deltaTime)); // main.js:2137
             if (Shield > 0f) Shield -= dt;
+            if (Moved != null)
+            {
+                guide.Disarm();   // learner mode, on or off: nothing pulls now, and handed back the car starts it afresh
+                int gear = state.Gear;
+                float real = math.clamp(Time.deltaTime, 0.0001f, 0.5f);   // the real car does not wait for a slow frame
+                if (Moved(real) is CarTrack to) lastInput = CarMove.Step(ref state, Spec, Ground, to, real);
+                if (state.Gear != gear) Shifted?.Invoke(gear, state.Gear);
+                FloatingOrigin.MaybeRebase(state.Pos);
+                ApplyPose();
+                return;
+            }
             bool learner = Learner != null;
             state.AutoShift = Automatic;
             var input = Driver != null ? Driver.Drive(state, Route) : ReadInput(dt);

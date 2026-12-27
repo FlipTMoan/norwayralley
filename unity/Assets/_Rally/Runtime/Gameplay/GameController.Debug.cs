@@ -39,7 +39,7 @@ namespace Rally.Gameplay
         {
             EnsureDebugStatics();
             string here = "";
-            if (car != null)
+            if (car != null && !gpsOn)
                 here = DebugReport.PageUrl(debugPage, DebugReport.HereQuery(BrowserDom.UrlParams(), ShareLinks.Drive(Proj.ToLatLon(FloatingOrigin.ToUtm(car.State.Pos)))));
             BrowserDom.ClipboardWrite(DebugReport.Snapshot(DebugText(), DateTime.UtcNow, DebugReport.PageUrl(debugPage, BrowserDom.UrlParams()), here));
             Say("DEBUG INFO COPIED", 2f);
@@ -76,6 +76,7 @@ namespace Rally.Gameplay
                 var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(s.Pos));
                 float heading = (math.degrees(s.Yaw) % 360f + 360f) % 360f;
                 sb.Append("[car]\n");
+                if (gpsOn) ll = new LatLon(Math.Round(ll.Lat, 2), Math.Round(ll.Lon, 2));   // the player's own place: not in a copied report
                 sb.Append(FormattableString.Invariant($"lat {ll.Lat:0.00000}  lon {ll.Lon:0.00000}\naltitude {s.Pos.y:0.0} m   heading {heading:0}°\n"));
                 sb.Append(FormattableString.Invariant($"speed {s.SpeedKmh:0} km/h   gear {s.Gear} ({(car.Automatic ? "auto" : "manual")})   rpm {s.Rpm:0}\n"));
                 sb.Append($"sliding {GripMode.SlideLevels[learner ? 0 : sliding]}   surface {SurfaceName(s, false)}\n");
@@ -115,7 +116,7 @@ namespace Rally.Gameplay
             sb.Append(heap > 0 ? FormattableString.Invariant($"   wasm heap {WebHeap.UsedMB} of {heap / 1048576:0} MB\n") : "\n");
             sb.Append(CacheDebug());   // GameController.Cache.cs: size, persistent storage, FULL, the version sweep
             sb.Append("[stage]\n");
-            sb.Append($"stage {link.Kind}{(stage != null ? " · " + stage.Name : "")}   sound {(muted ? "off" : "on")}\nlink {CurrentQuery()}\n");
+            sb.Append($"stage {link.Kind}{(stage != null ? " · " + stage.Name : "")}   sound {(muted ? "off" : "on")}\nlink {(gpsOn ? "GPS" : CurrentQuery())}\n");
             if (debugLogVersion != RallyLog.Version)
             {
                 debugLogVersion = RallyLog.Version;
