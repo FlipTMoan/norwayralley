@@ -26,7 +26,7 @@ namespace Rally.Gameplay
 
         IEnumerable<IAnimalNames> AnimalLayers()
         {
-            if (birds != null) yield return birds;
+            if (birds != null && birding) yield return birds;   // SETTINGS > BIRDWATCHING
             if (trout != null) yield return trout;
             if (seaMammals != null) yield return seaMammals;
             if (livestock != null) yield return livestock;

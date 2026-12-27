@@ -1091,7 +1091,21 @@ namespace Rally.World
             scatterQueue.RemoveAt(best);
             var given = Vegetation?.MakeRoom(tile, focus);
             if (given != null) scatterQueue.Add(given);
-            if (Tiles.TryGetValue(tile.Key, out var live) && live == tile) Vegetation?.ScatterTile(tile, CemeteryTrees(tile), PathsOf?.Invoke(tile.Key));   // + the cemetery trees (TileWorld.Cemeteries.cs)
+            if (Tiles.TryGetValue(tile.Key, out var live) && live == tile) Vegetation?.ScatterTile(tile, CemeteryTrees(tile), KeepClear(tile));   // + the cemetery trees (TileWorld.Cemeteries.cs)
+        }
+
+        readonly List<CarveSegment> clearScratch = new List<CarveSegment>();
+
+        /// <summary>What no tree may grow through besides the carve mask: the tile's paths (<see cref="PathsOf"/>) and its bridge decks.</summary>
+        List<PathMask.Line> KeepClear(TerrainTile tile)
+        {
+            var lines = PathsOf?.Invoke(tile.Key) ?? new List<PathMask.Line>();
+            if (Roads == null || Roads.BridgeSegmentCount == 0) return lines;
+            var b = tile.Key.Bounds; const float r = 12f;
+            clearScratch.Clear();
+            Roads.CollectCarveSegments(new Bounds25833(b.MinE - r, b.MinN - r, b.MaxE + r, b.MaxN + r), tile.Key.Origin, clearScratch);
+            PathMask.AddDecks(clearScratch, lines);
+            return lines;
         }
 
         /// <summary>Queue every ready tile overlapping the box for a carve (<see cref="recarveQueue"/>).</summary>

@@ -91,6 +91,7 @@ namespace Rally.Editor
                 Wheels = new[] { "Cylinder.004", "Cylinder.005", "Cylinder.006", "Cylinder.007" },
                 Body = r => r.sharedMaterials.Any(m => m != null && m.name == "body2"),
                 Pipes = new[] { new Vector3(-0.5f, 0.3f, -2.6f) },
+                Textures = m => { if (m.name == "tail lights") { m.SetColor("_BaseColor", new Color(0.4f, 0.02f, 0.02f, 0.787f)); m.SetColor("_EmissionColor", Color.black); } },   // the file's are white and shine by themselves
             },
             new Model
             {
@@ -357,7 +358,6 @@ namespace Rally.Editor
             var dmg = root.AddComponent<CarDamageVisual>();
             dmg.Body = bodyRenderer;
             var fx = root.AddComponent<CarEffects>(); fx.DamageVisual = dmg;
-            fx.BrakeLights = root.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == "BrakeLights");
             root.AddComponent<CarAudio>();
             string path = PrefabPath(def.Kind);
             Debug.Log($"CarGarageBuilder {def.Kind}: saving {path} (body '{(bodyRenderer ? bodyRenderer.name : "none")}' from {bodyParts.Count} part(s), {root.GetComponentsInChildren<Renderer>(true).Length} renderers)");

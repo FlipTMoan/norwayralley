@@ -133,7 +133,7 @@ namespace Rally.Tests.Edit.Vehicle
         }
 
         [Test]
-        public void TheNewCarsTailLampsLightUpAndTheyAreLightEnoughForThePhones()
+        public void TheNewCarsAreLightEnoughForThePhones()
         {
             foreach (var k in new[] { CarKind.AventadorSvj, CarKind.Renault5, CarKind.QuattroS1, CarKind.Testarossa, CarKind.Stratos })
             {
@@ -141,9 +141,6 @@ namespace Rally.Tests.Edit.Vehicle
                 Assert.IsNotNull(go, k.ToString());
                 try
                 {
-                    var lamps = go.GetComponent<CarEffects>().BrakeLights;
-                    Assert.IsNotNull(lamps, $"{k} brake lamps wired");
-                    Assert.IsTrue(lamps.sharedMaterials.Any(m => m.IsKeywordEnabled("_EMISSION")), $"{k}: and able to glow");
                     long tris = go.GetComponentsInChildren<MeshFilter>(true).Sum(f => Enumerable.Range(0, f.sharedMesh.subMeshCount).Sum(s => (long)f.sharedMesh.GetIndexCount(s)) / 3);
                     TestContext.WriteLine($"{k} {tris} triangles");
                     Assert.Less(tris, 42000, $"{k} triangles, wheels and cabin included");

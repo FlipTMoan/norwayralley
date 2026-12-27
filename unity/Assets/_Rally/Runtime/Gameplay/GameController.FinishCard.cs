@@ -154,6 +154,7 @@ namespace Rally.Gameplay
 
         void CloseFinishCard()
         {
+            HideRaceResult();   // driving on: no P4/4 box with the race's times (owner 2026-12-26)
             finishView?.Hide();
             Hud?.RefreshPause();
         }

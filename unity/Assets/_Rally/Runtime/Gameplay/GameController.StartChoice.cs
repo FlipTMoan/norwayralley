@@ -58,7 +58,7 @@ namespace Rally.Gameplay
             link = ShareLinks.Parse(query) ?? new ShareLinks.Link(ShareLinks.Kind.Free, DefaultStart, default, "driving", 0);
             anchor = Proj.ToUtm(link.A);
             startHere = ShareLinks.StartsHere(query);
-            status = StartChoice.Prompt(StartChoice.Of(query));
+            status = gpsAsked ? "START ENGINE FOLLOWS YOUR GPS" : StartChoice.Prompt(StartChoice.Of(query));   // &track=gps (GameController.Gps.cs)
         }
 
         /// <summary>

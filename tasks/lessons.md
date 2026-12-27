@@ -2533,6 +2533,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **What a player does while pressing the gas:** a feature asked for with a double tap was tested from a pause only. Test controls from the state people are in: driving.
 
 ## 2026-12-26
+- LEARNER was "fixed" three times by handling one more shape of edge, and still stopped the car. State the rule the owner asked for (the road goes on = the speed stays) and enforce it once, after everything else.
 - A copy made with `cp -al` shares every file: a tool that opens one of them with "w" changes the original too (the live bundle's manifest, restored from the site). Delete first or write a new file and rename; after a bake compare the source's manifest.bin with the live one.
 - A look-ahead with a fixed number of samples gets coarser with speed (1.2 m apart at 170 km/h) and steps over small things. Give it a step in metres, and test at the top speed and at 12 frames a second too.
 - "Trees in the road" can be trees on something that only looks like a road. Whatever is drawn as asphalt (paths, car parks) must be in the masks of the trees and the plants, not only the roads.
@@ -2617,6 +2618,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   functions) before using them as a colour, and hold every calibrated colour against ground photos too.
 - A float named `line` (a reserved word in HLSL) stopped the terrain, verge and tree shaders: no ground at all in the pictures, while the C# compile and all 2249 tests were green. Rule: after every change to a
   shader or an include, one picture and `grep "Shader error"` in its log before the commit.
+
+## 2026-12-26 — a rule that was right in the tests and never ran in the game
+- LEARNER's "the roadside never takes the speed" got its question about the road (`LearnerGuide.Road`) only from the switch, not when a car is spawned. The unit tests set it themselves and passed; three rounds of
+  "fixes" on top of it changed nothing for a player who starts with LEARNER on, which is everybody. The car stood at the same house corner in every test drive.
+- Rule: a new hook is wired in the one method that makes the object (`GuideCar`, called by `SpawnCar` and by the switch), and the game's own log says whether it works (`goes on 1/0/NOT WIRED`).
+- Rule: when a fix leaves a test drive's fault unchanged, first prove that the new code runs there, before improving it.
 
 ## 2026-12-26 — tree kinds: shader code nobody had compiled
 - `Scatter.compute` used `_MaxVisible` above the line that declares it: C# compiled, the tests were green and every picture looked right, because pictures and tests use the processor's path (WebGL 2).

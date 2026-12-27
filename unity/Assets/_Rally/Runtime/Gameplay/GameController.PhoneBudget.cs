@@ -65,6 +65,7 @@ namespace Rally.Gameplay
             var (near, why) = DetailFor(query, UserAgent(), BrowserDom.TouchUi(), safeStart, BrowserDom.LocalGet(DetailKey));
             nearDetail = near;
             if (near) WebHeap.SmallSteps();
+            Unpacker.Wanted = !near;   // the worker's memory
             SignAtlas.Density = near ? SignAtlas.PhoneDensity : 1f;   // like the road regions: a switch in SETTINGS takes it at the next start
             // NEAR: road regions of 1 coarse tile (≈ 2 km) instead of 3 (≈ 6 km): the start decodes and builds ~1/4 of the roads
             // (the wasm heap keeps that peak). Set once here, before any region; a switch in SETTINGS takes it at the next start.
@@ -75,7 +76,7 @@ namespace Rally.Gameplay
 
         void ApplyPhoneBudget()
         {
-            Clipmap.Rings = Clipmap.RingsFor(nearDetail);
+            Clipmap.Rings = Clipmap.RingsFor(nearDetail, QualityLadder.Current);
             NatureLook.Phone = nearDetail; NatureLook.Apply();
             if (world != null) world.Scheduler.Budget = nearDetail ? NearScale : world.CoarseAtlas.Slices < TileWorld.CoarseSlices ? SmallWorldScale : 1f;
             if (roads != null) roads.KeepIdle = nearDetail ? 0 : RoadGraph.KeepNetworks;

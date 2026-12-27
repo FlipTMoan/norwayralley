@@ -1,0 +1,11 @@
+# name	file	start s	length s	kHz	filters Hz	gap s	author, licence, page
+Corncrake_song	01_	.2	3.86	22	hp 1500 loop .1	0	Andrejus Gaidamavičius, CC BY 4.0, https://www.inaturalist.org/observations/369812255
+SpottedCrake_song	04_	20.2	3.8	11	hp 700 loop .1	0	Christoph Moning, CC BY 4.0, https://www.inaturalist.org/observations/130223234
+WaterRail_song	05_	5.49	.47	22	hp 2100 lp 7200	0	Christoph Moning, CC BY 4.0, https://www.inaturalist.org/observations/77729599
+WaterRail_song	05_	1.71	.4	22	hp 2100 lp 7200	.3	Christoph Moning, CC BY 4.0, https://www.inaturalist.org/observations/77729599
+WaterRail_song	05_	7.95	.42	22	hp 2100 lp 6000	.3	Christoph Moning, CC BY 4.0, https://www.inaturalist.org/observations/77729599
+GrasshopperWarbler_song	08_	12.0	3.0	22	hp 3800 keep loop .4	0	Jonn Leffmann, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Gr%C3%A4shopps%C3%A5ngare_-_Locustella_naevia-Ystad-Sweden-2011.ogg
+ThrushNightingale_song	10_	10.38	3.8	22	hp 1000	0	Oona Räisänen (Mysid), Public domain, https://commons.wikimedia.org/wiki/File:Luscinia_luscinia.ogg
+ThrushNightingale_song	10_	17.55	3.15	22	hp 1000	.8	Oona Räisänen (Mysid), Public domain, https://commons.wikimedia.org/wiki/File:Luscinia_luscinia.ogg
+SedgeWarbler_song	12_	2.85	5.95	22	hp 2000	0	Jono, CC BY 4.0, https://www.inaturalist.org/observations/222893337
+Nightjar_song	15_	8.7	7.0	11	hp 700 lp 4500 keep loop .4	0	ElsaDono, CC0, https://commons.wikimedia.org/wiki/File:Caprimulgus_europaeus.ogg

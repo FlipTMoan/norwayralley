@@ -52,7 +52,7 @@ namespace Rally.Tests.World
             return x;
         }
 
-        static readonly byte[] Placeholder = Encode(Tone(3000f, 1.5f), 22050);
+        internal static readonly byte[] Placeholder = Encode(Tone(3000f, 1.5f), 22050);
 
         [Test]
         public void TheFormatKeepsAWhistle([Values(400f, 1000f, 2500f, 4000f, 6500f, 8000f)] float hz)
@@ -93,10 +93,54 @@ namespace Rally.Tests.World
         [Test]
         public void MostSongAtDawnInSpring()
         {
-            var v = BirdSong.Voice(BirdSpecies.Chaffinch);
-            float dawn = BirdSong.Share(v, At(5, 5, 5f)), noon = BirdSong.Share(v, At(5, 13, 45f)), evening = BirdSong.Share(v, At(5, 20, 5f)), october = BirdSong.Share(v, At(10, 13, 20f));
+            var v = BirdSong.Voice(BirdSpecies.Chaffinch); const BirdSpecies c = BirdSpecies.Chaffinch;
+            float dawn = BirdSong.Share(c, At(5, 5, 5f)), noon = BirdSong.Share(c, At(5, 13, 45f)), evening = BirdSong.Share(c, At(5, 20, 5f)), october = BirdSong.Share(c, At(10, 13, 20f));
             Assert.Greater(dawn, evening); Assert.Greater(evening, noon); Assert.Greater(noon, october); Assert.Greater(october, 0f);
             Assert.IsFalse(v.Sings(10)); Assert.IsTrue(v.Sings(5));
+        }
+
+        /// <summary>Owner 2026-12-26: "Make sure only nocturnal birds are heard when dark, and daytime birds at daytime".</summary>
+        [Test]
+        public void InTheDarkOnlyNightBirdsByDayTheOthers()
+        {
+            foreach (BirdSpecies s in Enum.GetValues(typeof(BirdSpecies)))
+            {
+                var v = BirdSong.Voice(s); if (v.Range <= 0f) continue;
+                foreach (int month in new[] { 1, 4, 5, 6, 10 })
+                    foreach (float sun in new[] { -40f, -18f, -12f, -9f, -6.5f })
+                        foreach (int hour in new[] { 0, 3, 5, 22 })
+                        {
+                            var g = new BirdGroup { Species = s, Count = 2, Wake = 0.01f, Seed = 5 }; var t = At(month, hour, sun);
+                            bool heard = BirdSong.Awake(v.Hours, g, t) && BirdSong.Share(s, t) > 0f;
+                            if (heard) Assert.IsTrue(s == BirdSpecies.Snipe || BirdSong.AtNight(s, month) > 0f || (s == BirdSpecies.Woodcock && sun > -9f), $"{s} in the dark (sun {sun}, month {month}, {hour} h)");
+                        }
+                float noon = BirdSong.Share(s, At(5, 12, 40f));
+                if (s == BirdSpecies.Snipe || s == BirdSpecies.Woodcock) Assert.IsFalse(BirdSong.Awake(v.Hours, new BirdGroup { Species = s, Count = 1, Wake = 0.01f }, At(5, 12, 40f)) && noon > 0f, $"{s} at noon");
+                else Assert.Greater(noon, 0f, $"{s} by day");
+            }
+            Assert.Greater(BirdSong.Share(BirdSpecies.Robin, At(5, 1, -9f)), BirdSong.Share(BirdSpecies.Blackbird, At(5, 1, -9f))); Assert.Greater(BirdSong.Share(BirdSpecies.Blackbird, At(5, 1, -9f)), 0f); Assert.AreEqual(0f, BirdSong.Share(BirdSpecies.Robin, At(10, 1, -30f)));
+            foreach (var o in OwlSong.Kinds) { Assert.AreEqual(0f, OwlSong.Hours(o, 5f), $"{o} by day"); }
+        }
+
+        /// <summary>Owner 2026-12-26: "Birdsong should be much less common in cities or where houses are dense".</summary>
+        [Test]
+        public void FewBirdsSingAmongManyHouses()
+        {
+            Assert.AreEqual(1f, BirdSong.Among(0, 0f)); Assert.Greater(BirdSong.Among(12, 0.02f), 0.95f, "a farm road with some houses");
+            Assert.Less(BirdSong.Among(40, 0.08f), 0.5f, "a housing area"); Assert.AreEqual(BirdSong.CityShare, BirdSong.Among(100, 0.1f), 1e-4f); Assert.AreEqual(BirdSong.CityShare, BirdSong.Among(14, 0.3f), 1e-4f, "few but large: a street of blocks");
+            for (int n = 0; n < 120; n++) Assert.LessOrEqual(BirdSong.Among(n + 1, 0f), BirdSong.Among(n, 0f));
+        }
+
+        /// <summary>Owner 2026-12-26: "Dawn and evening coruss should be quite intense in April may". The thrushes begin before the sun is up, at a clock hour when small birds are not seen; the finches at sunrise.</summary>
+        [Test]
+        public void TheChorusOfAprilAndMay()
+        {
+            float dawn = BirdSong.Chorus(At(5, 4, 1f)), evening = BirdSong.Chorus(At(5, 21, 1f)), noon = BirdSong.Chorus(At(5, 13, 45f));
+            Assert.Greater(dawn, 0.95f); Assert.Greater(evening, 0.7f); Assert.Less(evening, dawn); Assert.AreEqual(0f, noon); Assert.AreEqual(0f, BirdSong.Chorus(At(5, 1, -10f)), "dark");
+            Assert.Greater(BirdSong.Chorus(new BirdTime(new DateTime(2026, 4, 20, 5, 30, 0), 1f)), 0.95f); Assert.AreEqual(0f, BirdSong.Chorus(At(8, 5, 1f))); Assert.AreEqual(0f, BirdSong.Chorus(At(1, 9, 1f)));
+            bool On(BirdSpecies s, float sun, int hour) { var g = new BirdGroup { Species = s, Count = 1, Wake = 0.9f }; var v = BirdSong.Voice(s); return BirdSong.Awake(v.Hours, g, At(5, hour, sun)) && BirdSong.Share(s, At(5, hour, sun)) > 0f; }
+            Assert.IsTrue(On(BirdSpecies.Blackbird, -4f, 3)); Assert.IsFalse(On(BirdSpecies.Chaffinch, -4f, 3), "the finches wait for the sun"); Assert.IsTrue(On(BirdSpecies.Chaffinch, 1.5f, 4));
+            Assert.AreEqual(1f, BirdSong.Share(BirdSpecies.Blackbird, At(5, 4, 1f)), 0.05f); Assert.Greater(BirdSong.Share(BirdSpecies.Chaffinch, At(5, 5, 3f)), 0.9f);
         }
 
         // --- owls (owner 2026-12-25: "early spring owl hooting based on realistic locations on clear quiet nights") ----------------
@@ -203,7 +247,7 @@ namespace Rally.Tests.World
             {
                 bytes += t.bytes.Length;
                 var name = t.name.Split('_');
-                Assert.IsTrue(Enum.TryParse(name[0], out BirdSpecies s) && (BirdSong.Voice(s).Range > 0f || Array.IndexOf(OwlSong.Kinds, s) >= 0) && (name[1] == "song" || name[1] == "call"), t.name);
+                Assert.IsTrue(((Enum.TryParse(name[0], out BirdSpecies s) && (BirdSong.Voice(s).Range > 0f || Array.IndexOf(OwlSong.Kinds, s) >= 0)) || Enum.TryParse(name[0], out NightVoice _)) && (name[1] == "song" || name[1] == "call"), t.name);
                 var x = BirdSong.Decode(t.bytes, out int rate);
                 Assert.That(x.Length / (float)rate, Is.InRange(0.2f, 12f), t.name + " length");
                 float peak = 0f; foreach (float v in x) peak = math.max(peak, math.abs(v));
@@ -214,6 +258,9 @@ namespace Rally.Tests.World
                 if (BirdSong.Voice(s).Range > 0f)
                     Assert.IsTrue(Resources.Load<TextAsset>($"Birdsong/{BirdSong.SoundOf(s)}_song") != null || Resources.Load<TextAsset>($"Birdsong/{BirdSong.SoundOf(s)}_call") != null, $"{s} has a sound");
         }
+
+        /// <summary>The made-up world with one house in twenty-five: a village by a wood (as it is: 230 houses in a bird's square, a dense town).</summary>
+        static BirdTests.TestWorld Village() { var w = new BirdTests.TestWorld(); int k = 0; w.Houses.RemoveAll(_ => k++ % 25 != 12); return w; }
 
         /// <summary>The birds one sees are too few to fill a May morning (BirdLayer.Song): their fellows in the leaves sing too, of the same species only.</summary>
         [Test]
@@ -227,16 +274,26 @@ namespace Rally.Tests.World
             }
             Debug.Log($"birds in hearing where town and wood meet: May {all / 12f:0.0}, January {winter / 12f:0.0}");
             Assert.That(all / 12f, Is.InRange(5f, 60f)); Assert.Less(winter, all);
-
-            int Heard(BirdTime time)
+            int dawn = 0, light = 0, noon = 0, july = 0;
+            for (int d = 0; d < 8; d++)
             {
-                var layer = new BirdLayer(new BirdTests.TestWorld());
+                dawn += Heard(new BirdTime(new DateTime(2026, 5, 3 + d, 5, 20, 0), 2f)); light += Heard(new BirdTime(new DateTime(2026, 5, 3 + d, 4, 10, 0), -3f));
+                noon += Heard(new BirdTime(new DateTime(2026, 5, 3 + d, 13, 0, 0), 45f)); july += Heard(new BirdTime(new DateTime(2026, 7, 20 + d, 5, 20, 0), 2f));
+            }
+            Debug.Log($"in hearing: first light {light / 8f:0.0}, sunrise {dawn / 8f:0.0}, noon {noon / 8f:0.0}, a July sunrise {july / 8f:0.0}");
+            int among = 0; for (int d = 0; d < 8; d++) among += Heard(new BirdTime(new DateTime(2026, 5, 3 + d, 5, 20, 0), 2f), true);
+            Debug.Log($"in hearing at sunrise: a village {dawn / 8f:0.0}, a dense town {among / 8f:0.0}"); Assert.Less(among, 0.4f * dawn, "owner 26 Dec 2026: much less common where houses are dense");
+            Assert.Greater(dawn / 8f, 15f, "the chorus of May (owner 26 Dec 2026: quite intense)"); Assert.Greater(dawn, 2 * noon); Assert.Greater(light / 8f, 4f, "the thrushes and robins before the sun"); Assert.Greater(dawn, july);
+
+            int Heard(BirdTime time, bool town = false)
+            {
+                var layer = new BirdLayer(town ? new BirdTests.TestWorld() : Village());
                 try
                 {
                     var here = new Utm33(1000, 700); var ear = new float3(0f, 12f, 0f); var singers = new List<BirdLayer.Singer>();
                     layer.SetDate(time.Local); layer.Update(here, 1000, here, 0f, false); layer.Draw(ear, 1000, time, null, false);
                     layer.Singers(ear, singers);
-                    foreach (var s in singers) Assert.Greater(layer.Stats.Groups[(int)s.Species], 0, $"{s.Species} is placed near by");
+                    if (BirdSong.Chorus(time) <= 0.3f) foreach (var s in singers) Assert.Greater(layer.Stats.Groups[(int)s.Species], 0, $"{s.Species} is placed near by");
                     return singers.Count;
                 }
                 finally { layer.Dispose(); }
@@ -247,7 +304,7 @@ namespace Rally.Tests.World
         public void TheBirdsNearAreHeardAndFadeWhenDriving()
         {
             FloatingOrigin.Set(new Utm33(600, 640));
-            var world = new BirdTests.TestWorld();
+            var world = Village();
             var layer = new BirdLayer(world) { Density = 20f };
             var choir = new BirdChoir();
             var asked = new HashSet<string>();
@@ -272,8 +329,8 @@ namespace Rally.Tests.World
                 Assert.AreEqual(0, asked.Count, "driving: nothing is read");
                 Run(1f, 60f);
                 Assert.Greater(asked.Count, 2, "a town in May: several species");
-                Assert.That(most, Is.InRange(2, BirdChoir.MaxVoices));
-                Assert.LessOrEqual(choir.Clips, BirdChoir.MaxClips);
+                Assert.That(most, Is.InRange(2, BirdChoir.ChorusVoices)); Assert.Greater(most, BirdChoir.MaxVoices, "a May morning: the chorus");
+                Assert.LessOrEqual(choir.Clips, BirdChoir.ChorusClips);
                 foreach (var src in GameObject.Find("birdsong").GetComponentsInChildren<AudioSource>())
                     if (src.clip != null)
                     {
@@ -284,7 +341,7 @@ namespace Rally.Tests.World
                 foreach (var s in singers) Assert.Less(s.Distance, BirdSong.Voice(s.Species).Range);
                 var there = new HashSet<string>();
                 for (int k = 0; k < layer.Stats.Groups.Length; k++) if (layer.Stats.Groups[k] > 0) there.Add(BirdSong.SoundOf((BirdSpecies)k).ToString());
-                foreach (var name in asked) Assert.IsTrue(there.Contains(name.Split('_')[0]), name + ": only birds that are there");
+                if (BirdSong.Chorus(time) <= 0.3f) foreach (var name in asked) Assert.IsTrue(there.Contains(name.Split('_')[0]), name + ": only birds that are there");   // in the chorus the leaves are full
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 for (int i = 0; i < 2000; i++, t += 0.05) choir.Update(layer, 1f, ear, quaternion.identity, t, time, 0.2f, 2f, 0.05f);
                 Debug.Log(FormattableString.Invariant($"birdsong: {watch.Elapsed.TotalMilliseconds / 2000:0.0000} ms a frame, {singers.Count} birds in hearing"));
@@ -294,7 +351,7 @@ namespace Rally.Tests.World
                 Assert.AreEqual(0, choir.Clips, "nothing is held on the drive");
                 choir.Near = true; most = 0;
                 Run(1f, 60f);
-                Assert.That(most, Is.InRange(1, BirdChoir.NearMaxVoices)); Assert.LessOrEqual(choir.Clips, BirdChoir.NearMaxClips);
+                Assert.That(most, Is.InRange(1, BirdChoir.NearChorusVoices)); Assert.LessOrEqual(choir.Clips, BirdChoir.NearChorusClips);
             }
             finally { choir.Dispose(); layer.Dispose(); }
         }

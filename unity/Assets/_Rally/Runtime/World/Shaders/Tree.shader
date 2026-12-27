@@ -414,7 +414,7 @@ Shader "Rally/Tree"
             float barkFar = saturate((distance(i.positionWS, _WorldSpaceCameraPos) - 50) / 150);
             SampleBark(i.uv, dx, dy, i.color.a * (1 - 0.7 * barkFar), tex.rgb, tn);
             tex.a = 1;
-            n = normalize(tw * tn.x + bw * tn.y + nw * tn.z);   // outwards from every side: the tubes are wound inwards, and the flip for "back faces" lit the stems from behind (black in the sun until 2026-12-26)
+            n = normalize(tw * tn.x + bw * tn.y + nw * tn.z);   // no flip by the face: the stems' triangles are wound inwards, and every stem was lit from behind (black in the sun)
             leaf = 0;
         }
         return tex;

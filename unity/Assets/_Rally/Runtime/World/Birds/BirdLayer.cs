@@ -32,6 +32,8 @@ namespace Rally.World
         float Forest(Utm33 p, out bool field);
         /// <summary>What grows there: LandcoverSplat's species (none, spruce, pine, deciduous).</summary>
         int Stand(Utm33 p);
+        /// <summary>LandcoverSplat's class there (field, wetland, scrub …).</summary>
+        int Cls(Utm33 p) => LandcoverSplat.Open;
         /// <summary>Houses with their centre in the 128 m cell (cx, cy) and their footprint area (m²); false while unknown.</summary>
         bool HouseCell(long cx, long cy, out int count, out float area);
         bool InHouse(Utm33 p, float margin);
@@ -1208,6 +1210,7 @@ namespace Rally.World
         }
 
         public int Stand(Utm33 p) => LandcoverSplat.Decode(verge.Cover(p)).species;
+        public int Cls(Utm33 p) => LandcoverSplat.Decode(verge.Cover(p)).cls;
 
         HouseGrid GridOf(BuildingSet set)
         {

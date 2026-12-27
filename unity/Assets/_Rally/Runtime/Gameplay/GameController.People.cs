@@ -99,7 +99,7 @@ namespace Rally.Gameplay
 
         void UpdatePeople(float dt)
         {
-            if (people.Count == 0 && peopleWaiting.Count == 0 && !PeopleTest) return;
+            if (gpsOn || people.Count == 0 && peopleWaiting.Count == 0 && !PeopleTest) return;
             long t0 = FrameProbe.Start();
             bool phone = world.Scheduler.Budget < 1f;
             float share = QualityLadder.AnimalShare(QualityLadder.Current), draw = PeopleRules.DrawM(phone, share);

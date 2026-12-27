@@ -77,7 +77,7 @@ namespace Rally.Gameplay
             foreach (var r in renderers)
             {
                 if (r == null) continue;
-                r.GetPropertyBlock(block);   // keeps what others set (CarEffects: the brake lights)
+                r.GetPropertyBlock(block);   // keeps what others set
                 block.CopySHCoefficientArraysFrom(probe);
                 // The sky reflection (Forward+: the pipeline's fallback cube when no reflection probe covers the car); DecodeHDREnvironment's x is the multiplier.
                 if (glossy.x > 0f) block.SetVector(GlossyHdrId, new Vector4(glossy.x * Daylight, glossy.y, glossy.z, glossy.w));

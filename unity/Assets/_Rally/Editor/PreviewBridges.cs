@@ -27,15 +27,17 @@ namespace Rally.Editor
     /// with the register's piers: how many have a pier inside their longest span. Writes DIR/pierset.txt.
     /// <c>-previewPower</c>: the power lines of the coarse tiles within 3 km of the start placed again: poles in the sea, a lake or a river (must be 0; and as it was
     /// before 2026-12-25), the longest span and the lowest wire over water, spans left out over bridge decks. Writes DIR/power.txt.
+    /// <c>-previewLift</c>: decks lifted over dry land under them, as before 2026-12-26 (Bridges.LiftOverLand).
     /// <c>-previewBridgesOff</c>: decks graded and drawn as before (BridgeTable.On).
     /// </summary>
     public static partial class PreviewShots
     {
-        static bool bridgeSurvey, powerSurvey; static string bridgeSet, pierSet; static IEnumerator bridgeRun;
+        static bool bridgeSurvey, powerSurvey, deckSet; static string bridgeSet, pierSet; static IEnumerator bridgeRun;
 
         static void BridgeArgs(string[] args)
         {
-            bridgeSurvey = Array.IndexOf(args, "-previewBridges") >= 0; powerSurvey = Array.IndexOf(args, "-previewPower") >= 0; bridgeSet = Arg(args, "-previewBridgeSet"); pierSet = Arg(args, "-previewPierSet");
+            bridgeSurvey = Array.IndexOf(args, "-previewBridges") >= 0; powerSurvey = Array.IndexOf(args, "-previewPower") >= 0; bridgeSet = Arg(args, "-previewBridgeSet"); pierSet = Arg(args, "-previewPierSet") ?? Arg(args, "-previewDeckSet"); deckSet = Arg(args, "-previewDeckSet") != null;
+            Bridges.LiftOverLand = Array.IndexOf(args, "-previewLift") >= 0;
             BridgeTable.On = BridgePiers.On = Array.IndexOf(args, "-previewBridgesOff") < 0;
         }
 
@@ -130,6 +132,13 @@ namespace Rally.Editor
             float D(float s) { deck(s, out _, out _, out float t, out _); return t - RoadConstants.DeckTop(b.RoadY(s)); }
             float steep = 0, real = 0;
             for (float s = 0; s + 5 <= b.Length; s += 5) { deck(s, out _, out _, out float t0, out _); deck(s + 5, out _, out _, out float t1, out _); steep = math.max(steep, math.abs(t1 - t0) / 5); real = math.max(real, math.abs(b.RoadY(s + 5) - b.RoadY(s)) / 5); }
+            if (steep > 0.1f || steep > real + 0.03f)   // where: the deck every 5 m round its steepest place
+                for (float s = 0; s + 5 <= b.Length; s += 5)
+                {
+                    deck(s, out _, out _, out float ta, out _); deck(s + 5, out _, out _, out float tb, out _); if (math.abs(tb - ta) / 5 < steep - 1e-4f) continue;
+                    sb.Append(FormattableString.Invariant($"  steepest {b.Name} at {s:0} m:")); for (float q = math.max(0, s - 40); q <= math.min(b.Length, s + 45); q += 5) { deck(q, out _, out _, out float t, out _); sb.Append(FormattableString.Invariant($" {q:0}:{t - 0.2f:0.0}/{b.RoadY(q):0.0}")); }
+                    sb.AppendLine(); break;
+                }
             string ends = lines == null ? "not asked" : $"{Beyond(n, b, lines, false)} west, {Beyond(n, b, lines, true)} east"; n.Steep.Add((steep - real, b.Name, (b.Form & 256) != 0));
             if ((b.Form & 256) == 0 && (math.abs(D(b.Length / 2)) > 0.5f || steep - real > 0.06f))   // not on the survey: the deck every 20th, against it
             { sb.Append("  profile (deck/survey):"); for (int i = 0; i <= 20; i++) { float s = b.Length * i / 20; deck(s, out _, out _, out float t, out _); sb.Append(FormattableString.Invariant($" {t - 0.2f:0.0}/{b.RoadY(s):0.0}")); } sb.AppendLine(); }
@@ -152,14 +161,14 @@ namespace Rally.Editor
                 }
             }
             string near = "";
-            if (way == 0)   // none measured: what is drawn there, its height over the survey's end
+            if (way == 0 || worst > 0.12f)   // none measured, or steep: what is drawn there, its height over the survey's end
                 foreach (var l in lines)
                     if (l.Samples != null) foreach (var x in l.Samples)
                     {
-                        var d = (float2)(x.P - end); float along = math.dot(d, dir); if (math.length(d) > 60 || math.abs(d.x * dir.y - d.y * dir.x) > 12) continue;
-                        near += FormattableString.Invariant($" [{l.Id} {l.Kind}{(x.Bridge ? " bridge" : x.Tunnel ? " tunnel" : "")} {along:0}: {x.RoadY - b.RoadY(east ? b.Length : 0):0.0}]"); if (near.Length > 1500) break;
+                        var d = (float2)(x.P - end); float along = math.dot(d, dir); if (math.length(d) > 110 || along < -12 || math.abs(d.x * dir.y - d.y * dir.x) > 12) continue;
+                        near += FormattableString.Invariant($" [{l.Id} {l.Kind}{(x.Bridge ? " bridge" : x.Tunnel ? " tunnel" : "")} {along:0}: {x.RoadY - b.RoadY(east ? b.Length : 0):0.0}]"); if (near.Length > 5000) break;
                     }
-            if (near != "") n.Text.AppendLine($"  no road on, {b.Name} {(east ? "east" : "west")}:{near}");
+            if (near != "") n.Text.AppendLine($"  drawn beyond, {b.Name} {(east ? "east" : "west")}:{near}");
             n.Ends.Add((worst, 0, b.Name + (east ? " east" : " west"))); return FormattableString.Invariant($"{worst * 100:0.0} % (way {way})");
         }
 
@@ -191,14 +200,28 @@ namespace Rally.Editor
                 ground.Hold(under); var said = new string[2]; bool whole = true; var gaps = new float[2]; var some = new int[2];
                 for (int pass = 0; pass < 2 && whole; pass++)
                 {
-                    BridgePiers.On = pass == 1; RoadNetwork net = null;
+                    if (deckSet) Bridges.LiftOverLand = Bridges.LevelToTheEnd = pass == 0; else BridgePiers.On = pass == 1;
+                    RoadNetwork net = null;
                     for (var build = RoadNetwork.BuildSteps(r, data, ground.HeightAt, new WaterProbe(null, ground.HeightAt).Wet, x => net = x, 50); build.MoveNext();) yield return null;
                     var at = new List<float> { 0 }; float seen = 0;
                     if (net != null) foreach (var pc in net.Pieces) if (pc.Way == way) { seen += pc.S[pc.S.Length - 1] - pc.S[0]; for (int i = 0; i < pc.S.Length; i++) if (pc.Pier[i]) at.Add(pc.S[i]); }
+                    if (deckSet && net != null)   // the deck's steepest 5 m, its ends and middle, the steepest of the roads that share its end nodes within 40 m
+                    {
+                        double steep = 0, mid = 0, beyond = 0; var hs = new List<(float s, double h)>(); var nodes = new HashSet<long>();
+                        foreach (var pc in net.Pieces) if (pc.Way == way) { nodes.Add(RoadGraph.NodeKey(pc.Raw.Nodes[0])); nodes.Add(RoadGraph.NodeKey(pc.Raw.Nodes[pc.Raw.Nodes.Count - 1])); for (int i = 0; i < pc.S.Length; i++) hs.Add((pc.S[i], pc.Heights[i])); }
+                        hs.Sort((x, y) => x.s.CompareTo(y.s)); for (int i = 1; i < hs.Count; i++) if (hs[i].s - hs[i - 1].s > 0.5f) steep = math.max(steep, math.abs(hs[i].h - hs[i - 1].h) / (hs[i].s - hs[i - 1].s));
+                        if (hs.Count > 0) mid = hs[hs.Count / 2].h;
+                        foreach (var pc in net.Pieces)
+                            if (pc.Way != way && pc.Raw.Nodes.Count > 1)
+                                for (int e = 0; e < 2; e++)
+                                    if (nodes.Contains(RoadGraph.NodeKey(pc.Raw.Nodes[e == 0 ? 0 : pc.Raw.Nodes.Count - 1])))
+                                        for (int i = 1; i < pc.S.Length; i++) { double d = e == 0 ? pc.S[i] : pc.RawLength - pc.S[i - 1]; if (d < 40 && pc.S[i] - pc.S[i - 1] > 0.5f) beyond = math.max(beyond, math.abs(pc.Heights[i] - pc.Heights[i - 1]) / (pc.S[i] - pc.S[i - 1])); }
+                        said[pass] = hs.Count == 0 ? "" : FormattableString.Invariant($"steepest {steep * 100:0} % ends {hs[0].h:0.0} {hs[hs.Count - 1].h:0.0} middle {mid:0.0} road on {beyond * 100:0} %");
+                    }
                     if (seen < length - 3) { whole = false; break; }   // not all of it in this region
-                    at.Sort(); at.Add(length); some[pass] = at.Count - 2; for (int i = 1; i < at.Count; i++) gaps[pass] = math.max(gaps[pass], at[i] - at[i - 1]); said[pass] = string.Join(",", at.GetRange(1, at.Count - 2).ConvertAll(x => x.ToString("0", iv)));
+                    at.Sort(); at.Add(length); some[pass] = at.Count - 2; for (int i = 1; i < at.Count; i++) gaps[pass] = math.max(gaps[pass], at[i] - at[i - 1]); said[pass] = deckSet ? said[pass] : string.Join(",", at.GetRange(1, at.Count - 2).ConvertAll(x => x.ToString("0", iv)));
                 }
-                BridgePiers.On = true; if (!whole) { left++; continue; }
+                BridgePiers.On = true; if (deckSet) Bridges.LiftOverLand = Bridges.LevelToTheEnd = false; if (!whole) { left++; continue; }
                 n++; for (int pass = 0; pass < 2; pass++) { count[pass] += some[pass]; if (gaps[pass] < 0.9f * span - 2.5f) bad[pass]++; }   // (piers stand on samples 5 m apart)
                 sb.AppendLine(FormattableString.Invariant($"{way} {length:0} m, longest span {span:0} m: before [{said[0]}], now [{said[1]}]{(gaps[1] < 0.9f * span - 2.5f ? "  PIER IN THE LONGEST SPAN" : "")}"));
                 if (n % 20 == 0) Debug.Log($"PreviewShots pierset: {n} done, {bad[0]} before, {bad[1]} now");

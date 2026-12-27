@@ -21,6 +21,7 @@ namespace Rally.Tests.Edit
             finally { UnityEngine.Object.DestroyImmediate(go); }
             Assert.AreEqual("JUMP: OFF", (string)Named("jumpBtn").Attribute("text"));
             CollectionAssert.Contains(NamesUnder("settingsScroll"), "jumpBtn");
+            Assert.AreEqual("BIRDWATCHING: ON", (string)Named("birdingBtn").Attribute("text")); CollectionAssert.Contains(NamesUnder("settingsScroll"), "birdingBtn"); CollectionAssert.Contains(NamesUnder("settingsScroll"), "birdsRow");
             StringAssert.DoesNotContain("jump", (string)Named("helpLine").Attribute("text"));
         }
 

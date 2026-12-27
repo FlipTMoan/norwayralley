@@ -171,6 +171,11 @@ namespace Rally.Gameplay
             // y: the land, clouds, lamps and drop rings in the wet road; phones and QUALITY without the water reflection keep the cheap terms (the sky).
             Shader.SetGlobalVector(RoadLookId, new Vector4(RoadLook ? 1f : 0f, !nearDetail && QualityLadder.IsOn(QualityFeature.WaterMirror) ? 1f : 0f, 0f, 0f));
             if (!roadsideWaits) roadside?.Update(FloatingOrigin.ToUtm(carPos));
+            if (car != null && roadside != null)
+            {
+                ref var cs = ref car.State; var cu = FloatingOrigin.ToUtm(cs.Pos.xz); var size = car.Spec.BodySize;
+                roadside.Bend(new PoleBend.Body { At = new double2(cu.E, cu.N), Yaw = cs.Yaw, HalfLength = size.z * 0.5f + 0.1f, HalfWidth = size.x * 0.5f + 0.05f, Way = cs.VF >= -0.2f ? 1f : -1f }, Time.deltaTime);
+            }
             SetPoleBeam();
         }
 

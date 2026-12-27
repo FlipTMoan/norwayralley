@@ -99,6 +99,8 @@ namespace Rally.Roads
         }
         /// <summary>Ramp length per metre of headroom lift (<see cref="KeepHeadroom"/>).</summary>
         public const double HeadroomRun = 40;
+        /// <summary>A/B switch for previews: true holds a falling deck level from a road under it to its lower end, as before 2026-12-26 (<see cref="KeepHeadroom"/>).</summary>
+        public static bool LevelToTheEnd;
 
         /// <summary>True when OSM tags make a way a bridge (<c>bridge=yes|viaduct|…</c>, not <c>no</c> / <c>culvert</c>, not a tunnel).</summary>
         public static bool IsBridgeTag(Dictionary<string, string> tags)
@@ -106,6 +108,12 @@ namespace Rally.Roads
             if (tags == null || !tags.TryGetValue("bridge", out var b) || string.IsNullOrEmpty(b) || b == "no" || b == "culvert") return false;
             return !tags.TryGetValue("tunnel", out var t) || t == "no";
         }
+
+        /// <summary>
+        /// A/B switch for previews: true lifts a deck until it clears dry land under it too, as before 2026-12-26. A deck clears the water (ApplyProfile), the roads and railways
+        /// under it (KeepHeadroom); land that stands over the line between its ends is a cutting, or the terrain model's: the E18 at 58.1976, 8.1683 stood 9 m over the hillside it lies on.
+        /// </summary>
+        public static bool LiftOverLand;
 
         /// <summary>How far (m) a deck may rise or hang from the straight line between its ends: Hålogalandsbrua, the most in Norway, 33 m.</summary>
         public const double FarthestOffLine = 40;
@@ -284,6 +292,7 @@ namespace Rally.Roads
                     roadY[i] = hermite + arch * 16 * t2 * (1 - t) * (1 - t);
                     if (i == i0 || i == i1) continue;   // the abutments stand on the bank
                     double g = ground(pts[i]);
+                    if (!wetAt[i] && !LiftOverLand) continue;
                     double req = wetAt[i] ? math.max(g, Water.SeaLevel) + WaterClearance : g + DryClearance;
                     need = math.max(need, req - roadY[i]);
                 }
@@ -347,7 +356,7 @@ namespace Rally.Roads
         {
             int n = s.Length;
             if (under == null || under.Count == 0 || n < 2) return;
-            var top = new double[n];
+            var top = new double[n]; double fall = math.max(0.04, math.abs(h[n - 1] - h[0]) / math.max(1, s[n - 1] - s[0]) + 0.02);
             for (int i = 0; i < n; i++) top[i] = double.NegativeInfinity;
             foreach (var (sc, g, reach) in under)
             {
@@ -360,7 +369,8 @@ namespace Rally.Roads
                 {
                     double off = math.abs(s[i] - sc) - reach;
                     double wgt = off <= 0 ? 1 : off < ramp ? Smoothstep(1 - off / ramp) : 0;
-                    top[i] = math.max(top[i], at + need * wgt);
+                    // Beyond the ramp the level it came down to falls away faster than the deck does: held, a deck that falls stood level from there to its lower end (Fetsund bru, 11 m too high).
+                    top[i] = math.max(top[i], at + need * wgt - (LevelToTheEnd ? 0 : fall * math.max(0, off - ramp)));
                 }
             }
             for (int i = 0; i < n; i++) h[i] = math.max(h[i], top[i]);

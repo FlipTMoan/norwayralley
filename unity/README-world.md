@@ -369,7 +369,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   grading (pinned ends since 2026-11-20, so a tagged way's ends stay on its banks), junction easing never moves a span's interior and
   ignores a deck more than `PassOver` (2.5 m) above or below, then `Bridges.ApplyProfile`: a Hermite cubic between the
   abutments with the approach grades, a 2 % arch (≤ 1 m), and where needed a lift to 2.5 m over the water (over the sea
-  plane at least) or 0.8 m over dry ground, ramped out over 15–90 m and tapered to nothing at the way's own ends.
+  plane at least) (until 2026-12-26 also 0.8 m over dry ground: `Bridges.LiftOverLand`, off), ramped out over 15–90 m and tapered to nothing at the way's own ends.
 - **Carve:** a span is a `CarveSegment.DeckOnly` (out to `RoadConstants.DeckHalf`, reach + 10 m): it takes part in
   "nearest wins" but leaves the cells it wins natural, so nothing under a bridge is carved and an approach road's
   embankment stops where the deck is nearer (no end cap filling the river). Its footprint is 128 on the mask (no trees).
@@ -398,7 +398,8 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   of that road, level over its width and ramped out over `Bridges.HeadroomRun` (40) m per metre of lift (20–150 m). Not tapered
   at the deck's ends: the approaches rise to it in the network fit. The road under it keeps its own grade; with the deck more
   than `PassOver` above it, its carve and the car's ground are its own. Measured at Buøy (`-previewCrossings`): 3.0 / 2.4 /
-  1.0 m → 6.6 / 8.6 / 8.8 m. `TunnelTests.OverpassBridge_OnFlatGround_…`.
+  1.0 m → 6.6 / 8.6 / 8.8 m. `TunnelTests.OverpassBridge_OnFlatGround_…`. Beyond that ramp the level falls at 4 %, or 2 % steeper than the deck itself, until the deck is back on its own height
+  (2026-12-26: it was held level to the deck's end, and Fetsund bru's east end stood 11 m too high).
 - Known limits: a way is graded once, with the water known then (its own tile's OSM water and tiles already built);
   `HeightAt` without a reference height answers the deck (a camera or sign under a bridge sees the deck); a road under an
   overpass is carved under the deck (layer rule, see Tunnels); an ordinary deck is
@@ -412,10 +413,12 @@ Package 1 of `tasks/plan_20261223_tourist_sites.md` (owner: "The top 50 tourist 
 - **The road on them** (`BridgeTable.Crown`, one line in `RoadNetwork.DeckProfile`): the surveyed heights (NVDB 60, 825, 640; a C2 cubic B-spline), ends included, so ribbon, carve,
   car ground and structure have one source. The old ends stood on the terrain model's ground at the abutments, metres too low beside water: Storseisundbrua climbed 12.8 % where the real one climbs 9.
   A pinned end (a tunnel mouth: `StructureJoins`; a split) keeps its height, the difference fades out over 40 m a metre, at most 45 % of the deck. A split inside a large bridge takes the survey (`InsideY`).
-  A deck chain that goes on over 30 m past the bridge comes up to it there. On 56 mostly short ones the road stays as graded (`Form & 256`: too few surveyed points, `WHOLE`, or an end in `KEEP`);
-  five longer ones keep one end as graded (`Form & 512`, `1024`; `KEEP` in the script): the road behind it runs into another bridge, a junction or a tunnel too soon and became 10 to 44 % steep.
+  A deck chain that goes on over 30 m past the bridge comes up to it there. On 48 mostly short ones the road stays as graded (`Form & 256`: too few surveyed points, or `WHOLE` in the script: Kvellandsbrua Østgående, Evanger V, Brattsund).
+  `KEEP` (`Form & 512`, `1024`: one end stays as graded) is empty. A deck split less than 20 m from the bridge's end takes the survey (`NearLarge`); a deck beside the lanes on the same structure too (`BridgeTable.Beside`).
 - **The roads up to them** (`RoadNetwork.BridgeApproaches`): within 160 m along every road that runs on from a deck's end, the ground the fit pulls towards lies within 6 % of that end's height
   (the terrain model has the real embankment half washed out).
+  `RoadNetwork.ReachOf` finds the nodes within 160 m over roads and ordinary decks; decks end within the same slope there, and so does a tunnel's portal without a registered height, or with one no road
+  could climb to (over 15 %, Mjønestunnelen behind Åstfjordbrua).
 - **Structures** (`Roads/BridgeShapes.cs`, pure geometry on a `DeckAt`): portal or A towers, main cables as parabolas with the low point 2.4 m over the deck, backstays, hangers;
   pylons with fans of stays; girders span/18 deep over the piers and span/45 in the middle; arches under, half through or over the deck, trussed or solid, network hangers,
   masonry vaults; lattices under and trusses beside the deck; pontoons (Nordhordlandsbrua, Bergsøysundbrua); Gamle Bybro's two red gates. Tower tops: `KNOWN`, else span/10 over the road at midspan. Towers stand by the shore where the
@@ -3013,8 +3016,14 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
   seed: the same at any frame rate). `BirdLayer.Singers` lists the placed groups that are awake and in range, drawn or not. With them their unseen fellows: each cell is planned once more by the same rules, 4 times as many (`UnseenShare`), small birds only and only of the species placed near by.
 - `World/Birds/OwlSong` (pure) and `BirdLayer.Owls`: for each km² and night (noon to noon) a seed says whether an owl of a kind sings there and where; `BirdRules.OwlRegion` × `RodentYear` × habitat (`Chance`), `Season`, `Hours`,
   `Calm` (clouds, rain, fog, wind), 7 min stretches of song and silence. Two new km² are looked at in a tick. A phone judges places beyond its map by the bioclimate zone. Never from finds or nests.
+- `World/Birds/NightSong` (pure) and `BirdLayer.Night` (2026-12-26): seven birds that are heard and never drawn (`NightVoice`, not `BirdSpecies`): corncrake, spotted crake, water rail, grasshopper warbler, thrush
+  nightingale, sedge warbler, nightjar. One place in each 128 m cell may hold one of each, drawn from the cell's seed and the night (noon to noon): `Most` × `Region` (eight rough parts of the country) × `Habitat` (the
+  cover class there and at 16 points within 110 m: field, marsh, scrub, water; height, houses, pine or broadleaf wood). The map is asked only where the dice would allow a singer, 6 places a tick. OSM's `reedbed` tag is
+  dropped in the bake, so reeds are marsh at the water's edge. `Season`, `Hours` (by the sun), `Singing` (bouts and pauses). Corncrake, spotted crake, grasshopper warbler and nightjar are loops that run through a
+  whole bout, eased in and out over 1.5 s, at most 3 at once (NEAR 2). Never from finds or nests: another place every night. `&birds=50` brings many more. A survey over the map data gives, on a June night in all Norway, 213
+  corncrakes, 42 spotted crakes, 159 water rails, 207 grasshopper warblers, 769 thrush nightingales, 15 200 sedge warblers and 1136 nightjars, near BirdLife Norge's numbers.
 - `World/Birds/BirdChoir` plays: 5 voices (NEAR 3), 10 unpacked sounds (NEAR 5), four ticks a second and one new sound a tick; all let go after 20 s of driving. The web player's panner gives the
   direction (never wholly in one ear), the loudness is ours. A missing sound is silence. It plays a directional clip at pitch × rate / 44100, so the clips say 44,100 Hz and
   the pitch holds their own rate. Eight seconds after the engine stops the log says who is in hearing (`birdsong: listening`).
-- Sounds: `World/Resources/Birdsong/<species>_song|_call.bytes`, the owls among them, made by `Tools/birdsong.py` from a list of cuts: a rate byte, then blocks of 64 samples (step and predictor,
+- Sounds: `World/Resources/Birdsong/<species>_song|_call.bytes`, the owls among them, made by `Tools/birdsong.py` from two lists of cuts (`birdsong_cuts.tsv`, `birdsong_night_cuts.tsv`; "loop" makes a seamless one): a rate byte, then blocks of 64 samples (step and predictor,
   4 bits a sample), decoded by `BirdSong.Decode`; 11 KB a second at 22 kHz. Not Unity's AudioClip import: that needs the browser's AAC decoder.

@@ -42,6 +42,11 @@ namespace Rally.Geo
         [DllImport("__Internal")] static extern void RallyGeoStart(int timeoutMs, int maxAgeMs);
         [DllImport("__Internal")] static extern int RallyGeoState();
         [DllImport("__Internal")] static extern double RallyGeoTake(int i);
+        [DllImport("__Internal")] static extern void RallyGpsWatch(int on);
+        [DllImport("__Internal")] static extern int RallyGpsState();
+        [DllImport("__Internal")] static extern int RallyGpsNext();
+        [DllImport("__Internal")] static extern double RallyGpsValue(int i);
+        [DllImport("__Internal")] static extern double RallyGpsNow();
 
         /// <summary>location.search without the '?' (empty outside the browser).</summary>
         public static string UrlParams() => RallyUrlParams() ?? "";
@@ -101,6 +106,15 @@ namespace Rally.Geo
             if (s == 1) { lat = RallyGeoTake(0); lon = RallyGeoTake(1); accuracy = RallyGeoTake(2); }
             return s;
         }
+        /// <summary>GPS tracking mode (geo.jslib): the device's positions as they come, and the screen kept awake; the browser asks the player when it is turned on.</summary>
+        public static void GpsWatch(bool on) => RallyGpsWatch(on ? 1 : 0);
+        /// <summary>0 off, 1 waiting for the first position, 2 positions come, 3 denied, 4 no geolocation in this browser, 5 no position now.</summary>
+        public static int GpsState() => RallyGpsState();
+        /// <summary>The next position that has come, if any; read it with <see cref="GpsValue"/>.</summary>
+        public static bool GpsNext() => RallyGpsNext() != 0;
+        /// <summary>0 time (s, <see cref="GpsNow"/>'s clock), 1 latitude, 2 longitude, 3 accuracy (m), 4 speed (m/s), 5 course, 6 the way the screen's back looks (degrees from north); −1 unknown.</summary>
+        public static double GpsValue(int i) => RallyGpsValue(i);
+        public static double GpsNow() => RallyGpsNow();
 #else
         static readonly System.Collections.Generic.Dictionary<string, string> local = new System.Collections.Generic.Dictionary<string, string>();
         public static string UrlParams() => "";
@@ -133,6 +147,11 @@ namespace Rally.Geo
         public static string MiniRect() => "";
         public static void GeoStart(int timeoutMs, int maxAgeMs) { }
         public static int GeoRead(out double lat, out double lon, out double accuracy) { lat = lon = accuracy = 0; return 3; }   // no browser: unavailable
+        public static void GpsWatch(bool on) { }
+        public static int GpsState() => 4;
+        public static bool GpsNext() => false;
+        public static double GpsValue(int i) => -1;
+        public static double GpsNow() => UnityEngine.Time.realtimeSinceStartupAsDouble;
 #endif
     }
 }

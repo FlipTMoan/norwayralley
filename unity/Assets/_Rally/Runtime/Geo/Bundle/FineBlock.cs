@@ -46,12 +46,21 @@ namespace Rally.Geo
         /// <summary>Is the tile (column from the west, row from the south, 0–7) baked?</summary>
         public bool Has(int col, int row) => (mask >> (row * Side + col) & 1) != 0;
 
+        /// <summary>Where the tile's bytes stand in <see cref="Bytes"/> (a tile the block has).</summary>
+        public (int from, int length) Span(int col, int row)
+        {
+            int k = Bits(mask & ((1UL << (row * Side + col)) - 1)), from = Offset(k);
+            return (from, Offset(k + 1) - from);
+        }
+
+        internal byte[] Bytes => bytes;
+
         /// <summary>The tile's samples 2 m apart, in millimetres from the south-west; null where the block has none.</summary>
         public int[] Tile(int col, int row)
         {
             if (!Has(col, row)) return null;
-            int k = Bits(mask & ((1UL << (row * Side + col)) - 1)), from = Offset(k);
-            return AdaptiveGround.Decode(bytes, from, Offset(k + 1) - from, TileSamples, Top, Lattice);
+            var (from, length) = Span(col, row);
+            return AdaptiveGround.Decode(bytes, from, length, TileSamples, Top, Lattice);
         }
 
         /// <summary>
