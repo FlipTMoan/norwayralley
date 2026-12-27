@@ -23,7 +23,7 @@ namespace Rally.Tests.World
         /// <summary>The plate shape the Norwegian sign has (skiltnormalen N300).</summary>
         static PlateShape Expected(string code)
         {
-            int n = int.Parse(code.Split('.')[0].TrimEnd('V', 'H', 'E', 'M', 'R'));
+            int n = int.Parse(code.Split('.')[0].TrimStart('U').TrimEnd('V', 'H', 'E', 'M', 'R'));
             if ((n >= 100 && n < 200) || n == 210) return PlateShape.TriangleUp;
             if (n == 202) return PlateShape.TriangleDown;
             if (n == 204) return PlateShape.Octagon;

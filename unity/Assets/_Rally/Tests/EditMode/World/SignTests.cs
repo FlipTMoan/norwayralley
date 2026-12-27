@@ -583,7 +583,8 @@ namespace Rally.Tests.World
                 Paint(d, out _);
             }
             Assert.IsTrue(SignCatalog.For(Plate("828.1")).Supplementary);
-            Assert.AreEqual("570.2H|150 m", SignCatalog.For(Plate("570.2H", "150m")).Key);
+            var exit = SignCatalog.For(Plate("570.2H", "150m"));   // one face for every distance, the distance beside it (2026-12-27)
+            Assert.AreEqual("570.2H", exit.Key); StringAssert.Contains("150", exit.Letters);
             Paint(SignCatalog.For(Plate("552")), out var pk);
             Assert.IsTrue(Near(At(pk, 60, 60), SignCatalog.Blue), "552 is blue");
         }
