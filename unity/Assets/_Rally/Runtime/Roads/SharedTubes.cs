@@ -141,7 +141,7 @@ namespace Rally.Roads
             // NVDB's portals and runs of all of them. (A pruned answer has no runs for the floor, RoadStubs.KeepNvdbTubes, but those its tags came from.)
             var portals = new Dictionary<(double, double), Utm33>(); var mids = new Dictionary<(double, double), double3>();
             foreach (var (_, d, _) in regions) { foreach (var p in d.TubePortals) portals[(p.E, p.N)] = p; foreach (var p in d.TubePortalMids) mids[(p.x, p.y)] = p; }
-            Nvdb = new NvdbTubes(Runs(regions, d => d.TubeRuns), portals.Values, mids.Values) { Floor = Tunnels.RegisterFloors ? new NvdbTubes(Runs(regions, d => d.TaggedFrom)) : null };
+            Nvdb = new NvdbTubes(Runs(regions, d => d.TubeRuns), portals.Values, mids.Values);
             if (pause()) yield return null;
             foreach (var w in tubes) foreach (var t in TubeTags.Own) w.Tags.Remove(t);
             TubeTags.Apply(new RoadGraphData { Ways = tubes, TubeRuns = Runs(regions, d => d.TaggedFrom) });

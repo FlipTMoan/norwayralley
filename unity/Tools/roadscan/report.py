@@ -3,7 +3,7 @@ import sys,glob,collections,math,os
 sys.path.insert(0,'/media/pc/SSD2/rally-build/bridges1/bake')
 try: from bridges_utm import lonlat
 except Exception: sys.path.insert(0,'/media/pc/SSD2/rally-build/bridges1t/bake'); from bridges_utm import lonlat
-RK='Main County Local Private Ramp'.split(); LW='Slope Break Step Twin OnePlane Level Clearance Height Border'.split()
+RK='Main County Local Private Ramp'.split(); LW='Slope Break Step Twin OnePlane Level Clearance Under3m Height Border'.split()
 def load(tag):
     F=[]; km=[0]*5; other=[0,0]; bad=[]
     for f in glob.glob('out/%s/[0-9].txt'%tag)+glob.glob('out/%s/height.txt'%tag)+glob.glob('out/%s/border.txt'%tag):
@@ -15,6 +15,7 @@ def load(tag):
             elif v[0] in('#','RAILS'): continue
             elif v[0]=='REGION': bad.append(l.strip()[:160])
             else: F.append((v[0],v[1],v[2],int(v[3]),int(v[4]),float(v[5]),float(v[6]),float(v[7]),float(v[8]),float(v[9]),float(v[10])))
+    F+=[('Under3m',)+f[1:] for f in F if f[0]=='Clearance' and f[7]<3]   # so few that the total hides them
     return F,km,other,bad
 def link(e,n): lo,la=lonlat(e,n); return '%.5f,%.5f'%(la,lo)
 def table(F,km):
@@ -30,7 +31,7 @@ for w in LW: print('| '+w+' | '+' | '.join(c((w,p),1) for p in ('Plain','Joint',
 def score(f):
     W={'Main':3,'Ramp':2,'County':2,'Local':1,'Private':.3}[f[1]]
     if f[0]=='Clearance': return W*(f[8]-f[7])/2.5
-    if f[0]=='Level': return 0
+    if f[0] in('Level','Under3m'): return 0
     if f[0]=='Height': return W*abs(f[7])/4
     return W*min(6,f[7]/f[8])
 S=collections.defaultdict(float); best={}; laws=collections.defaultdict(dict)

@@ -763,6 +763,14 @@ namespace Rally.Roads
             }
         }
 
+        /// <summary><see cref="RoadMarkings.DeckBit"/> for a junction's surface where its road is on a bridge there (406 junctions in Norway are).</summary>
+        internal static int DeckCode(RoadPolyline line, double2 at)
+        {
+            var s = line.Samples; if (!line.Paved || s == null || s.Count < 2) return 0;
+            int k = 0; double best = double.PositiveInfinity; for (int i = 0; i < s.Count; i++) { double d = math.distancesq(s[i].P, at); if (d < best) { best = d; k = i; } }
+            return s[k].Bridge && s[math.max(0, k - 1)].Bridge && s[math.min(s.Count - 1, k + 1)].Bridge ? RoadMarkings.DeckBit : 0;
+        }
+
         /// <summary>The mouths' values at a station (UV2), the stations asked in order.</summary>
         static void MouthsAt(Strip st, float s, out float mouthNeg, out float mouthPos)
         {

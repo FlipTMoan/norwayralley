@@ -1,0 +1,43 @@
+c5 km {'Main': 11225, 'County': 45904, 'Local': 90894, 'Private': 142130, 'Ramp': 497} decks 785 tubes 1651 km regions with a remark 100 [('FAILED System.NullReferenceException: Object', 88), ('read 830 heights', 3), ('read 10 heights', 2), ('read 21 heights', 1)]
+against live (old -> new)
+| law | Main | County | Local | Private | Ramp | all |
+| Slope | 715 -> 589 | 739 -> 606 | 1904 -> 1876 | 21583 -> 21504 | 71 -> 58 | 25012 -> 24633 |
+| Break | 591 -> 435 | 557 -> 450 | 832 -> 682 | 1377 -> 1218 | 32 -> 28 | 3389 -> 2813 |
+| Step | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 -> 0 |
+| Twin | 715 -> 677 | 163 -> 152 | 0 -> 0 | 0 -> 0 | 0 -> 0 | 878 -> 829 |
+| OnePlane | 252 -> 245 | 32 -> 24 | 0 -> 0 | 0 -> 0 | 0 -> 0 | 284 -> 269 |
+| Level | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 -> 0 |
+| Clearance | 529 -> 374 | 355 -> 205 | 199 -> 91 | 74 -> 43 | 67 -> 52 | 1224 -> 765 |
+| Height | 9033 -> 8636 | 30804 -> 29546 | 0 -> 0 | 0 -> 0 | 781 -> 745 | 40618 -> 38927 |
+| Border | 0 -> 0 | 3 -> 3 | 10 -> 12 | 32 -> 36 | 0 -> 0 | 45 -> 51 |
+| law | Plain | Joint | Bridge | Tunnel |
+| Slope | 23990 -> 23819 | 241 -> 240 | 638 -> 436 | 143 -> 138 |
+| Break | 470 -> 447 | 182 -> 184 | 2270 -> 1722 | 467 -> 460 |
+| Step | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 -> 0 |
+| Twin | 398 -> 374 | 98 -> 97 | 183 -> 159 | 199 -> 199 |
+| OnePlane | 0 -> 0 | 0 -> 0 | 284 -> 269 | 0 -> 0 |
+| Level | 0 -> 0 | 0 -> 0 | 0 -> 0 | 0 -> 0 |
+| Clearance | 0 -> 0 | 0 -> 0 | 1224 -> 765 | 0 -> 0 |
+| Height | 34457 -> 32700 | 0 -> 0 | 3332 -> 3398 | 2829 -> 2829 |
+| Border | 0 -> 0 | 45 -> 51 | 0 -> 0 | 0 -> 0 |
+worst places (all laws together, main roads count 3, slip and county 2, local 1, private 0.3)
+  187.1 59.05490,5.87876 Main way 790585022: Height 249.5 m (Tunnel)
+  177.9 59.05004,5.86601 Main way 670546911: Height 237.2 m (Tunnel)
+  176.9 59.04948,5.86444 Main way 670546911: Height 235.8 m (Tunnel)
+  175.9 59.05686,5.88451 Main way 233633555: Height 234.6 m (Tunnel)
+  174.9 59.03909,5.82961 Main way 670546911: Height 233.2 m (Tunnel)
+  171.2 59.04628,5.85593 Main way 790585022: Height 228.3 m (Tunnel)
+  170.5 59.03952,5.83113 Main way 670546911: Height 227.3 m (Tunnel)
+  165.4 59.71107,5.45658 Main way 443606468: Height 220.5 m (Tunnel)
+  163.1 59.04299,5.84365 Main way 670546911: Height 217.5 m (Tunnel)
+  160.4 59.71313,5.45335 Main way 443606470: Height 213.9 m (Tunnel)
+  158.6 59.70973,5.45868 Main way 197229996: Height 211.4 m (Tunnel)
+  144.7 59.03508,5.81658 Main way 790585022: Height 192.9 m (Tunnel)
+  137.9 59.03519,5.62530 Main way 786603951: Height 183.8 m (Tunnel)
+  136.8 59.03562,5.62602 Main way 715185591: Height 182.4 m (Tunnel)
+  135.0 59.03349,5.62225 Main way 786603952: Height 180.0 m (Tunnel)
+  123.6 62.21993,5.90238 County way 619146445: Height 247.2 m (Tunnel)
+  113.5 62.22203,5.89580 County way 368332362: Height 227.1 m (Tunnel)
+  112.0 63.50133,9.09632 County way 586357029: Height 223.9 m (Tunnel)
+  110.2 63.50103,9.09747 County way 1163293795: Height 220.4 m (Tunnel)
+  104.2 63.12623,7.66686 County way 751716183: Height 208.4 m (Tunnel)
