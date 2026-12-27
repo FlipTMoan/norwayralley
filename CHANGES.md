@@ -29,8 +29,8 @@ Not published yet.
 
 - Owner: "Meeting cars at night have far too blinding lights. Make them tune down lights when approaching other vehicles". On a dark, empty road everybody drives with high beam, and dips 300 m before meeting another car and
   200 m behind one it comes up on; the high beam comes back a second after the road is empty. The same for you (B still turns the automatic high beam off), the traffic, the RACE opponents and friends' cars. In towns the traffic stays dipped.
-- A dipped lamp seen from in front is much weaker at night, a fifth of what it was, and weaker still from beside. The wide light bars of some traffic cars were a solid white band; they are not any more. Because your own beams dip too, a pale
-  car no longer shines white from far off.
+- A dipped lamp seen from in front is much weaker at night, a fifth or less of what it was, and weaker still from beside. The wide light bars of some traffic cars were a solid white band; they are not any more. Because your own beams dip too, a pale
+  car no longer shines white from far off. The dipped beam reaches a little further, about 100 m, so the road beside a meeting car is seen.
 
 ## 2026-12-27 — Unity: tram tracks are round, and seen as far as their street
 
