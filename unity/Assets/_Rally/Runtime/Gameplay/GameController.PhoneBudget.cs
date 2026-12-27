@@ -101,6 +101,7 @@ namespace Rally.Gameplay
             WorkBudget.FrameAllocBytes = nearDetail ? NearFrameAllocMB << 20 : 0;
             ChunkRoom.Kept = nearDetail ? 12 : 64;
             BundleSource.CellsKept = nearDetail ? 8 : BundleSource.MaxCells;
+            if (roadGround != null) roadGround.KeepTiles = nearDetail ? RoadGround.NearKeep : RoadGround.Keep;
             if (roadRegions != null) roadRegions.KeepRegions = nearDetail ? (RoadRegions.Tiles == 1 ? 16 : 6) : RoadRegions.Keep;
             if (safeStart && !safeSaid) { safeSaid = true; Say("SAFE START: THE LAST START STOPPED, SO DETAIL RANGE IS NEAR", 10f); }
         }
