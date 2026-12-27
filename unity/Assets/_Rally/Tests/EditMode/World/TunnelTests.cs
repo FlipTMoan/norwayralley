@@ -341,7 +341,8 @@ namespace Rally.Tests.World
                     foreach (var (_, ha, _) in world.TunnelHoles)
                         Assert.LessOrEqual(math.max(math.dot(new float2(ha.x, ha.y) - at, dir), math.dot(new float2(ha.z, ha.w) - at, dir)) + TileWorld.TunnelHoleOverlap, TunnelMesh.CollarLength + 0.01f, "a hole in front of the walls");
                 }
-                Assert.Greater(climbs, 0.5f, "without that the ground stands over the road here (else this shows nothing)");
+                // (The 4 m ring already takes the road's height one cell beyond its band, here: the 2 m ring does not.)
+                if (cell < 3f) Assert.Greater(climbs, 0.5f, "without that the ground stands over the road here (else this shows nothing)");
             }
             finally { world.Dispose(); }
         }
