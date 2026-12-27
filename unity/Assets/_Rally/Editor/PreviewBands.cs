@@ -1,0 +1,90 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Rally.Core;
+using Rally.Geo;
+using Rally.Roads;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Rally.Editor
+{
+    /// <summary>
+    /// Gravel on asphalt (2026-12-27, pale gravel bands right across Ring 3's carriageway, 59.95218,10.76111): on a half metre grid within 300 m of the start, the places where the topmost
+    /// drawn road surface is a shoulder and a paved carriageway lies within 35 cm of it, at least 25 cm inside its edge. Rally/Road's rules for what is left out (EdgeKeep) are followed. DIR/bands.txt: the area
+    /// (goal 0) and the worst places. Runs with <c>-previewEnds</c>.
+    /// </summary>
+    public static partial class PreviewShots
+    {
+        const float BandR = 300f, BandStep = 0.5f;
+
+        struct RoadTri { public float3 A, B, C; public float2 Ua, Ub, Uc, Ma, Mb, Mc; public float Ca, Cb, Cc, Half, Layer, Tag; public int Code; public bool Poly, Paved; }
+
+        static void BandReport()
+        {
+            var tris = new List<RoadTri>(); var square = new Dictionary<(int, int), List<int>>();
+            foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+            {
+                if (!mf.name.StartsWith("Ribbon") || mf.sharedMesh == null) continue;
+                var m = mf.sharedMesh; var v = m.vertices; float3 o = mf.transform.position; var u0 = m.uv; var u1 = m.uv2; var u2 = m.uv3; var u3 = m.uv4;
+                var mats = mf.GetComponent<MeshRenderer>().sharedMaterials;
+                for (int s = 0; s < m.subMeshCount; s++)
+                {
+                    bool paved = mats.Length > s && !mats[s].name.ToLowerInvariant().Contains("gravel"); var t = m.GetTriangles(s);
+                    for (int i = 0; i < t.Length; i += 3)
+                    {
+                        int a = t[i], b = t[i + 1], c = t[i + 2]; float3 pa = (float3)v[a] + o, pb = (float3)v[b] + o, pc = (float3)v[c] + o;
+                        if (math.lengthsq(pa.xz) > (BandR + 30) * (BandR + 30) || math.abs(Cross(pb.xz - pa.xz, pc.xz - pa.xz)) < 1e-6f) continue;
+                        int code = (int)math.floor(u1[a].x / 16 + 1e-4f), n = tris.Count;
+                        tris.Add(new RoadTri { A = pa, B = pb, C = pc, Ua = u0[a], Ub = u0[b], Uc = u0[c], Ma = u2[a], Mb = u2[b], Mc = u2[c], Ca = u3[a].y, Cb = u3[b].y, Cc = u3[c].y, Half = math.max(u1[a].x - 16 * code, 1), Layer = u3[a].x, Tag = u3[a].y, Code = code, Poly = u1[a].y < 0, Paved = paved });
+                        float2 lo = math.min(pa.xz, math.min(pb.xz, pc.xz)), hi = math.max(pa.xz, math.max(pb.xz, pc.xz));
+                        for (int x = (int)math.floor(lo.x / 4); x <= (int)math.floor(hi.x / 4); x++) for (int y = (int)math.floor(lo.y / 4); y <= (int)math.floor(hi.y / 4); y++)
+                        { if (!square.TryGetValue((x, y), out var l)) square[(x, y)] = l = new List<int>(); l.Add(n); }
+                    }
+                }
+            }
+            var spots = new Dictionary<(int, int, string), (int n, float2 at)>(); int bad = 0, road = 0;
+            for (float x = -BandR; x <= BandR; x += BandStep) for (float z = -BandR; z <= BandR; z += BandStep)
+            {
+                var q = new float2(x, z); if (math.lengthsq(q) > BandR * BandR || !square.TryGetValue(((int)math.floor(x / 4), (int)math.floor(z / 4)), out var l)) continue;
+                // Every surface here; the shoulders and the paved carriageways of each level.
+                float topY = float.MinValue; int top = -1; bool topShoulder = false; var lanes = new List<(float y, int i)>();
+                var hits = new List<(float y, int i, float past)>();
+                foreach (int i in l)
+                {
+                    var r = tris[i]; float area = Cross(r.B.xz - r.A.xz, r.C.xz - r.A.xz), wb = Cross(q - r.A.xz, r.C.xz - r.A.xz) / area, wc = Cross(r.B.xz - r.A.xz, q - r.A.xz) / area, wa = 1 - wb - wc;
+                    if (wb < 0 || wc < 0 || wa < 0) continue;
+                    var u = r.Ua * wa + r.Ub * wb + r.Uc * wc; float past = r.Poly ? -u.x : math.abs(u.x - 0.5f) * 2 * r.Half - r.Half;   // metres past the carriageway's edge
+                    if (past > RoadConstants.ShoulderOf(r.Half) - 0.3f) continue;   // the ragged rim and the skirt
+                    if (!r.Poly && past > 0)
+                    {
+                        if (past > 0.02f && r.Ca * wa + r.Cb * wb + r.Cc * wc > 0) continue;
+                        var mo = r.Ma * wa + r.Mb * wb + r.Mc * wc; float mm = u.x < 0.5f ? mo.x : mo.y, mode = math.round(mm / 200); mm -= 200 * mode;
+                        if (mode <= 2.5f && math.abs(mm) < 1 - 0.36f * math.sqrt(math.clamp(past, 0, 1.6f))) continue;
+                    }
+                    hits.Add((r.A.y * wa + r.B.y * wb + r.C.y * wc, i, past));
+                }
+                if (hits.Count == 0) continue;
+                road++;
+                if (hits.Count < 2) continue;
+                foreach (var h in hits) if (h.past < -0.25f && tris[h.i].Paved) lanes.Add((h.y, h.i));
+                if (lanes.Count == 0) continue;
+                foreach (var h in hits) { float y = h.y + tris[h.i].Layer * 1e-3f; if (y > topY && lanes.Any(k => math.abs(k.y - h.y) < 0.35f)) { topY = y; top = h.i; topShoulder = h.past > 0.05f; } }
+                if (top < 0 || !topShoulder) continue;
+                bad++;
+                var lane = tris[lanes.OrderBy(k => math.abs(k.y - topY)).First().i]; var g = tris[top];
+                string Name(RoadTri r) => (r.Poly ? $"polygon {r.Tag:0}" : "ribbon") + $" half {r.Half:0.0} layer {r.Layer:0}" + ((r.Code & RoadMarkings.KerbBit) != 0 ? " kerbed" : "") + (r.Paved ? "" : " gravel");
+                var key = ((int)math.floor(x / 12), (int)math.floor(z / 12), Name(g) + " over " + Name(lane));
+                spots[key] = spots.TryGetValue(key, out var was) ? (was.n + 1, was.at) : (1, q);
+            }
+            float m2 = BandStep * BandStep;
+            string LL(float2 p) { var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(p)); return FormattableString.Invariant($"{ll.Lat:0.00000},{ll.Lon:0.00000}"); }
+            var sb = new StringBuilder(FormattableString.Invariant($"shoulder on a paved carriageway: {bad * m2:0} m2 in {spots.Keys.Select(k => (k.Item1, k.Item2)).Distinct().Count()} places, of {road * m2:0} m2 of road surface within {BandR:0} m\n"));
+            foreach (var s in spots.OrderByDescending(s => s.Value.n).Take(60)) sb.Append(FormattableString.Invariant($"  {s.Value.n * m2:0.0} m2 at {LL(s.Value.at)} {s.Key.Item3}\n"));
+            File.WriteAllText(Path.Combine(outDir, "bands.txt"), sb.ToString());
+            Debug.Log("PreviewShots " + sb.ToString().Split('\n')[0]);
+        }
+    }
+}

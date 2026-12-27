@@ -155,6 +155,8 @@ namespace Rally.Editor
             Debug.Log(FormattableString.Invariant($"PreviewShots survey {watch.Elapsed.TotalSeconds:0} s"));
             Debug.Log("PreviewShots " + sb.ToString().Split('\n')[0]);
 
+            BandReport();   // PreviewBands.cs
+
             // The pictures: the ground 8 m past the end against the end's own height says how steep it is there.
             var list = new List<(int i, float fall)>();
             for (int i = 0; i < ends.Count; i++)
