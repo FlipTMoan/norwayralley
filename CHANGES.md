@@ -37,8 +37,8 @@ Not published yet.
 
 - Owner: "Meeting cars at night have far too blinding lights. Make them tune down lights when approaching other vehicles". On a dark, empty road everybody drives with high beam, and dips 300 m before meeting another car and
   200 m behind one it comes up on; the high beam comes back a second after the road is empty. The same for you (B still turns the automatic high beam off), the traffic, the RACE opponents and friends' cars. In towns the traffic stays dipped.
-- A dipped lamp seen from in front is much weaker at night, a fifth of what it was, and weaker still from beside. The wide light bars of some traffic cars were a solid white band; they are not any more. Because your own beams dip too, a pale
-  car no longer shines white from far off.
+- A dipped lamp seen from in front is much weaker at night, a fifth or less of what it was, and weaker still from beside. The wide light bars of some traffic cars were a solid white band; they are not any more. Because your own beams dip too, a pale
+  car no longer shines white from far off. The dipped beam reaches a little further, about 100 m, so the road beside a meeting car is seen.
 
 ## 2026-12-27 — Unity: tram tracks are round, and seen as far as their street
 
@@ -46,7 +46,8 @@ Not published yet.
 
 - Owner, driving in Oslo on a phone: "Tram tracks are generated visibly in front of car, they have to be longer. They also need to be more rounded, not edged like in oslo".
 - They were there all the time: the road was drawn over them from some 30 m on. Now they are seen as far as the street they lie in.
-- Bends are round instead of straight pieces between the map's points, at most 28 cm from the map's line, and joined at switches; trams, light rail and railways.
+- Bends are round instead of straight pieces between the map's points, and joined at switches; trams, light rail and railways. In towns the game's map rounds places to 20 to 40 cm, which made tracks zigzag: that is taken
+  out, the rails lie 6 to 8 cm from OpenStreetMap's line on average, 44 cm at most.
 
 ## 2026-12-26 — Unity: passenger trains by the timetable, in their colours
 

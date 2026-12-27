@@ -56,6 +56,17 @@ namespace Rally.Tests.Edit.World
             var (turn, _) = Shape(l, l); Assert.Less(turn, 5); Assert.Less(math.distance(l[0], l[l.Count - 1]), 0.3); double join = math.dot(math.normalize(l[1] - l[0]), math.normalize(l[l.Count - 1] - l[l.Count - 2])); Assert.Greater(join, math.cos(math.radians(8)));
         }
 
+        /// <summary>The map bundle keeps a place to 0.44 m north and 0.22 m east; with a point every metre and a half that made a track snake (Storgata, Oslo). It is taken out: straight is straight, a bend one bend.</summary>
+        [Test]
+        public void TheBundlesRoundingIsTakenOut([Values(0, 25, 80)] int radius)
+        {
+            var exact = new List<double2>(); for (double s = 0; s < 60; s += 1.5) exact.Add(radius == 0 ? new double2(s * 0.8, s * 0.6) : s < 30 ? new double2(s, 0) : new double2(30, 0) + On(radius, math.degrees((s - 30) / radius)));
+            var p = new List<double2>(); foreach (var q in exact) p.Add(math.round(q / new double2(0.22, 0.44)) * new double2(0.22, 0.44)); var w = Way(1, p.ToArray()); var l = new RailCurve(new List<RoadWay> { w }).Line(w); var o = new double2(500000, 6600000);
+            Assert.Greater(Shape(p, p).turn, 15, "the rounding alone"); double most = 0, back = 0, all = 0;
+            for (int i = 2; i + 2 < l.Count; i++) { double2 u = l[i] - l[i - 1], v = l[i + 1] - l[i]; double t = math.degrees(math.atan2(u.x * v.y - u.y * v.x, math.dot(u, v))); most = math.max(most, math.abs(t)); all += t; back += math.min(0, t); }
+            Assert.Less(most, 5, "no corner"); Assert.Less(math.abs(radius == 0 ? all : back), 5, "never bends back"); foreach (var q in l) { double d = 1e9; for (int i = 0; i + 1 < exact.Count; i++) { double2 a = exact[i], v = exact[i + 1] - a; d = math.min(d, math.distance(q - o, a + v * math.saturate(math.dot(q - o - a, v) / math.lengthsq(v)))); } Assert.Less(d, 0.35, "near the exact line"); }
+        }
+
         /// <summary>The rails of a bend in a street: 7 cm heads one gauge apart all the way, no gap or corner between their pieces, and few vertices on a straight.</summary>
         [Test]
         public void TheRailsOfABendJoinAndKeepTheirGauge()

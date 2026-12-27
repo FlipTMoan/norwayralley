@@ -4,6 +4,9 @@ using Unity.Collections;
 
 namespace Rally.Core
 {
+    /// <summary>Blocks a <see cref="ChunkList{T}"/> keeps for the next list, at most this many of each type (a town tile's houses fill some 60 of 200 kB); few on phones.</summary>
+    public static class ChunkRoom { public static int Kept = 64; }
+
     /// <summary>
     /// A growing list in blocks of <see cref="Size"/> values that are handed back and used again (<see cref="Free"/>). For the mesh builders: a
     /// List doubles into ever larger arrays, and each one left behind is a hole the web player's managed heap (which never shrinks) fills with
@@ -14,8 +17,6 @@ namespace Rally.Core
     {
         const int Bits = 12;
         public const int Size = 1 << Bits;
-        /// <summary>Blocks kept for the next list, at most this many of each type.</summary>
-        const int MaxKept = 64;
         static readonly Stack<T[]> kept = new Stack<T[]>();
         readonly List<T[]> blocks = new List<T[]>();
 
@@ -51,7 +52,7 @@ namespace Rally.Core
         /// <summary>Empty, its blocks ready for the next list.</summary>
         public void Free()
         {
-            foreach (var b in blocks) if (kept.Count < MaxKept) kept.Push(b);
+            foreach (var b in blocks) if (kept.Count < ChunkRoom.Kept) kept.Push(b);
             blocks.Clear(); Count = 0;
         }
     }
