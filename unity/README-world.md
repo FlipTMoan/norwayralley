@@ -1747,7 +1747,8 @@ landmarks is fetched at run time: the shapes ship in the code, footprints come w
 dobbelte batteri) and `LandmarkTable.Palace.cs` (Slottet, Slottsplassen). `Buildings.Landmark.Masonry.cs` adds `StoneTo` (rough stone below, worn plaster above; Rally/House facade use 4),
 crow-stepped gables (`Steps`), `LandmarkTurn` (tower caps, spires, vanes), `LandmarkOpenings` (rows of single windows, LOD0 only) and ramparts with a foot and a crown per point
 (`LandmarkWall.Foot/Crown`, `LandmarkTable.Akershus.g.cs` from `bake/measure_landmarks.py --walls`): the face stands on OSM's line with the outside on its right and leans out 1:10. Gates are still cut by
-`Buildings.OpenAtRoads`.
+`Buildings.OpenAtRoads`. A point record can level the ground round it (`Level`), have solid parts (`LandmarkPart.Solid`) and lie on a gravel square (`Square`, `Lawns`: ground cover only,
+`LandcoverSplat.RasterizeSquares`).
 
 **Vigelandsparken** (2026-12-17, `World/VigelandPark.cs`, `tasks/plan_20261217_vigeland.md`): a point record (`LandmarkShape.Park`)
 with `LandmarkSpec.Reach` 800 m, so both coarse tiles its 850 m axis crosses get it from `Landmarks.PointsIn`; each builds the

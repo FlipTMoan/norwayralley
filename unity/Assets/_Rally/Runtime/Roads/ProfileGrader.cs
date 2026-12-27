@@ -40,10 +40,12 @@ namespace Rally.Roads
             return LaneSpec.OfWidth(paved, tube);
         }
 
-        /// <summary>roads.js isPaved: the `surface` tag decides; untagged tracks are gravel, everything else tarmac.</summary>
+        /// <summary>roads.js isPaved: the `surface` tag decides; untagged tracks are gravel, everything else tarmac. A walkers' street of chipseal (loose stone chips on a seal:
+        /// Slottsplassen in Oslo) looks like gravel, not like asphalt (2026-12-27).</summary>
         public static bool IsPaved(Dictionary<string, string> tags)
         {
-            if (tags != null && tags.TryGetValue("surface", out var s) && !string.IsNullOrEmpty(s)) return !Unpaved.Contains(s);
+            if (tags != null && tags.TryGetValue("surface", out var s) && !string.IsNullOrEmpty(s))
+                return !Unpaved.Contains(s) && !(s == "chipseal" && tags.TryGetValue("highway", out var walk) && walk == "pedestrian");
             return !(tags != null && tags.TryGetValue("highway", out var k) && k == "track");
         }
 

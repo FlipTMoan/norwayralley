@@ -33,7 +33,8 @@ namespace Rally.Roads
         public const double Step = 2;
         /// <summary>A sample is in a street when it lies this far inside the carriageway edge or nearer the centre (the outer rail stays on it).</summary>
         public const float EdgeMargin = 0.8f;
-        static readonly Color32 Head = new Color32(0x4e, 0x50, 0x52, 255), Groove = new Color32(0x1c, 0x1c, 0x1e, 255),
+        // Linear, as Rally/Rail takes them: the head is worn steel, dark at its outer edge and brighter where the wheels run, the groove beside it almost black. (One light grey read as a painted line.)
+        static readonly Color32 Head = new Color32(41, 42, 44, 255), Edge = new Color32(23, 22, 21, 255), Groove = new Color32(6, 6, 7, 255),
             Side = new Color32(0x4a, 0x40, 0x38, 255), Sleeper = new Color32(0x86, 0x83, 0x7c, 255);
 
         /// <summary>The drawn surface at <paramref name="p"/>: a street's carriageway (<paramref name="street"/>), else a junction polygon, paved
@@ -238,13 +239,13 @@ namespace Rally.Roads
                     {
                         // In a street: grooved rails flush with the road (the flangeway faces the track's middle).
                         double groove = side * (gauge * 0.5 - GrooveWidth), mid = (outer + groove) * 0.5;
-                        Put(p, n, outer, mid, h + Lift, 0, Head); Put(p, n, inner, mid, h + Lift, 0, Head); Put(p, n, inner, mid, h + Lift, 0, Groove); Put(p, n, groove, mid, h + Lift, 0, Groove);
+                        Put(p, n, outer, mid, h + Lift, 0, Edge); Put(p, n, inner, mid, h + Lift, 0, Head); Put(p, n, inner, mid, h + Lift, 0, Groove); Put(p, n, groove, mid, h + Lift, 0, Groove);
                     }
                     else
                     {
                         // On the bed: the head RailTop up, its outer side down to the sleepers.
                         double mid = (outer + inner) * 0.5;
-                        Put(p, n, outer, outer, h + SleeperLift, side, Side); Put(p, n, outer, outer, h + RailTop, side, Side); Put(p, n, outer, mid, h + RailTop, 0, Head); Put(p, n, inner, mid, h + RailTop, 0, Head);
+                        Put(p, n, outer, outer, h + SleeperLift, side, Side); Put(p, n, outer, outer, h + RailTop, side, Side); Put(p, n, outer, mid, h + RailTop, 0, Edge); Put(p, n, inner, mid, h + RailTop, 0, Head);
                     }
                 }
                 return k;

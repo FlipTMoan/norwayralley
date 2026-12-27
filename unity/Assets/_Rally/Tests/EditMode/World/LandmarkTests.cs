@@ -520,5 +520,23 @@ namespace Rally.Tests.World
                     }
             Assert.Greater(best, 2f, "beside the way at " + where);
         }
+
+        /// <summary>The balustrades, the stairs' piers and the monument stop the car and nothing else on the square does; the ways over it are gravel as the square is.</summary>
+        [Test]
+        public void TheSquaresStoneIsSolidAndItsWaysAreGravel()
+        {
+            var sq = Get("slottsplassen"); Assert.IsTrue(Buildings.PartsFaces(sq, 0, out var pos, out var tris)); int solid = 0;
+            foreach (var p in sq.Parts) if (p.Solid) { solid++; if (p.H < 35f) Assert.LessOrEqual(p.MinH, 29.4f, "from the ground (the pedestal: from its step)"); if (p.MinH > 26f) Assert.GreaterOrEqual(p.H, 30.9f, "over a bumper"); }
+            Assert.AreEqual(9 + 2 + 6 + 2, solid, "nine steps, two piers, six lengths of balustrade, the monument's step and pedestal"); Assert.AreEqual(solid * 24, tris.Count);
+            for (int k = 0; k < tris.Count; k += 3)   // every face looks out of its part
+            {
+                float3 a = pos[tris[k]], b = pos[tris[k + 1]], c = pos[tris[k + 2]]; int part = tris[k] / 16, n = 0; float3 mid = 0;
+                for (int i = part * 16; i < part * 16 + 16; i++) { mid += (float3)pos[i]; n++; }
+                Assert.Greater(math.dot(math.cross(b - a, c - a), a - mid / n), 0f, "part " + part);
+            }
+            foreach (var p in pos) if (math.length(new float2(p.x, p.z)) < 25f) Assert.Less(math.length(new float2(p.x, p.z)), 4.2f, "clear between the monument and the balustrades");
+            Assert.IsFalse(ProfileGrader.IsPaved(new Dictionary<string, string> { ["highway"] = "pedestrian", ["surface"] = "chipseal" }));
+            Assert.IsTrue(ProfileGrader.IsPaved(new Dictionary<string, string> { ["highway"] = "residential", ["surface"] = "chipseal" }));
+        }
     }
 }

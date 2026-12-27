@@ -30,6 +30,8 @@ namespace Rally.World
         public byte Steps;
         /// <summary>Its walls are an open row of round arches (a balustrade's posts).</summary>
         public bool Arcade;
+        /// <summary>A point record's part that stops the car (<see cref="Buildings.PartsFaces"/>).</summary>
+        public bool Solid;
     }
 
     /// <summary>A body turned about an upright axis (a tower's cap, a spire): <see cref="Sides"/> corners, rings of (radius, height); <see cref="Rgb"/> per band between two rings.</summary>
@@ -107,6 +109,8 @@ namespace Rally.World
         /// <summary>A point record whose elements reach this far (m) from the anchor: every tile within it builds the ones it holds (the
         /// Vigeland park, World/VigelandPark); 0: only the anchor's tile.</summary>
         public float Reach;
+        /// <summary>A point record's ground levelled round its anchor: radius (0: not) and height above the sea.</summary>
+        public float2 Level;
         /// <summary>No wall collider (out of the car's reach).</summary>
         public bool NoCollider;
         /// <summary>Window spacing on plain walls (0: none) and the storey height.</summary>

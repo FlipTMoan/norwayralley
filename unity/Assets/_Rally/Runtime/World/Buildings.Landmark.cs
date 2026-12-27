@@ -63,6 +63,25 @@ namespace Rally.World
             return m;
         }
 
+        /// <summary>The walls of a point record's solid parts (<see cref="LandmarkPart.Solid"/>; heights above the sea); false when it has none.</summary>
+        public static bool PartsFaces(LandmarkSpec spec, float2 anchor, out List<Vector3> pos, out List<int> tris)
+        {
+            pos = new List<Vector3>(); tris = new List<int>();
+            foreach (var p in spec.Parts)
+            {
+                if (!p.Solid) continue;
+                var r = p.Ring; float area = 0; for (int i = 0; i < r.Length; i++) { var q = r[(i + 1) % r.Length]; area += r[i].x * q.y - q.x * r[i].y; }
+                for (int i = 0; i < r.Length; i++)
+                {
+                    float2 a = anchor + r[i], b = anchor + r[(i + 1) % r.Length]; if (area < 0) (a, b) = (b, a);   // seen from outside
+                    int k = pos.Count;
+                    pos.Add(new Vector3(a.x, p.MinH, a.y)); pos.Add(new Vector3(b.x, p.MinH, b.y)); pos.Add(new Vector3(b.x, p.H, b.y)); pos.Add(new Vector3(a.x, p.H, a.y));
+                    foreach (int t in new[] { 0, 2, 1, 0, 3, 2 }) tris.Add(k + t);
+                }
+            }
+            return tris.Count > 0;
+        }
+
         /// <summary>The faces <see cref="LandmarkWallCollider"/> is made of; false when the landmark has no wall.</summary>
         public static bool LandmarkWallFaces(LandmarkSpec spec, float2 anchor, Func<float2, float> ground, out Vector3[] pos, out int[] tris)
         {
@@ -205,8 +224,15 @@ namespace Rally.World
             float G(float2 p) => groundUtm(origin + (double2)p);
             var piece = LandmarkMeshes(spec, anchor, G, null);
             set.Landmarks.Add(piece);
+            if (spec.Level.x > 0) set.Pads.Add(new CarveSegment { A = anchor, B = anchor, Ha = spec.Level.y, Hb = spec.Level.y, HalfWidth = spec.Level.x, Shoulder = 5f });
             var wc = LandmarkWallCollider(spec, anchor, G);
             if (wc != null) set.ColliderMeshes.Add(wc);
+            else if (PartsFaces(spec, anchor, out var solid, out var tris))
+            {
+                var m = new Mesh { name = "LandmarkPartsCollider" };
+                m.SetVertices(solid); m.SetTriangles(tris, 0);
+                set.ColliderMeshes.Add(m);
+            }
             else if (!spec.NoCollider && (spec.Shape != LandmarkShape.None || spec.Parts.Length > 0))
             {
                 var sq = new List<float2>(8);
