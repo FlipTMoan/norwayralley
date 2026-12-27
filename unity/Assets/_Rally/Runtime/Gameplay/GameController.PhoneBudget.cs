@@ -5,6 +5,7 @@ using Rally.Core;
 using Rally.Geo;
 using Rally.Roads;
 using Rally.World;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Rally.Gameplay
@@ -95,6 +96,15 @@ namespace Rally.Gameplay
             BundleSource.CellsKept = nearDetail ? 8 : BundleSource.MaxCells;
             if (roadRegions != null) roadRegions.KeepRegions = nearDetail ? (RoadRegions.Tiles == 1 ? 16 : 6) : RoadRegions.Keep;
             if (safeStart && !safeSaid) { safeSaid = true; Say("SAFE START: THE LAST START STOPPED, SO DETAIL RANGE IS NEAR", 10f); }
+        }
+
+        /// <summary>NEAR: how far ahead (m) the route's tiles are held, by the managed heap in use: all of it up to 180 MB (country roads), less where the tiles are
+        /// heavy, 1.5 km from 240 MB on (central Oslo held 8 tiles of 2 km, 3 or 4 of them only for the road up to 6 km ahead; 2026-12-27). At 50 km/h
+        /// that is 108 s, about two tiles' work on a slow phone.</summary>
+        public static float NearAhead(long usedBytes)
+        {
+            float t = math.saturate((usedBytes / 1048576f - 180f) / 60f);
+            return math.lerp(MaxBuffer, 1500f, math.sqrt(t));
         }
 
         /// <summary>NEAR: tiles whose map data (houses, roads, signs …) may be in memory unbuilt at once. All of the tiles ahead had theirs decoded together and

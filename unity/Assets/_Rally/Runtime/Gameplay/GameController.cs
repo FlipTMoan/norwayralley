@@ -1513,6 +1513,7 @@ namespace Rally.Gameplay
             prefetchAt = carS;
             prefetchPath.Clear();
             float ahead = estimated ? math.clamp((float)math.max(estimate.Buffer, estimate.MinLead) + LeadMargin, StagePrefetch, MaxBuffer) : StagePrefetch;
+            if (nearDetail) ahead = math.min(ahead, NearAhead(UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong()));   // GameController.PhoneBudget.cs
             for (float s = carS; s <= math.min(stage.Length, carS + ahead); s += 40f) prefetchPath.Add(FloatingOrigin.ToUtm(stage.SampleAtDistance(s).XZ));
             world.Scheduler.SetPrefetchPath(prefetchPath);
         }
