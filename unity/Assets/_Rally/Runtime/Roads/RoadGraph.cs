@@ -2038,76 +2038,72 @@ namespace Rally.Roads
             if (list == null || list.Count == 0) return;
             patchesByTile[key] = list;
             var pt = new PatchTile { Key = key, Patches = list.ToArray(), Lo = new double2(double.MaxValue), Hi = new double2(double.MinValue) };
-            // Entries in the order they used to be added to the per-cell lists (patch, then triangle / chain and point): a cell's
-            // entries keep it, so ties go as before.
-            List<long> cells = csrCells; List<int> ep = csrPatch, et = csrT, ek = csrK; cells.Clear(); ep.Clear(); et.Clear(); ek.Clear();
-            for (int pi = 0; pi < pt.Patches.Length; pi++)
+            // Twice over the triangles, then the kerbs: how many entries a cell has, then each into its place, in the order they come (patch, then triangle /
+            // chain and point), so ties go as before. Lists of every entry in between were 3 to 6 MB for a dense town tile, kept for the next (2026-12-27).
+            csrAt.Clear();
+            for (int pass = 0; pass < 2; pass++)
             {
-                var jp = pt.Patches[pi];
-                for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
+                if (pass == 1)
                 {
-                    double2 p0 = jp.TriP[jp.Tri[t]], p1 = jp.TriP[jp.Tri[t + 1]], p2 = jp.TriP[jp.Tri[t + 2]];
-                    double2 lo = math.min(p0, math.min(p1, p2)), hi = math.max(p0, math.max(p1, p2));
-                    pt.Lo = math.min(pt.Lo, lo); pt.Hi = math.max(pt.Hi, hi);
-                    for (int bx = (int)math.floor(lo.x / TriCell); bx <= (int)math.floor(hi.x / TriCell); bx++)
-                        for (int bz = (int)math.floor(lo.y / TriCell); bz <= (int)math.floor(hi.y / TriCell); bz++)
-                        { cells.Add(Key(bx, bz)); ep.Add(pi); et.Add(t); }
+                    pt.TriAt = new uint[Csr(out pt.TriCells, out pt.TriStart)];
+                    pt.PatchBits = 32 - math.lzcnt((uint)pt.Patches.Length);
+                }
+                for (int pi = 0; pi < pt.Patches.Length; pi++)
+                {
+                    var jp = pt.Patches[pi];
+                    for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
+                    {
+                        double2 p0 = jp.TriP[jp.Tri[t]], p1 = jp.TriP[jp.Tri[t + 1]], p2 = jp.TriP[jp.Tri[t + 2]];
+                        double2 lo = math.min(p0, math.min(p1, p2)), hi = math.max(p0, math.max(p1, p2));
+                        if (pass == 0) { pt.Lo = math.min(pt.Lo, lo); pt.Hi = math.max(pt.Hi, hi); }
+                        for (int bx = (int)math.floor(lo.x / TriCell); bx <= (int)math.floor(hi.x / TriCell); bx++)
+                            for (int bz = (int)math.floor(lo.y / TriCell); bz <= (int)math.floor(hi.y / TriCell); bz++)
+                            {
+                                int e = CsrNext(Key(bx, bz));
+                                if (pass == 1) pt.TriAt[e] = (uint)(t / 3) << pt.PatchBits | (uint)pi;
+                            }
+                    }
                 }
             }
             pt.Lo -= 0.01; pt.Hi += 0.01;   // a point on an edge within the tests' tolerance is still inside
-            var order = Csr(cells, out pt.TriCells, out pt.TriStart);
-            pt.PatchBits = 32 - math.lzcnt((uint)pt.Patches.Length); pt.TriAt = new uint[order.Length];
-            for (int e = 0; e < order.Length; e++) pt.TriAt[e] = (uint)(et[order[e]] / 3) << pt.PatchBits | (uint)ep[order[e]];
-            cells.Clear(); ep.Clear(); et.Clear();
-            for (int pi = 0; pi < pt.Patches.Length; pi++)
+            csrAt.Clear();
+            for (int pass = 0; pass < 2; pass++)
             {
-                var jp = pt.Patches[pi];
-                if (jp.KerbP == null) continue;
-                for (int c = 0; c < jp.KerbP.Length; c++)
-                    for (int k = 0; k + 1 < jp.KerbP[c].Length; k++)
-                    {
-                        var mid = (jp.KerbP[c][k] + jp.KerbP[c][k + 1]) * 0.5;
-                        int bx = (int)math.floor(mid.x / Cell), bz = (int)math.floor(mid.y / Cell);
-                        pt.KerbX0 = math.min(pt.KerbX0, bx); pt.KerbX1 = math.max(pt.KerbX1, bx); pt.KerbZ0 = math.min(pt.KerbZ0, bz); pt.KerbZ1 = math.max(pt.KerbZ1, bz);
-                        cells.Add(Key(bx, bz)); ep.Add(pi); et.Add(c); ek.Add(k);
-                    }
+                if (pass == 1) { int n = Csr(out pt.KerbCells, out pt.KerbStart); pt.KerbPatch = new int[n]; pt.KerbChain = new int[n]; pt.KerbK = new int[n]; }
+                for (int pi = 0; pi < pt.Patches.Length; pi++)
+                {
+                    var jp = pt.Patches[pi];
+                    if (jp.KerbP == null) continue;
+                    for (int c = 0; c < jp.KerbP.Length; c++)
+                        for (int k = 0; k + 1 < jp.KerbP[c].Length; k++)
+                        {
+                            var mid = (jp.KerbP[c][k] + jp.KerbP[c][k + 1]) * 0.5;
+                            int bx = (int)math.floor(mid.x / Cell), bz = (int)math.floor(mid.y / Cell), e = CsrNext(Key(bx, bz));
+                            if (pass == 1) { pt.KerbPatch[e] = pi; pt.KerbChain[e] = c; pt.KerbK[e] = k; continue; }
+                            pt.KerbX0 = math.min(pt.KerbX0, bx); pt.KerbX1 = math.max(pt.KerbX1, bx); pt.KerbZ0 = math.min(pt.KerbZ0, bz); pt.KerbZ1 = math.max(pt.KerbZ1, bz);
+                        }
+                }
             }
-            order = Csr(cells, out pt.KerbCells, out pt.KerbStart);
-            pt.KerbPatch = new int[order.Length]; pt.KerbChain = new int[order.Length]; pt.KerbK = new int[order.Length];
-            for (int e = 0; e < order.Length; e++) { pt.KerbPatch[e] = ep[order[e]]; pt.KerbChain[e] = et[order[e]]; pt.KerbK[e] = ek[order[e]]; }
-            kerbSegments += order.Length;
+            kerbSegments += pt.KerbPatch.Length;
             patchTiles.Add(pt);
         }
 
-        /// <summary>Work lists of <see cref="SetJunctionSurfaces"/> and <see cref="Csr"/>, kept: a dense town tile's were 12 MB of doubling lists in one frame (2026-12-27).</summary>
-        static readonly List<long> csrCells = new List<long>(); static readonly List<int> csrPatch = new List<int>(), csrT = new List<int>(), csrK = new List<int>(), csrCounts = new List<int>();
-        static readonly Dictionary<long, int> csrSlot = new Dictionary<long, int>(LongKeys.Comparer); static int[] csrKOf = new int[1024];
+        /// <summary>Work of <see cref="SetJunctionSurfaces"/>: a cell's number of entries, after <see cref="Csr"/> its next free place.</summary>
+        static readonly Dictionary<long, int> csrAt = new Dictionary<long, int>(LongKeys.Comparer);
+        static int CsrNext(long cell) { csrAt.TryGetValue(cell, out int at); csrAt[cell] = at + 1; return at; }
 
         /// <summary>
-        /// Compressed rows: the distinct cells of <paramref name="cellOf"/> sorted, each one's first entry in <paramref name="start"/>
-        /// (one more at the end), and the entries' indexes into <paramref name="cellOf"/> grouped by cell, in their order within each.
+        /// Compressed rows from the counted cells (<see cref="CsrNext"/>): the distinct cells sorted and each one's first entry in <paramref name="start"/> (one more
+        /// at the end). Then <see cref="CsrNext"/> gives an entry's place, in its order within its cell. The number of entries.
         /// </summary>
-        static int[] Csr(List<long> cellOf, out long[] cells, out int[] start)
+        static int Csr(out long[] cells, out int[] start)
         {
-            // Counting sort: the distinct cells (sorted), the count of each, then every entry into its cell's next place in its order.
-            int n = cellOf.Count;
-            var slot = csrSlot; slot.Clear(); var counts = csrCounts; counts.Clear();
-            if (csrKOf.Length < n) csrKOf = new int[n + n / 4];
-            var kOf = csrKOf;
-            for (int e = 0; e < n; e++)
-            {
-                if (!slot.TryGetValue(cellOf[e], out int k)) { slot[cellOf[e]] = k = counts.Count; counts.Add(0); }
-                counts[k]++; kOf[e] = k;
-            }
-            cells = new long[counts.Count]; var rank = new int[counts.Count];
-            slot.Keys.CopyTo(cells, 0);
+            cells = new long[csrAt.Count];
+            csrAt.Keys.CopyTo(cells, 0);
             Array.Sort(cells);
             start = new int[cells.Length + 1];
-            for (int i = 0; i < cells.Length; i++) { int k = slot[cells[i]]; rank[k] = i; start[i + 1] = start[i] + counts[k]; }
-            var next = new int[cells.Length]; Array.Copy(start, next, cells.Length);
-            var order = new int[n];
-            for (int e = 0; e < n; e++) order[next[rank[kOf[e]]]++] = e;
-            return order;
+            for (int i = 0; i < cells.Length; i++) { start[i + 1] = start[i] + csrAt[cells[i]]; csrAt[cells[i]] = start[i]; }
+            return start[cells.Length];
         }
 
         public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface) => JunctionSurfaceAt(p, out y, out surface, out _);
