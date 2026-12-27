@@ -32,8 +32,17 @@ namespace Rally.World
         /// <summary>The walls' height (Kartverket's surface model) and the red strip along the roof's edge: from, to (m over the ground).</summary>
         public const float WallH = 4f, StripFrom = 3.7f, StripTo = 4.15f;
 
-        /// <summary>Is the car this near the shop's walls (m) it can stop for a bun.</summary>
-        public const float BunNearM = 15f;
+        /// <summary>The shop with the pumps under their roof: the outline with the roof's two corners towards the E6 in the front's place.</summary>
+        static readonly float2[] Grounds = Yard();
+        static float2[] Yard()
+        {
+            var g = new System.Collections.Generic.List<float2>(Outline) { new float2(-18.4f, 13.4f), new float2(-24.9f, -8.1f) };
+            return g.ToArray();
+        }
+        /// <summary>Is the car this near the shop or the pumps (m) it can stop for a bun: the outer pump lane and the parking places, not the slip road or Falletvegen.</summary>
+        public const float BunNearM = 12f;
+        /// <summary>From the shop's walls or the edge of the pump roof (m); 0 or less inside.</summary>
+        public static float DistanceToGrounds(Utm33 p) => SignCanvas.PolygonDistance(Grounds, (float2)(new double2(p.E, p.N) - Anchor));
         /// <summary>From the shop's walls (m); 0 or less inside.</summary>
         public static float DistanceToShop(Utm33 p) => SignCanvas.PolygonDistance(Outline, (float2)(new double2(p.E, p.N) - Anchor));
 
