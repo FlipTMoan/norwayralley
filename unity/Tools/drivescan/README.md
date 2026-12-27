@@ -14,7 +14,7 @@ game builds them, `CarSim`, `LearnerGuide` and the RACE's driver as they are. LE
 Drivers (`DRIVE_WHO`): `gas` (LEARNER, full gas, no steering), `touch` (LEARNER, the touch buttons along the route, never lifts), `free` (the same without LEARNER, slows for bends), `race` (an opponent). `DRIVE_FPS=60,20`.
 `DRIVE_TRACE=1` writes every frame, `DRIVE_MAP=E,N,heading` the map of where LEARNER may drive.
 
-Events: `left` the car's middle off the road; `stuck` / `stuckend` three seconds under 5 km/h with the gas down where the road goes on / ends; `lost` six seconds off the road; `speedlost` 40 % of the speed gone in half a second;
+Events: `left` the car's middle off the road (`out`: at walking pace, as LEARNER allows for turning round); `stuck` / `stuckend` three seconds under 5 km/h with the gas down where the road goes on / ends; `lost` six seconds off the road; `speedlost` 40 % of the speed gone in half a second;
 `slide` over 26 degrees sideways; `yaw` a turn that begins within 0.05 s (1.2 rad/s); `shift` the car moved over 0.35 m more than its speed; `jolt` over 25 m/s2 up or down; `rail` a railing or tunnel wall touched.
 One changed frame sends a run another way, so single places say little: compare the totals and their spread.
 

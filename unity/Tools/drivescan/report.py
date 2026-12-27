@@ -4,13 +4,14 @@
 import sys, collections, random
 S = '/media/pc/SSD2/rally-build/drive1-runs/out/'
 names = [a for a in sys.argv[1:] if a[0] != '-']; random.seed(1)
-KINDS = [('left', ['left']), ('stuck', ['stuck']), ('stuckend', ['stuckend']), ('lost', ['lost']), ('speedlost', ['speedlost']), ('slide', ['slide']), ('yaw', ['yaw']), ('shift', ['shift']), ('jolt', ['jolt']), ('air', ['air']), ('rail', ['rail'])]
+KINDS = [('left', ['left']), ('out', ['out']), ('stuck', ['stuck']), ('stuckend', ['stuckend']), ('lost', ['lost']), ('speedlost', ['speedlost']), ('slide', ['slide']), ('yaw', ['yaw']), ('shift', ['shift']), ('jolt', ['jolt']), ('air', ['air']), ('rail', ['rail'])]
 def read(n):
     runs = {}; ev = collections.defaultdict(list)
     for l in open(S + n + '.txt'):
         f = l.split()
         if f[0] == 'RUN': runs[(f[1], f[2], int(f[3]))] = {k: float(v) for k, v in (x.split('=') for x in f[4:])}
-        if f[0] == 'EV': ev[(f[1], f[2], int(f[3]))].append((f[4], float(f[5]), f[6], ' '.join(f[7:])))
+        if f[0] == 'EV': ev[(f[1], f[2], int(f[3]))].append(('out' if f[4] == 'left' and float(f[5]) < 6 else f[4], float(f[5]), f[6], ' '.join(f[7:])))
+    for k, r in runs.items(): r['left'], r['out'] = (sum(e[0] == x for e in ev[k]) for x in ('left', 'out'))
     return runs, ev
 data = [read(n) for n in names]; keys = set(data[0][0])
 for d in data[1:]: keys &= set(d[0])
