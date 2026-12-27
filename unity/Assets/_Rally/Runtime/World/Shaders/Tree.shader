@@ -109,7 +109,7 @@ Shader "Rally/Tree"
         {
             k.shape = _TreeShape; k.shape2 = _TreeShape2; k.shape3 = _TreeShape3; k.gain = float4(_LeafGain.rgb, _Deciduous); k.autumn = float4(_AutumnColor.rgb, _Early); k.height = _TreeHeight; k.berries = _Berries;
         }
-        if (_BySpecies > 0.5) { k.gain = _FarGain[s]; k.autumn = _FarAutumn[s]; k.wide = _FarLod[s].w; }
+        if (_BySpecies > 0.5) { k.shape3 = _FarShape3[s]; k.gain = _FarGain[s]; k.autumn = _FarAutumn[s]; k.wide = _FarLod[s].w; }
         return k;
     }
 

@@ -36,7 +36,9 @@ namespace Rally.World
         /// <summary>A prototype's height as a share of its substitute's.</summary>
         public static float Taller(int prototype) => ScatterJob.ProtoHeight[prototype] / ScatterJob.ProtoHeight[Nearest[prototype]];
         /// <summary>Its crown's width as a share of the substitute's drawn at its height (from the ground both cover, ForestCover.CrownArea).</summary>
-        public static float Wider(int prototype) => math.sqrt(ForestCover.CrownArea[prototype] / ForestCover.CrownArea[Nearest[prototype]]) / Taller(prototype);
+        public static float Wider(int prototype) => math.min(MaxWider, math.sqrt(ForestCover.CrownArea[prototype] / ForestCover.CrownArea[Nearest[prototype]]) / Taller(prototype));
+        /// <summary>No wider than this: a low twisted pine drawn with the tall pine's crown was a parasol.</summary>
+        const float MaxWider = 1.15f;
         /// <summary>Its leaf colour over the substitute's as drawn, linear, silver birch to maple: the mean of its leaves in the atlas (KindLeaves) over that of the birch's or broadleaf's with their gain (measured 2026-12-27).</summary>
         public static readonly float3[] Leaf =
         {
