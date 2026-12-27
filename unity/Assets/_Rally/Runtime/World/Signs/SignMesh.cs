@@ -36,6 +36,17 @@ namespace Rally.World
             public readonly Dictionary<int, List<int>> Tris = new Dictionary<int, List<int>>();
             public List<int> T(int page) { if (!Tris.TryGetValue(page, out var l)) Tris[page] = l = new List<int>(); return l; }
             public int Add(float3 p, float3 n, Color c, Vector2 uv) { V.Add(p); N.Add(n); C.Add(c); UV.Add(uv); return V.Count - 1; }
+
+            /// <summary>The last build's, its lists with the room they have: new ones for every chunk grew by doubling, 7 MB asked for in one frame when a chunk was built again after
+            /// the ground changed, and the web heap, which cannot collect within a frame, took 64 MB for it for good (central Oslo at phone size, 2026-12-27).</summary>
+            static Builder kept;
+            public static Builder Take()
+            {
+                var b = kept ?? new Builder(); kept = null;   // a second build meanwhile gets its own
+                b.V.Clear(); b.N.Clear(); b.C.Clear(); b.UV.Clear(); foreach (var l in b.Tris.Values) l.Clear();
+                return b;
+            }
+            public void Give() => kept = this;
         }
 
         /// <summary>
@@ -69,7 +80,7 @@ namespace Rally.World
         public static System.Collections.IEnumerator BuildSteps(IReadOnlyList<SignPost> posts, Utm33 origin, Func<Utm33, float, float> ground, Func<SignDesign, SignAtlas.Face> faceOf,
             List<int> pagesUsed, Action<Mesh> done, List<(float3 foot, float height, float radius)> postFeet = null, List<PlateInfo> plates = null)
         {
-            var b = new Builder();
+            var b = Builder.Take();
             int postPage = -1, built = 0;
             foreach (var post in posts)
             {
@@ -173,15 +184,17 @@ namespace Rally.World
                     postFeet?.Add((basePos, postTop, radius));
                 }
             }
-            if (b.V.Count == 0) { done(null); yield break; }
+            if (b.V.Count == 0) { b.Give(); done(null); yield break; }
             var mesh = new Mesh { name = "Signs", indexFormat = b.V.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(b.V); mesh.SetNormals(b.N); mesh.SetColors(b.C); mesh.SetUVs(0, b.UV);
-            var keys = new List<int>(b.Tris.Keys);
+            var keys = new List<int>();
+            foreach (var t in b.Tris) if (t.Value.Count > 0) keys.Add(t.Key);   // the others are an earlier chunk's pages
             keys.Sort();
             mesh.subMeshCount = keys.Count;
             for (int i = 0; i < keys.Count; i++) mesh.SetTriangles(b.Tris[keys[i]], i, false);
             mesh.RecalculateBounds();
             pagesUsed.Clear(); pagesUsed.AddRange(keys);
+            b.Give();
             if (!Application.isEditor) mesh.UploadMeshData(true);   // only drawn: no copy kept in the heap
             done(mesh);
         }
