@@ -384,7 +384,7 @@ namespace Rally.Tests.Geo
             };
             for (int k = 0; k < objs.Count; k++) l.PartStart[k + 1] = l.PartStart[k] + objs[k].parts;
             for (int p = 0; p < parts.Count; p++) l.PointStart[p + 1] = l.PointStart[p] + parts[p].lonLat.Length / 2;
-            l.Attrs = Enumerable.Range(0, l.Props.Length).Select(c => objs.Select(o => o.attrs[c]).ToArray()).ToArray();
+            l.Attrs = Enumerable.Range(0, l.Props.Length).Select(c => (GtndLayer.Column)objs.Select(o => o.attrs[c]).ToArray()).ToArray();
             var objects = Enumerable.Range(0, objs.Count).Select(k => (l, k)).ToList();
 
             var got = OverpassSource.ParseRoads(objects);

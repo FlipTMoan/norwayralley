@@ -1,3 +1,5 @@
+using Unity.Mathematics;
+
 namespace Rally.Traffic
 {
     /// <summary>The back of a body: how the roof comes down to the tail (plan_20261212_traffic §1.4).</summary>
@@ -78,13 +80,50 @@ namespace Rally.Traffic
             return all;
         }
 
-        /// <summary>Body colours (plan §1.2, typical for Norway; estimate): white 25, grey 20, black 18, silver 12, blue 12, red 6, green 3, other 4.
-        /// Linear light, as car paint reflects it (2026-12-22: the greys and blues were far too pale for real paint).</summary>
-        public static readonly (float share, float r, float g, float b)[] Colours =
+        /// <summary>
+        /// The ten most common car colours in Norway (owner 2026-12-26). An ESTIMATE: no complete table exists. OFV's figures for new cars give black, grey and silver
+        /// 65 % together and those with white, blue and red nearly 90 %, white growing; Sweden's car park is two thirds white, black or a grey tone. Linear light, as car paint
+        /// reflects it (2026-12-22: the greys and blues were far too pale for real paint). <c>vary</c>: how far a car's tone lies from its paint's, in stops either way.
+        /// </summary>
+        public static readonly (float share, float r, float g, float b, float vary)[] Colours =
         {
-            (0.25f, 0.74f, 0.74f, 0.72f), (0.20f, 0.105f, 0.112f, 0.12f), (0.18f, 0.012f, 0.012f, 0.014f), (0.12f, 0.40f, 0.41f, 0.42f),
-            (0.12f, 0.018f, 0.045f, 0.135f), (0.06f, 0.34f, 0.014f, 0.012f), (0.03f, 0.018f, 0.06f, 0.036f), (0.04f, 0.30f, 0.235f, 0.16f),
+            (0.21f, 0.012f, 0.012f, 0.014f, 0.55f),   // black
+            (0.19f, 0.74f, 0.74f, 0.72f, 0.10f),      // white
+            (0.13f, 0.045f, 0.048f, 0.053f, 0.35f),   // dark grey
+            (0.13f, 0.40f, 0.41f, 0.42f, 0.18f),      // silver
+            (0.11f, 0.018f, 0.045f, 0.135f, 0.45f),   // blue, mostly dark
+            (0.09f, 0.13f, 0.138f, 0.142f, 0.30f),    // grey
+            (0.06f, 0.30f, 0.013f, 0.012f, 0.30f),    // red
+            (0.03f, 0.075f, 0.045f, 0.028f, 0.35f),   // brown, bronze
+            (0.03f, 0.018f, 0.06f, 0.036f, 0.40f),    // green
+            (0.02f, 0.38f, 0.28f, 0.14f, 0.25f),      // beige, gold
         };
+
+        /// <summary>Which of <see cref="Colours"/> a 0..1 draw is.</summary>
+        public static int ColourOf(float u)
+        {
+            int i = 0;
+            while (i < Colours.Length - 1 && u >= Colours[i].share) u -= Colours[i++].share;
+            return i;
+        }
+
+        /// <summary>The paint of the car with this seed: one of <see cref="Colours"/> (a van mostly white, <see cref="VehicleType.WhiteShare"/>) in a tone of its own. Always the
+        /// same for the same car; neighbouring seeds share nothing (<see cref="Draw"/>).</summary>
+        public static float4 Paint(VehicleType type, ulong seed)
+        {
+            if (type.WhiteShare > 0 && Draw(seed, 1) < type.WhiteShare) return new float4(0.93f, 0.93f, 0.92f, 1);
+            var c = Colours[ColourOf(Draw(seed, 2))];
+            float tone = math.exp2(c.vary * (2f * Draw(seed, 3) - 1f)), warm = 0.06f * (Draw(seed, 4) - 0.5f);
+            return new float4(math.min(new float3(c.r * (1f + warm), c.g, c.b * (1f - warm)) * tone, 0.86f), 1);
+        }
+
+        /// <summary>A 0..1 draw from a seed and a salt, well mixed: seeds that differ by one give unrelated draws (RallyRandom's first number after such seeds does not).</summary>
+        public static float Draw(ulong seed, uint salt)
+        {
+            ulong z = seed + (salt + 1UL) * 0x9E3779B97F4A7C15UL;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL; z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL; z ^= z >> 31;
+            return (z >> 40) * (1f / 16777216f);
+        }
 
         /// <summary>The roster row for a 0..1 draw by share within <paramref name="group"/>.</summary>
         public static VehicleType Pick(VehicleType[] group, float u)

@@ -12,6 +12,7 @@ namespace Rally.Editor
     /// <c>-previewRoadLook "NAME=TIME,WEATHER,FILM,PUDDLES[:POSE,POSE];…"</c> with <c>-previewPoses</c> (PreviewShots.Run -previewLive): every pose (or the ones
     /// named) in each condition, twice at the same moment: Rally/Road's plain look (NAME_POSE_before, GameController.RoadLook off) and the look of
     /// 2026-12-26 (NAME_POSE_after). TIME as the TIME menu (2026-07-10T13:00), WEATHER as &amp;w=, FILM and PUDDLES 0..1 (GameController.WetHeld).
+    /// With <c>-previewRoadSand</c> the pair is without and with the sand and dirt (GameController.RoadSand) instead, a fifth number is how many days ago it snowed.
     /// 1600 × 900. The car is out of the picture. With <c>-previewRoadLookBench</c> each pair is also timed: whole frames of both looks by turns, waited for on
     /// the GPU (the medians in the log, "roadlook bench"); only worth something while nothing else uses the graphics card.
     /// </summary>
@@ -23,6 +24,7 @@ namespace Rally.Editor
         {
             rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
             var inv = System.Globalization.CultureInfo.InvariantCulture;
+            bool sand = Array.IndexOf(Environment.GetCommandLineArgs(), "-previewRoadSand") >= 0;
             var car = UnityEngine.Object.FindAnyObjectByType<CarController>();
             foreach (var spec in roadLookSpec.Split(';'))
             {
@@ -34,6 +36,7 @@ namespace Rally.Editor
                 var time = TimeChoice.Parse(v[0]).Value;
                 var weather = WeatherChoice.Parse(v[1]).Value;
                 float film = float.Parse(v[2], inv), puddles = float.Parse(v[3], inv);
+                float? snowed = v.Length > 4 ? float.Parse(v[4], inv) : null;
                 bool first = true;
                 foreach (var pose in poseSpec.Split(';'))
                 {
@@ -44,7 +47,8 @@ namespace Rally.Editor
                     {
                         if (rig != null) rig.enabled = false;
                         foreach (var r in car.GetComponentsInChildren<Renderer>()) r.enabled = false;
-                        GameController.RoadLook = look;
+                        if (sand) GameController.RoadSand = look; else GameController.RoadLook = look;
+                        GameController.SnowedHeld = snowed;
                         Look(from, upFrom, to, upTo);
                     }
                     for (int k = 0; k < (first ? 16 : 3); k++)   // the light and the wet ease in; the ground streams to the camera

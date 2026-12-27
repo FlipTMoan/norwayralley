@@ -99,7 +99,7 @@ namespace Rally.Tests.World
                     Assert.That(p.z, Is.InRange(100f - 1e-3f, 108f + 1e-3f), $"id {id}: collider inside the footprint (z)");
                     Assert.LessOrEqual(p.y, ridge + 1e-3f, "no chimney in the collider");
                 }
-                Assert.AreEqual(30, col.vertexCount, "four walls, two slopes, two gables");
+                Assert.AreEqual(10, col.vertexCount, "four corners at the foot, four at the eaves, two ridge ends: each once");
                 Assert.AreEqual(3 * (4 * 2 + 2 * 2 + 2), col.triangles.Length, "no underside triangles in the collider");
             }
         }

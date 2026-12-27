@@ -107,6 +107,8 @@ namespace Rally.Core
         /// (<see cref="Out"/>), until all four wheels are on a road again.
         /// </summary>
         public const float TurnSpeed = 5f / 3.6f;
+        /// <summary>The HUD's word for it (it gave the car's own rough-ground limit, 75 km/h, until 2026-12-27).</summary>
+        public static readonly string OutReason = FormattableString.Invariant($"OFF ROAD - MAX {TurnSpeed * 3.6f:0} KM/H");
         /// <summary>Across the road (a car being turned round) it is let out from this speed too (m/s), slowed to <see cref="TurnSpeed"/> there: one tap on the gas is more than 5 km/h.</summary>
         const float AcrossTo = 10f / 3.6f;
 

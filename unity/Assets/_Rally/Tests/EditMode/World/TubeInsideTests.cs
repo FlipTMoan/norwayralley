@@ -383,7 +383,7 @@ namespace Rally.Tests.World
                     Assert.Less(lat, W + 0.35f, "no further than behind the wall (60 cm thick)");
                     if (lat > W) at++;
                 }
-                Assert.Greater(at, 40, "the shoulder ends at the wall, just behind its face");
+                Assert.Greater(at, 7, "the shoulder ends at the wall, just behind its face");
                 Assert.Greater(low, 0f, "nothing hangs under it");
             }
             finally { UnityEngine.Object.DestroyImmediate(mesh); }

@@ -379,8 +379,14 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   at Eidfjordelv bru (OSM 779068376, Eidfjord) the abutments were graded 3.6 / 3.3 m and the 1 m banks are 5.0 m, so the
   bank stood up to 1.3 m on the deck near its NE end. `BridgeAbutmentTests` (real ways, bundle cells and 1 m DTM).
 - **Drawn:** the ribbon as before on top of `BridgeMesh` (one mesh per tile, house material, casts shadows): concrete
-  slab `DeckThickness` 0.9 m out to `DeckHalf` = carriageway + shoulder + 0.6 m (the ribbon skirts end inside it), kerb
-  beams, steel guard rails on posts, piers and abutment walls into the ground. A road meeting a deck is never `Covered`
+  slab `DeckThickness` 0.9 m out to `DeckHalf` = carriageway + shoulder + 0.6 m (the ribbon skirts end inside it),
+  piers and abutment walls into the ground. **Railings** (`DeckRails`, 2026-12-27; owner: "Bridge at point is a mess", Ring 3 over
+  Gjerdrums vei): one along each outer edge, on the deck's slope, and 12 m on past the abutment down into the ground, not
+  across a side road; two decks beside each other (edges within 1.5 m, heights within 1 m) share one rail midway and the slab goes on
+  to it; none where it would stand on a lane. A paved deck is asphalt from railing to railing (`RoadMarkings.DeckBit` 1024 in
+  the ribbon's marking code, `OnDeck` in Rally/Road): no gravel shoulder, no ragged edge.
+- **The ground under a deck** (`DeckShadows`, 2026-12-27): the terrain model has many bridges in it (Ring 3: 121.2 m under the deck, 115.7 m to both sides).
+  A road under a tagged bridge takes its ground from both sides of it (the deck's half width + 22 m), and has no mound there; the deck's headroom counts from the same. - A road meeting a deck is never `Covered`
   by it (its ribbon runs to the abutment).
 - **Car:** `TileWorld` is an `ILayeredGround`: `CarController` sets `ReferenceY` to the car's height around its step.
   Within `DeckHalf` and no more than `DeckCatch` (1 m) under the deck top the ground is the deck (ribbon on the
@@ -399,7 +405,9 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   at the deck's ends: the approaches rise to it in the network fit. The road under it keeps its own grade; with the deck more
   than `PassOver` above it, its carve and the car's ground are its own. Measured at Buøy (`-previewCrossings`): 3.0 / 2.4 /
   1.0 m → 6.6 / 8.6 / 8.8 m. `TunnelTests.OverpassBridge_OnFlatGround_…`. Beyond that ramp the level falls at 4 %, or 2 % steeper than the deck itself, until the deck is back on its own height
-  (2026-12-26: it was held level to the deck's end, and Fetsund bru's east end stood 11 m too high).
+  (2026-12-26: it was held level to the deck's end, and Fetsund bru's east end stood 11 m too high); an end up to `LevelDrop` (2 m) lower is still held level. A fixed end (a split, a tunnel mouth)
+  of an ordinary deck is reached over the way from the nearest road under it at 5 %, or as steep as its headroom asks for (`Bridges.EaseToPins`); 10 % where that road is right at the end.
+  A deck that climbs `ArchGrade` (4 %) or more has no arch.
 - Known limits: a way is graded once, with the water known then (its own tile's OSM water and tiles already built);
   `HeightAt` without a reference height answers the deck (a camera or sign under a bridge sees the deck); a road under an
   overpass is carved under the deck (layer rule, see Tunnels); an ordinary deck is
@@ -470,7 +478,8 @@ stood over the deck and the deck fell 26 m across the fjord. NVDB 69 surveyed th
   - Over the bundle, 217 bridge ends run into a portal (176 over a connector), with a median 6.7 m between the two DTM heights.
   - At the 113 that have NVDB heights, the deck end's DTM is a median 3.5 m off and the portal's 6.4 m.
   - NVDB 69 heights agree with nearby NVDB sign heights (median 0.00 m) and lie a median 6.5 m under the 20 m DTM at the portal
-    point. The bundle's NVDB 67 runs have no heights.
+    point. The bundle's NVDB 67 runs have heights since the December bake, but `RoadStubs.Prune` drops them: undersea tunnels stop at −40 m.
+    `Tunnels.RegisterFloors` (off) takes the floors, and only those, from them (scan 2026-12-27).
   - NVDB heights are used at joints only: given to every portal, they cut the approaches deeper into the 20 m DTM (pit holes +8 at
     Hardanger, +3 at Granvin).
 - **Paths and railway beds near structures** (`RibbonMesh.Areas`):
@@ -1628,6 +1637,38 @@ which reads per-instance SH arrays under instancing.
   (2–4 together; not onto a road or a slope); in the shader a birch lacks up to 30 % of its leaf clusters all year (per tree),
   so its crown shows sky.
 
+### Dead ends and small roads' surface (2026-12-26, owner: short dead ends and small country roads gravel, no look under a road's end)
+- **Gravel** (`Roads/DeadEnds`, read in `RoadGraph.SetTileSteps`): the way tag `dead` in the bundle's `roads` layer, "1" or node ranges "i-j", with "<" / ">" where its start / end meets asphalt; baked by
+  `bake/bake_surfaces.py` over the whole country at once (so the answer never depends on what is loaded, nor on a cell's edge). Order per 5 m sample: NVDB's registered surface, the `surface` tag, the mark, else asphalt (a track:
+  gravel). Everything that asks the surface follows: style bits (no kerb, no lines, winter class DkD), links, grip, dust. Pieces under `MinSurfaceRun` at the end of a longer way keep the way's asphalt. `DeadEnds.Apron`: the asphalt runs on
+  10 m into the mouth, without kerb and lines. Live Overpass answers and older bundles have no mark.
+- How it is decided (the bake script's head has the order and the features): a gradient-boosted estimate learnt from tagged and registered roads, one answer per road. Checked with whole 40 km squares hidden: country roads 87 % right by km
+  (21 % when all were asphalt), built-up 89 %. By NVDB's category the tagged country roads are gravel to 49 % (municipal), 83 % (private), 98 % (forest).
+- **Ends closed** (`RibbonMesh.Ends`): a blind end (`MarkBlindEnds`: the way's own end on the ground, no other run ends there, not in a car park or square) gets the ribbon's cross section turned about the end point,
+  the surface `TileWorld.HeightAt` and the carve have there (they go by the distance to the end point), at most `EndReach` 2.5 m out plus the shoulder, then a slope of `EndRamp` 3 m, 1:3; 28 vertices. It stops at another road's carriageway or junction piece (`CoverDepth`). Any other place where a run's quads begin or stop (a tile's border, a cut without a junction
+  piece, a deck, a car park) a face `EndDrop` 3 m down, 0.55 m on a deck, with a triangle to the foot of either side's sloping skirt; 10 vertices. `KerbMesh` closes its strips' ends.
+- **Edges closed** (owner 2026-12-26, "Road hanging air", Gamvik): Rally/Road leaves a ragged rim out of the shoulder's last 0.45 m; where the ground lies lower one saw between it and the skirt. The rim is whole
+  where the natural ground beside it is 8-20 cm lower (`RibbonMesh.WholeEdge`, on the length of the vertex normal, no more memory) and, where no fine terrain is in, everywhere (`_RoadRim` = 1 - `TileWorld.FineCover`
+  at the car): the coarse ground is carved some 0.4 m under every edge; past 100 m too. The skirts' feet, of roads, junction pieces, car parks and paths, follow falling natural ground 1 m under it, sloping up to a metre further out; at most 4 m down, 2 m for polygons (higher up those are on a bridge), not on bridges or in tubes. A path or car park beside a lower carriageway has a face down to it.
+- Survey `PreviewShots -previewEnds [N]` (`-previewEndsOpen`: as before), 600 m round the start: open edges over 2 cm per road end (must be 0) and elsewhere, shoulder edges with a gap to the skirt (must be 0),
+  vertices, and pictures of N ends from beyond, the side and along, summer and winter. `PreviewBands` (same run, bands.txt): m2 of shoulder on top of a paved carriageway within 300 m (goal 0);
+  `-previewBandProbe lat,lon,lat,lon` lists every road surface along a line.
+- **Junction polygons without a measure inside** (`RibbonMesh.Lined`: half width up to 3 m) have UV0.x = 0 all over; Rally/Road takes that as 1 m inside the kerb. Before 2026-12-27 it drew them as one ragged edge:
+  gravel bands across the carriageway and dark spots.
+
+### Sand and dirt (2026-12-26, `tasks/plan_20261226_natural_look.md` R6)
+One pure rule, `Core/RoadGrit`, by date, place, height and maintenance class (`WinterRoads.ClassFor`), for the look, the grip and the dust; the same for every player in a room.
+- **Spring** (`Spring` = `Had` × `Left` × `Across`): days since the melt = the date against the road's own snow window (`WinterRoads.SnowCover`, spring's `HeightDays`): Oslo 2 April, Lillehammer 12 April,
+  Toten at 450 m 24 April, Hjerkinn 8 May. Full until 10 days after it in towns and on main roads and 15 on others, gone a week later. `Had`: none where the season is short (Stavanger). `Across`: a wheel track
+  a fifth of the lane, edges and kerbs all, junctions and hills more; DkA / DkB (salted) at the edges only.
+- **Winter**: `Sanded` on the snow and ice of DkC and DkD; `Dirt(SinceSnow)` greys the snow from 1.5 to 7.5 days after a snowfall, times `Busy` by class (trunk 1, town street 0.85, country road 0.5, gravel 0.3).
+  `SinceSnow`: snow in the scene's weather makes it 0 (`freshSnow`); else a seeded day by region (150 km cells, blended), one in 7.7 days, oftener up high, rarer on the coast.
+- **Drawn** by Rally/Road (`GritLeft`, `GritAcross`, `GritSanded`, `GritBusy`: twins, compared by `RoadGritTests`) and Rally/Roadside (the banks' road face to ~0.5 m up) from `_RoadGrit` (`GameController.RoadGrit`; the days since the
+  melt come per height from `_RoadWinter`: 15 − 30 t). Salted roads: dry and salt-grey between the snowfalls. Single grains only near the camera on PCs.
+- **Grip**: `TyreGrip.Apply(…, grit)`: on snow and ice up to +8 % and brakes +15 %, on dry asphalt −6 % and −8 %; the player by the front wheels' place, AI drivers by the wheel track at the player.
+- **Dust**: `CarPowder.Look(…, grit)` on dry asphalt; `Vehicle/DustTrails` for the 6 nearest other cars within 110 m (2 on phones and at QUALITY without full traffic), sand and gravel, one particle system.
+- `PreviewShots -previewRoadSand -previewRoadLook "NAME=TIME,WEATHER,FILM,PUDDLES,DAYS"`: pairs without and with it. `&sand=0`, `&snowed=DAYS`.
+
 ### Lit windows (2026-12-10)
 After dark `Rally/House` lights a share of the windows: `Core/WindowLights.Share(local time, exposure EV)` (0 above EV 10.5, full below EV 8; by hour 0.22 at midnight, 0.06 at 03:00, 0.35 at 06:30, 0.60 at 20:00), set by `SkyAndTime` as the global `_WindowLights`. Each window is on when its own hash (column, storey, the face's length, wall colour and trim, rounded to whole steps so interpolation noise cannot make static inside a window) is under the share; colour warm bulb / cool LED / blue TV; emissive 0.12 before fog, brought up by the night's post exposure.
 
@@ -2509,7 +2550,10 @@ Log lines: `free drive: N road sectors planned ahead (… km, … animals)`, the
 - **Check pictures**: `PreviewShots -previewTimes "NAME=TIME;…"` shoots the chase view, a look ahead from the bonnet and a
   wide view at each time (TIME as the TIME field takes it), logging sun, phase, exposure and beams.
 - **Street lights** switch on at dusk and throw light pools on the road (see "Street lights", "At night").
-- Not yet (phase 1 item 4 and later phases): high beam and auto-dip, lit windows, seasons, rooms sharing the host's time.
+- **Dipping** (2026-12-27, owner: "Make them tune down lights when approaching other vehicles"): `HeadlightRule.Meets` (300 m for who comes or crosses, 200 m for who is followed, within 60° of the nose; 15 % further to let go) and `BeamDip` (down at once, up
+  after 1.2 s of empty road), one rule for the player (`CarEffects.Meeting`), the opponents, friends' cars (`GameController.CarLamps`) and the traffic (`TrafficSim.Beams`: eight vehicles a step look at the places the contact test has just worked out; dipped in
+  streets up to 50 km/h). Seen from in front: `TrafficView.DippedAt` and `CarLamps.HeadLamp` make a dipped lamp a fifth of before in the dark, as bright as before by day. Pictures: `PreviewShots -previewMeet` (a car at 200, 100, 50 and 20 m).
+- Not yet (phase 1 item 4 and later phases): lit windows, seasons, rooms sharing the host's time.
 - **Weather and clouds** (phase 2, clouds only; see README.md "Weather"): `WeatherChoice.Resolve(mode, forecast, utc, lat)` →
   `WeatherState` (cloud total and low / medium / high, fog, precipitation, temperature, wind); SkyAndTime eases it over ~2 s
   and passes it to `SceneLook.Evaluate(sun, palette, weather)`. `CloudLook.From` makes the sky's lower deck (low + 0.8 ×

@@ -345,7 +345,7 @@ namespace Rally.Gameplay
             foreach (var c in cars)
             {
                 c.Path.SetRoute(stage, raceRoad);   // the endless stage grows into a new StageRoute with the same start
-                c.Path.Tyres = tyres; c.Path.Winter = winter;   // the player's tyres and the winter road where the player is (fair, same season)
+                c.Path.Tyres = tyres; c.Path.Winter = winter; c.Path.Grit = trackGrit;   // the player's tyres and the winter road where the player is (fair, same season)
             }
             bool racing = flow.Phase == Phase.Racing;
             bool newStart = oppPlacedResets == -1 || (!racing && oppPlacedResets != me.Resets);

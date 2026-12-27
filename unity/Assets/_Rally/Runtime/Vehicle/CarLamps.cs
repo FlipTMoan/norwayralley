@@ -22,11 +22,13 @@ namespace Rally.Vehicle
 
         /// <summary>A head lamp is dark from this much damage on (as its beam: CarEffects).</summary>
         public const float BrokenAt = 0.6f;
-        /// <summary>The high beam makes the lenses this much brighter.</summary>
-        const float HighBeam = 1.4f;
+        /// <summary>The high beam's brightness, and the dipped one's by day and in the dark: at night the road beside a meeting car must be seen (owner 2026-12-27).</summary>
+        const float HighBeam = 1.4f, DippedDay = 1f, DippedDark = 0.2f;
 
         /// <summary>What a car does without pedals to ask (opponents, friends): <see cref="CarLampSense"/>.</summary>
         public CarLampSense Sense;
+        /// <summary>His beam lever (HeadlightRule), for the cars nobody's pedals are known of.</summary>
+        public BeamDip Dip;
         MeshRenderer lamps;
         MaterialPropertyBlock block;
         Vector4 rear, front;
@@ -68,8 +70,8 @@ namespace Rally.Vehicle
         }
         static bool plain;
 
-        /// <summary>A head lamp's brightness from its damage (0 broken) and the beam.</summary>
-        public static float HeadLamp(float damage, bool highBeam) => damage >= BrokenAt ? 0f : highBeam ? HighBeam : 1f;
+        /// <summary>A head lamp's brightness from its damage (0 broken), the beam and how dark it is there (0..1).</summary>
+        public static float HeadLamp(float damage, bool highBeam, float dark = 0f) => damage >= BrokenAt ? 0f : highBeam ? HighBeam : math.lerp(DippedDay, DippedDark, math.round(math.saturate(dark) * 16f) / 16f);
 
         /// <summary>What is lit this frame: the head lamps (<see cref="HeadLamp"/>), the brake and reversing lamps; how dark it is where the car is and the mist there (0..1); how wet the road under it is (0..1, 0 also in the air): the red shine lies on a wet road, and behind a braking car on any.</summary>
         /// <param name="grounded">On its wheels.</param>

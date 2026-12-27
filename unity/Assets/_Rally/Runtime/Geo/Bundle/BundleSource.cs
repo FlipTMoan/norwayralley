@@ -740,10 +740,36 @@ namespace Rally.Geo
                 t0 = FrameProbe.Start();
             }
             FrameProbe.Stop("bundle.osm", t0);
-            if (elements != null && MeasuredBuildings) counts += await AddLayerTag(elements, b, MeasuredLayer, new[] { "e", "r", "s", "a", "p", "c" }, MeasuredTag);
-            if (elements != null) counts += await AddLayerTag(elements, b, TypeLayer, new[] { "t", "g", "u", "f" }, TypeTag);
+            if (elements != null && MeasuredBuildings) counts += await AddLayerTag(elements, b, MeasuredLayer, MeasuredKeys, MeasuredTag);
+            if (elements != null) counts += await AddLayerTag(elements, b, TypeLayer, TypeKeys, TypeTag);
             return (elements, counts);
         }
+
+        /// <summary>What <see cref="FeatureObjects"/> answers: the objects, and per building (way id, −id for a relation) what is measured of it and its type; null objects: ask Overpass.</summary>
+        public struct FeatureAnswer { public List<(GtndLayer layer, int k)> Objects; public Dictionary<long, string> Measured, Types; public string Counts; }
+
+        /// <summary>The objects of <see cref="OverpassFeatures"/> as (layer, index), without building their element dictionaries (OverpassSource.ParseFeatures reads them straight into the features).</summary>
+        public async Task<FeatureAnswer> FeatureObjects(LatLonBounds b)
+        {
+            var a = new FeatureAnswer();
+            var m = await GetManifest();
+            var names = new List<string>(FeatureLayers);
+            if (m != null && m.Groups.TryGetValue("osm", out var g)) foreach (var x in FeatureExtraLayers) if (g.layers.Contains(x)) names.Add(x);
+            (a.Objects, a.Counts) = await Find("osm", names.ToArray(), b);
+            if (a.Objects == null) return a;
+            var houses = new HashSet<long>();
+            GtndLayer last = null; GtndLayer.Column building = null;
+            foreach (var (l, k) in a.Objects)
+            {
+                if (l != last) { last = l; int c = Array.IndexOf(l.Props, "building"); building = c >= 0 ? l.Attrs[c] : null; }
+                if (building?[k] != null) houses.Add(l.GTypes[k] == GtndLayer.Relation ? -l.Ids[k] : l.Ids[k]);
+            }
+            if (MeasuredBuildings) { a.Measured = await LayerTags(b, MeasuredLayer, MeasuredKeys, houses); if (a.Measured != null) a.Counts += " " + MeasuredLayer + " " + a.Measured.Count; }
+            a.Types = await LayerTags(b, TypeLayer, TypeKeys, houses); if (a.Types != null) a.Counts += " " + TypeLayer + " " + a.Types.Count;
+            return a;
+        }
+
+        static readonly string[] MeasuredKeys = { "e", "r", "s", "a", "p", "c" }, TypeKeys = { "t", "g", "u", "f" };
 
         /// <summary>
         /// A per-building layer of the osm cells (<see cref="MeasuredLayer"/>: "e r s a p c", eaves and ridge in 0.25 m, shape, angle
@@ -753,28 +779,8 @@ namespace Rally.Geo
         /// </summary>
         async Task<string> AddLayerTag(List<object> elements, LatLonBounds b, string layer, string[] keys, string tag)
         {
-            var m = await GetManifest();
-            if (m == null || !m.Groups.TryGetValue("osm", out var g) || !g.layers.Contains(layer)) return "";
-            var env = b.ToUtmEnvelope();
-            var layers = await Layers("osm", new[] { layer }, "4326", env.MinE - LatLonMarginM, env.MinN - LatLonMarginM, env.MaxE + LatLonMarginM, env.MaxN + LatLonMarginM);
-            if (layers == null) return "";
-            var by = new Dictionary<long, string>();
-            var v = new string[keys.Length];
-            foreach (var l in layers)
-            {
-                var cols = new object[keys.Length][];
-                for (int i = 0; i < keys.Length; i++) { int c = Array.IndexOf(l.Props, keys[i]); cols[i] = c >= 0 ? l.Attrs[c] : null; }
-                for (int k = 0; k < l.Count; k++)
-                {
-                    bool ok = true;
-                    for (int i = 0; i < keys.Length && ok; i++)
-                    {
-                        var x = cols[i]?[k]; ok = x != null;
-                        if (ok) v[i] = x is string str ? (str.Length == 0 ? "-" : str) : Convert.ToInt32(x, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
-                    }
-                    if (ok) by[l.Ids[k]] = string.Join(" ", v);
-                }
-            }
+            var by = await LayerTags(b, layer, keys, null);
+            if (by == null) return "";
             int n = 0;
             foreach (var o in elements)
             {
@@ -783,6 +789,38 @@ namespace Rally.Geo
                 if (by.TryGetValue(el["type"] as string == "relation" ? -id : id, out var t)) { tags[tag] = t; n++; }
             }
             return " " + layer + " " + n;
+        }
+
+        /// <summary>The layer's values per building id (<see cref="AddLayerTag"/>), only of <paramref name="wanted"/> when given; equal texts are one string. Null: no such layer.</summary>
+        async Task<Dictionary<long, string>> LayerTags(LatLonBounds b, string layer, string[] keys, HashSet<long> wanted)
+        {
+            var m = await GetManifest();
+            if (m == null || !m.Groups.TryGetValue("osm", out var g) || !g.layers.Contains(layer)) return null;
+            var env = b.ToUtmEnvelope();
+            var layers = await Layers("osm", new[] { layer }, "4326", env.MinE - LatLonMarginM, env.MinN - LatLonMarginM, env.MaxE + LatLonMarginM, env.MaxN + LatLonMarginM);
+            if (layers == null) return null;
+            var by = new Dictionary<long, string>();
+            var one = new Dictionary<string, string>();
+            var v = new string[keys.Length];
+            foreach (var l in layers)
+            {
+                var cols = new GtndLayer.Column[keys.Length];
+                for (int i = 0; i < keys.Length; i++) { int c = Array.IndexOf(l.Props, keys[i]); cols[i] = c >= 0 ? l.Attrs[c] : null; }
+                for (int k = 0; k < l.Count; k++)
+                {
+                    bool ok = wanted == null || wanted.Contains(l.Ids[k]);
+                    for (int i = 0; i < keys.Length && ok; i++)
+                    {
+                        var x = cols[i]?[k]; ok = x != null;
+                        if (ok) v[i] = x is string str ? (str.Length == 0 ? "-" : str) : Convert.ToInt32(x, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
+                    }
+                    if (!ok) continue;
+                    string t = string.Join(" ", v);
+                    if (one.TryGetValue(t, out var same)) t = same; else one[t] = t;
+                    by[l.Ids[k]] = t;
+                }
+            }
+            return by;
         }
 
         /// <summary>

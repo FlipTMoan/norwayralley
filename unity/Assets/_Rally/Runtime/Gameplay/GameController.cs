@@ -470,7 +470,7 @@ namespace Rally.Gameplay
                         return true;
                     },
                 });
-                if (key.Kind == TileKind.Coarse) await FetchFeatures(key, ct);
+                if (key.Kind == TileKind.Coarse && await OverlayTurn(key, ct)) await FetchFeatures(key, ct);   // GameController.PhoneBudget.cs
             }
             catch (OperationCanceledException) { }
             catch (Exception e)
@@ -499,7 +499,7 @@ namespace Rally.Gameplay
         /// </summary>
         async Task FetchFeatures(TileKey key, CancellationToken ct)
         {
-            var d = new TileOverlay();
+            var d = new TileOverlay { AskedAt = Time.realtimeSinceStartup };
             overlays[key] = d;
             bool Live() => world != null && world.Tiles.ContainsKey(key) && overlays.TryGetValue(key, out var cur) && cur == d;
             var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -808,6 +808,7 @@ namespace Rally.Gameplay
                 var vb = key.Bounds;
                 verges?.Invalidate(new Bounds25833(vb.MinE - RoadGraph.TilePad, vb.MinN - RoadGraph.TilePad, vb.MaxE + RoadGraph.TilePad, vb.MaxN + RoadGraph.TilePad));
                 scenery?.Invalidate(new Bounds25833(vb.MinE - RoadGraph.TilePad, vb.MinN - RoadGraph.TilePad, vb.MaxE + RoadGraph.TilePad, vb.MaxN + RoadGraph.TilePad));
+                parked?.Invalidate(new Bounds25833(vb.MinE - RoadGraph.TilePad, vb.MinN - RoadGraph.TilePad, vb.MaxE + RoadGraph.TilePad, vb.MaxN + RoadGraph.TilePad));
                 RallyLog.Info($"overlay: {key} applied {now}: roads {(d.RoadsIn ? "carved + ribbon" : "not in yet")}, forest {(d.Cover != null ? "tinted + trees" : "not in yet")}, houses and water {(d.Features != null ? "built" : "not in yet")}, after {overlayWatch.ElapsedMilliseconds} ms");
             }
         }
@@ -1066,6 +1067,7 @@ namespace Rally.Gameplay
                 world.QueueRecarveWithin(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
                 verges?.Invalidate(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
                 scenery?.Invalidate(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
+                parked?.Invalidate(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
             }
             // The surface appears once its carve is done (the carve of a newly shown tile runs from the queue over the next
             // frames; drawn before it, the ribbon floated over the uncut ground on every embankment).
@@ -1154,7 +1156,7 @@ namespace Rally.Gameplay
             FrameProbe.Stop(".rb.junctions", tp);
             if (areas != null && areas.Count > 0 || lineAreas != null && lineAreas.Count > 0)
                 RallyLog.Info($"overlay: {key} areas: {RibbonMesh.LastAreas} car parks and squares drawn, {RibbonMesh.LastAreasSkipped} left out (too big or reaching past the tile's roads), {areasDropped} over the dense-tile budget; {RibbonMesh.LastLineParts} path / railway-bed polygons from {lineAreas?.Count ?? 0} lines ({lineMetres / 1000:0.0} km{(lineAreas == null && lineMetres > 0 ? ", too many: left out" : "")}); "
-                    + FormattableString.Invariant($"areas {RibbonMesh.LastAreaMs:0} ms (longest {RibbonMesh.LastAreaMaxMs:0.0}), paths and beds {RibbonMesh.LastLineMs:0} ms (longest {RibbonMesh.LastLineMaxMs:0.0}); vertices {RibbonMesh.LastAreaVerts} + {RibbonMesh.LastLineVerts}"));
+                    + FormattableString.Invariant($"areas {RibbonMesh.LastAreaMs:0} ms (longest {RibbonMesh.LastAreaMaxMs:0.0}), paths and beds {RibbonMesh.LastLineMs:0} ms (longest {RibbonMesh.LastLineMaxMs:0.0}); stations {RibbonMesh.LastStationsKept} of {RibbonMesh.LastStations}, vertices runs {RibbonMesh.LastRunVerts} junctions {RibbonMesh.LastJunctionVerts} merged {RibbonMesh.LastUnionVerts}; vertices {RibbonMesh.LastAreaVerts} + {RibbonMesh.LastLineVerts}"));
             // The rails and the kerbs before the swap, in steps: the old ribbon stays until everything of the new one is made.
             Mesh kerbs = null; var rails = new List<Mesh>();
             if (mesh != null)
@@ -1511,6 +1513,7 @@ namespace Rally.Gameplay
             prefetchAt = carS;
             prefetchPath.Clear();
             float ahead = estimated ? math.clamp((float)math.max(estimate.Buffer, estimate.MinLead) + LeadMargin, StagePrefetch, MaxBuffer) : StagePrefetch;
+            if (nearDetail) ahead = math.min(ahead, NearAhead(UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong()));   // GameController.PhoneBudget.cs
             for (float s = carS; s <= math.min(stage.Length, carS + ahead); s += 40f) prefetchPath.Add(FloatingOrigin.ToUtm(stage.SampleAtDistance(s).XZ));
             world.Scheduler.SetPrefetchPath(prefetchPath);
         }
@@ -1660,6 +1663,7 @@ namespace Rally.Gameplay
             car.Winter = winter;
             car.GearboxChanged += auto => { autoShift = auto; Hud?.SetGearbox(auto); Say("GEARBOX: MANUAL — Q/E to shift, G for automatic", 3f); };
             GuideCar();   // GameController.Learner.cs
+            car.GritAt = GritAt;   // GameController.RoadGrit.cs
             car.EdgeAt = RoadEdgeAt;   // the dust and snow of a wheel on the road's side (GameController.Learner.cs)
             car.SetRoute(route);
             car.MayStand = world.CarMayDrive;
@@ -1731,6 +1735,7 @@ namespace Rally.Gameplay
         {
             Rig?.Shift(new Vector3((float)delta.x, 0, (float)delta.y));
             actors?.Shift((float2)delta);
+            otherDust?.Clear();
             // Ghosts are placed from UTM every frame (WireToWorld), the stage line is UTM, the ribbons sit under world.Root.
         }
 
@@ -1998,8 +2003,10 @@ namespace Rally.Gameplay
             if (session != null && !session.Closed && !gpsOn) session.SendState(Packet(ref s, carS));
             UpdateFinishStop(dt);   // GameController.FinishCard.cs: the smooth stop and the time card
             UpdateOpponents(dt);   // GameController.Opponents.cs: the RACE field on the stage (MODE, &opp=N)
+            UpdateOtherDust(dt);   // GameController.RoadGrit.cs: a frame behind the traffic below
             UpdateOutsideSound(dt);   // GameController.OutsideSound.cs: what passes is heard with the engine off
             UpdateTraffic(dt);   // GameController.Traffic.cs: road traffic round the player (&traffic=low|normal; off by default for now)
+            ParkedContacts();   // GameController.ParkedCars.cs: a parked car is as solid as one that drives
             UpdateCarContact();   // GameController.CarContact.cs: friends' cars are solid, contacts push and damage
             if (!gpsOn) UpdateTrainContact();   // GameController.Trains.cs
             if (Rig != null) Rig.Shake = CameraShake(s.Grounded, s.OnRoad, s.SurfaceKind, s.Speed);
@@ -2145,7 +2152,7 @@ namespace Rally.Gameplay
                     + (!s.OnRoad && charged ? FormattableString.Invariant($" +{GameFlow.OffroadSecondsPerKm:0} s/km") : "");
                 // Why the car is held back (rough ground, engine damage, overheating, gravel, water, the road ahead still loading): on the HUD, and
                 // a log line whenever the kind of limit changes ("sometimes the car goes very slowly", 2026-12-02).
-                string why = gpsOn ? "" : GovernorReason() ?? CarSim.SlowReason(s, car.Spec);   // the road ahead loading: a passing fault (GameController.Streaming.cs)
+                string why = gpsOn ? "" : GovernorReason() ?? (learner && car.Guide.Out ? LearnerGuide.OutReason : CarSim.SlowReason(s, car.Spec));   // the road ahead loading: a passing fault (GameController.Streaming.cs)
                 hud.SlowReason = why;
                 hud.Road = RoadHint();
                 TrackBraking(s, car.LastInput);
@@ -3284,6 +3291,7 @@ namespace Rally.Gameplay
             actors = null;
             ClearPeople(); peopleRoads = null;   // GameController.People.cs
             DisposeOpponents();   // GameController.Opponents.cs
+            DisposeOtherDust();   // GameController.RoadGrit.cs
             DisposeTraffic();   // GameController.Traffic.cs
             trafficAsked = false;
             DisposeRoadworks();   // GameController.Roadworks.cs: before the layers its signs and lights stand in

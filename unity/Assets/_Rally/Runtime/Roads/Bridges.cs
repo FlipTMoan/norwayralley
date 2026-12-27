@@ -97,8 +97,12 @@ namespace Rally.Roads
             double PointSeg(double2 p, double2 a, double2 b) { var ab = b - a; double l2 = math.lengthsq(ab); double t = l2 > 1e-12 ? math.saturate(math.dot(p - a, ab) / l2) : 0; return math.distance(p, a + t * ab); }
             return math.min(math.min(PointSeg(a0, b0, b1), PointSeg(a1, b0, b1)), math.min(PointSeg(b0, a0, a1), PointSeg(b1, a0, a1)));
         }
+        /// <summary>A deck that climbs this much from end to end has no arch; a level one its whole arch (<see cref="ApplyProfile"/>).</summary>
+        public const double ArchGrade = 0.04;
         /// <summary>Ramp length per metre of headroom lift (<see cref="KeepHeadroom"/>).</summary>
         public const double HeadroomRun = 40;
+        /// <summary>A lifted deck stays level to an end at most this much (m) lower; from twice as much on it falls (<see cref="KeepHeadroom"/>).</summary>
+        public const double LevelDrop = 2;
         /// <summary>A/B switch for previews: true holds a falling deck level from a road under it to its lower end, as before 2026-12-26 (<see cref="KeepHeadroom"/>).</summary>
         public static bool LevelToTheEnd;
 
@@ -284,7 +288,7 @@ namespace Rally.Roads
                 double chord = (y1 - y0) / L;
                 double m0 = i0 > 0 ? (y0 - roadY[i0 - 1]) / math.max(1e-6, s[i0] - s[i0 - 1]) : chord;
                 double m1 = i1 + 1 < n ? (roadY[i1 + 1] - y1) / math.max(1e-6, s[i1 + 1] - s[i1]) : chord;
-                double arch = math.min(1, 0.02 * L), need = 0;
+                double arch = math.min(1, 0.02 * L) * math.saturate(1 - math.abs(chord) / ArchGrade), need = 0;   // on a deck that climbs it would add up to 6 % to the climb
                 for (int i = i0; i <= i1; i++)
                 {
                     double t = (s[i] - s0) / L, t2 = t * t, t3 = t2 * t;
@@ -315,7 +319,7 @@ namespace Rally.Roads
         /// the station along the bridge, the ground there and how far along the bridge the road under it reaches (its half width +
         /// a 1.5 m shoulder, over the sine of the crossing angle).
         /// </summary>
-        public static List<(double s, double ground, double reach)> UnderPasses(List<double2> raw, double[] rawSt, HashSet<long> bridgeNodes, IEnumerable<(RoadWay way, int seg)> candidates, Func<Utm33, float> ground, double selfHalf = 0)
+        public static List<(double s, double ground, double reach)> UnderPasses(List<double2> raw, double[] rawSt, HashSet<long> bridgeNodes, IEnumerable<(RoadWay way, int seg)> candidates, Func<Utm33, float> ground, double selfHalf = 0, Func<RoadWay, int, double, double, double> under = null)
         {
             var list = new List<(double, double, double)>();
             var seen = new HashSet<(long, int)>();
@@ -339,10 +343,11 @@ namespace Rally.Roads
                     float lane = (ProfileGrader.LaneSpecFor(way.Tags) ?? new LaneSpec(3, 0)).Half, half = selfHalf > 0 ? RoadConstants.FlatHalf(lane) : lane;   // a deck: the whole band under its width
                     // Reach: along the line, as far as the other road's band still lies under its width (selfHalf; at a shallow angle a long
                     // stretch: Lillehammer 2026-12-15, Gudbrandsdalsvegen over the E6 at 25°, the deck came down onto the E6 beside the crossing).
-                    list.Add((rawSt[i] + t * (rawSt[i + 1] - rawSt[i]), math.max(RoadGraph.MinGradeGround, ground(new Utm33(at.x, at.y))), (half + selfHalf + 1.5) / math.max(0.3, sin)));
+                    list.Add((rawSt[i] + t * (rawSt[i + 1] - rawSt[i]), Low(way, seg, u, math.max(RoadGraph.MinGradeGround, ground(new Utm33(at.x, at.y)))), (half + selfHalf + 1.5) / math.max(0.3, sin)));
                 }
             }
             return list;
+            double Low(RoadWay w, int k, double along, double g) => under != null ? under(w, k, along, g) : g;   // the road, not the bridge the terrain model has there
         }
 
         /// <summary>
@@ -356,7 +361,7 @@ namespace Rally.Roads
         {
             int n = s.Length;
             if (under == null || under.Count == 0 || n < 2) return;
-            var top = new double[n]; double fall = math.max(0.04, math.abs(h[n - 1] - h[0]) / math.max(1, s[n - 1] - s[0]) + 0.02);
+            var top = new double[n]; double chord = math.abs(h[n - 1] - h[0]) / math.max(1, s[n - 1] - s[0]), fall = math.max(math.clamp(chord + 0.02, 0.04, 0.05), chord);
             for (int i = 0; i < n; i++) top[i] = double.NegativeInfinity;
             foreach (var (sc, g, reach) in under)
             {
@@ -370,10 +375,34 @@ namespace Rally.Roads
                     double off = math.abs(s[i] - sc) - reach;
                     double wgt = off <= 0 ? 1 : off < ramp ? Smoothstep(1 - off / ramp) : 0;
                     // Beyond the ramp the level it came down to falls away faster than the deck does: held, a deck that falls stood level from there to its lower end (Fetsund bru, 11 m too high).
-                    top[i] = math.max(top[i], at + need * wgt - (LevelToTheEnd ? 0 : fall * math.max(0, off - ramp)));
+                    // A lower end less than LevelDrop under it is held level all the same: the road up to it takes that, and the deck does not dip.
+                    double drop = at - h[s[i] < sc ? 0 : n - 1];
+                    top[i] = math.max(top[i], at + need * wgt - (LevelToTheEnd ? 0 : fall * math.saturate(drop / LevelDrop - 1) * math.max(0, off - ramp)));
                 }
             }
             for (int i = 0; i < n; i++) h[i] = math.max(h[i], top[i]);
+        }
+
+        /// <summary>
+        /// A deck lifted for headroom whose end is fixed (a split on the bridge, a tunnel's mouth; NaN: free) comes down to that end over the way from the nearest road under it, at
+        /// 5 % or as steep as the headroom there asks for. Lifted to the end it fell to the fixed height in the last few metres (Breivikskiftet bru 0.8 m in 3 m, Vesterveien 2.9 m in 5 m).
+        /// <paramref name="graded"/>: the deck before the lift.
+        /// </summary>
+        public static void EaseToPins(double[] s, double[] h, double[] graded, List<(double s, double ground, double reach)> under, double y0, double y1)
+        {
+            int n = s.Length;
+            for (int e = 0; e < 2; e++)
+            {
+                double y = e == 0 ? y0 : y1, at = e == 0 ? s[0] : s[n - 1], grade = 0.05; if (double.IsNaN(y)) continue;
+                bool close = false;
+                foreach (var (sc, g, reach) in under)
+                {
+                    double way = math.abs(sc - at) - reach, rise = g + RoadConstants.OverpassClearance + RoadConstants.DeckThickness - y; if (rise <= 0) continue;
+                    if (way < 5) close = true; else grade = math.max(grade, rise / way);
+                }
+                if (close) grade = 0.1;   // no height can be won between it and the end: a deck cars can drive before the headroom
+                for (int i = 0; i < n; i++) h[i] = math.min(h[i], math.max(graded[i], y + grade * math.abs(s[i] - at)));
+            }
         }
     }
 

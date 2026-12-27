@@ -438,6 +438,7 @@ namespace Rally.Roads
             // private service tunnel systems are left out (Tunnels.DroppedTubes, owner 2026-12-14).
             var nvdbTubes = shared != null ? shared.Nvdb : data?.TubeRuns != null && data.TubeRuns.Count > 0 || data?.TubePortalMids != null && data.TubePortalMids.Count > 0
                 ? new NvdbTubes(data.TubeRuns, data.TubePortals, data.TubePortalMids) : null;
+            if (Tunnels.RegisterFloors && shared == null && data?.TaggedFrom != null && data.TaggedFrom.Count > 0) (nvdbTubes ??= new NvdbTubes(null)).Floor = new NvdbTubes(data.TaggedFrom);
             net.NvdbPortals = nvdbTubes?.PortalHeights;
             var droppedTubes = Tunnels.DroppedTubes(tubeContext != null ? System.Linq.Enumerable.Concat(ways, tubeContext) : ways, nvdbTubes);
             if (droppedTubes.Count > 0) RallyLog.Info($"roads: region {key} leaves out {droppedTubes.Count} service / track tube ways (mines, private tunnel systems)");
@@ -569,6 +570,29 @@ namespace Rally.Roads
                             if (cells.Add((gx, gy)) && underGrid.TryGetValue((gx, gy), out var l)) near.AddRange(l);
                 return near;
             }
+            // The ground of what passes under a deck, without the bridge the terrain model has there.
+            IEnumerable<(RoadWay, double)> Overhead()
+            {
+                foreach (var w in ways) if (w?.Tags != null && Bridges.IsBridgeTag(w.Tags)) yield return (w, RoadConstants.DeckHalf((ProfileGrader.LaneSpecFor(w.Tags) ?? new LaneSpec(3, 0)).Half));
+                if (data?.Rails != null) foreach (var w in data.Rails) yield return (w, RailHalf);
+                if (data?.Paths != null) foreach (var w in data.Paths) yield return (w, PathHalf);
+            }
+            var shadows = new DeckShadows(Overhead(), wayEnds, ground);
+            // What a deck keeps its headroom over: the road's own graded line there (as at a region's border), not only its ground. The line is stiffer than the ground and does not follow a dip down: 327 more decks were 0.1-1 m
+            // too low over a road in the whole country (scan 2026-12-27). Railways and paths: their ground.
+            var lineAt = new Dictionary<(long, int, int), double>();
+            double LineUnder(RoadWay w, int seg, double u, double g)
+            {
+                double low = shadows.At(w, seg, u, g);
+                if (!DeckShadows.On || w.Tags == null || !w.Tags.TryGetValue("highway", out var kind) || ProfileGrader.LaneSpecFor(w.Tags) == null || Bridges.IsBridgeTag(w.Tags) || Tunnels.KindOf(w.Tags) == TunnelKind.Tube) return low;
+                var k = (w.Id, seg, (int)math.round(u * 1000));
+                if (!lineAt.TryGetValue(k, out double y))
+                {
+                    double s = 0; for (int i = 0; i <= seg; i++) { double l = math.distance(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i + 1].E, w.Nodes[i + 1].N)); s += i < seg ? l : l * u; }
+                    lineAt[k] = y = BorderPin(w, s, RoadGraph.ClassOf(kind), ground, null, shadows, false);
+                }
+                return math.max(low, y);
+            }
             List<(double s, double ground, double reach)> UnderPasses(RoadWay deck, List<double2> rawLine)
             {
                 if (underGrid == null) return null;
@@ -588,7 +612,7 @@ namespace Rally.Roads
                 if (self > 0 && data?.Rails != null)
                     foreach (var (rw, seg) in LinesAcross(deck, data.Rails, null))
                         if (!(rw.Tags.TryGetValue("railway", out var rk) && rk == "tram")) near.Add((rw, seg));
-                return Bridges.UnderPasses(rawLine, rawSt, deckNodes, near, ground, self);
+                return Bridges.UnderPasses(rawLine, rawSt, deckNodes, near, ground, self, LineUnder);
             }
             // Bridge piers keep off the roads, railways and paths under the span (Bridges.MarkSpans, owner 2026-12-14); rails and paths
             // in UnderCell cells by their segments, built at the first tagged bridge.
@@ -676,7 +700,7 @@ namespace Rally.Roads
                         foreach (var o in kv.Value) { double e = OwnEnd(o, kv.Key); if (!double.IsNaN(e) && (double.IsNaN(y) || e > y)) y = e; }
                         if (!double.IsNaN(y)) own[kv.Key] = y;
                     }
-                    foreach (var kv in SplitHeights(own, deckEnds, nodeCount)) splitY[kv.Key] = kv.Value;
+                    foreach (var kv in SplitHeights(own, deckEnds, nodeCount, e => { double y = double.NaN; foreach (var o in deckEnds[e]) { double own1 = OwnEnd(o, e); if (!double.IsNaN(own1) && !(own1 <= y)) y = own1; } return y; })) splitY[kv.Key] = kv.Value;
                 }
                 return splitY.TryGetValue(k, out var sy) ? sy : double.NaN;
             }
@@ -688,12 +712,28 @@ namespace Rally.Roads
                 double own = Gc(new double2(p.E, p.N)), y = own; foreach (var (ey, d) in l) y = math.clamp(y, ey - ApproachGrade * d, ey + ApproachGrade * d);
                 return math.abs(y - own) > 0.01 ? y : double.NaN;
             }
+            // A deck at its surveyed heights (BridgeHeights): every way of it has them, and neither end is held by a tunnel's mouth. The survey's length is the way's.
+            (double[] st, double[] h)? Surveyed(RoadWay way)
+            {
+                if (!BridgeHeights.For(way.Id, out var mine)) return null;
+                foreach (var (w, _) in DeckChain(way, deckEnds, nodeCount))
+                    if (!BridgeHeights.For(w.Id, out var _) || !double.IsNaN(JoinAt(w.Nodes[0])) || !double.IsNaN(JoinAt(w.Nodes[w.Nodes.Count - 1])) || !double.IsNaN(BridgeTable.InsideY(new double2(w.Nodes[0].E, w.Nodes[0].N)))) return null;
+                return mine;
+            }
+            // Where a surveyed deck ends on another one, the other comes to it.
+            double SurveyedEnd(long k)
+            {
+                if (BridgeHeights.On && deckEnds.TryGetValue(k, out var l)) foreach (var w in l) if (Surveyed(w) is (double[], double[]) v) return RoadGraph.NodeKey(w.Nodes[0]) == k ? v.Item2[0] : v.Item2[v.Item2.Length - 1];
+                return double.NaN;
+            }
             (double[] st, double[] h) DeckOf(RoadWay way, List<double2> raw, bool splits = true)
             {
+                if (Surveyed(way) is (double[], double[]) known) return known;
                 double EndAt(Utm33 p)
                 {
                     double y = JoinAt(p); long k = RoadGraph.NodeKey(p);
                     if (!double.IsNaN(y)) return y;
+                    y = SurveyedEnd(k); if (!double.IsNaN(y)) return y;
                     if (!splits) { y = BridgeTable.InsideY(new double2(p.E, p.N)); return double.IsNaN(y) ? NearLarge(p, k) : y; }   // a split on a large bridge: its surveyed height
                     return DeckSplit(k, deckEnds, nodeCount) ? SplitY(k) : NearLarge(p, k);
                 }
@@ -862,7 +902,7 @@ namespace Rally.Roads
                     piece.Min = lo; piece.Max = hi;
                     // Ground and fixed heights.
                     var g = new double[n]; var fx = new double[n]; var lay = new bool[n];
-                    for (int i = 0; i < n; i++) { g[i] = Gc(samples[i]); fx[i] = double.NaN; }
+                    for (int i = 0; i < n; i++) { g[i] = tube || tagged ? Gc(samples[i]) : shadows.At(way, S[i], Gc(samples[i])); fx[i] = double.NaN; }
                     if (tube || tagged)
                     {
                         if (!rawProfiles.TryGetValue(way.Id, out var prof)) rawProfiles[way.Id] = prof = tube ? (tubeProfiles[way.Id].st, tubeProfiles[way.Id].h) : DeckOf(way, raw);
@@ -923,7 +963,7 @@ namespace Rally.Roads
                     // The mound (plan_20261212_embankment §3.2): the road is fitted to the ground plus its body's height, so it stands
                     // 0.3–0.5 m over flat land (0 for town streets); decks and tubes keep their fixed heights.
                     float mound = MoundOf(way);
-                    if (mound > 0f) for (int i = 0; i < n; i++) g[i] += mound;
+                    if (mound > 0f) for (int i = 0; i < n; i++) g[i] += tube || tagged ? mound : mound * shadows.Body(way, S[i]);
                     net.Pieces.Add(piece); fixedH.Add(fx); target.Add(g); along.Add(arc); layered.Add(lay);
                     if (Over()) { Mark(); yield return null; sw.Restart(); }
                 }
@@ -939,7 +979,7 @@ namespace Rally.Roads
                     if (e == 0 ? pc.StartsWayEnd : pc.EndsWayEnd) continue;
                     int i = e == 0 ? 0 : pc.Points.Count - 1;
                     if (!double.IsNaN(fixedH[pi][i])) continue;   // a deck or a tube: its own profile
-                    fixedH[pi][i] = BorderPin(pc.Raw, pc.S[i], pc.Class, ground, approaches != null && approaches.TryGetValue(pc.Way, out var up) ? up : null);
+                    fixedH[pi][i] = BorderPin(pc.Raw, pc.S[i], pc.Class, ground, approaches != null && approaches.TryGetValue(pc.Way, out var up) ? up : null, shadows);
                 }
                 if (Over()) { Mark(); yield return null; sw.Restart(); }
             }
@@ -1392,13 +1432,17 @@ namespace Rally.Roads
 
         /// <summary>Steepest a deck between two splits on the bridge may run (<see cref="SplitHeights"/>).</summary>
         internal const double SplitGrade = 0.05;
+        /// <summary>A deck shorter than this (m) from a split to the bank climbs at most <see cref="LandGrade"/>: the split is raised.</summary>
+        internal const double ShortDeck = 60, LandGrade = 0.07;
 
         /// <summary>
         /// The heights of the splits on the bridge (<see cref="DeckSplit"/>) from each split's own height <paramref name="own"/> (the highest
         /// deck end there): along every deck chain (<see cref="DeckChain"/>) from one split to another, the lower is raised to the higher
         /// minus <see cref="SplitGrade"/> × the chain's length, until nothing changes (heights only rise: it ends, in any order).
         /// </summary>
-        internal static Dictionary<long, double> SplitHeights(Dictionary<long, double> own, Dictionary<long, List<RoadWay>> deckEnds, Dictionary<long, int> nodeCount)
+        /// <param name="landEnd">the height of a deck's end that is no split: a split less than <see cref="ShortDeck"/> before it is raised towards it too (Breivikskiftet bru:
+        /// 24 m from the split up to the bank, 13 %); null: only splits count.</param>
+        internal static Dictionary<long, double> SplitHeights(Dictionary<long, double> own, Dictionary<long, List<RoadWay>> deckEnds, Dictionary<long, int> nodeCount, Func<long, double> landEnd = null)
         {
             var y = new Dictionary<long, double>(own, LongKeys.Comparer);
             var edges = new List<(long a, long b, double len)>();
@@ -1417,6 +1461,11 @@ namespace Rally.Roads
                     var (f, fr) = chain[0]; var (l, lr) = chain[chain.Count - 1];
                     long a = RoadGraph.NodeKey(fr ? f.Nodes[f.Nodes.Count - 1] : f.Nodes[0]), b = RoadGraph.NodeKey(lr ? l.Nodes[0] : l.Nodes[l.Nodes.Count - 1]);
                     if (a != b && y.ContainsKey(a) && y.ContainsKey(b)) edges.Add((a, b, len));
+                    else if (landEnd != null && len < ShortDeck && y.ContainsKey(a) != y.ContainsKey(b))
+                    {
+                        long split = y.ContainsKey(a) ? a : b; double land = landEnd(split == a ? b : a);
+                        if (!double.IsNaN(land)) y[split] = math.max(y[split], land - LandGrade * len);
+                    }
                 }
             for (bool changed = edges.Count > 0; changed;)
             {
@@ -1717,7 +1766,9 @@ namespace Rally.Roads
             }
             Bridges.ApplyProfile(pts, st, h, spans, wetAt, Under);
             BridgeTable.Crown(pts, st, h, !double.IsNaN(y0), !double.IsNaN(y1));   // a large bridge: the road's surveyed vertical curve (2026-12-24)
+            double[] graded = under != null && under.Count > 0 && !(double.IsNaN(y0) && double.IsNaN(y1)) && BridgeTable.Of(pts) == null ? (double[])h.Clone() : null;   // (a large bridge's ends are the survey's: a lift there is small and its road takes it)
             Bridges.KeepHeadroom(st, h, under);   // over the roads passing under it (2026-12-09)
+            if (graded != null) Bridges.EaseToPins(st, h, graded, under, y0, y1);
             if (Bridges.Impossible(st, h, out double off))   // never drawn or driven, only logged: the road along the ground instead
             {
                 RallyLog.Info(FormattableString.Invariant($"roads: a deck of {st[n - 1]:0} m at {pts[0].x:0}, {pts[0].y:0} would stand {off:0} m off the line between its ends: laid along the ground"));
@@ -1731,7 +1782,7 @@ namespace Rally.Roads
 
         /// <summary>The height where a way crosses a region border: the way alone fitted over ±PinWindow of its raw line, sampled every
         /// 5 m from the crossing (the same samples, ground and weights whichever region asks).</summary>
-        static double BorderPin(RoadWay way, double sX, byte cls, Func<Utm33, float> ground, List<(bool start, double y, double d)> approach = null)
+        static double BorderPin(RoadWay way, double sX, byte cls, Func<Utm33, float> ground, List<(bool start, double y, double d)> approach = null, DeckShadows shadows = null, bool border = true)
         {
             var raw = new List<double2>(way.Nodes.Count);
             foreach (var p in way.Nodes) raw.Add(new double2(p.E, p.N));
@@ -1752,7 +1803,8 @@ namespace Rally.Roads
                 while (seg > 0 && rawSt[seg] > s) seg--;
                 double t = math.saturate((s - rawSt[seg]) / math.max(1e-9, rawSt[seg + 1] - rawSt[seg]));
                 var p = math.lerp(raw[seg], raw[seg + 1], t);
-                g.Add(Approach(math.max(RoadGraph.MinGradeGround, ground(new Utm33(p.x, p.y))) + mound, s, len, approach)); at.Add(k * step);
+                double own = math.max(RoadGraph.MinGradeGround, ground(new Utm33(p.x, p.y))); if (shadows != null) own = shadows.At(way, s, own, border ? sX : double.NaN);
+                g.Add(Approach(own + (shadows != null ? mound * shadows.Body(way, s, border ? sX : double.NaN) : mound), s, len, approach)); at.Add(k * step);
             }
             if (g.Count < 3) return g[zero];
             return NetworkFit.FitLine(g, at, Lambda(cls), GroundWeight)[zero];

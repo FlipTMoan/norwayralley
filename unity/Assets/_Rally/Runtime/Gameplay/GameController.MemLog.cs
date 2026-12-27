@@ -25,7 +25,7 @@ namespace Rally.Gameplay
             RallyLog.Info($"mem: census full GC: mono used {u0 >> 20} -> {Profiler.GetMonoUsedSizeLong() >> 20} MB, GC.GetTotalMemory {g0 >> 20} -> {System.GC.GetTotalMemory(true) >> 20} MB, heap {Profiler.GetMonoHeapSizeLong() >> 20} MB");
             // The road graph by field, its region networks and their pieces by field (tasks/plan_20261216_phone_memory.md, road arrays),
             // first: the walk of every root below can stop the page. &memlog=roads: only this.
-            if (roads != null)
+            if (roads != null && !BrowserDom.UrlParams().Contains("memlog=statics"))
             {
                 CensusFields("roads", new object[] { roads });
                 var nets = (typeof(Rally.Roads.RoadGraph).GetField("networks", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(roads) as System.Collections.IDictionary)?.Values.Cast<object>().ToList();
@@ -40,13 +40,14 @@ namespace Rally.Gameplay
             byType = new Dictionary<string, long>();
             var seen = new HashSet<object>(RefEq.Instance);
             var sizes = new List<(string, long)>();
-            foreach (var f in typeof(GameController).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            bool statics = BrowserDom.UrlParams().Contains("memlog=statics");   // only the Rally assemblies' static fields: a walk a phone-sized page survives in Oslo
+            if (!statics) foreach (var f in typeof(GameController).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
             {
                 long n = Walk(f.GetValue(this), seen);
                 sizes.Add(("gc." + f.Name, n));
                 if (n > (8 << 20)) RallyLog.Info($"mem: census root gc.{f.Name} {n >> 20}MB");
             }
-            foreach (var mb in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+            if (!statics) foreach (var mb in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
             {
                 if (mb == null || mb is GameController) continue;
                 long n = 0;
@@ -54,11 +55,11 @@ namespace Rally.Gameplay
                 if (n > (1 << 20)) { sizes.Add(("mb." + mb.GetType().Name, n)); RallyLog.Info($"mem: census root mb.{mb.GetType().Name} {n >> 20}MB"); }
             }
             {
-                long n = Walk(System.Threading.SynchronizationContext.Current, seen);
+                long n = statics ? 0 : Walk(System.Threading.SynchronizationContext.Current, seen);
                 RallyLog.Info($"mem: census root syncContext {n >> 20}MB");
                 sizes.Add(("syncContext", n));
             }
-            foreach (var so in Resources.FindObjectsOfTypeAll<ScriptableObject>())
+            if (!statics) foreach (var so in Resources.FindObjectsOfTypeAll<ScriptableObject>())
             {
                 if (so == null) continue;
                 long n = 0;
@@ -68,7 +69,7 @@ namespace Rally.Gameplay
             foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
             {
                 string an = asm.GetName().Name;
-                bool other = an == "mscorlib" || an.StartsWith("System") || an == "UnityEngine.CoreModule" || an == "UnityEngine.UIElementsModule";
+                bool other = !statics && (an == "mscorlib" || an.StartsWith("System") || an == "UnityEngine.CoreModule" || an == "UnityEngine.UIElementsModule");
                 if (!an.StartsWith("Rally") && !other) continue;
                 System.Type[] types; try { types = asm.GetTypes(); } catch { continue; }
                 foreach (var t in types)
@@ -206,6 +207,28 @@ namespace Rally.Gameplay
             return total;
         }
 
+        long gcBefore; float gcAsked;
+        /// <summary><c>&amp;memlog=gc</c>: every 10 s one whole collection: what was in use, what is live after it, how long that frame took. Shows
+        /// how much of the managed heap is garbage the collector has not reached yet.</summary>
+        long gcHeap;
+        void GcTick()
+        {
+            // Every frame the heap grew: which sections of that frame allocated how much (a heap that has grown never shrinks).
+            long heap = Profiler.GetMonoHeapSizeLong();
+            if (FrameProbe.AllocBytes == null) { FrameProbe.AllocBytes = Profiler.GetMonoUsedSizeLong; if (!FrameProbe.Enabled) FrameProbe.Begin(); }
+            if (gcHeap > 0 && heap > gcHeap) RallyLog.Info($"mem: heap {gcHeap >> 20} -> {heap >> 20} MB with {Profiler.GetMonoUsedSizeLong() >> 20} in use: " + string.Join(" ", FrameProbe.Allocated.OrderByDescending(kv => kv.Value).Take(8).Select(kv => $"{kv.Key}:{kv.Value / 1048576.0:0.0}")));
+            gcHeap = heap; FrameProbe.Allocated.Clear();
+            if (gcAsked > 0)
+            {
+                RallyLog.Info($"mem: gc t {Time.unscaledTime:0} used {gcBefore >> 20} -> live {Profiler.GetMonoUsedSizeLong() >> 20} MB of {Profiler.GetMonoHeapSizeLong() >> 20}, frame {(Time.realtimeSinceStartup - gcAsked) * 1000:0} ms (before it {Time.smoothDeltaTime * 1000:0}) wasm {WebHeap.UsedMB} MB native {Profiler.GetTotalAllocatedMemoryLong() >> 20} MB | {roads?.MemStats()} | tiles {world?.Tiles.Count}");
+                gcAsked = 0; return;
+            }
+            if (Time.unscaledTime < nextMemLog) return;
+            nextMemLog = Time.unscaledTime + 10f;
+            gcBefore = Profiler.GetMonoUsedSizeLong(); gcAsked = Time.realtimeSinceStartup;
+            System.GC.Collect();
+        }
+
         /// <summary>A mesh's vertex and index bytes (its copy in the wasm heap while it is readable).</summary>
         static long Bytes(Mesh m)
         {
@@ -217,6 +240,7 @@ namespace Rally.Gameplay
 
         void MemLogTick()
         {
+            if (memLog && BrowserDom.UrlParams().Contains("memlog=gc")) { GcTick(); return; }
             if (!memLog || Time.unscaledTime < nextMemLog) return;
             // &memlog=alloc: for five minutes, every 10 s, and a collection after each line, so the next one's "mono" is what is really held (the web collects between frames only).
             bool alloc = BrowserDom.UrlParams().Contains("memlog=alloc"); float until = alloc ? 300f : 40f;
@@ -238,7 +262,7 @@ namespace Rally.Gameplay
             var top = meshes.GroupBy(m => System.Text.RegularExpressions.Regex.Replace(m.name ?? "", @"[\d\-_ ]+$", ""))
                 .Select(g => (g.Key, n: g.Count(), v: g.Sum(m => (long)m.vertexCount))).OrderByDescending(t => t.v).Take(8)
                 .Select(t => $"{t.Key}:{t.n}/{t.v / 1000}k");
-            if (++memTicks == 12 && (BrowserDom.UrlParams().Contains("memlog=census") || BrowserDom.UrlParams().Contains("memlog=parts") || BrowserDom.UrlParams().Contains("memlog=roads"))) { try { Census(); } catch (System.Exception e) { RallyLog.Warn("mem: census failed: " + e.Message); } }
+            if (++memTicks == 12 && (BrowserDom.UrlParams().Contains("memlog=census") || BrowserDom.UrlParams().Contains("memlog=parts") || BrowserDom.UrlParams().Contains("memlog=roads") || BrowserDom.UrlParams().Contains("memlog=statics"))) { try { Census(); } catch (System.Exception e) { RallyLog.Warn("mem: census failed: " + e.Message); } }
             var texTop = Resources.FindObjectsOfTypeAll<Texture>().Select(t => (t.name, b: Profiler.GetRuntimeMemorySizeLong(t))).OrderByDescending(t => t.b).Take(8).Select(t => $"{t.name}:{t.b >> 20}MB");
             var meshTop = meshes.GroupBy(m => System.Text.RegularExpressions.Regex.Replace(m.name ?? "", @"[\d\-_ ,()]+$", "")).Select(g => (g.Key, b: g.Sum(m => Profiler.GetRuntimeMemorySizeLong(m)))).OrderByDescending(t => t.b).Take(8).Select(t => $"{t.Key}:{t.b >> 20}MB");
             if (memTicks % 3 == 0)
