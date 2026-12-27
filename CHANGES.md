@@ -64,6 +64,7 @@ Not published yet.
   the railing and braked, all the time it was there; without a railing it was off the deck in three seconds. Now it rolls as in the middle of the road. Hillsides beside a road are as before
   (`CarSim.Slope`, `DeckEdgeTests`).
 - **LEARNER**: at a notch in the road's edge the car could stand still for up to 1.6 s with 70 km/h on the clock. While the road goes on it now makes the way its speed says (from 43 km/h up).
+- **LEARNER**: led round a corner of the road's edge the car no longer goes on sideways for seconds or ends up facing back: its way and the car come round together. It no longer touches cars parked by a narrow street.
 - Found by a new survey that drives the game's roads by itself, outside Unity (`unity/Tools/drivescan`).
 
 

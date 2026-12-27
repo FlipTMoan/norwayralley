@@ -360,6 +360,24 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.AreEqual(0, stood, $"of {runs} runs\n{log}");
         }
 
+        /// <summary>
+        /// 27 Dec 2026 (Tools/drivescan): led round a corner of the edge, the car's way was turned by up to 80 degrees in one frame and the car itself was not: it went on sideways for two seconds, turning, and came to
+        /// a stop facing back (5 to 15 times in 150 s in Oslo). Its place still follows the road at once; its way and the car come round together.
+        /// </summary>
+        [Test]
+        public void TheEdgeNeverThrowsTheCarSideways()
+        {
+            bool Way(float2 at, float2 vel, out float2 along, out float2 mid) { along = new float2(0, vel.y < 0 ? -1 : 1); mid = new float2(-at.x, 0); return math.abs(vel.y) > 0.25f * math.length(vel); }
+            var log = new System.Text.StringBuilder(); int thrown = 0, runs = 0;
+            foreach (int fps in new[] { 60, 20 }) foreach (float notch in new[] { 0f, 1.5f, 3f }) for (int seed = 1; seed <= 6; seed++) foreach (float kmh in new[] { 50f, 80f, 120f }) foreach (float steer in new[] { 0.4f, -0.4f, 0.1f })
+            {
+                float worst = 0f;
+                Drive(true, 1f / fps, Rough(seed, notch == 0f ? 1f : 0.3f, notch, seed > 3), new float2(0f, -1500f), kmh, (t, s) => { if (t > 0.5f && s.Speed > 8f) worst = math.max(worst, math.degrees(math.abs(math.atan2(s.VR, math.abs(s.VF))))); return t > 0.5f ? steer : 0f; }, 10f, road: Way);
+                runs++; if (worst > 25f) { thrown++; log.AppendLine($"{fps} fps, notch {notch}, seed {seed}, {kmh} km/h, steer {steer}: {worst:0} deg sideways"); }
+            }
+            Assert.AreEqual(0, thrown, $"of {runs} runs\n{log}");
+        }
+
         /// <summary>26 Dec 2026, Fetsund: leaning on the bridge's railing at full gas took the car from 78 to 3 km/h; into a roundabout at 87 km/h it goes round at 40.</summary>
         [Test]
         public void ARailingLeavesTheSpeedAndARoundaboutTakesItTo40()

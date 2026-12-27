@@ -90,6 +90,8 @@ namespace Rally.Core
         const float PastSpeed = 3f;
         /// <summary>Slower than this (m/s) the tyres hold the car against a push aside: it is eased past a corner sideways, at this speed (m/s).</summary>
         const float SlowSpeed = 6f, AsideSpeed = 2f;
+        /// <summary>The way of a car turned by more than this in one frame (cosine; about 11°) is thrown, not steered.</summary>
+        const float ThrownCos = 0.98f;
         /// <summary>From this speed (m/s) a notch in the edge up to so deep (m) is passed, the car eased aside at up to this speed (m/s): a wheel may cross its corner.</summary>
         const float NotchSpeed = 12f, NotchDeep = 1.4f, PastNotch = 5f;
         /// <summary>Curvatures are kept to this (1/m): a 2.5 m radius, tighter than any car's lock.</summary>
@@ -619,16 +621,19 @@ namespace Rally.Core
             // the car down: 47 to 9 km/h in 2.5 s at full throttle by Digernestunnelen.)
             float speed = Braking ? math.length(to.Vel) : math.max(math.length(to.Vel), math.length(before.Vel));
             // And a car at speed held at a notch, its place cut back in every frame, stood still for up to 1.6 s with 70 km/h on the clock (27 Dec 2026): the way it makes counts as the speed does.
+            // So does its direction: led round a corner of the edge its way was turned by up to 80 degrees in one frame, the car not, and it went on sideways for two seconds and came to a stop turned round.
             bool slowed = math.length(after.Vel) < Kept * speed, stands = speed > NotchSpeed && math.distance(after.Pos, before.Pos) < 0.5f * speed * dt;
-            if (speed > RoadSpeed && (slowed || stands) && AlongRoad(before.Pos, before.Vel, out var way2, out var inward2))
+            bool thrown = speed > SlowSpeed && math.dot(after.Vel, before.Vel) < ThrownCos * math.length(after.Vel) * math.length(before.Vel);
+            if (speed > RoadSpeed && (slowed || stands || thrown) && AlongRoad(before.Pos, before.Vel, out var way2, out var inward2))
             {
-                var on = way2 * SpeedOn(before.Vel, way2, speed);
-                after.Pos = before.Pos + on * dt + Limit(inward2, RoadIn * dt);
-                if (!slowed) return true;
-                after.Vel = on;
+                float keep = SpeedOn(before.Vel, way2, speed);
+                after.Pos = before.Pos + way2 * (keep * dt) + Limit(inward2, RoadIn * dt);
+                if (!slowed && !thrown) return true;
+                // Its place follows the road; its way and the car itself come round together, quickly but not at once.
+                float most = 2f * RoadTurn * dt;
                 bool back = math.dot(before.Vel, new float2(math.sin(before.Yaw), math.cos(before.Yaw))) < 0f;
-                float yawTo = Wrap(math.atan2(way2.x, way2.y) + (back ? math.PI : 0f) - before.Yaw);
-                after.Yaw = Wrap(before.Yaw + math.clamp(yawTo, -RoadTurn * dt, RoadTurn * dt));
+                after.Vel = math.normalizesafe(speed > SlowSpeed ? Toward(before.Vel, way2, most) : way2) * keep;
+                after.Yaw = Wrap(before.Yaw + math.clamp(Wrap(math.atan2(way2.x, way2.y) + (back ? math.PI : 0f) - before.Yaw), -most, most));
                 after.YawRate = 0f;
             }
             return true;
