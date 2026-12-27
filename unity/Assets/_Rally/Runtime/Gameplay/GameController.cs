@@ -860,6 +860,10 @@ namespace Rally.Gameplay
             var steps = SignPlacement.PlaceSteps(plates, roads, p => SignCatalog.For(p, SignPlacement.IsZonePlate(p) ? SignPlacement.ZoneKmhAt(set.SpeedLimits, p.Position) : 0), key.Bounds, result);
             while (steps.MoveNext()) yield return null;
             var posts = result.Posts;
+            // A tunnel's speed plates name the limit the game holds there (TubeSpeedPlates).
+            var disagree = new List<string>();
+            TubeSpeedPlates.Agree(posts, set.SpeedLimits, post => roads.Nearest(post.Position, SignPlacement.SearchRadius, RoadLayer.Tunnel, out var tube) ? tube.Distance : 0, disagree);
+            if (disagree.Count > 0) RallyLog.Info($"signs: {key} {disagree.Count} speed plates in tunnels name another limit than the road has: {string.Join("; ", disagree.GetRange(0, Math.Min(3, disagree.Count)))}");
             // A barrier across each street end closed to cars (the street goes on past it for walkers): not a cut into the verge.
             int barriers = 0;
             if (overlays.TryGetValue(key, out var rd) && rd.Roads != null)

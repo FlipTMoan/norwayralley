@@ -14,6 +14,8 @@ namespace Rally.World
         /// <summary>Unit direction (E, N) the face points to: towards the traffic that reads it.</summary>
         public double2 Face;
         public bool TwoSided;
+        /// <summary>Drawn this much smaller than its design where a tunnel has no room beside the lane (0: as it is).</summary>
+        public float Scale;
     }
 
     /// <summary>A sign post at the road shoulder with its plates, top to bottom per face direction.</summary>
@@ -27,6 +29,12 @@ namespace Rally.World
         /// <summary>The graded height of the road the post stands by (no lift; NaN: unknown): the post stands at that road's level, on the
         /// ground over a tube or under a bridge deck when its road is the one on the ground (SignLayer, TileWorld.HeightAtLevel).</summary>
         public float Level = float.NaN;
+        /// <summary>
+        /// In a tunnel: the unit direction (E, N) into the wall whose face <see cref="Position"/> is on; the plates hang on that wall (SignMesh.OnWall), there is no post. Zero: a post in the open.
+        /// Until 2026-12-27 a tunnel's post stood 0.4 m behind the wall's face like any post behind a shoulder, and all but the largest plates were in the rock.
+        /// </summary>
+        public double2 Wall;
+        public bool OnWall => math.lengthsq(Wall) > 0.5;
     }
 
     /// <summary>
@@ -140,8 +148,10 @@ namespace Rally.World
             {
                 if (++done % PlatesPerStep == 0) { result.Skipped = skipped; result.OffRoad = offRoad; yield return null; }
                 var d = design(p);
-                if (d == null) { skipped++; continue; }
+                if (d == null && !(p.Code == "600" && p.Text == null)) { skipped++; continue; }
                 if (!RoadOf(roads, p, out var hit)) { offRoad++; continue; }
+                bool inTube = InTube(p, hit);
+                if (d == null) { if (!inTube) { skipped++; continue; } d = SignCatalog.Station(p.Size); }   // a service sign without a text, in a tunnel: its emergency station's
                 double2 q = new double2(p.Position.E, p.Position.N), t = math.normalizesafe(hit.Tangent, new double2(1, 0));
                 double2 off = q - hit.Point;
                 double2 left = new double2(-t.y, t.x);
@@ -164,44 +174,101 @@ namespace Rally.World
                 }
                 double2 outward = left * math.sign(side);
                 var face = FaceDirection(p.Facing, p.Side, t, side, -outward);
+                float scale = 0;
+                if (inTube)
+                {
+                    if (!WallOf(roads, p, hit, outward, out var wallAt, out double wall)) { skipped++; continue; }
+                    bool exitWay = d.Key.StartsWith("570.2", StringComparison.Ordinal);
+                    if (exitWay || math.abs(math.dot(face, t)) < 0.7) face = -outward;   // flat on the wall, the way to the exit always (N300): only its front is ever seen
+                    else
+                    {
+                        // Across the road: clear of the lane, or as much smaller as that takes.
+                        d = SignCatalog.ForWall(d, math.dot(outward, new double2(-face.y, face.x)) < 0);
+                        double room = wall - WallGap - (hit.Half - RoadConstants.EdgeInset(hit.Half)) - LaneClear;
+                        scale = (float)math.min(1, room / (d.WidthMm / 1000));
+                        if (scale < MinScale) { skipped++; continue; }
+                    }
+                    if (post == null)
+                    {
+                        post = OnePost(standing, CellOf(wallAt), wallAt, exitWay ? ExitApart : SamePost, outward);
+                        if (post == null)
+                        {
+                            post = new SignPost { Id = p.Id, Position = wallAt, RoadTangent = t, Level = hit.RoadY, Wall = outward };
+                            posts.Add(post); Stand(standing, CellOf(wallAt), post);
+                        }
+                        Index(grid, CellOf(p.Position), byPoint.Count); byPoint.Add((p.Position, p.Side, side, post));
+                    }
+                    if (post.OnWall) face = exitWay || math.dot(face, -outward) > 0.99 ? -post.Wall : post.RoadTangent * math.sign(math.dot(face, post.RoadTangent));   // as the wall it hangs on runs
+                }
                 if (post == null)
                 {
-                    double min = hit.FittingBand + PostSetback;
+                    double min = RoadConstants.FlatHalf(hit.Half) + PostSetback;   // (a tube's own mouth: beside the road outside it)
                     double dist = math.clamp(math.abs(side), min, min + MaxSetback);
                     var foot = hit.Point + t * math.dot(off, t);
                     var at = new Utm33(foot.x + outward.x * dist, foot.y + outward.y * dist);
                     if (roads.Nearest(at, RoadConstants.FlatHalf(hit.Half) + MaxSetback, out var under) && under.Distance < OtherRoadBand(under)
                         && math.abs(under.RoadY - hit.RoadY) < RoadConstants.PassOver) { skipped++; continue; }   // not a road over or under it
-                    // A tube's posts stand behind its wall face; where the next tube's room begins there (one hall, or their one wall), not in that (2026-12-24).
-                    if (hit.Tunnel && roads is ITubeLevels tubes && tubes.NearestTubeExcept(at, SearchRadius, hit.Id, out var beside) && beside.Distance < beside.TubeHalf + 0.2
-                        && hit.RoadY < beside.RoadY + RoadConstants.TunnelCrown(beside.Half, beside.Tube) && hit.RoadY + 4f > beside.RoadY) { skipped++; continue; }
-                    var (sx, sy) = CellOf(at);
-                    for (long dy = -1; dy <= 1 && post == null; dy++)
-                        for (long dx = -1; dx <= 1 && post == null; dx++)
-                            if (standing.TryGetValue((sx + dx, sy + dy), out var sl))
-                                foreach (var o in sl)
-                                    if (math.distance(new double2(o.Position.E, o.Position.N), new double2(at.E, at.N)) < SamePost) { post = o; break; }
+                    post = OnePost(standing, CellOf(at), at, SamePost, default);
                     if (post == null)
                     {
                         post = new SignPost { Id = p.Id, Position = at, RoadTangent = t, Level = hit.RoadY };
-                        posts.Add(post);
-                        if (!standing.TryGetValue((sx, sy), out var own)) standing[(sx, sy)] = own = new List<SignPost>();
-                        own.Add(post);
+                        posts.Add(post); Stand(standing, CellOf(at), post);
                     }
-                    var c = CellOf(p.Position);
-                    if (!grid.TryGetValue(c, out var cl)) grid[c] = cl = new List<int>();
-                    cl.Add(byPoint.Count);
-                    byPoint.Add((p.Position, p.Side, side, post));
+                    Index(grid, CellOf(p.Position), byPoint.Count); byPoint.Add((p.Position, p.Side, side, post));
                 }
                 // The same plate facing the same way on one post (a post registered twice, owner 2026-12-14): hung once.
                 bool twice = false;
                 foreach (var have in post.Plates)
-                    if (have.Plate.Number == p.Number && have.Plate.Text == p.Text && math.dot(have.Face, face) > 0.9) { twice = true; break; }
+                    if ((inTube ? have.Design.Key == d.Key : have.Plate.Number == p.Number && have.Plate.Text == p.Text) && math.dot(have.Face, face) > 0.9) { twice = true; break; }
                 if (twice) { skipped++; continue; }
-                post.Plates.Add(new PostPlate { Plate = p, Design = d, Face = face, TwoSided = p.Facing == SignFacing.Both });
+                post.Plates.Add(new PostPlate { Plate = p, Design = d, Face = face, TwoSided = p.Facing == SignFacing.Both, Scale = scale });
             }
-            foreach (var post in posts) { SortPlates(post.Plates); ClearWidePlates(post, roads); }
+            foreach (var post in posts) { SortPlates(post.Plates); if (!post.OnWall) ClearWidePlates(post, roads); }
             result.Posts = posts; result.Skipped = skipped; result.OffRoad = offRoad;
+        }
+
+        /// <summary>A pair of plates with the way to the exits is 1.7 m long: two that are registered nearer than this (m) are one.</summary>
+        const double ExitApart = 2;
+
+        /// <summary>The post that stands within <paramref name="reach"/> (at most <see cref="ExitApart"/>) of a point, on the same side of the same wall (<paramref name="wall"/>; zero: a post in the open); null for none.</summary>
+        static SignPost OnePost(Dictionary<(long, long), List<SignPost>> standing, (long x, long y) cell, Utm33 at, double reach, double2 wall)
+        {
+            int n = (int)math.ceil(reach / SamePost);
+            for (long dy = -n; dy <= n; dy++)
+                for (long dx = -n; dx <= n; dx++)
+                    if (standing.TryGetValue((cell.x + dx, cell.y + dy), out var l))
+                        foreach (var o in l) if (math.distance(P(o.Position), P(at)) < reach && (o.OnWall ? math.dot(o.Wall, wall) > 0.5 : math.all(wall == 0))) return o;
+            return null;
+        }
+        static void Stand(Dictionary<(long, long), List<SignPost>> standing, (long, long) cell, SignPost post) { if (!standing.TryGetValue(cell, out var l)) standing[cell] = l = new List<SignPost>(); l.Add(post); }
+        static void Index(Dictionary<(long, long), List<int>> grid, (long, long) cell, int i) { if (!grid.TryGetValue(cell, out var l)) grid[cell] = l = new List<int>(); l.Add(i); }
+
+        /// <summary>In a tunnel: a plate's edge this far (m) from the wall, and from the lane's edge line; one that would have to be smaller than <see cref="MinScale"/> is left out.</summary>
+        public const double WallGap = 0.05, LaneClear = 0.1, MinScale = 0.4;
+
+        /// <summary>The plate hangs in the tube: its road there is one, and the point is not past the mouth.</summary>
+        static bool InTube(SignPlate p, in RoadHit hit)
+            => hit.Tunnel && !(hit.Depth < 1f && math.abs(math.dot(P(p.Position) - hit.Point, math.normalizesafe(hit.Tangent))) > 0.5);
+
+        /// <summary>
+        /// The wall's face beside a plate in a tube: the tube's own, or the one it shares with a tube running beside it (RoadConstants.WallBetween). False where there is none: the two are one
+        /// room (a ramp leaving its main tube, the halls at Tåsen), or another tube runs through there.
+        /// </summary>
+        static bool WallOf(IRoadQuery roads, SignPlate p, in RoadHit hit, double2 outward, out Utm33 at, out double wall)
+        {
+            wall = hit.TubeHalf; var t = math.normalizesafe(hit.Tangent, new double2(1, 0));
+            var to = hit.Point + outward * wall; at = new Utm33(to.x, to.y);
+            if (!(roads is ITubeLevels tubes) || !tubes.NearestTubeExcept(at, SearchRadius, hit.Id, out var o)) return true;
+            if (hit.RoadY >= o.RoadY + RoadConstants.TunnelCrown(o.Half, o.Tube) || o.RoadY >= hit.RoadY + RoadConstants.TunnelCrown(hit.Half, hit.Tube)) return true;   // over or under it
+            double d = math.dot(o.Point - hit.Point, outward);
+            if (math.abs(math.dot(math.normalizesafe(o.Tangent), t)) >= 0.7)
+            {
+                if (d < 0.5) return true;   // the same tube going on in another way, or one on the other side
+                double shared = RoadConstants.WallBetween(hit.Half, (float)d - hit.Half - o.Half);
+                if (double.IsNaN(shared)) return false;
+                wall = math.min(wall, shared); to = hit.Point + outward * wall; at = new Utm33(to.x, to.y); return true;
+            }
+            return o.Distance > o.TubeHalf;   // across: no wall inside its room
         }
 
         /// <summary>How far (m) an NVDB plate can stand off where its road's posts go (the OSM line off the real road): <see cref="RoadOf"/>.</summary>

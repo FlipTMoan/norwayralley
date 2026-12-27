@@ -308,7 +308,7 @@ namespace Rally.Geo
         public static SignPlate ParseSignPlate(Dictionary<string, object> obj)
         {
             var verdi = Property(obj, PropSignNumber);
-            var number = SignNumber(verdi);
+            var number = SignNumber(verdi) ?? (CodeOf(verdi) == "U604" ? "U604" : null);   // the older telephone sign, in tunnels; the other U plates have no design
             var geometry = Wkt.Parse(obj.Obj("geometri")?.Str("wkt"));
             if (number == null || geometry == null || geometry.Type != "POINT") return null;
             var placements = obj.Obj("lokasjon")?.Arr("stedfestinger");
