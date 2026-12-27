@@ -236,7 +236,7 @@ namespace Rally.World
                 cpuBlocks = new NativeArray<TreeBlock>(slots * TreeBlock.PerTile, Allocator.Persistent);
                 cpuCounts = new NativeArray<int>(slots, Allocator.Persistent);
                 jobCount = new NativeArray<int>(1, Allocator.Persistent);
-                matrices = new NativeArray<Matrix4x4>(Base(Far) + FarVisible, Allocator.Persistent);
+                matrices = new NativeArray<Matrix4x4>(Base(Far) + FarVisible, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);   // 11.5 MB on phones: the browser gives only the pages trees have been written to
                 bucketCounts = new NativeArray<int>(Buckets, Allocator.Persistent);
                 cullTiles = new NativeArray<int>(slots, Allocator.Persistent);
                 cullPlanes = new NativeArray<float4>(6, Allocator.Persistent);
