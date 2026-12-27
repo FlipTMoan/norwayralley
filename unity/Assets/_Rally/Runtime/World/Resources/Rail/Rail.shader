@@ -1,7 +1,7 @@
 // Rails and sleepers (Roads/RailMesh, part 1 of a tile's tracks), drawn over the road ribbon. The ribbon (Rally/Road) is drawn one step nearer than it is (Offset -1, -1), so that it hid rails 3 cm
 // over it from some 30 m on, and they seemed to be made in front of the car (owner 2026-12-26). Here: Offset -2, -2, as the light pools. A rail is 7 to 11 cm wide, less than a pixel from 60 to 100 m
 // on: it is kept about a pixel wide and gets fainter by as much instead (as Rally/Wire), so it neither ends nor flickers. UV0: the vertex's place across its rail (m, object xz); 0 for sleepers and
-// the rails' sides, which fade out between _Near.x and _Near.y. Vertex colours are sRGB. WebGL 2 / WebGPU, target 3.5.
+// the rails' sides, which fade out between _Near.x and _Near.y. Vertex colours as the house material takes them (linear). WebGL 2 / WebGPU, target 3.5.
 Shader "Rally/Rail"
 {
     Properties
@@ -32,7 +32,6 @@ Shader "Rally/Rail"
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
             #include "../../Shaders/AdditionalLights.hlsl"
             #include "../../Shaders/Foliage.hlsl"
             CBUFFER_START(UnityPerMaterial)
@@ -55,7 +54,7 @@ Shader "Rally/Rail"
                 }
                 else alpha = 1 - smoothstep(_Near.x, _Near.y, dist);
                 o.positionWS = p; o.positionCS = TransformWorldToHClip(p); o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-                o.color = float4(SRGBToLinear(v.color.rgb), alpha); o.fog = ComputeFogFactor(o.positionCS.z);
+                o.color = float4(v.color.rgb, alpha); o.fog = ComputeFogFactor(o.positionCS.z);
                 return o;
             }
             half4 Frag(Varyings i) : SV_Target
