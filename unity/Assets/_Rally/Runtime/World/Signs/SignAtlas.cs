@@ -22,8 +22,9 @@ namespace Rally.World
         /// <summary>Share of <see cref="PxPerMm"/> the next atlas paints with: 1, or <see cref="PhoneDensity"/> under the phone memory budget
         /// (GameController.PhoneBudget.cs). Set before the world is made.</summary>
         public static float Density = 1f;
-        /// <summary>0.22 px per mm: a 900 mm warning triangle is 200 px, more than a phone shows of it from the car; half the pages (21 MB each, twice).</summary>
-        public const float PhoneDensity = 0.7f;
+        /// <summary>0.16 px per mm: a 900 mm warning triangle is 144 px. A phone's picture is 590 px across its short side (1.5 x), where that sign is 46 px
+        /// at 10 m and 115 at 4 m. A quarter of the area of a desktop's faces: central Oslo in one page (22 MB) instead of two at 0.7 (2026-12-27).</summary>
+        public const float PhoneDensity = 0.5f;
         readonly float px = PxPerMm * Density;
 
         public sealed class Face
