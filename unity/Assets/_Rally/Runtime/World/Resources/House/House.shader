@@ -234,9 +234,7 @@ Shader "Rally/House"
                 float3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
                 float det = dot(dpdx, r1);
                 float3 grad = sign(det) * (ddx(h) * r1 + ddy(h) * r2);
-                float3 b = abs(det) * n - grad;
-                float l2 = dot(b, b);
-                return l2 > 1e-20 ? b * rsqrt(l2) : n;   // as Rally/Road: with degenerate derivatives the plain normal, not normalize(0): NaN, which the bloom made a white sun of (a bridge's underside far off, 27 Dec 2026)
+                return normalize(abs(det) * n - grad);
             }
 
             float _WindowLights;   // global (SkyAndTime): the share of windows lit, 0 by day

@@ -45,6 +45,9 @@ Against the released bends (LEARNER, 38 places, 151 drives, about 205 km a line,
 5. **Junctions about 2 to 2.3 m over a road's height**, 9 places, still count as its ground (`OverHead`): 58.14764, 7.98747 is the largest. Not looked at one by one.
 6. Not looked at: tilt and touch steering on a real phone, the cameras, winter beyond the survey's five places.
 
+7. **The white glare**: fixed in `BridgeMesh.Buf.Quad` (a face whose first triangle is a point had the normal 0). Not built and not run in Unity yet; no test of its own yet: two decks whose gap closes, no drawn normal 0. The same
+   `normalizesafe(cross(b - a, c - a))` stands in TunnelMesh, SightMesh, FarmMesh, ShipMesh and BoatMesh: look whether they can get such a face. The browser tools: /media/pc/SSD2/rally-build/drive1-runs/gl.sh, gl_nan.sh, glare.py.
+
 ## Traps
 
 - `flock` is not first come first served; the suite takes 40 to 50 minutes on a busy machine.

@@ -16,12 +16,12 @@ Not published yet.
 - The ground is drawn in rings round the car, each twice as coarse as the one inside it. On phones the rings do not go over to each other, and where a hillside stood higher in the outer ring thin slits of sky showed between the
   two (Ekeberg, seen from Ring 1). Each ring now hangs a curtain down round its hole as well as round its outer edge (`Clipmap.BuildGrid`): 132 more points a ring.
 
-## 2026-12-27 — Unity: no white flashes
+## 2026-12-27 — Unity: no white glare from a bridge ahead
 
 Not published yet.
 
-- A large white glare with a small black spot in it flashed for a moment over the road ahead (E18 at Sem, Ring 1 in Oslo): one pixel of a bridge's or house's wall without a valid normal, which the glow spread over the picture.
-  The wall shader keeps the plain normal there now, as the road's has done all along (`House.shader`, `BumpFromHeight`).
+- Now and then a large white glare with a black speck in it flashed over the road ahead (E18 by Tønsberg, 6 to 13 of 30 pictures). It came from the underside of a bridge: where the slab between two decks narrows to a
+  point its face had no direction, the shader made an invalid number of that, and the bloom spread it. In the game since before 27 December. The face has its direction now (`BridgeMesh.Buf.Quad`).
 
 ## 2026-12-27 — Unity: LEARNER stays behind the car ahead and out of the way of oncoming cars
 
