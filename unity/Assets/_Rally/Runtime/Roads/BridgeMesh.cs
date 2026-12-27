@@ -11,8 +11,8 @@ namespace Rally.Roads
 {
     /// <summary>
     /// The visible bridge structure of a tile's runs (bridges.js buildBridgeParts): per span a concrete deck slab under the
-    /// road ribbon (out to <see cref="RoadConstants.DeckHalf"/>), a kerb beam and a steel guard rail on posts along both
-    /// edges, piers down to the ground every ~30 m and an abutment wall at each end. One flat-shaded, vertex-coloured mesh
+    /// road ribbon (out to <see cref="RoadConstants.DeckHalf"/>), a kerb beam and a steel guard rail on posts along its
+    /// outer edges (<see cref="DeckRails"/>), piers down to the ground every ~30 m and an abutment wall at each end. One flat-shaded, vertex-coloured mesh
     /// (the house material: one draw call, casts shadows) in metres relative to the tile origin, and a second mesh of the
     /// solid parts for a MeshCollider: the rails (a band from just under the deck to above the rail, so a car on the deck
     /// is held but one in the river below passes under) and the piers and abutments.
@@ -28,8 +28,8 @@ namespace Rally.Roads
 
         internal sealed class Buf
         {
-            public readonly List<Vertex> V = new List<Vertex>(4096);
-            public readonly List<int> I = new List<int>(8192);
+            public readonly ChunkList<Vertex> V = new ChunkList<Vertex>();
+            public readonly ChunkList<int> I = new ChunkList<int>();
 
             /// <summary>One flat quad; the winding is chosen so its face looks along <paramref name="outward"/> (Unity: clockwise is front).</summary>
             public void Quad(float3 a, float3 b, float3 c, float3 d, float3 outward, Color32 col)
@@ -53,6 +53,16 @@ namespace Rally.Roads
                 Quad(P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1), -T, col);
                 Quad(P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1), N, col);
                 Quad(P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), -N, col);
+            }
+
+            /// <summary>A beam from <paramref name="a"/> to <paramref name="b"/> along the slope between them, its cross-section on each end's own normal (so pieces meet without a step), from height a0 to a1 over a and b0 to b1 over b.</summary>
+            public void Beam(float3 a, float3 b, float2 na, float2 nb, float hw, float a0, float a1, float b0, float b1, Color32 col, Color32 under)
+            {
+                float3 A(int side, float y) => a + new float3(na.x * hw * side, y, na.y * hw * side); float3 B(int side, float y) => b + new float3(nb.x * hw * side, y, nb.y * hw * side);
+                float3 n = new float3(na.x + nb.x, 0, na.y + nb.y), t = new float3(b.x - a.x, 0, b.z - a.z);
+                Quad(A(-1, a1), B(-1, b1), B(1, b1), A(1, a1), new float3(0, 1, 0), col); Quad(A(-1, a0), B(-1, b0), B(1, b0), A(1, a0), new float3(0, -1, 0), under);
+                Quad(A(1, a0), B(1, b0), B(1, b1), A(1, a1), n, col); Quad(A(-1, a0), B(-1, b0), B(-1, b1), A(-1, a1), -n, col);
+                Quad(A(-1, a0), A(1, a0), A(1, a1), A(-1, a1), -t, col); Quad(B(-1, b0), B(1, b0), B(1, b1), B(-1, b1), t, col);
             }
         }
 
@@ -81,40 +91,7 @@ namespace Rally.Roads
         {
             var draw = new Buf(); var solid = new Buf();
             var o = new double2(origin.E, origin.N);
-            // Other roads' bands in 20 m cells (built at the first bridge): a deck's kerb and rail are left out where they stand on
-            // another road at its height (Fåvang 2026-12-15, Tromsa bru: two link decks merging into the E6's deck, each with its rails
-            // across the others' lanes: the road was blocked).
-            Dictionary<(int, int), List<(int line, float2 a, float2 b, float ya, float yb, float half)>> bands = null;
-            void Bands()
-            {
-                bands = new Dictionary<(int, int), List<(int, float2, float2, float, float, float)>>();
-                for (int li = 0; li < lines.Count; li++)
-                {
-                    var ss = lines[li].Samples; if (ss == null) continue;
-                    float fh = RoadConstants.FlatHalf(lines[li].Lanes.Half), dh = RoadConstants.DeckHalf(lines[li].Lanes.Half);
-                    for (int i = 0; i + 1 < ss.Count; i++)
-                    {
-                        if (ss[i].Tunnel) continue;
-                        float2 a = (float2)(ss[i].P - o), b = (float2)(ss[i + 1].P - o);
-                        var e = (li, a, b, ss[i].RoadY, ss[i + 1].RoadY, ss[i].Bridge && ss[i + 1].Bridge ? dh : fh);
-                        for (int gx = (int)math.floor(math.min(a.x, b.x) / 20); gx <= (int)math.floor(math.max(a.x, b.x) / 20); gx++)
-                            for (int gy = (int)math.floor(math.min(a.y, b.y) / 20); gy <= (int)math.floor(math.max(a.y, b.y) / 20); gy++)
-                            { if (!bands.TryGetValue((gx, gy), out var l)) bands[(gx, gy)] = l = new List<(int, float2, float2, float, float, float)>(); l.Add(e); }
-                    }
-                }
-            }
-            bool OnOtherRoad(int me, float2 q, float y)
-            {
-                if (bands == null) Bands();
-                if (!bands.TryGetValue(((int)math.floor(q.x / 20), (int)math.floor(q.y / 20)), out var l)) return false;
-                foreach (var (li, a, b, ya, yb, half) in l)
-                {
-                    if (li == me) continue;
-                    var ab = b - a; float l2 = math.lengthsq(ab); float t = l2 > 1e-6f ? math.saturate(math.dot(q - a, ab) / l2) : 0;
-                    if (math.distance(q, a + t * ab) < half - 0.3f && math.abs(math.lerp(ya, yb, t) - y) < RoadConstants.PassOver) return true;
-                }
-                return false;
-            }
+            DeckRails rails = null;
             bool DeckGoesOn(int me, double2 p)
             {
                 for (int li = 0; li < lines.Count; li++)
@@ -192,26 +169,6 @@ namespace Rally.Roads
                             draw.Quad(V(pa + ga, ba), V(pb + gb, bb), V(pb + gb, db), V(pa + ga, da), left, Concrete);
                             draw.Quad(V(pa - ga, ba), V(pb - gb, bb), V(pb - gb, db), V(pa - ga, da), -left, Concrete);
                         }
-                        // Kerb beam, guard rail and a post at every sample, both sides.
-                        float len = math.distance(pa, pb);
-                        if (len < 1e-3f) continue;
-                        float2 mid = (pa + pb) / 2;
-                        float ym = (ya + yb) / 2;
-                        for (int side = -1; side <= 1; side += 2)
-                        {
-                            float2 n = new float2(-seg.y, seg.x) * side;
-                            if (OnOtherRoad(lineIndex, mid + n * (W - KerbWidth / 2), ym - RoadConstants.RoadLift)) continue;   // another road's lanes there
-                            float2 kerb = mid + n * (W - KerbWidth / 2);
-                            draw.Box(new float3(kerb.x, ym + KerbHeight / 2, kerb.y), seg, len / 2 + 0.01f, KerbWidth / 2, KerbHeight / 2, Concrete, ConcreteDark);
-                            float2 r = mid + n * (W - 0.12f);
-                            draw.Box(new float3(r.x, ym + RailHeight - 0.15f, r.y), seg, len / 2 + 0.02f, 0.06f, 0.15f, Rail, Rail);
-                            float2 pp = pa + n * (W - 0.12f);
-                            draw.Box(new float3(pp.x, ya + RailHeight / 2, pp.y), seg, 0.07f, 0.07f, RailHeight / 2, Post, Post);
-                            // Solid band for the car: from 0.5 m under the deck top to 0.4 m over the rail, 0.3 m thick at the deck edge.
-                            float2 c = mid + n * (W - 0.15f);
-                            float y0 = ym - 0.5f, y1 = ym + RailHeight + 0.4f;
-                            solid.Box(new float3(c.x, (y0 + y1) / 2, c.y), seg, len / 2 + 0.3f, 0.15f, (y1 - y0) / 2, Post, Post);
-                        }
                     }
                     // A span end where the run is only cut (a tile or a lane-width change inside the deck: the deck goes on in the next run)
                     // gets no end face and no abutment wall: they stood across the road under the deck (Lillehammer 2026-12-16, the E6 under
@@ -219,6 +176,7 @@ namespace Rally.Roads
                     // Nor does an end where the next way's deck begins (a deck split into OSM ways stood on a wall in the fjord at every split:
                     // Hardangerbrua 2026-12-24, 222 m from its north end).
                     bool Cut(int i) => (i == 0 || i == s.Count - 1) && (!s[i].WayEnd || DeckGoesOn(lineIndex, s[i].P));
+                    foreach (var r in (rails ??= new DeckRails(lines, o)).Of(lineIndex, sp, !Cut(sp.I0), !Cut(sp.I1))) DrawRail(r, draw, solid);
                     for (int end = 0; end < 2; end++)
                     {
                         int i = end == 0 ? sp.I0 : sp.I1;
@@ -258,16 +216,39 @@ namespace Rally.Roads
             return draw.V.Count > 0 ? ToMesh(draw, "Bridges") : null;
         }
 
+        /// <summary>One piece of railing: kerb beam (on a deck), rail, post and the solid band, all along the road's slope.</summary>
+        static void DrawRail(DeckRails.Piece r, Buf draw, Buf solid)
+        {
+            float3 A(float up) => new float3(r.A.x, r.Ya + up, r.A.y); float3 B(float up) => new float3(r.B.x, r.Yb + up, r.B.y);
+            float2 seg = math.normalizesafe(r.B - r.A);
+            if (r.Fill > 0.01f)   // the slab goes on to the rail two decks share
+            {
+                float3 na = new float3(r.Na.x, 0, r.Na.y) * r.Fill, nb = new float3(r.Nb.x, 0, r.Nb.y) * r.Fill, dn = new float3(0, -RoadConstants.DeckThickness, 0);
+                draw.Quad(A(0) - na, B(0) - nb, B(0), A(0), new float3(0, 1, 0), Concrete);
+                draw.Quad(A(0) - na + dn, B(0) - nb + dn, B(0) + dn, A(0) + dn, new float3(0, -1, 0), ConcreteDark);
+            }
+            if (!r.Drawn) return;
+            float ha = RailHeight * r.Ha, hb = RailHeight * r.Hb;
+            if (r.OnDeck) draw.Beam(A(0), B(0), r.Na, r.Nb, KerbWidth / 2, 0, KerbHeight, 0, KerbHeight, Concrete, ConcreteDark);
+            for (int k = r.Shared ? -1 : 0; k <= (r.Shared ? 1 : 0); k += 2)   // two decks' rail has a beam to each side
+                draw.Beam(A(0) + new float3(r.Na.x, 0, r.Na.y) * (0.1f * k), B(0) + new float3(r.Nb.x, 0, r.Nb.y) * (0.1f * k), r.Na, r.Nb, r.Shared ? 0.04f : 0.06f, ha - 0.3f, ha, hb - 0.3f, hb, Rail, Rail);
+            float foot = r.OnDeck ? 0 : -0.5f;
+            draw.Box(new float3(r.A.x, r.Ya + (ha + foot) / 2, r.A.y), seg, 0.07f, 0.07f, math.max(0.02f, (ha - foot) / 2), Post, Post);
+            // Solid band for the car: from 0.5 m under the deck top to 0.4 m over the rail, 0.3 m thick; none where the rail runs down into the ground.
+            if (math.min(r.Ha, r.Hb) > 0.9f) solid.Beam(A(0), B(0), r.Na, r.Nb, 0.15f, -0.5f, RailHeight + 0.4f, -0.5f, RailHeight + 0.4f, Post, Post);
+        }
+
         internal static Mesh ToMesh(Buf b, string name) => ToMesh(b, null, name);
 
-        /// <summary>One mesh, <paramref name="b"/> as submesh 0 and <paramref name="second"/> (when given) as submesh 1 (TunnelMesh: tubes, then galleries).</summary>
+        /// <summary>One mesh (and both lists empty again), <paramref name="b"/> as submesh 0 and <paramref name="second"/> (when given) as submesh 1 (TunnelMesh: tubes, then galleries).</summary>
         internal static Mesh ToMesh(Buf b, Buf second, string name)
         {
             if (second != null)
             {
                 int baseV = b.V.Count, baseI = b.I.Count;
                 b.V.AddRange(second.V);
-                foreach (var k in second.I) b.I.Add(k + baseV);
+                for (int k = 0; k < second.I.Count; k++) b.I.Add(second.I[k] + baseV);
+                second.V.Free(); second.I.Free();
                 return ToMeshSplit(b, baseI, name);
             }
             return ToMeshSplit(b, b.I.Count, name);
@@ -282,7 +263,7 @@ namespace Rally.Roads
                 new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
                 new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4));
             var vb = md.GetVertexData<Vertex>();
-            for (int i = 0; i < b.V.Count; i++) vb[i] = b.V[i];
+            b.V.CopyTo(vb);
             md.SetIndexBufferParams(b.I.Count, IndexFormat.UInt32);
             var ib = md.GetIndexData<uint>();
             for (int i = 0; i < b.I.Count; i++) ib[i] = (uint)b.I[i];
@@ -292,6 +273,7 @@ namespace Rally.Roads
             var mesh = new Mesh { name = name };
             Mesh.ApplyAndDisposeWritableMeshData(data, mesh);
             mesh.RecalculateBounds();
+            b.V.Free(); b.I.Free();
             return mesh;
         }
     }

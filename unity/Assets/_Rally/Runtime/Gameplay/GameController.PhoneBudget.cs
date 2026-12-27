@@ -1,7 +1,12 @@
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Rally.Core;
 using Rally.Geo;
 using Rally.Roads;
 using Rally.World;
+using Unity.Mathematics;
+using UnityEngine;
 
 namespace Rally.Gameplay
 {
@@ -20,10 +25,11 @@ namespace Rally.Gameplay
     public sealed partial class GameController
     {
         public const float NearScale = 0.15f;
-        /// <summary>A world made in NEAR has texture arrays for this many coarse and fine tiles (TileWorld: 96 and 32, 54 MB of GPU memory more).</summary>
-        public const int NearCoarseSlices = 48, NearFineSlices = 16;
+        /// <summary>A world made in NEAR has texture arrays for this many coarse and fine tiles (TileWorld: 96 and 32; 0.8 MB of GPU memory a coarse one).
+        /// At most 8 coarse tiles are alive in NEAR on a winding stage at 180 km/h, 17 at <see cref="SmallWorldScale"/> (PhoneBudgetTests; 48 until 2026-12-27).</summary>
+        public const int NearCoarseSlices = 24, NearFineSlices = 16;
         /// <summary>FULL chosen in SETTINGS in a world made in NEAR: the rings its arrays hold; the whole range at the next start.</summary>
-        public const float SmallWorldScale = 0.5f;
+        public const float SmallWorldScale = 0.4f;
         /// <summary>NEAR: coarse tiles per road region side (RoadNetwork.RegionTiles).</summary>
         public const int NearRegionTiles = 1;
         /// <summary>NEAR: managed MB the streaming may allocate per frame (WorkBudget.FrameAllocBytes).</summary>
@@ -90,6 +96,50 @@ namespace Rally.Gameplay
             BundleSource.CellsKept = nearDetail ? 8 : BundleSource.MaxCells;
             if (roadRegions != null) roadRegions.KeepRegions = nearDetail ? (RoadRegions.Tiles == 1 ? 16 : 6) : RoadRegions.Keep;
             if (safeStart && !safeSaid) { safeSaid = true; Say("SAFE START: THE LAST START STOPPED, SO DETAIL RANGE IS NEAR", 10f); }
+        }
+
+        /// <summary>NEAR: how far ahead (m) the route's tiles are held, by the managed heap in use: all of it up to 180 MB (country roads), less where the tiles are
+        /// heavy, 1.5 km from 240 MB on (central Oslo held 8 tiles of 2 km, 3 or 4 of them only for the road up to 6 km ahead; 2026-12-27). At 50 km/h
+        /// that is 108 s, about two tiles' work on a slow phone.</summary>
+        public static float NearAhead(long usedBytes)
+        {
+            float t = math.saturate((usedBytes / 1048576f - 180f) / 60f);
+            return math.lerp(MaxBuffer, 1500f, math.sqrt(t));
+        }
+
+        /// <summary>NEAR: tiles whose map data (houses, roads, signs …) may be in memory unbuilt at once. All of the tiles ahead had theirs decoded together and
+        /// waiting: up to nine in central Oslo, 200 MB for half a minute, and the web heap keeps such a peak (2026-12-27).</summary>
+        public const int NearOverlaysOpen = 3;
+        /// <summary>A tile that has not got its data within this (s; a service that does not answer) holds nobody up.</summary>
+        const float OverlayTurnWait = 45f;
+        readonly List<TileKey> overlayTurns = new List<TileKey>();
+
+        /// <summary>NEAR: waits until few enough tiles have unbuilt map data and no more urgent tile waits. False: the tile was dropped meanwhile.</summary>
+        async Task<bool> OverlayTurn(TileKey key, CancellationToken ct)
+        {
+            if (!nearDetail) return true;
+            overlayTurns.Add(key);
+            try
+            {
+                while (world != null && nearDetail && !MyOverlayTurn(key))
+                {
+                    await Task.Yield();
+                    ct.ThrowIfCancellationRequested();
+                    if (world == null || !world.Tiles.ContainsKey(key)) return false;
+                }
+                return world != null;
+            }
+            finally { overlayTurns.Remove(key); }
+        }
+
+        bool MyOverlayTurn(TileKey key)
+        {
+            int open = 0;
+            foreach (var d in overlays.Values) if (d.Open && Time.realtimeSinceStartup - d.AskedAt < OverlayTurnWait && ++open >= NearOverlaysOpen) return false;
+            var at = CarOrStart; var ahead = car != null ? StreamGovernor.AheadPoint(at, car.State.Yaw, car.State.Speed) : at;
+            double mine = Urgency(key, at, ahead);
+            foreach (var other in overlayTurns) if (!other.Equals(key) && Urgency(other, at, ahead) < mine) return false;
+            return true;
         }
 
         /// <summary>SETTINGS > DETAIL RANGE: kept in localStorage, applied at once (signs built again in the new mode).</summary>

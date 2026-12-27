@@ -121,6 +121,7 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.AreEqual(0f, CarLamps.HeadLamp(0.6f, true));
             Assert.AreEqual(1f, CarLamps.HeadLamp(0.3f, false));
             Assert.Greater(CarLamps.HeadLamp(0f, true), 1f);
+            Assert.Less(CarLamps.HeadLamp(0f, false, 1f), 0.5f, "dipped at night: the road beside a meeting car is seen"); Assert.AreEqual(CarLamps.HeadLamp(0f, true), CarLamps.HeadLamp(0f, true, 1f));
         }
 
         static bool Brakes(System.Func<float, float> speedAt, float at, float fps = 60f, float round = 0f)

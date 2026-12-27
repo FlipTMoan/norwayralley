@@ -22,6 +22,7 @@ namespace Rally.Gameplay
 
         void WireBirdBook()
         {
+            Hud.NameClosed += HideName;
             Hud.BirdNameClicked += () => { int sp = named.Bird; HideName(); Hud.BirdsVisible = true; ShowBird(sp); };
             var view = Hud.Birds;
             if (view == null) return;

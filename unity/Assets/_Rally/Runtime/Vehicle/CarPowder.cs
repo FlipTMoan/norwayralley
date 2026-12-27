@@ -74,9 +74,9 @@ namespace Rally.Vehicle
         /// The emission mapping for the rear wheels. <paramref name="cover"/> = the ground's snow cover at the car 0..1,
         /// <paramref name="brake"/> = brake pedal 0..1, <paramref name="wetness"/> 0 dry … 1 wet (<see cref="Wetness"/>),
         /// <paramref name="tempC"/> = air temperature (NaN unknown; below 0 °C bare ground is frozen and dusts little).
-        /// Snow wins over dust; nothing airborne, in water or on bare asphalt.
+        /// Snow wins over dust; nothing airborne, in water or on bare asphalt but for the sand the winter left there (<paramref name="grit"/> 0..1, Core/RoadGrit).
         /// </summary>
-        public static PowderLook Look(in CarState s, float cover, float brake, float wetness, float tempC)
+        public static PowderLook Look(in CarState s, float cover, float brake, float wetness, float tempC, float grit = 0f)
         {
             if (!s.Grounded || s.WaterDepth > 0.05f) return default;
             float kick = Kick(s, brake);
@@ -96,11 +96,12 @@ namespace Rally.Vehicle
                 };
             }
             var surface = TyreGrip.Apply(SurfaceModel.For(s.SurfaceKind), s.SurfaceKind, s.Winter, s.Tyres);
-            if (!surface.Dust) return default;
+            bool sandy = s.OnRoad && s.SurfaceKind == Surface.Asphalt && s.Winter == WinterRoad.Bare && grit > 0.05f;
+            if (!surface.Dust && !sandy) return default;
             float dry = 1f - math.saturate(wetness);
             if (!float.IsNaN(tempC) && tempC < 0f) dry *= 0.35f;   // frozen bare ground
             float motion = math.saturate((s.Speed - 3f) / 25f);
-            float amount = (s.SurfaceKind == Surface.Gravel ? 1f : 0.6f) * dry * (motion + 0.7f * kick);
+            float amount = (sandy ? 0.8f * grit : s.SurfaceKind == Surface.Gravel ? 1f : 0.6f) * dry * (motion + 0.7f * kick);
             float dust = math.min(MaxRate, 70f * amount);
             if (dust < 0.5f) return default;
             return new PowderLook
@@ -109,7 +110,7 @@ namespace Rally.Vehicle
                 Size = 0.8f + 0.8f * motion + 0.3f * math.min(kick, 1f),
                 Life = math.min(2f + 2.5f * motion + 0.5f * kick, 5f),
                 Speed = math.min(1.5f + 0.1f * s.Speed + 0.4f * math.abs(s.WheelSlip), 6f),
-                Alpha = (0.22f + 0.15f * motion) * math.max(dry, 0.5f),
+                Alpha = (0.22f + 0.15f * motion) * math.max(dry, 0.5f) * (sandy ? 0.6f + 0.4f * grit : 1f),
             };
         }
 
@@ -118,9 +119,9 @@ namespace Rally.Vehicle
         /// flurry when snow on edge of road"): the snow that lies beside the road, whatever is left on the road itself; else a gravel shoulder's dust. At a
         /// street's kerb only the snow.
         /// </summary>
-        public static PowderLook EdgeLook(in CarState s, RoadVerge edge, float cover, float brake, float wetness, float tempC)
+        public static PowderLook EdgeLook(in CarState s, RoadVerge edge, float cover, float brake, float wetness, float tempC, float grit = 0f)
         {
-            var road = Look(s, cover, brake, wetness, tempC);
+            var road = Look(s, cover, brake, wetness, tempC, grit);
             if (edge == RoadVerge.None || !s.OnRoad || s.SurfaceKind == Surface.Ice || s.SurfaceKind == Surface.SnowyIce) return road;
             var side = s;
             if (SnowDepth(false, WinterRoad.Bare, cover) > 0f) { side.OnRoad = false; side.SurfaceKind = Surface.Offroad; }
@@ -142,12 +143,13 @@ namespace Rally.Vehicle
         }
 
         static readonly Color SnowColour = new Color(0.92f, 0.96f, 1f, 1f);   // the shader lights it: white in the sun, sky-grey in shade
-        static readonly Color DustColour = new Color(0.66f, 0.6f, 0.51f, 1f);   // grey-beige as crushed rock; a warm tan came out orange (26 Dec 2026)
+        public static readonly Color DustColour = new Color(0.66f, 0.6f, 0.51f, 1f);   // grey-beige as crushed rock; a warm tan came out orange (26 Dec 2026)
         static readonly int SnowSeasonId = Shader.PropertyToID("_SnowSeason");
         static readonly int BrightId = Shader.PropertyToID("_Bright"), SunWeightId = Shader.PropertyToID("_SunWeight");
         /// <summary>Light of the shared powder material (Rally/Smoke's _Bright, _SunWeight): paler than exhaust smoke and
         /// mostly sky-lit, so powder in a shaded street is blue-white like the snow there, not lit brown by a low sun.</summary>
         const float Bright = 1.5f, SunWeight = 0.4f;
+        public static Material PowderMaterial => powderMat;
         static Material powderMat;   // one instance of the exhaust material for every car
 
         /// <summary>True while the rear wheels are on snow (CarMud then throws no mud or stones).</summary>
@@ -220,6 +222,8 @@ namespace Rally.Vehicle
             return s.Pos.xz + CarSim.Forward(s.Yaw) * w.y + CarSim.Right(s.Yaw) * w.x;
         }
 
+        float Grit(in CarState s, int wheel) => car.GritAt != null && s.OnRoad ? car.GritAt(WheelXZ(s, wheel)) : 0f;
+
         void OnEnable() { FloatingOrigin.Rebased += OnRebased; }
         void OnDisable() { FloatingOrigin.Rebased -= OnRebased; }
         void OnRebased(double2 delta) { foreach (var p in wheels) if (p != null) p.Clear(); }
@@ -252,13 +256,13 @@ namespace Rally.Vehicle
             if (car.Ground is ISnowGround snowGround) cover = math.max(cover, snowGround.SnowAt(s.Pos.xz));   // glaciers, above the snow line
             OnSnow = s.Grounded && SnowDepth(s, cover) > 0.05f;
             float brake = car.Frozen ? 0f : car.LastInput.Brake;
-            var look = seen && !car.Frozen ? Look(s, cover, brake, wetness, weather.TempC) : default;
+            var look = seen && !car.Frozen ? Look(s, cover, brake, wetness, weather.TempC, Grit(s, 2)) : default;
             // Each rear wheel by itself: one on the road's side throws that side's snow or dust.
             var side0 = look; var side1 = look;
             if (seen && !car.Frozen && car.EdgeAt != null && s.OnRoad && s.Grounded && s.Speed > 3f)
             {
-                side0 = EdgeLook(s, car.EdgeAt(WheelXZ(s, 2)), cover, brake, wetness, weather.TempC);
-                side1 = EdgeLook(s, car.EdgeAt(WheelXZ(s, 3)), cover, brake, wetness, weather.TempC);
+                side0 = EdgeLook(s, car.EdgeAt(WheelXZ(s, 2)), cover, brake, wetness, weather.TempC, Grit(s, 2));
+                side1 = EdgeLook(s, car.EdgeAt(WheelXZ(s, 3)), cover, brake, wetness, weather.TempC, Grit(s, 3));
                 look = side1.Rate > side0.Rate ? side1 : side0;
             }
             Current = look;

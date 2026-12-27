@@ -219,7 +219,7 @@ namespace Rally.World
             // the heath); beyond it thin tufts among the heath's own plants; what flowers is low and in few places. No lupins, daisies or buttercups.
             new Palette { Name = "heath by the sea in the north (HeathLine)", Tall = VergeKind.AlpineTuft, TallBand = 3f, GrassDensity = 0.6f, FlowerShare = 0.5f,
                 ShrubDensity = 0.22f, ShrubScale = 0.7f, GrassTint = new Color(1.0f, 0.98f, 0.85f),
-                Flowers = new[] { (VergeKind.Crowberry, 5f), (VergeKind.Bearberry, 2f), (VergeKind.Lichen, 1.5f), (VergeKind.Heather, 0.5f), (VergeKind.Bistort, 0.6f), (VergeKind.MossCampion, 0.6f), (VergeKind.MountainAvens, 0.5f) },
+                Flowers = new[] { (VergeKind.Crowberry, 5f), (VergeKind.Bearberry, 2.5f), (VergeKind.Heather, 0.5f), (VergeKind.Bistort, 0.6f), (VergeKind.MossCampion, 0.6f), (VergeKind.MountainAvens, 0.5f) },
                 Shrubs = new[] { (VergeKind.DwarfBirch, 4f), (VergeKind.Willow, 1.5f), (VergeKind.Juniper, 0.4f) } },
         };
 
@@ -505,6 +505,7 @@ namespace Rally.World
             if (Rand(lattice, 35) > 0.32f * (1f - 0.5f * math.saturate((s.Edge - FloorFrom) / math.max(reach - FloorFrom, 1f)))) return false;
             kind = GroundHabitat.Pick(new TreeSite { Zone = BioZone.LA, Section = BioSection.O1, Lat = 70f, Height = s.Height, Below = -s.Height, Moist = VNoise(q + 77.7f, 30f), Bog = s.Cls == LandcoverSplat.Wetland },
                 Rand(lattice, 36));
+            if (kind == VergeKind.Lichen) kind = VergeKind.Crowberry;   // lichen heath is the inland's
             return true;
         }
 

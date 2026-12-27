@@ -24,5 +24,7 @@ namespace Rally.Vehicle
         /// <summary>The tyres and the winter road under them (TyreGrip); the defaults, summer tyres on a bare road, are the summer physics.</summary>
         public Rally.Core.Tyres Tyres;
         public Rally.Core.WinterRoad Winter;
+        /// <summary>The sand under the wheels 0..1 (Core/RoadGrit).</summary>
+        public float Grit;
     }
 }

@@ -345,7 +345,7 @@ namespace Rally.Gameplay
             foreach (var c in cars)
             {
                 c.Path.SetRoute(stage, raceRoad);   // the endless stage grows into a new StageRoute with the same start
-                c.Path.Tyres = tyres; c.Path.Winter = winter;   // the player's tyres and the winter road where the player is (fair, same season)
+                c.Path.Tyres = tyres; c.Path.Winter = winter; c.Path.Grit = trackGrit;   // the player's tyres and the winter road where the player is (fair, same season)
             }
             bool racing = flow.Phase == Phase.Racing;
             bool newStart = oppPlacedResets == -1 || (!racing && oppPlacedResets != me.Resets);
@@ -369,6 +369,7 @@ namespace Rally.Gameplay
             SeePeople(cars[near].Path);   // GameController.People.cs: the AI drivers pass cyclists and pedestrians like slow cars
             race.LearnerPlayer = car.Learner != null;   // no blocking against a learner
             if (Time.timeScale > 0f)   // the help screen pauses the game: no step (CarSim must not see dt 0)
+                RaceStops(race.Stops);   // GameController.Trains.cs: closed level crossings on the stage
                 race.Frame(math.max(1e-4f, dt), world, stage, player, true, i => oppPhysics[i], !racing && flow.Phase != Phase.Finished);   // the player's car's step (CarController); a retired player's rivals race on
             if (racing) CheckOpponentRedLights();
             for (int i = 0; i < cars.Length; i++)   // stuck: RECOVER out of view and more than 60 m away (plan §3.7), 5 s as for the player

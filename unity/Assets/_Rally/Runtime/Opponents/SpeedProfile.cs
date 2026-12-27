@@ -35,9 +35,9 @@ namespace Rally.Opponents
         public static float TopSpeed(in CarSpec spec) => math.min(spec.TopSpeed, spec.GearTopSpeed * 0.96f) / 3.6f;
 
         /// <summary>The grip the tyres have on a surface (μ, the car's own bonus included) and the brakes' share there.</summary>
-        public static (float mu, float brake) Grip(in CarSpec spec, Surface kind, WinterRoad winter, Tyres tyres)
+        public static (float mu, float brake) Grip(in CarSpec spec, Surface kind, WinterRoad winter, Tyres tyres, float grit = 0f)
         {
-            var sm = TyreGrip.Apply(SurfaceModel.For(kind), kind, winter, tyres);
+            var sm = TyreGrip.Apply(SurfaceModel.For(kind), kind, winter, tyres, grit);
             return (sm.Mu * spec.GripBonus(kind), sm.Brake);
         }
 
@@ -69,7 +69,7 @@ namespace Rally.Opponents
                 if (math.abs(turn) > math.abs(kappa)) kappa = turn;   // never less than the line's real (sharp) turn here; signed, + right
                 path.Kappa(i) = kappa;
                 var sf = path.SurfaceOf(i);
-                var (mu, brk) = Grip(path.Spec, sf, path.Winter, path.Tyres);
+                var (mu, brk) = Grip(path.Spec, sf, path.Winter, path.Tyres, path.Grit);
                 float v = math.min(BendLimit(kappa, mu, path.Skill), top);
                 if (sf == Surface.Gravel) v = math.min(v, CarSim.GravelMaxSpeed);
                 for (int span = CrestSpan / 2; span <= CrestSpan; span += CrestSpan / 2)   // ±5 m and ±10 m: a short crest and a long one

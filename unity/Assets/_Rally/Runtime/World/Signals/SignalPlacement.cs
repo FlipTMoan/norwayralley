@@ -61,6 +61,8 @@ namespace Rally.World
         public SignalTiming Timing = SignalTiming.Junction;
         /// <summary>A dark plant's red flash is on (an incident; the tests switch it).</summary>
         public bool Flashing;
+        /// <summary>The flash has only begun (a level crossing whose barriers still stand up): who is too near to stop drives on, no penalty.</summary>
+        public bool Warning;
         public readonly List<SignalPole> Poles = new List<SignalPole>();
         public readonly List<StopLine> Lines = new List<StopLine>();
     }

@@ -351,6 +351,7 @@ namespace Rally.World
         static bool Obstructed(Ctx c, float2 p, float clear)
         {
             double e = c.Origin.E + p.x, n = c.Origin.N + p.y;
+            if (RailLines.OnBed(new double2(e, n), clear + 1.2)) return true;   // not on a railway, nor where a train's side sweeps
             foreach (int i in Bucket(c, c.S.ObstacleBuckets, p))
             {
                 var o = c.S.Obstacles[i];

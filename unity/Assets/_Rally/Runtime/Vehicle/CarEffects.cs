@@ -27,6 +27,8 @@ namespace Rally.Vehicle
         public float SkidSlip = 2.0f;
         /// <summary>The player's B key: false turns the automatic high beam off (dipped only), for every car.</summary>
         public static bool HighBeamAllowed = true;
+        /// <summary>A vehicle is met or followed: the beams are dipped (HeadlightRule.Meets; set by the game every frame).</summary>
+        [System.NonSerialized] public bool Meeting;
         HeadlightRule.Beam beam = HeadlightRule.Beam.Off;
 
         /// <summary>The beam that shows now.</summary>
@@ -107,7 +109,7 @@ namespace Rally.Vehicle
             if (SkidRearLeft != null) SkidRearLeft.emitting = skid;
             if (SkidRearRight != null) SkidRearRight.emitting = skid;
 
-            var want = HeadlightRule.For(SceneState.Current.ExposureEv, HighBeamAllowed);
+            var want = HeadlightRule.For(SceneState.Current.ExposureEv, HighBeamAllowed, Meeting);
             if (!SceneState.Current.HeadlightBeams) want = HeadlightRule.Beam.Off;
             if (want != beam) { beam = want; SetBeam(HeadlightL, beam, -1); SetBeam(HeadlightR, beam, 1); }
             bool dark = beam != HeadlightRule.Beam.Off;

@@ -59,9 +59,10 @@ namespace Rally.Vehicle
         /// <summary>
         /// The surface the tyres meet: on a wintry road (asphalt or gravel under snow or ice) the asphalt grip scaled by
         /// <see cref="For"/>, the road's own rolling and drag, its looseness plus the winter's, and no dust; on a bare road the
-        /// stud penalty on asphalt only; off the road the surface as it is.
+        /// stud penalty on asphalt only; off the road the surface as it is. <paramref name="grit"/> 0..1: the sand under the wheels (Core/RoadGrit) -
+        /// on snow and ice it helps a little, on bare asphalt it is loose grit under the rubber.
         /// </summary>
-        public static SurfaceModel Apply(SurfaceModel surface, Surface kind, WinterRoad road, Tyres tyres)
+        public static SurfaceModel Apply(SurfaceModel surface, Surface kind, WinterRoad road, Tyres tyres, float grit = 0f)
         {
             if (kind == Surface.Ice || kind == Surface.SnowyIce)
             {
@@ -84,7 +85,17 @@ namespace Rally.Vehicle
             surface.Mu *= g.Mu;
             surface.Brake *= g.Brake;
             surface.Loose += g.Loose;
+            if (grit > 0f)
+            {
+                bool snow = road != WinterRoad.Bare;
+                surface.Mu *= 1f + (snow ? SandedMu : LooseMu) * grit;
+                surface.Brake *= 1f + (snow ? SandedBrake : LooseBrake) * grit;
+                surface.Loose = snow ? surface.Loose * (1f - 0.1f * grit) : surface.Loose + 0.06f * grit;
+            }
             return surface;
         }
+
+        /// <summary>What a full layer of sand does to the grip and the brakes: on snow and ice, and on bare asphalt (off the wheel tracks).</summary>
+        public const float SandedMu = 0.08f, SandedBrake = 0.15f, LooseMu = -0.06f, LooseBrake = -0.08f;
     }
 }

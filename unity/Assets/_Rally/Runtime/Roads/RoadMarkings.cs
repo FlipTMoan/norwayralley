@@ -108,6 +108,10 @@ namespace Rally.Roads
         /// (KerbMesh) and pavement instead of a gravel shoulder beyond it (Rally/Road).</summary>
         public const int KerbBit = 512;
 
+        /// <summary>Marking-code bit, set per station: on a bridge deck (<see cref="RoadSample.Bridge"/>). The surface is asphalt from railing to railing: no
+        /// gravel shoulder and no ragged edge that shows the slab (Rally/Road; owner 2026-12-26, Ring 3 over Gjerdrums vei).</summary>
+        public const int DeckBit = 1024;
+
         /// <summary>
         /// A town street (owner 2026-12-17): residential, service, living street or unclassified; a limit (<c>maxspeed</c>) of 50 km/h or less;
         /// or a <c>sidewalk</c> tag other than no / none (not in the data bundle yet: tasks/plan_20261214_sidewalks.md Phase 4). It has kerbs,

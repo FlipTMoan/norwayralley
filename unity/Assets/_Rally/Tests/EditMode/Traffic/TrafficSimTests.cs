@@ -52,6 +52,28 @@ namespace Rally.Tests.Traffic
             return net;
         }
 
+        /// <summary>High beam on a dark, empty road; dipped for the player and for each other, by day and in town (owner 2026-12-27).</summary>
+        [Test]
+        public void TheTrafficDipsForWhomeverItMeets()
+        {
+            var net = Straight(out _); var sim = new TrafficSim(net) { Cap = 0, Dark = true };
+            int lane = 0; for (int i = 0; i < net.Lanes.Count; i++) { net.Lanes[i].Pose(10f, out _, out var t); if (t.x > 0.9 && net.Lanes[i].Length > net.Lanes[lane].Length * 0.99f) { lane = i; break; } }
+            var player = new List<TrafficObstacle> { new TrafficObstacle { Position = new double2(1900, 502), Forward = new double2(-1, 0), HalfLength = 2, HalfWidth = 1, Mass = 1400 } };
+            void Put(float s) { sim.Clear(); sim.Cars[0] = new TrafficCar { Alive = true, Id = 1, Lane = lane, S = s, V = 20f, Next = -1, Prev = -1, Factor = 1f, Headway = 2f }; }
+            bool High(float s, bool alone, bool dark)
+            {
+                sim.Dark = dark; Put(s); sim.Cap = 1;
+                player[0] = new TrafficObstacle { Position = alone ? new double2(100, 5000) : player[0].Position, Forward = new double2(-1, 0), HalfLength = 2, HalfWidth = 1, Mass = 1400 };
+                for (int i = 0; i < 40; i++) { sim.Step(1f / 60f, new double2(1000, 500), new double2(0, 1), player); }
+                bool h = sim.Cars[0].High; player[0] = new TrafficObstacle { Position = new double2(1900, 502), Forward = new double2(-1, 0), HalfLength = 2, HalfWidth = 1, Mass = 1400 }; return h;
+            }
+            sim.Step(1f / 60f, new double2(1000, 500), new double2(0, 1), player);
+            net.Lanes[lane].Pose(0f, out var p0, out _);
+            Assert.IsTrue(High(200f, true, true), "alone in the dark"); Assert.IsFalse(High(200f, true, false), "by day");
+            Assert.IsFalse(High((float)(1900 - 250 - p0.x), false, true), "the player 250 m ahead, coming"); Assert.IsTrue(High((float)(1900 - 500 - p0.x), false, true), "still 500 m off");
+            Assert.IsTrue(sim.MeetsAny(new double2(p0.x + 1600, 502), new float2(-1, 0), false), "and the player dips for him");
+        }
+
         [Test]
         public void IdmSteadyFollowingGapIsTheTwoSecondRule()
         {

@@ -65,6 +65,23 @@ namespace Rally.Tests.Edit.Opponents
             Assert.AreEqual(8, race.PlaceOf(playerS), "the player starts last");
         }
 
+        /// <summary>A closed level crossing (owner: trains): the car stands before its stop line, near the player and far off, and drives on when it opens; one too near when the lamps begin goes on.</summary>
+        [Test]
+        public void AClosedCrossingStopsTheField([Values] bool physics)
+        {
+            var road = Make("straight", Course((1600f, 0f)), 4f, null, _ => Rally.Core.Surface.Asphalt);
+            var race = new OpponentRace(road.Route, 3ul, 3, Skill.Hard); race.PlaceGrid(20f, road.Ground, _ => physics);
+            float line = race.Cars[0].S + 500f; race.Stops.Add((line, true));
+            for (int f = 0; f < 60 * 40; f++) { race.Step(Dt, road.Ground, road.Route, default, false, _ => physics, false); foreach (var c in race.Cars) Assert.Less(c.S + 0.5f * c.Spec.BodySize.z, line, "over the line"); }
+            float first = float.MinValue; foreach (var c in race.Cars) { first = math.max(first, c.S); Assert.Less(c.Speed, 0.5f, "stands"); Assert.AreEqual(0, c.Recoveries, "waiting is not being stuck"); }
+            Assert.Greater(first, line - 12f, "waits at the line, not far before it");
+            race.Stops.Clear(); for (int f = 0; f < 60 * 12; f++) race.Step(Dt, road.Ground, road.Route, default, false, _ => physics, false);
+            foreach (var c in race.Cars) Assert.Greater(c.S, line, "drives on");
+            // the lamps begin 15 m before a fast car: it drives on; 200 m before, it stops
+            var me = race.Cars[0]; float v = me.Speed; Assert.Greater(v, 20f);
+            me.Driver.SpeedCap = float.PositiveInfinity; RaceTraffic.StopAt(me, me.S + 15f, false); Assert.AreEqual(float.PositiveInfinity, me.Driver.SpeedCap); RaceTraffic.StopAt(me, me.S + 15f, true); Assert.Less(me.Driver.SpeedCap, v);
+        }
+
         /// <summary>One AI car behind a slower scripted car on the centre of a straight: the closest gap, whether it got by, and whether they touched.</summary>
         static (float minGap, bool passed, bool touched) BehindASlowCar(float half, bool learner = false)
         {

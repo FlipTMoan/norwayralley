@@ -1,0 +1,53 @@
+live km {'Main': 11224, 'County': 45903, 'Local': 90893, 'Private': 142130, 'Ramp': 497} decks 785 tubes 1651 km regions with a remark 100 [('FAILED System.NullReferenceException: Object', 88), ('read 830 heights', 3), ('read 10 heights', 2), ('read 21 heights', 1)]
+| law | Main | County | Local | Private | Ramp | all |
+| Slope | 715 | 739 | 1904 | 21583 | 71 | 25012 |
+| Break | 591 | 557 | 832 | 1377 | 32 | 3389 |
+| Step | 0 | 0 | 0 | 0 | 0 | 0 |
+| Twin | 715 | 163 | 0 | 0 | 0 | 878 |
+| OnePlane | 252 | 32 | 0 | 0 | 0 | 284 |
+| Level | 0 | 0 | 0 | 0 | 0 | 0 |
+| Clearance | 529 | 355 | 199 | 74 | 67 | 1224 |
+| Height | 9033 | 30804 | 0 | 0 | 781 | 40618 |
+| Border | 0 | 3 | 10 | 32 | 0 | 45 |
+| law | Plain | Joint | Bridge | Tunnel |
+| Slope | 23990 | 241 | 638 | 143 |
+| Break | 470 | 182 | 2270 | 467 |
+| Step | 0 | 0 | 0 | 0 |
+| Twin | 398 | 98 | 183 | 199 |
+| OnePlane | 0 | 0 | 284 | 0 |
+| Level | 0 | 0 | 0 | 0 |
+| Clearance | 0 | 0 | 1224 | 0 |
+| Height | 34457 | 0 | 3332 | 2829 |
+| Border | 0 | 45 | 0 | 0 |
+worst places (all laws together, main roads count 3, slip and county 2, local 1, private 0.3)
+  187.1 59.05490,5.87876 Main way 790585022: Height 249.5 m (Tunnel)
+  177.9 59.05004,5.86601 Main way 670546911: Height 237.2 m (Tunnel)
+  176.9 59.04948,5.86444 Main way 670546911: Height 235.8 m (Tunnel)
+  175.9 59.05686,5.88451 Main way 233633555: Height 234.6 m (Tunnel)
+  174.9 59.03909,5.82961 Main way 670546911: Height 233.2 m (Tunnel)
+  171.2 59.04628,5.85593 Main way 790585022: Height 228.3 m (Tunnel)
+  170.5 59.03952,5.83113 Main way 670546911: Height 227.3 m (Tunnel)
+  165.4 59.71107,5.45658 Main way 443606468: Height 220.5 m (Tunnel)
+  163.1 59.04299,5.84365 Main way 670546911: Height 217.5 m (Tunnel)
+  160.4 59.71313,5.45335 Main way 443606470: Height 213.9 m (Tunnel)
+  158.6 59.70973,5.45868 Main way 197229996: Height 211.4 m (Tunnel)
+  144.7 59.03508,5.81658 Main way 790585022: Height 192.9 m (Tunnel)
+  137.9 59.03519,5.62530 Main way 786603951: Height 183.8 m (Tunnel)
+  136.8 59.03562,5.62602 Main way 715185591: Height 182.4 m (Tunnel)
+  135.0 59.03349,5.62225 Main way 786603952: Height 180.0 m (Tunnel)
+  123.6 62.21993,5.90238 County way 619146445: Height 247.2 m (Tunnel)
+  113.5 62.22203,5.89580 County way 368332362: Height 227.1 m (Tunnel)
+  112.0 63.50133,9.09632 County way 586357029: Height 223.9 m (Tunnel)
+  110.2 63.50103,9.09747 County way 1163293795: Height 220.4 m (Tunnel)
+  104.2 63.12623,7.66686 County way 751716183: Height 208.4 m (Tunnel)
+live
+Main    Plain     10044 km,   8077 with a register height; over the law (2 m) 9.1 %, over 3 m 4.0 %, over 5 m 1.15 %; median 0.51 m, 95 % under 2.7 m
+Main    Bridge      216 km,    132 with a register height; over the law (1 m) 58.8 %, over 3 m 21.4 %, over 5 m 8.05 %; median 1.44 m, 95 % under 6.2 m
+Main    Tunnel      963 km,    807 with a register height; over the law (1 m) 82.1 %, over 3 m 65.7 %, over 5 m 49.08 %; median 4.86 m, 95 % under 79.3 m
+County  Plain     45010 km,  43319 with a register height; over the law (2 m) 6.6 %, over 3 m 2.1 %, over 5 m 0.38 %; median 0.52 m, 95 % under 2.2 m
+County  Bridge      293 km,    270 with a register height; over the law (1 m) 57.0 %, over 3 m 19.2 %, over 5 m 6.91 %; median 1.32 m, 95 % under 5.5 m
+County  Tunnel      582 km,    465 with a register height; over the law (1 m) 86.8 %, over 3 m 73.2 %, over 5 m 55.36 %; median 5.76 m, 95 % under 89.4 m
+Ramp    Plain       460 km,    289 with a register height; over the law (2 m) 15.2 %, over 3 m 6.3 %, over 5 m 2.04 %; median 0.84 m, 95 % under 3.3 m
+Ramp    Bridge       11 km,      8 with a register height; over the law (1 m) 48.2 %, over 3 m 16.8 %, over 5 m 6.77 %; median 0.98 m, 95 % under 5.9 m
+Ramp    Tunnel       25 km,     19 with a register height; over the law (1 m) 88.3 %, over 3 m 71.1 %, over 5 m 56.42 %; median 5.61 m, 95 % under 22.7 m
+stretches of 20 m and more over the law 40618

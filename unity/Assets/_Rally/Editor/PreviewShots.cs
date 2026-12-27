@@ -45,7 +45,7 @@ namespace Rally.Editor
         static bool raceSurvey;
         static double nextTrace, exhaustT0;
         static bool exhaust, mud, treeShots, damageShots; static bool houseShots;
-        static string lookSpots, poseSpec, carAtSpec, treeSheetSpec; static bool natureShots;
+        static string lookSpots, poseSpec, carAtSpec, treeSheetSpec; static bool natureShots, trainShots;
         static string[] blockedMirrors;
         static double blockUntil;
         static readonly Queue<string> mudRuns = new Queue<string>();
@@ -82,6 +82,7 @@ namespace Rally.Editor
             treeSheetSpec = Arg(args, "-previewTreeSheet");   // PreviewTreeSheet.cs: every tree for the owner's review sheet
             if (Arg(args, "-previewSize") is string size) { var wh = size.Split('x'); W = int.Parse(wh[0]); H = int.Parse(wh[1]); }
             natureShots = Array.IndexOf(args, "-previewViews") >= 0 || Array.IndexOf(args, "-previewSnaps") >= 0;   // Editor/PreviewNature.cs
+            trainShots = Array.IndexOf(args, "-previewTrains") >= 0 || Array.IndexOf(args, "-previewTrainSurvey") >= 0;   // PreviewTrains.cs
             worksShots = Array.IndexOf(args, "-previewWorks") >= 0;   // PreviewWorks.cs: the roadworks site of &works=N, surveyed and shot
             timesSpec = Arg(args, "-previewTimes");   // PreviewTime.cs
             roadLookSpec = Arg(args, "-previewRoadLook");   // PreviewRoadLook.cs
@@ -92,6 +93,7 @@ namespace Rally.Editor
             minorSurvey = Array.IndexOf(args, "-previewMinor") >= 0;
             continuity = Array.IndexOf(args, "-previewContinuity") >= 0;
             tyreSurvey = Array.IndexOf(args, "-previewTyres") >= 0;   // PreviewTyres.cs
+            EndSurveyArgs(args);   // PreviewEnds.cs
             asphaltSurvey = Array.IndexOf(args, "-previewAsphalt") >= 0;   // PreviewAsphalt.cs: asphalt continuous (2026-12-16)
             signSurvey = Array.IndexOf(args, "-previewSigns") >= 0;
             if (signSurvey) Rally.Roads.TunnelMesh.Portals = new List<(double e, double n, float y, long way, long cutBy)>();   // PreviewSigns.LayerSurvey: the portals built
@@ -116,6 +118,8 @@ namespace Rally.Editor
             AllArgs(args);   // PreviewAll.cs: -previewTunnels / -previewSolids / -previewDupes / -previewAll (2026-12-16)
             TramArgs(args);   // PreviewTrams.cs: tracks never block a car (2026-12-17)
             peopleShots = Array.IndexOf(args, "-previewPeople") >= 0;   // PreviewPeople.World.cs: cyclists and walkers by the road, and the survey of their ways (2026-12-25)
+            meetShots = Array.IndexOf(args, "-previewMeet") >= 0;   // PreviewMeet.World.cs: a meeting car's lamps at night (2026-12-27)
+            parkedShots = Array.IndexOf(args, "-previewParked") >= 0;   // PreviewParked.World.cs: the parked cars and their survey (2026-12-26)
             MammalArgs(args);   // PreviewMammals.cs: the animals beside a real road (2026-12-23)
             BrakeArgs(args);   // PreviewBrake.cs: the brake works on every bridge deck (2026-12-17)
             if (continuity || asphaltSurvey) HookJunctions();
@@ -276,6 +280,7 @@ namespace Rally.Editor
                         if (signSurvey || signalSurvey) { step = 50; return; }   // -previewSigns / -previewSignals: the sign post / traffic-signal survey once the overlays are in
                         if (profileSurvey || pairSurvey) { step = 50; return; }   // -previewProfile: the long-section survey once the overlays are in (PreviewProfile.cs)
                         if (tramRadius > 0) { step = 50; return; }   // -previewTrams: the track survey once the overlays are in (PreviewTrams.cs)
+                        if (endSurvey) { step = 50; return; }   // -previewEnds (PreviewEnds.cs)
                         if (tyreSurvey || asphaltSurvey) { step = 50; return; }   // -previewTyres: the tyre / drawn road survey once the overlays are in
                         if (embankSurvey) { step = 50; return; }   // -previewEmbank: the road body survey once the overlays are in (PreviewEmbank.cs)
                         Plan();
@@ -529,6 +534,7 @@ namespace Rally.Editor
             if (worksShots) { WorksPlan(rig); return; }   // -previewWorks (PreviewWorks.cs)
             if (stageSpec != null) { StageShots(rig); game.StartEngine(); return; }
             if (timesSpec != null) { TimeShots(rig, c, fwd); return; }
+            if (endSurvey) { EndReport(rig); return; }   // PreviewEnds.cs (and -previewRoadLook's pictures after its own)
             if (roadLookSpec != null) { RoadLookShots(rig); return; }
             if (scenerySpec != null) { SceneryShots(rig, c, fwd, hillDir); return; }
             if (damageShots) { DamageShots(); return; }
@@ -537,7 +543,7 @@ namespace Rally.Editor
             if (pairSurvey) { PairReport(); if (!profileSurvey && poseSpec == null) { Finish(0); return; } }   // PreviewPairs.cs
             if (tramRadius > 0) { TramAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { if (tramCrossSpec == null) Finish(0); return; } }   // PreviewTrams.cs
             if (treeSheetSpec != null) { TreeSheetShots(UnityEngine.Object.FindAnyObjectByType<CameraRig>(), treeSheetSpec); return; }   // PreviewTreeSheet.cs
-            if (lookSpots != null || poseSpec != null || carAtSpec != null || ringSpec != null || natureShots) { if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); RingShots(rig); NatureShots(rig); return; }
+            if (lookSpots != null || poseSpec != null || carAtSpec != null || ringSpec != null || natureShots || trainShots) { if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); RingShots(rig); NatureShots(rig); TrainShots(rig); return; }
             if (seams) { SeamReport(); return; }
             if (continuity) { ContinuityReport(); return; }
             if (profileSurvey) { ProfileReport(); if (!tyreSurvey && !embankSurvey) return; }
@@ -547,6 +553,8 @@ namespace Rally.Editor
             if (signSurvey) { SignReport(); return; }
             if (houseShots) { HouseShots(c); return; }
             if (peopleShots) { PeopleShots(c, fwd); return; }   // -previewPeople
+            if (parkedShots) { ParkedShots(c); return; }   // -previewParked
+            if (meetShots) { MeetShots(rig, c, fwd); return; }   // -previewMeet
             if (mammalShots != null) { MammalShots(c, fwd); return; }   // -previewMammals (PreviewMammals.cs)
             shots.Enqueue(("02_hillside", () => Look(c.xz - hillDir * 30, 4, c.xz + hillDir * 600, 0.45f)));
             shots.Enqueue(("03_overview", () => Look(c.xz - hillDir * 250, 120, c.xz + hillDir * 300, 0f)));
@@ -1212,6 +1220,7 @@ namespace Rally.Editor
             cam.targetTexture = null;
             string path = Path.Combine(outDir, (live ? "live_" : "fake_") + (noCompute ? "gl2_" : "") + name + ".png");
             File.WriteAllBytes(path, tex.EncodeToPNG());
+            MeetMeasure(name, tex);
             UnityEngine.Object.DestroyImmediate(tex);
             Debug.Log("PreviewShots: saved " + path);
         }

@@ -117,18 +117,83 @@ namespace Rally.Geo
         public int[] PartStart;
         public byte[] Roles;
         public int[] PointStart;
-        public double[] X, Y;
+        public Axis X, Y;
         /// <summary>Heights; null when the layer has none (header zq 0); NaN for the points of an object without heights.</summary>
-        public double[] Z;
+        public Axis Z;
         /// <summary>Property keys (header.props) and per key one value per object (null: absent), JSON-typed as <see cref="Json"/> parses.</summary>
         public string[] Props;
-        public object[][] Attrs;
+        public Column[] Attrs;
         /// <summary>Per object its relation groups (side 0 foreldre / 1 barn, NVDB type id, ids), null when none.</summary>
         public List<(byte side, long type, long[] ids)>[] Rels;
         /// <summary>Per object its extra JSON text, null when none.</summary>
         public string[] Extra;
         /// <summary>Per object its bounding box in the layer's CRS.</summary>
-        public double[] MinX, MinY, MaxX, MaxY;
+        public Axis MinX, MinY, MaxX, MaxY;
+
+        /// <summary>Coordinates as the file has them, whole steps from an origin: four bytes a value for eight, and the same doubles when read
+        /// (a city's cell was ~24 MB of arrays, most of it these and the attributes: 2026-12-27, tasks/plan_20261227_phone_memory.md).</summary>
+        public sealed class Axis
+        {
+            /// <summary>Steps that stand for no height (NaN), and for the box of an object without points (+∞ / −∞).</summary>
+            public const long None = long.MinValue, Above = long.MaxValue, Below = long.MinValue + 1;
+            const int NoneAt = int.MinValue, AboveAt = int.MaxValue, BelowAt = int.MinValue + 1, FarAt = int.MinValue + 2;
+            readonly int[] steps; readonly double origin, q; readonly double[] plain;
+            /// <summary>The few steps past what an int holds (one cell of the whole country has some, a wrong coordinate in NVDB).</summary>
+            Dictionary<int, long> far;
+            public Axis(int count, double origin, double q) { steps = new int[count]; this.origin = origin; this.q = q; }
+            internal void Set(int i, long n)
+            {
+                if (n > FarAt && n < AboveAt) steps[i] = (int)n;
+                else if (n == None) steps[i] = NoneAt;
+                else if (n == Above) steps[i] = AboveAt;
+                else if (n == Below) steps[i] = BelowAt;
+                else { steps[i] = FarAt; (far ??= new Dictionary<int, long>())[i] = n; }
+            }
+            internal void Copy(int from, int to) { steps[to] = steps[from]; if (steps[from] == FarAt) far[to] = far[from]; }
+            Axis(double[] values) { plain = values; }
+            public static implicit operator Axis(double[] values) => values == null ? null : new Axis(values);
+            public int Length => plain?.Length ?? steps.Length;
+            public double this[int i]
+            {
+                get
+                {
+                    if (plain != null) return plain[i];
+                    int n = steps[i];
+                    if (n > FarAt && n < AboveAt) return origin + n * q;
+                    return n == FarAt ? origin + far[i] * q : n == NoneAt ? double.NaN : n == AboveAt ? double.PositiveInfinity : double.NegativeInfinity;
+                }
+            }
+        }
+
+        /// <summary>One attribute's value per object, null where it has none: the file's code per object (one or two bytes, four where it must) and the lists they point into.</summary>
+        public sealed class Column
+        {
+            readonly byte[] b; readonly ushort[] s; readonly int[] n;
+            readonly IReadOnlyList<object> global, local; readonly int globals;
+            readonly object[] plain;
+            public Column(int count, IReadOnlyList<object> global, IReadOnlyList<object> local)
+            {
+                this.global = global; this.local = local; globals = global?.Count ?? 0;
+                int most = globals + (local?.Count ?? 0);
+                if (most <= byte.MaxValue) b = new byte[count]; else if (most <= ushort.MaxValue) s = new ushort[count]; else n = new int[count];
+            }
+            Column(object[] values) { plain = values; }
+            public static implicit operator Column(object[] values) => values == null ? null : new Column(values);
+            internal void Set(int k, int code)
+            {
+                if (code < 0 || code > globals + (local?.Count ?? 0)) throw new InvalidDataException("GTND: attribute code past its list");
+                if (b != null) b[k] = (byte)code; else if (s != null) s[k] = (ushort)code; else n[k] = code;
+            }
+            public object this[int k]
+            {
+                get
+                {
+                    if (plain != null) return plain[k];
+                    int code = b != null ? b[k] : s != null ? s[k] : n[k];
+                    return code == 0 ? null : code <= globals ? global[code - 1] : local[code - 1 - globals];
+                }
+            }
+        }
 
         public static bool Roled(byte gtype) => gtype == Polygon || gtype == MultiPolygon || gtype == Relation;
 
@@ -194,16 +259,34 @@ namespace Rally.Geo
             var origin = header.Arr("origin");
             double x0 = (double)origin[0], y0 = (double)origin[1];
             int count = (int)header.Num("count", 0);
+            // How many parts and points, first: arrays of the right length once, no lists that double and are copied.
+            int allParts = 0, allPoints = 0;
+            {
+                Reader kinds = secs[2], lengths = secs[3];
+                for (int k = 0; k < count; k++)
+                {
+                    bool closed = Roled((byte)(kinds.Byte() & 0x7F));
+                    int parts = checked((int)lengths.UVar());
+                    for (int p = 0; p < parts; p++)
+                    {
+                        if (closed) lengths.Byte();
+                        int n = checked((int)lengths.UVar());
+                        allPoints = checked(allPoints + n + (closed && n > 0 ? 1 : 0));
+                    }
+                    allParts = checked(allParts + parts);
+                }
+            }
             var l = new GtndLayer
             {
                 Name = name, Header = header, Crs = header.Str("crs"), Count = count,
                 Ids = new long[count], GTypes = new byte[count], PartStart = new int[count + 1],
                 Rels = new List<(byte, long, long[])>[count], Extra = new string[count],
-                MinX = new double[count], MinY = new double[count], MaxX = new double[count], MaxY = new double[count],
+                Roles = new byte[allParts], PointStart = new int[allParts + 1],
+                X = new Axis(allPoints, x0, q), Y = new Axis(allPoints, y0, q), Z = zq != 0 ? new Axis(allPoints, 0, zq) : null,
+                MinX = new Axis(count, x0, q), MinY = new Axis(count, y0, q), MaxX = new Axis(count, x0, q), MaxY = new Axis(count, y0, q),
             };
-            var roles = new List<byte>();
-            var pointStart = new List<int> { 0 };
-            var xs = new List<double>(); var ys = new List<double>(); var zs = zq != 0 ? new List<double>() : null;
+            Axis xs = l.X, ys = l.Y, zs = l.Z;
+            int part = 0, at = 0;
             long pid = 0, px = 0, py = 0, pz = 0;
             for (int k = 0; k < count; k++)
             {
@@ -214,28 +297,28 @@ namespace Rally.Geo
                 bool flat = (gbyte & GtndCell.NoZ) != 0;   // a 2-D NVDB geometry: no heights stored; NaN in Z, no "Z" in its WKT
                 l.GTypes[k] = gtype;
                 bool roled = Roled(gtype);
-                l.PartStart[k] = roles.Count;
-                double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+                l.PartStart[k] = part;
+                long minX = Axis.Above, minY = Axis.Above, maxX = Axis.Below, maxY = Axis.Below;
                 int parts = checked((int)secs[3].UVar());
                 for (int p = 0; p < parts; p++)
                 {
-                    roles.Add(roled ? secs[3].Byte() : (byte)0);
+                    l.Roles[part] = roled ? secs[3].Byte() : (byte)0;
                     int n = checked((int)secs[3].UVar());
-                    int first = xs.Count;
+                    int first = at;
                     for (int i = 0; i < n; i++)
                     {
                         px += secs[4].SVar();
                         py += secs[5].SVar();
-                        double x = x0 + px * q, y = y0 + py * q;
-                        xs.Add(x); ys.Add(y);
-                        if (zs != null) { if (flat) zs.Add(double.NaN); else { pz += secs[6].SVar(); zs.Add(pz * zq); } }
-                        if (x < minX) minX = x; if (x > maxX) maxX = x;
-                        if (y < minY) minY = y; if (y > maxY) maxY = y;
+                        xs.Set(at, px); ys.Set(at, py);
+                        if (zs != null) { if (flat) zs.Set(at, Axis.None); else { pz += secs[6].SVar(); zs.Set(at, pz); } }
+                        at++;
+                        if (px < minX) minX = px; if (px > maxX) maxX = px;
+                        if (py < minY) minY = py; if (py > maxY) maxY = py;
                     }
-                    if (roled && n > 0) { xs.Add(xs[first]); ys.Add(ys[first]); zs?.Add(zs[first]); }
-                    pointStart.Add(xs.Count);
+                    if (roled && n > 0) { xs.Copy(first, at); ys.Copy(first, at); zs?.Copy(first, at); at++; }
+                    l.PointStart[++part] = at;
                 }
-                l.MinX[k] = minX; l.MinY[k] = minY; l.MaxX[k] = maxX; l.MaxY[k] = maxY;
+                l.MinX.Set(k, minX); l.MinY.Set(k, minY); l.MaxX.Set(k, maxX); l.MaxY.Set(k, maxY);
                 int groups = checked((int)secs[8].UVar());
                 if (groups > 0)
                 {
@@ -258,28 +341,17 @@ namespace Rally.Geo
                     secs[9].I += e;
                 }
             }
-            l.PartStart[count] = roles.Count;
-            l.Roles = roles.ToArray();
-            l.PointStart = pointStart.ToArray();
-            l.X = xs.ToArray(); l.Y = ys.ToArray(); l.Z = zs?.ToArray();
+            l.PartStart[count] = part;
             var props = header.Arr("props") ?? new List<object>();
             var local = header.Obj("local");
             l.Props = new string[props.Count];
-            l.Attrs = new object[props.Count][];
+            l.Attrs = new Column[props.Count];
             for (int c = 0; c < props.Count; c++)
             {
                 string key = (string)props[c];
                 l.Props[c] = key;
-                var g = gdict?.Invoke(key);
-                var loc = local.Arr(key);
-                int gn = g?.Count ?? 0;
-                var col = l.Attrs[c] = new object[count];
-                for (int k = 0; k < count; k++)
-                {
-                    int code = checked((int)secs[7].UVar());
-                    if (code == 0) continue;
-                    col[k] = code <= gn ? g[code - 1] : loc[code - 1 - gn];
-                }
+                var col = l.Attrs[c] = new Column(count, gdict?.Invoke(key), local.Arr(key));
+                for (int k = 0; k < count; k++) col.Set(k, checked((int)secs[7].UVar()));
             }
             return l;
         }
