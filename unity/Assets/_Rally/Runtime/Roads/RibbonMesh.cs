@@ -364,11 +364,11 @@ namespace Rally.Roads
         {
             public JVert[] Jv; public int JvN; public int[] Jt; public int JtN; public List<Walk> Walks; public int WalkN; public Bounds25833? Own;
             public Dictionary<long, List<(int strip, int seg)>> Grid; public Stack<List<(int strip, int seg)>> GridPool;
-            public Vertex[] Verts; public IndexBuffer Tarmac, Gravel; public List<JunctionPatch> Surfaces; public List<Strip> WStrips;
+            public VertexBuffer Verts; public IndexBuffer Tarmac, Gravel; public List<JunctionPatch> Surfaces; public List<Strip> WStrips;
             public static Scratch Fresh() => new Scratch
             {
                 Jv = new JVert[4096], Jt = new int[8192], Walks = new List<Walk>(), Grid = new Dictionary<long, List<(int, int)>>(LongKeys.Comparer),
-                GridPool = new Stack<List<(int, int)>>(), Verts = new Vertex[4096], Tarmac = new IndexBuffer(), Gravel = new IndexBuffer(), Surfaces = new List<JunctionPatch>(),
+                GridPool = new Stack<List<(int, int)>>(), Verts = new VertexBuffer(), Tarmac = new IndexBuffer(), Gravel = new IndexBuffer(), Surfaces = new List<JunctionPatch>(),
             };
             public static Scratch Capture() => new Scratch
             {
@@ -506,11 +506,7 @@ namespace Rally.Roads
                 bool oneway = line.Oneway != 0 || line.Roundabout, wide = RoadMarkings.Wide(kmh, half);
                 Stations(st, stations, extra);
                 Folds(stations);
-                if (nv + stations.Count * Rows * 2 > verts.Length)
-                {
-                    System.Array.Resize(ref verts, More(verts.Length, nv + stations.Count * Rows * 2));
-                    scratchVerts = verts;
-                }
+                verts.Room(nv + stations.Count * Rows * 2);
                 int seg = 0, prevCode = -1, runAt = nv;
                 tN = 0;
                 wNear = 0;
@@ -632,10 +628,10 @@ namespace Rally.Roads
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 2),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float32, 2));
             const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
-            mesh.SetVertexBufferData(verts, 0, 0, nv, 0, quiet);
+            verts.Upload(mesh, nv, quiet);
             mesh.SetIndexBufferParams(tarmac.N + gravel.N, IndexFormat.UInt32);
-            if (tarmac.N > 0) mesh.SetIndexBufferData(tarmac.A, 0, 0, tarmac.N, quiet);
-            if (gravel.N > 0) mesh.SetIndexBufferData(gravel.A, 0, tarmac.N, gravel.N, quiet);
+            tarmac.Upload(mesh, 0, quiet);
+            gravel.Upload(mesh, tarmac.N, quiet);
             mesh.subMeshCount = 2;
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, tarmac.N), quiet);
             mesh.SetSubMesh(1, new SubMeshDescriptor(tarmac.N, gravel.N), quiet);
@@ -661,31 +657,44 @@ namespace Rally.Roads
 
         /// <summary>Vertices, indices and stations of the mesh being built, kept from build to build (Build runs on the main thread, as the Mesh API):
         /// a town tile's are megabytes, and new ones per build fed the editor's garbage collector (half the build time, 2026-11-23).</summary>
-        static Vertex[] scratchVerts = new Vertex[4096];
-        /// <summary>The scratch vertices' next length: doubled while small, then once to what most town tiles need (~180 000 of 56 bytes since the runs are
-        /// thinned), then a quarter more at a time. A quarter at a time from 65 536 left 70 MB of old copies behind within a second at the first town
-        /// tile, more than the collector takes away between frames, and the web heap kept the room for them (2026-12-27).</summary>
-        static int More(int have, int need) => math.max(need, have < 65536 ? have * 2 : have < 196608 ? 196608 : have + have / 4);
+        static VertexBuffer scratchVerts = new VertexBuffer();
+        /// <summary>The build's vertices in blocks, kept from build to build. One array had to be found in one piece (up to 17 MB, and every step it grew by left a
+        /// smaller one behind): the web heap grew by up to 96 MB at a town tile and keeps what it grew to (2026-12-27, tasks/plan_20261227_phone_memory.md).</summary>
+        sealed class VertexBuffer
+        {
+            const int Bits = 12, Size = 1 << Bits;
+            readonly List<Vertex[]> blocks = new List<Vertex[]>();
+            public ref Vertex this[int i] => ref blocks[i >> Bits][i & (Size - 1)];
+            /// <summary>Room for <paramref name="n"/> vertices.</summary>
+            public void Room(int n) { while (blocks.Count << Bits < n) blocks.Add(new Vertex[Size]); }
+            public void Upload(Mesh mesh, int n, MeshUpdateFlags flags)
+            {
+                for (int b = 0, at = 0; at < n; b++, at += Size) mesh.SetVertexBufferData(blocks[b], 0, at, math.min(Size, n - at), 0, flags);
+            }
+        }
+
         static readonly List<Station> scratchStations = new List<Station>(256), scratchExtra = new List<Station>(64);
         static IndexBuffer scratchTarmac = new IndexBuffer(), scratchGravel = new IndexBuffer();
 
         /// <summary>A sub-mesh's triangle indices, two triangles per quad (Clockwise seen from above: Unity's front face, mirrored from the three.js winding).</summary>
         sealed class IndexBuffer
         {
-            public uint[] A = new uint[8192]; public int N;
+            const int Bits = 14, Size = 1 << Bits;
+            readonly List<uint[]> blocks = new List<uint[]>();
+            public int N;
 
             /// <summary>The quad between rows a, a + 1 of one station and b, b + 1 of the next.</summary>
-            public void Quad(uint a, uint b)
-            {
-                if (N + 6 > A.Length) System.Array.Resize(ref A, A.Length * 2);
-                A[N++] = a; A[N++] = a + 1; A[N++] = b;
-                A[N++] = a + 1; A[N++] = b + 1; A[N++] = b;
-            }
+            public void Quad(uint a, uint b) { Add(a); Add(a + 1); Add(b); Add(a + 1); Add(b + 1); Add(b); }
 
             public void Add(uint i)
             {
-                if (N == A.Length) System.Array.Resize(ref A, A.Length * 2);
-                A[N++] = i;
+                if (N >> Bits == blocks.Count) blocks.Add(new uint[Size]);
+                blocks[N >> Bits][N & (Size - 1)] = i; N++;
+            }
+
+            public void Upload(Mesh mesh, int start, MeshUpdateFlags flags)
+            {
+                for (int b = 0, at = 0; at < N; b++, at += Size) mesh.SetIndexBufferData(blocks[b], 0, start + at, math.min(Size, N - at), flags);
             }
         }
 
@@ -727,7 +736,7 @@ namespace Rally.Roads
 
         /// <summary>One station's six vertices with marking <paramref name="code"/> (UV1.x = half + 16 × code, <see cref="RoadMarkings.RibbonCode"/>).</summary>
         static void WriteStation(Strip st, Station q, int code, float half, float along, int i, float[] rowOff, float[] rowSign, float[] rowOut, float[] rowDrop, float[] rowLift, float[] rowU,
-            Utm33 origin, Vertex[] verts, ref int nv)
+            Utm33 origin, VertexBuffer verts, ref int nv)
         {
             float mouthNeg = NoMouth, mouthPos = NoMouth;
             if (st.Mouths != null)

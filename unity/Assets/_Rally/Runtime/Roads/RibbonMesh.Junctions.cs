@@ -1875,7 +1875,7 @@ namespace Rally.Roads
         }
 
         /// <summary>Append a node's junction polygons when the tile owns the node.</summary>
-        static void EmitJunction(NodePlan node, List<Strip> strips, Bounds25833? own, Utm33 origin, ref Vertex[] verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
+        static void EmitJunction(NodePlan node, List<Strip> strips, Bounds25833? own, Utm33 origin, ref VertexBuffer verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
         {
             if (node.InUnion) return;   // a merged cluster's surface is written instead (EmitUnion)
             {
@@ -1891,10 +1891,10 @@ namespace Rally.Roads
             }
         }
 
-        static void Emit(JPoly p, float layer, Bounds25833? own, Utm33 origin, ref Vertex[] verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel, float tag = 0)
+        static void Emit(JPoly p, float layer, Bounds25833? own, Utm33 origin, ref VertexBuffer verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel, float tag = 0)
         {
             if (!Owns(own, p.At)) return;
-            if (nv + p.VN > verts.Length) { System.Array.Resize(ref verts, More(verts.Length, nv + p.VN)); scratchVerts = verts; }
+            verts.Room(nv + p.VN);
             int b = nv;
             for (int i = 0; i < p.VN; i++)
             {

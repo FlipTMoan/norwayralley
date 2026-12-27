@@ -34,7 +34,7 @@ namespace Rally.Roads
         }
 
         /// <summary>The run's quads into <paramref name="idx"/>, its vertices from <paramref name="v0"/> on moved together over those no quad uses.</summary>
-        static void ThinRun(Vertex[] verts, int v0, ref int nv, IndexBuffer idx)
+        static void ThinRun(VertexBuffer verts, int v0, ref int nv, IndexBuffer idx)
         {
             LastStations += tN;
             int w = v0, lastFrom = -1, lastAt = -1;
@@ -65,7 +65,7 @@ namespace Rally.Roads
         }
 
         /// <summary>Whether every row of the stations between <paramref name="i"/> (its rows at <paramref name="a"/>) and <paramref name="c"/> lies on the lines between the two.</summary>
-        static bool Straight(Vertex[] v, int a, int i, int c)
+        static bool Straight(VertexBuffer v, int a, int i, int c)
         {
             int b = tIn[c];
             // Along the run by the marking's own measure (UV.y, metres / 4), the same in every row.
