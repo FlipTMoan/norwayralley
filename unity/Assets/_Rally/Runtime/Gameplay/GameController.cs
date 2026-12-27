@@ -1012,6 +1012,7 @@ namespace Rally.Gameplay
             // One overlay steps at a time: a second one started in the same frame used to step on from the queue alongside the
             // active one, and its roads could be set again (Rebuild) by the other halfway through its own grading.
             if (r.Overlay && !r.Stepping && activeOverlay != null) { results.Enqueue(r); return; }
+            if (r.Overlay && !r.Stepping && StartTileFirst(r.Key)) { results.Enqueue(r); return; }
             if (r.Since == 0f) r.Since = Time.time;
             long t0 = FrameProbe.Start(), tw = System.Diagnostics.Stopwatch.GetTimestamp();
             bool road = !r.Overlay || r.Data == null || !r.Data.RoadsIn;   // ground, or an overlay before its roads are drawn
@@ -1031,6 +1032,24 @@ namespace Rally.Gameplay
             if (r.Stepping && activeOverlay == null) activeOverlay = r;
             else results.Enqueue(r);
         }
+
+        /// <summary>The start waits at most this long (s) for the data of its own tile's roads before other tiles are built.</summary>
+        const float StartTileDataWait = 30f;
+
+        /// <summary>
+        /// While the world loads, no other tile's roads are begun before the start's own (2026-12-27): a neighbour whose data landed a second earlier was built
+        /// whole first, 17 s in central Oslo, with the road under the car waiting; on a slow machine the start's patience ran out and the car stood on grass.
+        /// </summary>
+        bool StartTileFirst(TileKey key)
+        {
+            if (car != null) return false;
+            var home = TileKey.At(TileKind.Coarse, startArea);
+            return !key.Equals(home) && overlays.TryGetValue(home, out var d) && !d.RoadsIn && (d.Roads != null || Time.realtimeSinceStartup - d.AskedAt < StartTileDataWait);
+        }
+
+        /// <summary>The road under the start is drawn, or its data did not come.</summary>
+        bool StartTileDrawn()
+            => !overlays.TryGetValue(TileKey.At(TileKind.Coarse, startArea), out var d) || d.RoadsIn || d.Roads == null && Time.realtimeSinceStartup - d.AskedAt > StartTileDataWait;
 
         /// <summary>Tiles whose ribbon has been shown: it stays shown (no flicker when a new tile's ground lands next to it).</summary>
         readonly HashSet<TileKey> roadsShown = new HashSet<TileKey>();
@@ -1058,7 +1077,8 @@ namespace Rally.Gameplay
             foreach (var kv in overlays)
                 if (kv.Value.RoadsIn) { can.Add(kv.Key); if (!roadsInSince.ContainsKey(kv.Key)) roadsInSince[kv.Key] = Time.realtimeSinceStartup; }
             float now = Time.realtimeSinceStartup;
-            can = RoadRegions.Showable(can, roadsShown, n => world.Scheduler.TryGetState(n, out _), k => now - roadsInSince[k] > RoadsHoldSeconds);
+            var under = TileKey.At(TileKind.Coarse, CarOrStart);   // the car's own tile does not wait for its neighbours once the car stands there
+            can = RoadRegions.Showable(can, roadsShown, n => world.Scheduler.TryGetState(n, out _), k => now - roadsInSince[k] > RoadsHoldSeconds || car != null && k.Equals(under));
             foreach (var k in can)
             {
                 if (!roadsShown.Add(k)) continue;
@@ -1917,6 +1937,7 @@ namespace Rally.Gameplay
             UpdateWheelForce();      // GameController.WheelForce.cs: the steering wheel's force feedback and recentring
             UpdateAddress();         // GameController.Share.cs: the address bar to the stage and settings, once a second
             ResumeTick();            // GameController.Resume.cs: the drive saved for a reload after the phone dropped the tab
+            PhoneRingTick();         // GameController.PhoneBudget.cs
             MemLogTick();            // GameController.MemLog.cs: &memlog, the heap and live objects every 10 s
             WebHeap.Tell();
             UpdateTeam();            // GameController.Team.cs: the TEAM button's count, the popup and overlay rows
@@ -3213,6 +3234,11 @@ namespace Rally.Gameplay
             status = "BUILDING THE ROAD AHEAD";
             loadWait = "the start buffer";
             await WaitUntil(() => gen != loadGeneration || StartBufferMet(), StartBufferTimeout);
+            if (gen == loadGeneration && !StartTileDrawn())
+            {
+                loadWait = "the road under the car";   // never on bare ground, however slow the machine
+                await WaitUntil(() => gen != loadGeneration || StartTileDrawn(), 240f);
+            }
             waitingForBuffer = false;
             loadWait = null;
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
