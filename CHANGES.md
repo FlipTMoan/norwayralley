@@ -145,6 +145,7 @@ Known: LEARNER still touches parked cars lightly on narrow streets; the car is s
 - They were there all the time: the road was drawn over them from some 30 m on. Now they are seen as far as the street they lie in.
 - Bends are round instead of straight pieces between the map's points, and joined at switches; trams, light rail and railways. In towns the game's map rounds places to 20 to 40 cm, which made tracks zigzag: that is taken
   out, the rails lie 6 to 8 cm from OpenStreetMap's line on average, 44 cm at most.
+- Next release: the rails are worn steel with a dark groove beside the running edge, not one light grey that read as a painted line.
 
 ## 2026-12-26 — Unity: passenger trains by the timetable, in their colours
 
