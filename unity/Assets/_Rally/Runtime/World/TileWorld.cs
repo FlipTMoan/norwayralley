@@ -1350,7 +1350,7 @@ namespace Rally.World
             // A junction's fillets and mouth: the drawn polygon (RibbonMesh), so the car drives on the drawn corner, not on the carve under it.
             // Where a road's carriageway is drawn over the polygon (a car park's or a piece's shoulder ring lying on it), that carriageway.
             var js = Roads as IJunctionSurfaces;
-            if (js != null && js.JunctionSurfaceAt(p, out float jy, out _, out bool area))
+            if (js != null && js.JunctionSurfaceAt(p, Over, out float jy, out _, out bool area, out _))
                 return Drawn(p, TopSurface && (area || TopOverPieces) && GroundRoad(p, 24, out var jq) && OnCarriageway(jq, p) ? math.max(jy, CarriagewayTop(jq, jy)) : jy);
             if (GroundRoad(p, 24, out var q) && q.Distance <= RoadConstants.CorridorReach(q.Half, q.Cut))
             {
@@ -1421,7 +1421,7 @@ namespace Rally.World
         /// <summary>Another road's surface lies at most this far over the car's for it to be the one the car stands on (m); higher it passes over.</summary>
         const float OverlapMost = 1f;
 
-        float Drawn(Utm33 p, float y) => OverlapsCount && Roads is IRoadOverlaps o && o.OverlapTop(p, out float top) && top > y && top - y < OverlapMost ? top : y;
+        float Drawn(Utm33 p, float y) => OverlapsCount && Roads is IRoadOverlaps o && o.OverlapTop(p, y + OverlapMost, out float top) && top > y ? top : y;
 
         static float CarriagewayTop(in RoadHit r, float below)
         {
@@ -1429,6 +1429,13 @@ namespace Rally.World
             float y = r.RoadY + RoadConstants.RoadLift + RoadConstants.BankHeight(r.Bank, d * r.Side, RoadConstants.FlatHalf(r.Half)) + RoadConstants.SurfaceLift(d, r.Half);
             return math.abs(y - below) < RoadConstants.PassOver ? y : below;
         }
+
+        /// <summary>
+        /// Junction and area polygons higher than this (<see cref="OverHead"/> m over it) pass over the asker (<see cref="ReferenceY"/>; none without a level). One up on a bridge was the ground of the road under it too: the car on the main road at
+        /// 59.92262, 10.80753 (Oslo) was lifted 7.3 m in one frame, onto the bridge (27 Dec 2026, Tools/drivescan).
+        /// </summary>
+        const float OverHead = 2f;
+        float Over => float.IsNaN(ReferenceY) ? float.PositiveInfinity : ReferenceY + OverHead;
 
         float lakeIceFrom = float.PositiveInfinity;
         float4 lakeSnow;
@@ -1478,7 +1485,7 @@ namespace Rally.World
             var p = FloatingOrigin.ToUtm(xz);
             if (InTunnel(p, out var tn)) return tn.Distance <= tn.Flat ? tn.Surface : Surface.Offroad;
             if (OnDeck(p, out var b)) return b.Surface;
-            if (Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out var js0)) return js0;
+            if (Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, Over, out _, out var js0, out _, out _)) return js0;
             if (GroundRoad(p, 24, out var q) && q.Distance <= q.Flat) return q.Surface;
             if (FrozenLake(p, out float level)) return SnowCover.CoverFromParams(lakeSnow, level) * LakeIce.SnowShare(LakeIce.AgeFromParams(lakeAge, level)) >= 0.5f ? Surface.SnowyIce : Surface.Ice;
             return WaterAt(xz).Depth > 0.3f ? Surface.Water : Surface.Offroad;
@@ -1500,7 +1507,7 @@ namespace Rally.World
             if (GroundRoad(p, 24, out var q) && q.Distance <= q.Flat && (dr == null || dr.CarWay(q.Id))) return true;
             // On a car road's shoulder a bus / tram street's band reaches over (CarRoadWins covers its carriageway): still the car road's.
             if (CarRoadWins && Roads is ICarRoads cr && cr.NearestCarRoad(p, 24, RoadLayer.Ground, out var c) && c.Distance <= c.Half + RoadConstants.ShoulderOf(c.Half)) return true;
-            return dr != null && dr.PatchAt(p, out bool closed) ? !closed : Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out _);
+            return Roads is IJunctionSurfaces js ? js.JunctionSurfaceAt(p, Over, out _, out _, out _, out bool closed) && !closed : dr != null && dr.PatchAt(p, out closed) && !closed;
         }
 
         /// <summary>

@@ -240,6 +240,8 @@ namespace Rally.World
         bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface);
         /// <summary>As above; <paramref name="area"/>: the polygon is a car park, square, path or railway bed, not a junction piece.</summary>
         bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface, out bool area);
+        /// <summary>As above, the topmost no higher than <paramref name="below"/> (m): a junction up on a bridge is not the ground of the road under it; <paramref name="closed"/>: closed to cars.</summary>
+        bool JunctionSurfaceAt(Utm33 p, float below, out float y, out Surface surface, out bool area, out bool closed);
         /// <summary>The nearest junction kerb line nearer than <paramref name="limit"/>: its distance and its carve height (terrace, ROAD_LIFT and CarveLift included).</summary>
         bool NearestJunctionKerb(Utm33 p, double limit, out double distance, out float terraceY);
         /// <summary>As above, with the kerb line's flat half width in the carve (a path's own, else <see cref="RoadProfile.FilletFlat"/>).</summary>
@@ -264,7 +266,8 @@ namespace Rally.World
     /// </summary>
     public interface IRoadOverlaps
     {
-        bool OverlapTop(Utm33 p, out float y);
+        /// <summary>The topmost no higher than <paramref name="below"/> (m).</summary>
+        bool OverlapTop(Utm33 p, float below, out float y);
     }
 
     /// <summary>

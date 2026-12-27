@@ -2715,3 +2715,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Mistake pattern:** `internal` members of Rally.World were read from Rally.Gameplay. The check outside Unity compiles all of Runtime as one assembly and said 0 errors; Unity's test run stopped at once, and
   the build script went on to a build that could not work.
 - **Rule:** nothing `internal` is used across the folders of two asmdefs; after a new class, look which assembly its callers are in.
+
+## 2026-12-27 — every surface asks at which height the car is
+- Decks and tubes asked for the car's height, junction surfaces did not: a flat question ("is there a polygon here?") in a world with floors. The car on a main road was lifted 7.3 m onto the bridge over it. Rule: a new kind of
+  ground takes the asker's height from the first day, and its test has two floors.

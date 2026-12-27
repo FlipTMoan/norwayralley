@@ -128,7 +128,7 @@ public class Drive
 
     [Test] public void Run()
     {
-        CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = Inv; if (V("DRIVE_LOG") != null) RallyLog.Written += Console.WriteLine;
+        if (V("OVER_CHECK") != null) return; CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = Inv; if (V("DRIVE_LOG") != null) RallyLog.Written += Console.WriteLine;
         var bundle = BundleSource.InDirectory(V("DRIVE_DATA")); double metres = double.Parse(V("DRIVE_M", "3000"), Inv); float limit = float.Parse(V("DRIVE_S", "50"), Inv); var drivers = V("DRIVE_WHO", "gas,touch,race").Split(','); var rates = V("DRIVE_FPS", "60,20").Split(',').Select(int.Parse).ToArray(); var only = V("DRIVE_ONLY");
         using var o = new StreamWriter(V("DRIVE_OUT")) { AutoFlush = true }; var shard = V("DRIVE_SHARD", "0/1").Split('/').Select(int.Parse).ToArray(); int index = 0;
         foreach (var line in File.ReadAllLines(V("DRIVE_LIST")))
@@ -143,6 +143,7 @@ public class Drive
                 var stage = StageRoute.Make(pts, place.World, name: name, source: "survey", roadWidth: StageRoute.DefaultHalf, surface: Surface.Gravel); var road = new RoadLine(pts);
                 o.WriteLine(FormattableString.Invariant($"PLACE {name} route {stage.Length:0} m built in {sw.Elapsed.TotalSeconds:0} s"));
                 if (V("DRIVE_MAP") is string at) Map(place, at);
+                if (V("DRIVE_STEPS") != null) { Steps(place, stage, name, o); Console.WriteLine($"{name}: {sw.Elapsed.TotalSeconds:0} s"); continue; }
                 if (V("DRIVE_SLOTS") != null) { Slots(place, stage, name, o); Console.WriteLine($"{name}: {sw.Elapsed.TotalSeconds:0} s"); continue; }
                 int starts = int.Parse(V("DRIVE_STARTS", "4"));
                 foreach (var who in drivers) foreach (int fps in rates) for (int k = 0; k < starts; k++)
@@ -156,6 +157,28 @@ public class Drive
             }
             catch (Exception e) { o.WriteLine($"PLACE {name} FAILED {(e is AggregateException a ? a.InnerException : e).ToString().Replace('\n', '|')}"); }
         }
+    }
+
+    /// OVER_CHECK=file (name lat lon way): for each junction on a bridge that Over.cs found over another road, the metres of that road (its carriageway, both lanes) under a junction surface over 2.5 m above it.
+    [Test] public void Check()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = Inv; var file = V("OVER_CHECK"); if (file == null) return; var bundle = BundleSource.InDirectory(V("DRIVE_DATA")); int hit = 0, all = 0; using var o = new StreamWriter(V("DRIVE_OUT")) { AutoFlush = true };
+        foreach (var line in File.ReadAllLines(file))
+        {
+            var f = line.Split(' '); var u = Proj.ToUtm(new LatLon(double.Parse(f[1], Inv), double.Parse(f[2], Inv))); all++;
+            try
+            {
+                FloatingOrigin.Set(u); var place = new Place(bundle); TileWorld.Bare = place.Bare; place.Ensure(u); var w = place.World; int cells = 0; float up = 0, step = 0; string way = "";
+                for (float x = -40; x <= 40; x += 0.5f) for (float z = -40; z <= 40; z += 0.5f)
+                {
+                    var c = new float2(x, z); var p = FloatingOrigin.ToUtm(c); if (!place.Roads.Nearest(p, 16, RoadLayer.Ground, out var h) || h.Distance > h.Half || !place.Roads.CarWay(h.Id) || !place.Roads.JunctionSurfaceAt(p, out float jy, out _) || jy - h.RoadY < 2f) continue;
+                    w.ReferenceY = h.RoadY + 0.3f; float lift = w.HeightAt(c) - h.RoadY; cells++; up = math.max(up, jy - h.RoadY); step = math.max(step, lift); way = h.Id.ToString();
+                }
+                if (cells > 0) hit++; o.WriteLine(FormattableString.Invariant($"CHECK {f[0]} {f[1]},{f[2]} {cells * 0.25f:0.0} m2 of road {way} under it, {up:0.0} m up, the car is lifted {step:0.0} m"));
+            }
+            catch (Exception e) { o.WriteLine($"CHECK {f[0]} FAILED {(e.InnerException ?? e).ToString().Replace('\n', '|')}"); }
+        }
+        o.WriteLine($"CHECKED {all}, {hit} with road under a junction surface"); Console.WriteLine($"checked {all}, {hit}");
     }
 
     static Meter One(Place place, StageRoute stage, RoadLine road, string who, float dt, float limit, WinterRoad winter, Tyres tyres, float from)
@@ -236,6 +259,26 @@ public class Drive
         place.World.ReferenceY = float.NaN; place.World.ReferenceY = place.World.HeightAt(c); place.Rules.car.State.Pos = new float3(c.x, place.World.ReferenceY, c.y);
         if (V("DRIVE_AT") != null) foreach (var layer in new[] { RoadLayer.Ground, RoadLayer.Deck, RoadLayer.Tunnel }) for (float z = 1f; z >= -1f; z -= 0.25f) if (place.Roads.Nearest(FloatingOrigin.ToUtm(c + f * z), 16, layer, out var q)) Console.WriteLine(FormattableString.Invariant($"{z} {layer} way {q.Id} distance {q.Distance:0.00} half {q.Half:0.00} flat {q.Flat:0.00} y {q.RoadY:0.00} car {place.Roads.CarWay(q.Id)} surface {place.World.SurfaceAt(c + f * z)} may {place.World.CarMayDrive(c + f * z)}"));
         for (float z = 40f; z >= -10f; z -= 1f) { var l = new System.Text.StringBuilder(); for (float x = -half; x <= half; x += 0.5f) { var p = c + f * z + r * x; bool ok = place.Rules.LearnerProbe(p) != LearnerGround.Blocked; bool road = place.Rules.CarRoadUnder(p, 8, out var h) && h.Distance <= h.Half; l.Append(math.abs(x) < 0.3f && math.abs(z) < 0.6f ? 'C' : !ok ? '#' : road ? h.Distance < 0.5 ? '|' : '.' : ','); } var w = place.Rules.CarRoadUnder(c + f * z, 8, out var g) ? FormattableString.Invariant($"  way {g.Id} off {g.Distance:0.0} half {g.Half:0.0} dir {math.degrees(math.atan2(g.Tangent.x, g.Tangent.y)):0} y {g.RoadY:0.0}") : ""; Console.WriteLine($"{z,4} {l}{w}"); }
+    }
+    /// DRIVE_STEPS=1: along the route as a car drives it (its own height carried on), where the ground under it steps by over 0.4 m in 0.5 m, and what each layer says there.
+    static void Steps(Place place, StageRoute stage, string name, StreamWriter o)
+    {
+        var w = place.World; int steps = 0;
+        foreach (float x in new[] { 0f, 1.5f })
+        {
+            float y = float.NaN, last = -99f; w.ReferenceY = float.NaN; { var p = stage.SampleAtDistance(5f); var l = StartSnap.Level(place.Roads, FloatingOrigin.ToUtm(p.XZ)); w.ReferenceY = l + 0.5f; }
+            for (float s = 5f; s < stage.Length - 5f; s += 0.5f)
+            {
+                var p = stage.SampleAtDistance(s); var c = p.XZ + CarSim.Right(p.Yaw) * x; float now = w.HeightAt(c);
+                if (!float.IsNaN(y) && math.abs(now - y) > 0.4f && s - last > 10f)
+                {
+                    last = s; steps++; var g = Proj.ToLatLon(FloatingOrigin.ToUtm(c)); string say(float2 q) { var b = ""; foreach (var layer in new[] { RoadLayer.Ground, RoadLayer.Deck, RoadLayer.Tunnel }) if (place.Roads.Nearest(FloatingOrigin.ToUtm(q), 16, layer, out var h)) b += FormattableString.Invariant($" {layer} {h.Id} d {h.Distance:0.0} flat {h.Flat:0.0} y {h.RoadY:0.0}{(layer == RoadLayer.Tunnel ? FormattableString.Invariant($" tube {h.TubeHalf:0.0}") : "")};"); if (place.Roads.JunctionSurfaceAt(FloatingOrigin.ToUtm(q), out float jy, out _, out bool area)) b += FormattableString.Invariant($" {(area ? "area" : "junction")} y {jy:0.0};"); return b; }
+                    o.WriteLine(FormattableString.Invariant($"STEP {name} {g.Lat:0.00000},{g.Lon:0.00000} side {x} {y:0.0} -> {now:0.0} | before:{say(c - CarSim.Forward(p.Yaw) * 0.5f)} | after:{say(c)} natural {place.Bare(FloatingOrigin.ToUtm(c)):0.0}"));
+                }
+                y = now; w.ReferenceY = now;
+            }
+        }
+        o.WriteLine($"STEPS {name} {steps}");
     }
     /// DRIVE_SLOTS=1: along the route, 2.5 m to each side, the spots that are no road between two that are, a metre before and after (what the car meets as a slot across its lane), and how deep they are.
     static void Slots(Place place, StageRoute stage, string name, StreamWriter o)

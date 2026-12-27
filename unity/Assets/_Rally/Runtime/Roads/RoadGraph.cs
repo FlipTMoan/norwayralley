@@ -2176,11 +2176,13 @@ namespace Rally.Roads
 
         public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface) => JunctionSurfaceAt(p, out y, out surface, out _);
 
-        public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface, out bool area)
+        public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface, out bool area) => JunctionSurfaceAt(p, float.PositiveInfinity, out y, out surface, out area, out _);
+
+        public bool JunctionSurfaceAt(Utm33 p, float below, out float y, out Surface surface, out bool area, out bool closed)
         {
-            var top = TopPatchAt(p, out y);
+            var top = TopPatchAt(p, false, below, out y);
             surface = top == null ? Surface.Offroad : top.Paved ? Surface.Asphalt : Surface.Gravel;
-            area = top != null && top.Area;
+            area = top != null && top.Area; closed = top != null && top.NoCars;
             return top != null;
         }
 
@@ -2212,12 +2214,13 @@ namespace Rally.Roads
         public static bool IsStreet(RoadWay w) => w != null && RoadMarkings.IsTownStreet(w.Tags);
 
         /// <summary>The junction or area polygon drawn on top at a point (the higher where two lie on each other), with its height; null outside every one.</summary>
-        JunctionPatch TopPatchAt(Utm33 p, out float y) => TopPatchAt(p, false, out y);
+        JunctionPatch TopPatchAt(Utm33 p, out float y) => TopPatchAt(p, false, float.PositiveInfinity, out y);
 
         /// <summary>IRoadOverlaps.</summary>
-        public bool OverlapTop(Utm33 p, out float y) => TopPatchAt(p, true, out y) != null;
+        public bool OverlapTop(Utm33 p, float below, out float y) => TopPatchAt(p, true, below, out y) != null;
+        public bool OverlapTop(Utm33 p, out float y) => OverlapTop(p, float.PositiveInfinity, out y);
 
-        JunctionPatch TopPatchAt(Utm33 p, bool road, out float y)
+        JunctionPatch TopPatchAt(Utm33 p, bool road, float below, out float y)
         {
             y = 0;
             if (patchTiles.Count == 0) return null;
@@ -2242,6 +2245,7 @@ namespace Rally.Roads
                     // Where two polygons lie on each other (a car park over a junction piece's shoulder ring), the higher one is the one drawn
                     // (tasks/road_types_20261211.md): the car takes that one. Before the paved areas the first hit was returned.
                     float yt = (float)(w0 * jp.TriY[c0] + w1 * jp.TriY[c1] + w2 * jp.TriY[c2]);
+                    if (yt > below) continue;
                     // A polygon open to cars wins over one closed to them (a pedestrian square, a path or a bed lying on a junction piece or car
                     // park: owner 2026-12-17, tracks never block a car), whatever their heights; else the higher.
                     if (found != null && (RibbonMesh.RoadWinsOverBeds && found.NoCars != jp.NoCars ? jp.NoCars : yt <= y)) continue;
