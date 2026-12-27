@@ -319,7 +319,7 @@ namespace Rally.Roads
         /// the station along the bridge, the ground there and how far along the bridge the road under it reaches (its half width +
         /// a 1.5 m shoulder, over the sine of the crossing angle).
         /// </summary>
-        public static List<(double s, double ground, double reach)> UnderPasses(List<double2> raw, double[] rawSt, HashSet<long> bridgeNodes, IEnumerable<(RoadWay way, int seg)> candidates, Func<Utm33, float> ground, double selfHalf = 0)
+        public static List<(double s, double ground, double reach)> UnderPasses(List<double2> raw, double[] rawSt, HashSet<long> bridgeNodes, IEnumerable<(RoadWay way, int seg)> candidates, Func<Utm33, float> ground, double selfHalf = 0, DeckShadows shadows = null)
         {
             var list = new List<(double, double, double)>();
             var seen = new HashSet<(long, int)>();
@@ -343,10 +343,11 @@ namespace Rally.Roads
                     float lane = (ProfileGrader.LaneSpecFor(way.Tags) ?? new LaneSpec(3, 0)).Half, half = selfHalf > 0 ? RoadConstants.FlatHalf(lane) : lane;   // a deck: the whole band under its width
                     // Reach: along the line, as far as the other road's band still lies under its width (selfHalf; at a shallow angle a long
                     // stretch: Lillehammer 2026-12-15, Gudbrandsdalsvegen over the E6 at 25°, the deck came down onto the E6 beside the crossing).
-                    list.Add((rawSt[i] + t * (rawSt[i + 1] - rawSt[i]), math.max(RoadGraph.MinGradeGround, ground(new Utm33(at.x, at.y))), (half + selfHalf + 1.5) / math.max(0.3, sin)));
+                    list.Add((rawSt[i] + t * (rawSt[i + 1] - rawSt[i]), Low(way, seg, u, math.max(RoadGraph.MinGradeGround, ground(new Utm33(at.x, at.y)))), (half + selfHalf + 1.5) / math.max(0.3, sin)));
                 }
             }
             return list;
+            double Low(RoadWay w, int k, double along, double g) => shadows != null ? shadows.At(w, k, along, g) : g;   // the road, not the bridge the terrain model has there
         }
 
         /// <summary>

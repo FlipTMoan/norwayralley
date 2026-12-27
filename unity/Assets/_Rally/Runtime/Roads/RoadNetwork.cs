@@ -569,6 +569,14 @@ namespace Rally.Roads
                             if (cells.Add((gx, gy)) && underGrid.TryGetValue((gx, gy), out var l)) near.AddRange(l);
                 return near;
             }
+            // The ground of what passes under a deck, without the bridge the terrain model has there.
+            IEnumerable<(RoadWay, double)> Overhead()
+            {
+                foreach (var w in ways) if (w?.Tags != null && Bridges.IsBridgeTag(w.Tags)) yield return (w, RoadConstants.DeckHalf((ProfileGrader.LaneSpecFor(w.Tags) ?? new LaneSpec(3, 0)).Half));
+                if (data?.Rails != null) foreach (var w in data.Rails) yield return (w, RailHalf);
+                if (data?.Paths != null) foreach (var w in data.Paths) yield return (w, PathHalf);
+            }
+            var shadows = new DeckShadows(Overhead(), wayEnds, ground);
             List<(double s, double ground, double reach)> UnderPasses(RoadWay deck, List<double2> rawLine)
             {
                 if (underGrid == null) return null;
@@ -588,7 +596,7 @@ namespace Rally.Roads
                 if (self > 0 && data?.Rails != null)
                     foreach (var (rw, seg) in LinesAcross(deck, data.Rails, null))
                         if (!(rw.Tags.TryGetValue("railway", out var rk) && rk == "tram")) near.Add((rw, seg));
-                return Bridges.UnderPasses(rawLine, rawSt, deckNodes, near, ground, self);
+                return Bridges.UnderPasses(rawLine, rawSt, deckNodes, near, ground, self, shadows);
             }
             // Bridge piers keep off the roads, railways and paths under the span (Bridges.MarkSpans, owner 2026-12-14); rails and paths
             // in UnderCell cells by their segments, built at the first tagged bridge.
@@ -862,7 +870,7 @@ namespace Rally.Roads
                     piece.Min = lo; piece.Max = hi;
                     // Ground and fixed heights.
                     var g = new double[n]; var fx = new double[n]; var lay = new bool[n];
-                    for (int i = 0; i < n; i++) { g[i] = Gc(samples[i]); fx[i] = double.NaN; }
+                    for (int i = 0; i < n; i++) { g[i] = tube || tagged ? Gc(samples[i]) : shadows.At(way, S[i], Gc(samples[i])); fx[i] = double.NaN; }
                     if (tube || tagged)
                     {
                         if (!rawProfiles.TryGetValue(way.Id, out var prof)) rawProfiles[way.Id] = prof = tube ? (tubeProfiles[way.Id].st, tubeProfiles[way.Id].h) : DeckOf(way, raw);
@@ -939,7 +947,7 @@ namespace Rally.Roads
                     if (e == 0 ? pc.StartsWayEnd : pc.EndsWayEnd) continue;
                     int i = e == 0 ? 0 : pc.Points.Count - 1;
                     if (!double.IsNaN(fixedH[pi][i])) continue;   // a deck or a tube: its own profile
-                    fixedH[pi][i] = BorderPin(pc.Raw, pc.S[i], pc.Class, ground, approaches != null && approaches.TryGetValue(pc.Way, out var up) ? up : null);
+                    fixedH[pi][i] = BorderPin(pc.Raw, pc.S[i], pc.Class, ground, approaches != null && approaches.TryGetValue(pc.Way, out var up) ? up : null, shadows);
                 }
                 if (Over()) { Mark(); yield return null; sw.Restart(); }
             }
@@ -1742,7 +1750,7 @@ namespace Rally.Roads
 
         /// <summary>The height where a way crosses a region border: the way alone fitted over ±PinWindow of its raw line, sampled every
         /// 5 m from the crossing (the same samples, ground and weights whichever region asks).</summary>
-        static double BorderPin(RoadWay way, double sX, byte cls, Func<Utm33, float> ground, List<(bool start, double y, double d)> approach = null)
+        static double BorderPin(RoadWay way, double sX, byte cls, Func<Utm33, float> ground, List<(bool start, double y, double d)> approach = null, DeckShadows shadows = null)
         {
             var raw = new List<double2>(way.Nodes.Count);
             foreach (var p in way.Nodes) raw.Add(new double2(p.E, p.N));
@@ -1763,7 +1771,8 @@ namespace Rally.Roads
                 while (seg > 0 && rawSt[seg] > s) seg--;
                 double t = math.saturate((s - rawSt[seg]) / math.max(1e-9, rawSt[seg + 1] - rawSt[seg]));
                 var p = math.lerp(raw[seg], raw[seg + 1], t);
-                g.Add(Approach(math.max(RoadGraph.MinGradeGround, ground(new Utm33(p.x, p.y))) + mound, s, len, approach)); at.Add(k * step);
+                double own = math.max(RoadGraph.MinGradeGround, ground(new Utm33(p.x, p.y))); if (shadows != null) own = shadows.At(way, s, own);
+                g.Add(Approach(own + mound, s, len, approach)); at.Add(k * step);
             }
             if (g.Count < 3) return g[zero];
             return NetworkFit.FitLine(g, at, Lambda(cls), GroundWeight)[zero];

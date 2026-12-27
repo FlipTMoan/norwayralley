@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using Rally.Core;
+using Rally.Geo;
+using Unity.Mathematics;
+
+namespace Rally.Roads
+{
+    /// <summary>
+    /// The ground of a road, railway or path where a bridge passes over it. Kartverket's terrain model has many bridges in it: under Ring 3 at Gjerdrums vei (59.95343, 10.76628; owner 2026-12-26: "Bridge at point is
+    /// a mess") it is 121.2 m, 115.7 m to both sides, so the road underneath climbed 5.5 m and the deck was lifted 5 m over that. Under a deck, and as far to both sides as its fill reaches in the 20 m model, a way's
+    /// ground is what it is beyond, straight from one side to the other; never higher than the model's own.
+    /// </summary>
+    public sealed class DeckShadows
+    {
+        /// <summary>A/B switch for scans and tests: false takes the terrain model as it is.</summary>
+        public static bool On = true;
+        /// <summary>The model's cells are 20.48 m: a deck in it reaches this far (m) past its edge.</summary>
+        public const double Smear = 22;
+        const double Cell = 60;
+        readonly Dictionary<(int, int), List<(RoadWay way, int seg, double half)>> decks = new Dictionary<(int, int), List<(RoadWay, int, double)>>();
+        readonly Dictionary<long, List<(RoadWay way, bool start)>> wayEnds; readonly Func<Utm33, float> ground;
+        readonly Dictionary<RoadWay, (double[] st, List<(double a, double b, double ga, double gb)> under)> known = new Dictionary<RoadWay, (double[], List<(double, double, double, double)>)>();
+
+        /// <param name="bridges">every way that may be a bridge: roads, railways, paths</param><param name="wayEnds">the roads by their end nodes, to look on beyond a short way's end</param>
+        public DeckShadows(IEnumerable<(RoadWay way, double half)> bridges, Dictionary<long, List<(RoadWay way, bool start)>> wayEnds, Func<Utm33, float> ground)
+        {
+            this.wayEnds = wayEnds; this.ground = ground; if (!On) return;
+            foreach (var (w, half) in bridges)
+            {
+                if (w?.Nodes == null || w.Nodes.Count < 2 || !Bridges.IsBridgeTag(w.Tags)) continue;
+                for (int i = 0; i + 1 < w.Nodes.Count; i++)
+                {
+                    Utm33 a = w.Nodes[i], b = w.Nodes[i + 1];
+                    for (int x = (int)math.floor(math.min(a.E, b.E) / Cell); x <= (int)math.floor(math.max(a.E, b.E) / Cell); x++)
+                        for (int y = (int)math.floor(math.min(a.N, b.N) / Cell); y <= (int)math.floor(math.max(a.N, b.N) / Cell); y++)
+                        { if (!decks.TryGetValue((x, y), out var l)) decks[(x, y)] = l = new List<(RoadWay, int, double)>(); l.Add((w, i, half)); }
+                }
+            }
+        }
+
+        /// <summary>The ground of a way at a station (raw arc length) where the model has <paramref name="g"/>.</summary>
+        public double At(RoadWay way, double s, double g)
+        {
+            if (decks.Count == 0) return g;
+            foreach (var (a, b, ga, gb) in Of(way).under) if (s > a && s < b) g = math.min(g, math.lerp(ga, gb, (s - a) / (b - a)));
+            return g;
+        }
+
+        /// <summary>The same on a segment of the way, <paramref name="u"/> of it along.</summary>
+        public double At(RoadWay way, int seg, double u, double g)
+        {
+            if (decks.Count == 0) return g;
+            var st = Of(way).st; return At(way, math.lerp(st[seg], st[seg + 1], u), g);
+        }
+
+        (double[] st, List<(double a, double b, double ga, double gb)> under) Of(RoadWay way)
+        {
+            if (known.TryGetValue(way, out var k)) return k;
+            int n = way.Nodes.Count; var p = new double2[n]; var st = new double[n]; for (int i = 0; i < n; i++) { p[i] = new double2(way.Nodes[i].E, way.Nodes[i].N); if (i > 0) st[i] = st[i - 1] + math.distance(p[i], p[i - 1]); }
+            var spans = new List<(double a, double b)>(); var under = new List<(double, double, double, double)>();
+            if (!Bridges.IsBridgeTag(way.Tags) && Tunnels.KindOf(way.Tags) != TunnelKind.Tube)
+            {
+                var seen = new HashSet<(RoadWay, int)>(); long k0 = RoadGraph.NodeKey(way.Nodes[0]), k1 = RoadGraph.NodeKey(way.Nodes[n - 1]);
+                for (int i = 0; i + 1 < n; i++)
+                    for (int x = (int)math.floor(math.min(p[i].x, p[i + 1].x) / Cell); x <= (int)math.floor(math.max(p[i].x, p[i + 1].x) / Cell); x++)
+                        for (int y = (int)math.floor(math.min(p[i].y, p[i + 1].y) / Cell); y <= (int)math.floor(math.max(p[i].y, p[i + 1].y) / Cell); y++)
+                        {
+                            if (!decks.TryGetValue((x, y), out var l)) continue;
+                            foreach (var (d, seg, half) in l)
+                            {
+                                double2 a = new double2(d.Nodes[seg].E, d.Nodes[seg].N), v = new double2(d.Nodes[seg + 1].E, d.Nodes[seg + 1].N) - a, u = p[i + 1] - p[i], w = a - p[i]; double den = u.x * v.y - u.y * v.x; if (math.abs(den) < 1e-9) continue;
+                                double t = (w.x * v.y - w.y * v.x) / den, q = (w.x * u.y - w.y * u.x) / den; if (t < 0 || t > 1 || q < 0 || q > 1) continue;
+                                if (!seen.Add((d, i * 4096 + seg)) || Meets(d, k0, k1)) continue;
+                                double sin = math.abs(den) / math.max(1e-9, math.length(u) * math.length(v)), at = st[i] + t * (st[i + 1] - st[i]), reach = half / math.max(0.3, sin) + Smear; spans.Add((at - reach, at + reach));
+                            }
+                        }
+                spans.Sort((x, y) => x.a.CompareTo(y.a));
+                for (int i = 0; i < spans.Count; i++)
+                {
+                    var (a, b) = spans[i]; while (i + 1 < spans.Count && spans[i + 1].a <= b) { i++; b = math.max(b, spans[i].b); }
+                    double ga = Ground(way, p, st, a), gb = Ground(way, p, st, b); if (!double.IsNaN(ga) && !double.IsNaN(gb)) under.Add((a, b, ga, gb));
+                }
+            }
+            return known[way] = (st, under);
+        }
+
+        static bool Meets(RoadWay d, long k0, long k1) { long a = RoadGraph.NodeKey(d.Nodes[0]), b = RoadGraph.NodeKey(d.Nodes[d.Nodes.Count - 1]); return a == k0 || a == k1 || b == k0 || b == k1; }
+
+        /// <summary>The model's ground at a station of the way, on along the road that goes on straightest where the station lies past its end (a few ways at most; the last one's end when it stops).</summary>
+        double Ground(RoadWay way, double2[] p, double[] st, double s)
+        {
+            int n = p.Length;
+            for (int hop = 0; hop < 6; hop++)
+            {
+                if (s >= 0 && s <= st[n - 1]) { int i = 0; while (i + 2 < n && st[i + 1] < s) i++; var q = math.lerp(p[i], p[i + 1], math.saturate((s - st[i]) / math.max(1e-9, st[i + 1] - st[i]))); return Model(q); }
+                bool atStart = s < 0; double past = atStart ? -s : s - st[n - 1]; double2 end = atStart ? p[0] : p[n - 1], dir = math.normalizesafe(end - (atStart ? p[1] : p[n - 2])); RoadWay on = null; bool start = false; double best = 0.7;
+                if (wayEnds != null && wayEnds.TryGetValue(RoadGraph.NodeKey(new Utm33(end.x, end.y)), out var l))
+                    foreach (var (w, from) in l)
+                    {
+                        if (w == way || w.Nodes.Count < 2 || Bridges.IsBridgeTag(w.Tags) || Tunnels.KindOf(w.Tags) == TunnelKind.Tube) continue;
+                        var a = w.Nodes[from ? 0 : w.Nodes.Count - 1]; var b = w.Nodes[from ? 1 : w.Nodes.Count - 2]; double c = math.dot(dir, math.normalizesafe(new double2(b.E - a.E, b.N - a.N))); if (c > best) { best = c; on = w; start = from; }
+                    }
+                if (on == null) return Model(end);
+                way = on; n = way.Nodes.Count; p = new double2[n]; st = new double[n]; for (int i = 0; i < n; i++) { p[i] = new double2(way.Nodes[i].E, way.Nodes[i].N); if (i > 0) st[i] = st[i - 1] + math.distance(p[i], p[i - 1]); }
+                s = start ? past : st[n - 1] - past;
+            }
+            return double.NaN;
+        }
+        double Model(double2 q) => math.max(RoadGraph.MinGradeGround, ground(new Utm33(q.x, q.y)));
+    }
+}

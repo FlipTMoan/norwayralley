@@ -71,6 +71,19 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void UnderADeck_TheGroundIsWhatItIsBeside_NotTheBridgeInTheTerrainModel()
+        {
+            // Ring 3 over Gjerdrums vei: 115.7 m to both sides, 121.2 m where the model has the bridge; the road underneath is split 15 m from it.
+            float Model(Utm33 p) => math.abs(p.N - N) < 20 && math.abs(p.E - E) < 60 ? 121.2f : (float)(115.7 + 0.01 * (p.N - N));
+            RoadWay Way(long id, string kind, bool deck, params (double x, double y)[] at) { var w = new RoadWay { Id = id }; w.Tags["highway"] = kind; if (deck) w.Tags["bridge"] = "yes"; foreach (var (x, y) in at) w.Nodes.Add(new Utm33(E + x, N + y)); return w; }
+            var ring = Way(1, "trunk", true, (-10, 0), (10, 0)); var under = Way(2, "residential", false, (0, -15), (0, 200)); var on = Way(3, "residential", false, (0, -200), (0, -15));
+            var ends = new Dictionary<long, List<(RoadWay way, bool start)>>(); foreach (var w in new[] { ring, under, on }) foreach (bool s in new[] { true, false }) { long k = RoadGraph.NodeKey(w.Nodes[s ? 0 : w.Nodes.Count - 1]); if (!ends.TryGetValue(k, out var l)) ends[k] = l = new List<(RoadWay, bool)>(); l.Add((w, s)); }
+            var shadows = new DeckShadows(new[] { (ring, 5.1), (under, 4.0), (on, 4.0) }, ends, Model);
+            Assert.AreEqual(115.7, shadows.At(under, 15, 121.2), 0.05, "under the deck"); Assert.AreEqual(115.7, shadows.At(under, 0, 0.0, 121.2), 0.35, "where the road is split");
+            Assert.AreEqual(114, shadows.At(under, 15, 114), 1e-9, "never higher than the model"); Assert.AreEqual(118, shadows.At(under, 150, 118), 1e-9, "elsewhere as the model has it"); Assert.AreEqual(121.2, shadows.At(ring, 10, 121.2), 1e-9, "the deck keeps its own");
+        }
+
+        [Test]
         public void Ranks_ByTheMapsClasses()
         {
             RoadLaws.Rank R(string h) => RoadLaws.RankOf(new Dictionary<string, string> { ["highway"] = h });
