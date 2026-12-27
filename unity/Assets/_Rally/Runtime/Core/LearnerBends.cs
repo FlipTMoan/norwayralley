@@ -143,8 +143,8 @@ namespace Rally.Core
         /// <summary>The speed (m/s) past somebody there is hardly room for.</summary>
         const float PassSpeed = 4f;
 
-        /// <summary>The car, nobody steering, is not where it belongs: the road ahead gets narrow there, or it is left of the middle of a two-way road.</summary>
-        public bool Astray(in LearnerCar c) => Count > 1 && math.abs(InLane(c, out float has) - has) > 0.4f;
+        /// <summary>The car, nobody steering, is not where it belongs: the road ahead gets narrow there, or it is left of the middle of a two-way road. With somebody coming it is led along its lane all the time: going straight on until it was 0.4 m out it was half over the middle in a slight bend, and too late (Hamar, 27 Dec 2026: 160 km/h into one at 58).</summary>
+        public bool Astray(in LearnerCar c) => Count > 1 && (TwoWay && Meets || math.abs(InLane(c, out float has) - has) > 0.4f);
 
         float2 Side(int i) => new float2(math.cos(Heading[i]), -math.sin(Heading[i]));
         static float Wrap(float a) => a - 2f * math.PI * math.floor((a + math.PI) / (2f * math.PI));
