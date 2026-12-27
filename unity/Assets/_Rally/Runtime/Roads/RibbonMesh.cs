@@ -849,7 +849,8 @@ namespace Rally.Roads
         {
             float g = wGround(new Utm33(origin.E + foot.x, origin.N + foot.z));
             if (float.IsNaN(g)) return 0f;
-            float whole = wKerbed ? 0f : math.smoothstep(0.08f, 0.2f, edge.y - g), depth = edge.y - foot.y, need = edge.y - g + SkirtUnder;
+            // On level ground the edge lies 28 cm over it (RoadLift, RoadRibbonLift) and the carve fills that up.
+            float whole = wKerbed ? 0f : math.smoothstep(0.35f, 0.55f, edge.y - g), depth = edge.y - foot.y, need = edge.y - g + SkirtUnder;
             if (!deep || need <= depth) return whole;
             // Down at about the skirt's own slope, a metre further out at most: a bank of gravel, not a wall.
             var o = foot.xz - edge.xz; float l = math.length(o);
