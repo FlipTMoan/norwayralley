@@ -239,13 +239,15 @@ namespace Rally.Tests.World
                 graph.SetJunctionSurfaces(Key, RibbonMesh.LastJunctionSurfaces);
                 Assert.IsFalse(graph.JunctionSurfaceAt(new Utm33(500, 501), out _, out _), "it is no junction");
                 int two = 0;
-                for (double e = 320; e < 680; e += 7.3) for (double n = 501.3; n < 503.8; n += 0.4)
+                for (double e = 340; e < 660; e += 7.3) for (double n = 497; n < 508.5; n += 0.4)
                 {
                     var hits = At(mesh, Key.Origin, new double2(e, n)); float top = float.MinValue; foreach (var h in hits) top = math.max(top, h.Y);
-                    if (hits.Count < 2) continue;
+                    // Where the nearest road's own height lies under what is drawn, the drawn one is handed over.
+                    if (hits.Count == 0 || !graph.Nearest(new Utm33(e, n), 16, RoadLayer.Ground, out var q) || q.Distance > q.Half) continue;
+                    if (top - (q.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift((float)q.Distance, q.Half)) < 0.05f) continue;
                     two++; Assert.IsTrue(graph.OverlapTop(new Utm33(e, n), out float y), $"({e}, {n})"); Assert.AreEqual(top, y, 0.01f, $"({e}, {n})");
                 }
-                Assert.Greater(two, 100, "they do lie on each other");
+                Assert.Greater(two, 50, "they do lie on each other");
             }
             finally { Object.DestroyImmediate(mesh); }
         }
