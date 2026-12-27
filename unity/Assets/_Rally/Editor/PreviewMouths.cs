@@ -30,7 +30,7 @@ namespace Rally.Editor
             int n = 0, open = 0, left = 0, beside = 0, under = 0, walls = 0, touching = 0; float worst = 0, longest = 0, highest = 0, metres = 0; var pictures = new List<(float open, bool beside, PortalWings.Mouth m, int side)>();
             foreach (var m in world.Mouths)
             {
-                float o = 0, l = 0, u = 0, long1 = 0, high1 = 0, all1 = 0; int touch = 0, openSide = 1;
+                float o = 0, l = 0, u = 0, long1 = 0, high1 = 0, all1 = 0; int touch = 0, openSide = 1; string who = "";
                 for (int side = -1; side <= 1; side += 2)
                 {
                     PortalWings.Points(m, side, Ground, Mask, pts); float run = 0;
@@ -42,15 +42,15 @@ namespace Rally.Editor
                         var w = FloatingOrigin.ToUtm(pts[i].at + m.Nrm * side * (PortalWings.Thick / 2)); float top = pts[i].top, foot = pts[i].road;
                         bool on = world.Roads.Nearest(w, 12, RoadLayer.Ground, out var near) && near.Distance < RoadConstants.FlatHalf(near.Half) - 0.1f && near.RoadY < top - 0.3f && near.RoadY > foot - 2f;
                         on |= world.Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(w, out float jy, out _) && jy < top - 0.3f && jy > foot - 2f;
-                        if (on) touch++;
+                        if (on) { touch++; if (touch == 1) who = FormattableString.Invariant($"{near.Id} {near.Distance:0.0} of {RoadConstants.FlatHalf(near.Half):0.0} m, {near.RoadY - foot:0.0} up"); }
                     }
                     for (int i = 0; i + 1 < pts.Count; i++)
                         for (int k = 0; k < 4; k++)
                         {
                             float f = k / 4f; var q = math.lerp(pts[i].at, pts[i + 1].at, f); float road = math.lerp(pts[i].road, pts[i + 1].road, f);
                             float a = float.IsNaN(pts[i].top) ? pts[i].road : pts[i].top, b = float.IsNaN(pts[i + 1].top) ? pts[i + 1].road : pts[i + 1].top;
-                            float g = math.max(Clipmap.DrawnHeight(q, 2f, Ground, Mask), Clipmap.DrawnHeight(q, 4f, Ground, Mask)), gap = math.min(g, road + m.Top) - road - PortalWings.CutFrom;
-                            if (gap > o) { o = gap; openSide = side; } if (gap > 0) l = math.max(l, math.min(g, road + m.Top) - math.max(math.lerp(a, b, f), road + PortalWings.CutFrom));
+                            float g = math.max(Clipmap.DrawnHeight(q, 2f, Ground, Mask), Clipmap.DrawnHeight(q, 4f, Ground, Mask)), gap = math.min(g, road + m.Top) - road - m.Cut;
+                            if (gap > o) { o = gap; openSide = side; } if (gap > 0) l = math.max(l, math.min(g, road + m.Top) - math.max(math.lerp(a, b, f), road + m.Cut));
                         }
                     for (float t = 0.5f; t <= PortalWings.Out; t += 1f)
                         for (float lat = 0; lat < (side > 0 ? m.Left : m.Right) - 0.1f; lat += 0.5f)
@@ -61,7 +61,7 @@ namespace Rally.Editor
                 n++; if (o > 0.05f) open++; if (l > 0.1f) left++; if (narrow) beside++; if (u > 0) under++; worst = math.max(worst, o); if (long1 > 0 || high1 > 0) walls++; if (touch > 0) touching++; longest = math.max(longest, long1); highest = math.max(highest, high1); metres += all1;
                 pictures.Add((o, narrow, m, openSide));
                 var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(m.At));
-                rows.Append(FormattableString.Invariant($"{ll.Lat:0.00000},{ll.Lon:0.00000}  {o:0.0}  {l:0.00}  {m.Inside - m.Left:0.0}/{m.Inside - m.Right:0.0}  {u:0.0}  {all1:0} {long1:0.0} {high1:0.0} {touch}\n"));
+                rows.Append(FormattableString.Invariant($"{ll.Lat:0.00000},{ll.Lon:0.00000}  {o:0.0}  {l:0.00}  {m.Inside - m.Left:0.0}/{m.Inside - m.Right:0.0}  {u:0.0}  {all1:0} {long1:0.0} {high1:0.0} {touch} {who}\n"));
             }
             string head = FormattableString.Invariant($"MOUTHS {n}: open at the sides without walls {open} (up to {worst:0.0} m), with them {left}; cut narrowed for a road beside it {beside}, still under a road {under}; mouths with walls {walls}, {metres:0} m of them, the longest {longest:0.0} m, the highest {highest:0.0} m; mouths with a wall on a road or a path {touching}\n");
             File.WriteAllText(Path.Combine(outDir, "mouths.txt"), head + rows);

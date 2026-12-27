@@ -320,11 +320,11 @@ namespace Rally.Tests.World
                     for (int side = -1; side <= 1; side += 2)
                     {
                         PortalWings.Points(m, side, Carved, Mask, wall);
-                        Assert.AreEqual(TileWorld.TunnelHoleOverlap, math.dot(wall[0].at - m.At, m.Dir), 1e-3f, "it starts at the collar"); Assert.GreaterOrEqual(math.dot(wall[wall.Count - 1].at - m.At, m.Dir), PortalWings.Out - 1f);
+                        Assert.AreEqual(TileWorld.TunnelHoleOverlap, math.dot(wall[0].at - m.At, m.Dir), 1e-3f, "it starts at the collar"); Assert.AreEqual(PortalWings.Out, math.dot(wall[wall.Count - 1].at - m.At, m.Dir), 0.01f, "and ends where the cut does");
                         foreach (var (at, road, top) in wall)
                         {
                             float g = Clipmap.DrawnHeight(at, cell, Carved, Mask);
-                            if (float.IsNaN(top)) { none++; Assert.LessOrEqual(g, road + PortalWings.CutFrom, "no wall, no ground cut"); }
+                            if (float.IsNaN(top)) { none++; Assert.LessOrEqual(g, road + m.Cut, "no wall, no ground cut"); }
                             else { walls++; Assert.GreaterOrEqual(top, math.min(g, road + m.Top) - 0.01f, "as high as the ground it stands in"); }
                         }
                     }
@@ -341,8 +341,11 @@ namespace Rally.Tests.World
             FloatingOrigin.Set(new Utm33(0, 0));
             var m = PortalWings.MouthAt(new TwoRoads { Own = own, OwnE = 0, Other = ramp, OtherE = 8 }, new float2(0, 100), new float2(0, -1), 50, 5.5f, RoadConstants.FlatHalf(3.5f), 7);
             float edge = 8 - RoadConstants.FlatHalf(2.5f);   // the way out is south: east is its left
-            Assert.AreEqual(math.max(edge, RoadConstants.FlatHalf(3.5f)), m.Left, 0.01f); Assert.AreEqual(5.5f, m.Right); Assert.Less(m.Left, 5.5f);
-            var a = m.HoleA; Assert.AreEqual((m.Left - m.Right) / 2, a.x, 0.01f, "the cut's middle moves away from the ramp"); Assert.AreEqual((m.Left + m.Right) / 2, m.HoleB.z, 0.01f);
+            Assert.AreEqual(math.max(edge, RoadConstants.FlatHalf(3.5f)), m.Left, 0.01f); Assert.AreEqual(math.max(5.5f, RoadConstants.FlatHalf(3.5f) + PortalWings.Clear), m.Right, 0.01f); Assert.Less(m.Left, 5.5f);
+            var (a, h) = m.RoadHole; Assert.AreEqual((m.Left - m.Right) / 2, a.x, 0.01f, "the cut's middle moves away from the ramp"); Assert.AreEqual((m.Left + m.Right) / 2, h.z, 0.01f); Assert.AreEqual(5.5f, m.MouthHole.b.z);
+            // A road wider than the tube: the walls stand off its shoulders.
+            var wide = PortalWings.MouthAt(new TwoRoads { Own = new RoadHit { Id = 1, RoadY = 50, Half = 5.5f, Tangent = new double2(0, 1) }, OwnE = 0, Other = ramp, OtherE = 50 }, new float2(0, 100), new float2(0, -1), 50, 5.5f, 5.5f, 7);
+            Assert.AreEqual(RoadConstants.FlatHalf(5.5f) + PortalWings.Clear, wide.Left, 0.01f); Assert.AreEqual(wide.Left, wide.Right, 0.01f);
         }
 
         /// <summary>Two straight roads north, at <see cref="OwnE"/> and <see cref="OtherE"/>.</summary>

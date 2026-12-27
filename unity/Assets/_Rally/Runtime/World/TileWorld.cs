@@ -504,7 +504,8 @@ namespace Rally.World
                         float2 p = end == 0 ? a : b, outward = math.normalizesafe(end == 0 ? a - b : b - a);
                         float y = end == 0 ? piece.Ya : piece.Yb;
                         var m = PortalWings.MouthAt(d < PortalWings.Near ? Roads : null, p, outward, y, inside, RoadConstants.FlatHalf(piece.Half, piece.Tube), cut - UnderFloor);
-                        tunnelHoles.Add((d, m.HoleA, m.HoleB));
+                        if (mouths.Exists(o => math.distancesq(o.At, m.At) < 0.25f && math.dot(o.Dir, m.Dir) > 0.9f)) continue;   // (a portal on a border comes from both regions)
+                        tunnelHoles.Add((d, m.MouthHole.a, m.MouthHole.b)); tunnelHoles.Add((d, m.RoadHole.a, m.RoadHole.b));
                         if (d < PortalWings.Near) mouths.Add(m);
                     }
                 }
