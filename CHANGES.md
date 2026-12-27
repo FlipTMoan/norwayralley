@@ -56,7 +56,7 @@ Not published yet.
 
 - Owner: "The famous [Espa] boller gas station and bun sales must be included. Look for images to get signs and color right". The St1 station at Espa by the E6 looks like itself: white shop with a red strip along the
   roof, BOLLELAND in fat red letters on yellow, the big board on the north wall, "24t" on the pump roof, yellow pumps, posters and bins, windows full of buns and a stand with trays of them. The signs are lit at night.
-- **Stop by the shop** for two seconds and you have bought a bun: "ESPA BOLLER: BUN NO. 3". The count is kept on this device. No time is added. One bun a visit.
+- **Stop by the shop or at the pumps** for two seconds and you have bought a bun: "ESPA BOLLER: BUN NO. 3". The count is kept on this device. No time is added. One bun a visit.
 - **SIGHTS** in CHOOSE ROUTE has it (DRIVE THERE starts on the E6, 2 km south). The tabs now count their lists: 51 SIGHTS.
 - From pictures (visitnorway.com, looked at 2026-12-27, not kept): the front and the 24t sign. Worked out from the ground's shape: the board's wall. Not known: where the price pylon stands. Tests: `EspaTests`.
 

@@ -159,10 +159,12 @@ namespace Rally.Tests.World
         public void ThePumpsAreNearEnoughForABunAndTheRoadsAreNot()
         {
             Assert.Less(EspaBolleland.DistanceToShop(Point), 0f, "the map's point lies in the shop");
-            Assert.Less(EspaBolleland.DistanceToShop(Point + new double2(-14, -2)), EspaBolleland.BunNearM, "at the pumps");
-            Assert.Less(EspaBolleland.DistanceToShop(Point + new double2(6, 20)), EspaBolleland.BunNearM, "parked under the board");
-            Assert.Greater(EspaBolleland.DistanceToShop(Point + new double2(30.5, -7.6)), EspaBolleland.BunNearM, "on Falletvegen, 5 m above");
-            Assert.Greater(EspaBolleland.DistanceToShop(Point + new double2(-35.5, 9.6)), EspaBolleland.BunNearM, "on the slip road");
+            float Near(double x, double y) => EspaBolleland.DistanceToGrounds(Point + new double2(x, y));
+            Assert.Less(Near(-14, -2), 0f, "at the pumps");
+            Assert.Less(Near(-19.1, 9.6), EspaBolleland.BunNearM, "in the lane outside the pumps"); Assert.Less(Near(-26.8, -13.7), EspaBolleland.BunNearM);
+            Assert.Less(Near(6, 20), EspaBolleland.BunNearM, "parked under the board");
+            foreach (var (x, y) in new[] { (30.5, -7.6), (16.6, 37.0), (24.0, 13.0), (33.8, -18.9) }) Assert.Greater(Near(x, y), EspaBolleland.BunNearM + 1f, "on Falletvegen");
+            foreach (var (x, y) in new[] { (-35.5, 9.6), (-45.0, -13.0), (-26.7, 30.1) }) Assert.Greater(Near(x, y), EspaBolleland.BunNearM + 1f, "on the slip road, 5 m below");
             var seller = EspaBolleland.AtFront(EspaBolleland.StandAt, 0.55f);
             Assert.That(EspaBolleland.DistanceToShop(seller), Is.InRange(0.5f, 0.6f), "behind her stand, before the wall");
         }

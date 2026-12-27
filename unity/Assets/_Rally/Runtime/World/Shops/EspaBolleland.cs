@@ -32,8 +32,17 @@ namespace Rally.World
         /// <summary>The walls' height (Kartverket's surface model) and the red strip along the roof's edge: from, to (m over the ground).</summary>
         public const float WallH = 4f, StripFrom = 3.7f, StripTo = 4.15f;
 
-        /// <summary>Is the car this near the shop's walls (m) it can stop for a bun.</summary>
-        public const float BunNearM = 15f;
+        /// <summary>The shop with the pumps under their roof: the outline with the roof's two corners towards the E6 in the front's place.</summary>
+        static readonly float2[] Grounds = Yard();
+        static float2[] Yard()
+        {
+            var g = new System.Collections.Generic.List<float2>(Outline) { new float2(-18.4f, 13.4f), new float2(-24.9f, -8.1f) };
+            return g.ToArray();
+        }
+        /// <summary>Is the car this near the shop or the pumps (m) it can stop for a bun: the outer pump lane and the parking places, not the slip road or Falletvegen.</summary>
+        public const float BunNearM = 12f;
+        /// <summary>From the shop's walls or the edge of the pump roof (m); 0 or less inside.</summary>
+        public static float DistanceToGrounds(Utm33 p) => SignCanvas.PolygonDistance(Grounds, (float2)(new double2(p.E, p.N) - Anchor));
         /// <summary>From the shop's walls (m); 0 or less inside.</summary>
         public static float DistanceToShop(Utm33 p) => SignCanvas.PolygonDistance(Outline, (float2)(new double2(p.E, p.N) - Anchor));
 
@@ -129,16 +138,19 @@ namespace Rally.World
             }
             foreach (var x in new[] { 0f, w * 0.5f, w }) c.Rect(x - w * 0.012f, 0, w * 0.024f, h, 0f, White);
         });
-        static SignDesign Poster() => Design("poster", PosterW, PosterH, 0.25f, c =>
+        static SignDesign Poster() => Design("poster", PosterW, PosterH, 0.32f, c =>
         {
             float w = c.WidthMm, h = c.HeightMm;
             c.Fill(Yellow);
-            Fat(c, "Espa Boller", w / 2, h * 0.16f, h * 0.085f, w * 0.86f, Red, Edge);
+            c.Text("Espa Boller", w / 2, h * 0.16f, h * 0.1f, Red, true, w * 0.88f);
             Buns(c, w * 0.22f, w * 0.86f, h * 0.50f, w * 0.27f); Buns(c, w * 0.08f, w * 0.98f, h * 0.68f, w * 0.27f);
             c.Text("Verdens beste!!!!", w / 2, h * 0.85f, h * 0.06f, Red, true, w * 0.86f);
         });
 
         // ---- the place
+
+        /// <summary>Lit as a closed shop's sign, a quarter of an open one's (Sign.shader): bright yellow and white at full strength burn out to white in the dark, red letters with them.</summary>
+        const bool Soft = true;
 
         /// <summary>
         /// What Espa has over the ordinary station, into the tile's mesh. <paramref name="canopy"/>: the mapped pump roof (<see cref="ShopLayer"/> has put
@@ -166,27 +178,27 @@ namespace Rally.World
             foreach (float u in new[] { 1.4f, 2.6f, 8.6f, 9.8f })
             {
                 Flat(u, 1.55f, PosterW + 0.06f, PosterH + 0.06f, GreyPaint);
-                m.Face(face(Poster()), F(u, 0.06f, 1.55f), n, PosterW, PosterH, true);
+                m.Face(face(Poster()), F(u, 0.06f, 1.55f), n, PosterW, PosterH, true, Soft);
             }
             const float door = 13.2f;
             Flat(door, 1.15f, 1.9f, 2.3f, DarkPaint);
-            m.Face(face(Window()), F(door, 0.06f, 1.5f), n, 1.5f, 1f, true);
+            m.Face(face(Window()), F(door, 0.06f, 1.5f), n, 1.5f, 1f, true, Soft);
             const float fasciaY = 2.9f;
             m.Box(F(door - 1f + FasciaL / 2, 0.12f, fasciaY - FasciaH / 2), new float3(FasciaL, FasciaH, 0.24f), ax, n, YellowPaint, true);
-            m.Face(face(Fascia()), F(door - 1f + FasciaL / 2, 0.25f, fasciaY), n, FasciaL, FasciaH, true);
+            m.Face(face(Fascia()), F(door - 1f + FasciaL / 2, 0.25f, fasciaY), n, FasciaL, FasciaH, true, Soft);
             m.Box(F(door - 1f + FasciaL + 1.2f, 0.12f, fasciaY - FasciaH / 2), new float3(2.4f, FasciaH, 0.24f), ax, n, RedPaint, true);
             for (int i = 0; i < 3; i++)
             {
                 float u = door + 2.2f + i * (WindowW + 0.12f);
-                m.Face(face(Window()), F(u, 0.03f, SillH + 0.1f + WindowH / 2), n, WindowW, WindowH, true);
-                m.Face(face(i == 1 ? Sill("VELKOMMEN TIL", "BOLLELAND") : Sill("ESPA BOLLER", "VERDENS BESTE")), F(u, 0.03f, 0.08f + SillH / 2), n, WindowW, SillH, true);
+                m.Face(face(Window()), F(u, 0.03f, SillH + 0.1f + WindowH / 2), n, WindowW, WindowH, true, Soft);
+                m.Face(face(i == 1 ? Sill("VELKOMMEN TIL", "BOLLELAND") : Sill("ESPA BOLLER", "VERDENS BESTE")), F(u, 0.03f, 0.08f + SillH / 2), n, WindowW, SillH, true, Soft);
             }
             Flat(door + 9.4f, 1.05f, 1f, 2.1f, GreyPaint);
 
             // the bun stand: a yellow table, three trays, eight buns on each
             var stand = FrontN + ax2 * StandAt + n2 * StandOut;
             m.Box(P(stand, g), StandSize, ax, n, YellowPaint);
-            m.Face(face(Sill("ESPA BOLLER", "VERDENS BESTE")), P(stand, g + StandSize.y / 2) + n * (StandSize.z / 2 + 0.005f), n, StandSize.x * 0.92f, StandSize.y * 0.8f, true);
+            m.Face(face(Sill("ESPA BOLLER", "VERDENS BESTE")), P(stand, g + StandSize.y / 2) + n * (StandSize.z / 2 + 0.005f), n, StandSize.x * 0.92f, StandSize.y * 0.8f, true, Soft);
             for (int t = -1; t <= 1; t++)
             {
                 var tray = stand + ax2 * (t * 0.7f);
@@ -210,7 +222,7 @@ namespace Rally.World
             float3 bx = new float3(ex.x, 0, ex.y), bn = new float3(en.x, 0, en.y);
             var mid = NorthE + ex * 5.4f;
             m.Box(P(mid + en * 0.03f, g + 1.2f), new float3(BoardW + 0.05f, BoardH + 0.05f, 0.06f), bx, bn, GreyPaint);
-            m.Face(face(Board()), P(mid + en * 0.065f, g + 1.225f + BoardH / 2), bn, BoardW, BoardH, true);
+            m.Face(face(Board()), P(mid + en * 0.065f, g + 1.225f + BoardH / 2), bn, BoardW, BoardH, true, Soft);
             Bin(NorthE + ex * 2.2f + en * 0.4f, bx, bn); Bin(NorthE + ex * 6.6f + en * 0.4f, bx, bn);
 
             // on the pump roof: "St1" at its corner nearest the E6 and the slip road, on both sides, and 24t over it, read from the south and the north
@@ -223,7 +235,7 @@ namespace Rally.World
             void Plate(float3 at, float3 along, float3 outward)
             {
                 m.Box(at + outward * 0.06f - up * (St1H / 2 + 0.02f), new float3(St1W + 0.04f, St1H + 0.04f, 0.14f), along, outward, Hex(0xE9E9E6, 0f), true);
-                m.Face(face(St1()), at + outward * 0.135f, outward, St1W, St1H, true);
+                m.Face(face(St1()), at + outward * 0.135f, outward, St1W, St1H, true, Soft);
             }
             Plate(c0 + west * canopy.HalfDepth + south * (canopy.HalfLength - 2.2f), south, west);
             Plate(c0 + west * canopy.HalfDepth - south * (canopy.HalfLength - 2.2f), south, west);
@@ -231,7 +243,7 @@ namespace Rally.World
             float top = roof.Top + 0.75f;
             foreach (float k in new[] { -0.8f, 0.8f }) m.Box(new float3(day.x, roof.Top, day.z) + west * k, new float3(0.1f, 0.8f, 0.1f), west, south, DarkPaint);
             m.Box(new float3(day.x, top, day.z), new float3(DayW + 0.06f, DayH + 0.06f, 0.16f), west, south, DarkPaint, true);
-            foreach (float k in new[] { -1f, 1f }) m.Face(face(Day()), new float3(day.x, top + 0.03f + DayH / 2, day.z) + south * k * 0.085f, south * k, DayW, DayH, true);
+            foreach (float k in new[] { -1f, 1f }) m.Face(face(Day()), new float3(day.x, top + 0.03f + DayH / 2, day.z) + south * k * 0.085f, south * k, DayW, DayH, true, Soft);
         }
 
         /// <summary>The pumps' yellow foot with a red corner, round the ordinary pump at <paramref name="foot"/>.</summary>
