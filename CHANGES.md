@@ -16,6 +16,14 @@ Not published yet.
 - **Android** gets the same picture resolution as iPhone (1.5 times), and the web build is a tenth smaller to download (8.8 MB program instead of 9.8).
 - On a phone, map data of at most three tiles waits at a time, and in heavy towns less of the route far ahead is held.
 
+## 2026-12-27 — Unity: a free start faces the way out
+
+Not published yet.
+
+- Owner: "When starting the game as free drive, the car mostly starts at the end of a cul de sack/blind alley. If that is the case the car should be turned around, face out". The car now looks along the road network
+  both ways from where it stands: where one side ends within a kilometre of road, all its branches counted, it faces the other. One-way streets keep their direction. Tests: `StartSnapTests`.
+- LEARNER off the road says "MAX 5 KM/H", the limit that holds, not the car's own.
+
 ## 2026-12-27 — Unity: bridges: one railing, asphalt to its edge, no hump
 
 - Owner: "Bridge at point is a mess" (Ring 3 over Gjerdrums vei, Oslo), "Tunnels and bridges are still creating problems. A criterion to detect one fault is the steepness of the road."
