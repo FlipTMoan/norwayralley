@@ -277,5 +277,24 @@ namespace Rally.Tests.World
             Assert.AreEqual(0, g.SegmentCount);
             Assert.IsFalse(g.Nearest(new Utm33(1000, 200), 50, out _));
         }
+
+        /// <summary>
+        /// 27 Dec 2026 (Tools/drivescan): where a road on the ground meets its bridge at a small angle, a wedge on the outside of the bend lies a hand's breadth past the end of both ways. Neither answered there: a slot
+        /// across the outer part of the lane that was no road (LEARNER took it for a wall) and at Hardangerbrua 6.5 m deep.
+        /// </summary>
+        [Test]
+        public void ABridgesJointHasNoSlotAcrossTheLane([Values(4.0, 8.0, 12.0)] double degrees)
+        {
+            double a = math.radians(degrees); Utm33 At(double along) => along <= 0 ? new Utm33(1024, 1024 + along) : new Utm33(1024 + along * math.sin(a), 1024 + along * math.cos(a));
+            RoadWay Road(long id, double from, double to) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "primary"; for (double d = from; d <= to + 1e-6; d += 10) w.Nodes.Add(At(d)); return w; }
+            var data = new RoadGraphData(); data.Ways.Add(Road(1, -100, 0)); var deck = Road(2, 0, 100); deck.Tags["bridge"] = "yes"; data.Ways.Add(deck);
+            var g = new RoadGraph(); g.SetTile(new TileKey(TileKind.Coarse, 0, 0), data, _ => 50f);
+            for (double side = -3; side <= 3; side += 0.5) for (double n = -8; n <= 8; n += 0.05)
+            {
+                double2 t = n <= 0 ? new double2(0, 1) : new double2(math.sin(a), math.cos(a)); var m = At(n); var p = new Utm33(m.E + t.y * side, m.N - t.x * side);
+                bool ground = g.Nearest(p, 16, RoadLayer.Ground, out var r) && r.Distance <= r.Flat, over = g.Nearest(p, 16, RoadLayer.Deck, out var d) && d.Distance <= d.Flat;
+                Assert.IsTrue(ground || over, $"{side:0.0} m right of the middle, {n:0.00} m along: neither the road ({r.Distance:0.00} m) nor the deck ({d.Distance:0.00} m)");
+            }
+        }
     }
 }
