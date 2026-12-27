@@ -480,6 +480,11 @@ texture arrays room for 48 coarse and 16 fine tiles (`NearCoarseSlices`; 96 and 
 parsed object by object (`BundleSource.NvdbEach`, `WorkBudget.SliceBytes`), the forest's CPU buffer holds only the tiles that live, meshes that are only
 drawn keep no copy in the heap, and the kerbs, tunnels, barriers and bridges of a tile are built in steps. `&memlog` logs the heap (`&memlog=parts`: what each store holds).
 
+Since 2026-12-27 a built tile holds no road network on phones (`RoadGraph.HoldBuilt` false): `KeepIdle` = `NearNetworks` (16) in all are kept, the farthest from `Focus` (a little ahead of the car) go
+first, and what is asked about a way later (`KindOf`, `WayOneway`, `TagOf`, `Kerbed`, `CarWay`) is answered from the tile's own ways (`wayOf`). A network built again is the same network. A tile's surface lines go
+once its roads are drawn (`TileOverlay.Used`), its runs are kept for the editor's survey only, `RoadGround` keeps 25 tiles, and plates that look alike share one `SignDesign`. Scratch that a tile's build grows lies in
+blocks (`RibbonMesh.Blocks`, `VertexBuffer`, `ChunkList`): the web's heap never shrinks, so one array of 6 MB counts for the rest of the visit.
+
 ### Unity streaming: tile seams and the frame budget (2026-11-20)
 
 Every tile is its own Kartverket request, so neighbours disagreed on their common edge (coarse 0.75 m on average, up to

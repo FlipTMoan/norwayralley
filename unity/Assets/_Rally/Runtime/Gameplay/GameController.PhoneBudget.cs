@@ -38,6 +38,9 @@ namespace Rally.Gameplay
         public const float SmallWorldScale = 0.4f;
         /// <summary>NEAR: coarse tiles per road region side (RoadNetwork.RegionTiles).</summary>
         public const int NearRegionTiles = 1;
+        /// <summary>NEAR: road networks kept (a tile is built from nine). Fewer, and a winding road builds some of them twice (counted on simulated drives of 30 km:
+        /// 0 again with 16, 8 with 14, 27 with 12; held by the live tiles, as until 2026-12-27, 2).</summary>
+        public const int NearNetworks = 16;
         /// <summary>NEAR: managed MB the streaming may allocate per frame (WorkBudget.FrameAllocBytes).</summary>
         public const long NearFrameAllocMB = 6;
         /// <summary>Signs drawn out to 400 m instead of 1 km (a town tile holds 3 000–7 000 plates, ~40 k vertices per 128).</summary>
@@ -91,7 +94,7 @@ namespace Rally.Gameplay
             Clipmap.Rings = Clipmap.RingsFor(nearDetail, QualityLadder.Current);
             NatureLook.Phone = nearDetail; NatureLook.Apply();
             if (world != null) world.Scheduler.Budget = nearDetail ? ringTight ? NearTight : NearScale : world.CoarseAtlas.Slices < TileWorld.CoarseSlices ? SmallWorldScale : 1f;
-            if (roads != null) roads.KeepIdle = nearDetail ? 0 : RoadGraph.KeepNetworks;
+            if (roads != null) { roads.KeepIdle = nearDetail ? NearNetworks : RoadGraph.KeepNetworks; roads.HoldBuilt = !nearDetail; }
             if (signs != null) { signs.RadiusScale = nearDetail ? SignScale : 1; signs.ChunkRadius = nearDetail ? SignChunkRadius : 0; }
             if (scenery != null) scenery.PhoneBudget = nearDetail;   // fewer headstones (Cemeteries.DrawBudget)
             RibbonMesh.KeepScratch = nearDetail ? 1 : 2;   // NEAR: one scratch reused by one build at a time (not a new one grown per tile)
@@ -101,6 +104,7 @@ namespace Rally.Gameplay
             WorkBudget.FrameAllocBytes = nearDetail ? NearFrameAllocMB << 20 : 0;
             ChunkRoom.Kept = nearDetail ? 12 : 64;
             BundleSource.CellsKept = nearDetail ? 8 : BundleSource.MaxCells;
+            if (roadGround != null) roadGround.KeepTiles = nearDetail ? RoadGround.NearKeep : RoadGround.Keep;
             if (roadRegions != null) roadRegions.KeepRegions = nearDetail ? (RoadRegions.Tiles == 1 ? 16 : 6) : RoadRegions.Keep;
             if (safeStart && !safeSaid) { safeSaid = true; Say("SAFE START: THE LAST START STOPPED, SO DETAIL RANGE IS NEAR", 10f); }
         }

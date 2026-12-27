@@ -15,6 +15,9 @@ Not published yet.
 - **Signs** are painted straight into the graphics memory, on phones at the size a phone can show.
 - **Android** gets the same picture resolution as iPhone (1.5 times), and the web build is a tenth smaller to download (8.8 MB program instead of 9.8).
 - On a phone, map data of at most three tiles waits at a time, and in heavy towns less of the route far ahead is held.
+- **What is only needed while a tile is built** goes when it is built, or is no longer made in one large piece (estimated 35 to 45 MB in central Oslo, not measured in the browser yet): a tile's road runs and
+  surface lines, work lists for the paved ground, junctions and power lines, one sign design per plate where thousands look the same. Phones keep the 16 road networks nearest the car instead of all that touch a
+  live tile. Checked outside Unity on Oslo's real map data: the same roads, heights and links with and without it.
 
 ## 2026-12-27 — Unity: a free start faces the way out
 
