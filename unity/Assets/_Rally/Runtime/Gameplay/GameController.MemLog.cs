@@ -210,8 +210,14 @@ namespace Rally.Gameplay
         long gcBefore; float gcAsked;
         /// <summary><c>&amp;memlog=gc</c>: every 10 s one whole collection: what was in use, what is live after it, how long that frame took. Shows
         /// how much of the managed heap is garbage the collector has not reached yet.</summary>
+        long gcHeap;
         void GcTick()
         {
+            // Every frame the heap grew: which sections of that frame allocated how much (a heap that has grown never shrinks).
+            long heap = Profiler.GetMonoHeapSizeLong();
+            if (FrameProbe.AllocBytes == null) { FrameProbe.AllocBytes = Profiler.GetMonoUsedSizeLong; if (!FrameProbe.Enabled) FrameProbe.Begin(); }
+            if (gcHeap > 0 && heap > gcHeap) RallyLog.Info($"mem: heap {gcHeap >> 20} -> {heap >> 20} MB with {Profiler.GetMonoUsedSizeLong() >> 20} in use: " + string.Join(" ", FrameProbe.Allocated.OrderByDescending(kv => kv.Value).Take(8).Select(kv => $"{kv.Key}:{kv.Value / 1048576.0:0.0}")));
+            gcHeap = heap; FrameProbe.Allocated.Clear();
             if (gcAsked > 0)
             {
                 RallyLog.Info($"mem: gc t {Time.unscaledTime:0} used {gcBefore >> 20} -> live {Profiler.GetMonoUsedSizeLong() >> 20} MB of {Profiler.GetMonoHeapSizeLong() >> 20}, frame {(Time.realtimeSinceStartup - gcAsked) * 1000:0} ms (before it {Time.smoothDeltaTime * 1000:0}) wasm {WebHeap.UsedMB} MB native {Profiler.GetTotalAllocatedMemoryLong() >> 20} MB | {roads?.MemStats()} | tiles {world?.Tiles.Count}");

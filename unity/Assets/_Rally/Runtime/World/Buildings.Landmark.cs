@@ -64,7 +64,7 @@ namespace Rally.World
             var pos = new Vector3[c.B.Verts.Count];
             for (int i = 0; i < pos.Length; i++) pos[i] = c.B.Verts[i].Pos;
             var m = new Mesh { name = "LandmarkWallCollider", indexFormat = pos.Length > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
-            m.SetVertices(pos); m.SetTriangles(c.B.Idx, 0);
+            m.SetVertices(pos); m.SetTriangles(c.B.Idx.ToArray(), 0);
             return m;
         }
 

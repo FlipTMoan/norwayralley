@@ -163,8 +163,8 @@ namespace Rally.World
 
         sealed class Builder
         {
-            public readonly List<Vertex> Verts = new List<Vertex>(4096);
-            public readonly List<int> Idx = new List<int>(8192);
+            public readonly ChunkList<Vertex> Verts = new ChunkList<Vertex>();
+            public readonly ChunkList<int> Idx = new ChunkList<int>();
             /// <summary>Rally/House's per-face parameters (UV1, UV2; see House.shader) for the next faces.</summary>
             public float4 P1; public half4 P2;
             /// <summary>
@@ -540,6 +540,7 @@ namespace Rally.World
                     set.ColliderMeshes.Add(ColliderOf(b, houses));
                 }
             }
+            b.Verts.Free(); b.Idx.Free();
             done(set);
         }
 
@@ -811,7 +812,7 @@ namespace Rally.World
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4));
             var vb = md.GetVertexData<Vertex>();
-            for (int i = 0; i < b.Verts.Count; i++) vb[i] = b.Verts[i];
+            b.Verts.CopyTo(vb);
             md.SetIndexBufferParams(b.Idx.Count, IndexFormat.UInt32);
             var ib = md.GetIndexData<uint>();
             for (int i = 0; i < b.Idx.Count; i++) ib[i] = (uint)b.Idx[i];
