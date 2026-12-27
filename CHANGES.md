@@ -4,7 +4,12 @@ _Updated 2026-12-27 (Unity: small country roads are gravel, road ends closed, sa
 
 ## 2026-12-27 — Unity: much less memory on phones
 
-Not published yet.
+**Published 2026-12-27**: the game (release `unity-web`, build c13e9f60) and the map data (release `data-bundle`, folder surfaces-data: the surface of small country roads, 0.5 MB more), live 13:36 UTC, with
+all entries down to "parked cars" and "ordinary bridges climb evenly". Rollback: build 4bd3a6a2 and the folder rel11-data; the old game reads the new map data too.
+Full suite on c13e9f60: 2,444 passed, 0 failed, 5 skipped. Railings across roads in the country: 0 (109 in the live game's rules on the new bridges). Site 943 MB of 1,000.
+RAM of the whole browser at phone size, an empty one (280 MB) taken off: central Oslo about 1,280 MB (1,800 before), Fetsund 900 (1,140); the goal of 1,000 is not reached in Oslo.
+Frame time against 4bd3a6a2 (GTX 1060, 60 s): phone size 20.1 ms against 20.2, PC 32.3 against 37.5. Not tried on a real phone.
+Known: LEARNER still touches parked cars lightly on narrow streets; the car is sunk in the drawn road at some places in Oslo; 15 bridges keep their old heights (`DeckShadows.AsBefore`).
 
 - Owner: "Memory must be under 1000mb", "older phones do not support webpages larger than 1[GB]". Measured with a phone-sized Chrome, what an empty browser takes left out: Fetsund 1,140 → 850 MB, central
   Oslo about 1,800 → 1,290. Nothing shows less for it. tasks/plan_20261227_phone_memory.md.
@@ -17,8 +22,6 @@ Not published yet.
 - On a phone, map data of at most three tiles waits at a time, and in heavy towns less of the route far ahead is held.
 
 ## 2026-12-27 — Unity: a free start faces the way out
-
-Not published yet.
 
 - Owner: "When starting the game as free drive, the car mostly starts at the end of a cul de sack/blind alley. If that is the case the car should be turned around, face out". The car now looks along the road network
   both ways from where it stands: where one side ends within a kilometre of road, all its branches counted, it faces the other. One-way streets keep their direction. Tests: `StartSnapTests`.
@@ -33,8 +36,6 @@ Not published yet.
 
 ## 2026-12-27 — Unity: cars dip their lights for each other
 
-Not published yet.
-
 - Owner: "Meeting cars at night have far too blinding lights. Make them tune down lights when approaching other vehicles". On a dark, empty road everybody drives with high beam, and dips 300 m before meeting another car and
   200 m behind one it comes up on; the high beam comes back a second after the road is empty. The same for you (B still turns the automatic high beam off), the traffic, the RACE opponents and friends' cars. In towns the traffic stays dipped.
 - A dipped lamp seen from in front is much weaker at night, a fifth or less of what it was, and weaker still from beside. The wide light bars of some traffic cars were a solid white band; they are not any more. Because your own beams dip too, a pale
@@ -42,16 +43,12 @@ Not published yet.
 
 ## 2026-12-27 — Unity: tram tracks are round, and seen as far as their street
 
-Not published yet.
-
 - Owner, driving in Oslo on a phone: "Tram tracks are generated visibly in front of car, they have to be longer. They also need to be more rounded, not edged like in oslo".
 - They were there all the time: the road was drawn over them from some 30 m on. Now they are seen as far as the street they lie in.
 - Bends are round instead of straight pieces between the map's points, and joined at switches; trams, light rail and railways. In towns the game's map rounds places to 20 to 40 cm, which made tracks zigzag: that is taken
   out, the rails lie 6 to 8 cm from OpenStreetMap's line on average, 44 cm at most.
 
 ## 2026-12-26 — Unity: passenger trains by the timetable, in their colours
-
-Not published yet.
 
 - Owner: "add trains based on time tables (make sure trains have right colors)". About 1,460 passenger trains run on a weekday, 990 on a Saturday, 910 on a Sunday or holiday, where Entur's timetable of an
   ordinary week (11–17 January 2027) has them at the game's clock: 33 lines, 342 stations. It is approximate: whole minutes, that week's works left out, and trains moved a few minutes (13 at most at a stop). On a single track one waits at a station or in a
@@ -72,7 +69,7 @@ Not published yet.
 
 ## 2026-12-26 — Unity: small country roads are gravel; nothing to see under a road's end
 
-Not published yet. The first part needs new map data (`bake/bake_surfaces.py`, 0.5 MB more); with the old data it changes nothing.
+The first part needs the new map data (`bake/bake_surfaces.py`, 0.5 MB more); with the old data it changes nothing.
 
 - Owner: "Dead en short roads(less than 500m) should be gravel" and "Yes in cities and such asphalt is fine, but it seems to me that on the country side too many small roads are asphalt". Every small road
   without a known surface was drawn as asphalt, in the country wrongly for four kilometres out of five. Now the best source decides: the map's surface tag, NVDB's registered surface, outside towns a dead end
@@ -88,8 +85,6 @@ Not published yet. The first part needs new map data (`bake/bake_surfaces.py`, 0
 
 ## 2026-12-26 — Unity: sand on the roads in winter and spring, and winter roads that look dirty
 
-Not published yet.
-
 - Owner: "In Norway winter roads are sanded to make them less slipery. The sand typically remains on the roads after snow melts for a couple of weeks, creating dust etc" and
   "Generally winter roads have a dirty look unless snow has fallen lately".
 - **Winter**: roads that are not salted are sanded on the snow and ice, more on hills and at junctions, and grip a little better for it. Snow on and beside a road is white while it snows and for a
@@ -102,8 +97,6 @@ Not published yet.
   days back. Tests: `RoadGritTests`.
 
 ## 2026-12-26 — Unity: parked cars, and ten car colours
-
-Not published yet.
 
 - Owner: "Various cars(used for traffic) should be parked outside houses and on the side of smaller roads." The traffic's own cars and vans stand by houses, on farms, at cabins, shops and churches, on the mapped car parks, along
   small streets and now and then where a forest track begins. Many by the homes in the evening and at night, fewer by day; the other way round at shops and works; cabins fill in weekends, at Easter and in summer.
@@ -412,8 +405,6 @@ Not tried on a real phone yet.
 
 
 ## 2026-12-26 — Unity: ordinary bridges climb evenly
-
-Not published yet.
 
 - **No arch on a bridge that climbs.** Every ordinary deck had an arch of up to 1 m; on a short one that climbs 4 % or more it made the climb twice as steep. A level deck keeps it.
 - **A deck lifted over a road comes down over its length**, not in the last metres before a tunnel mouth or a split: Vesterveien at Hanneviktunnelen fell 3 m in 5 m (62 %), now 10 %.
