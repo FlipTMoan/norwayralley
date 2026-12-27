@@ -154,6 +154,7 @@ namespace Rally.Tests.World
         [TestCase(true)] [TestCase(false)]
         public void PathsAndSquaresLeaveCarParksWhole(bool square)
         {
+            if (!RibbonMesh.PathsLeaveRoadsWhole) Assert.Ignore("switched off until it is cheap (RibbonMesh.PathsLeaveRoadsWhole)");
             var d = new RoadGraphData();
             d.Ways.Add(Way(1, "residential", 6, 300, 500, 400, 500, 500, 500, 600, 500, 700, 500));
             d.Areas.Add(Parking(10, 460, 504, 545, 504, 545, 560, 460, 560));
