@@ -357,6 +357,9 @@ namespace Rally.Roads
         public static double StepMs = 10;
         static double stepBudget = double.PositiveInfinity;
         static readonly System.Diagnostics.Stopwatch stepWatch = new System.Diagnostics.Stopwatch();
+        /// <summary>A path's or bed's share of the build, for the log.</summary>
+        static void LineTook(System.Diagnostics.Stopwatch w) { double ms = w.Elapsed.TotalMilliseconds; LastLineMs += ms; LastLineMaxMs = System.Math.Max(LastLineMaxMs, ms); }
+
         static bool Over() => stepWatch.Elapsed.TotalMilliseconds > stepBudget;
 
         sealed class Box<T> { public T Value; }
@@ -628,23 +631,26 @@ namespace Rally.Roads
                 for (int g = 0; g < 2 * LineSquares * LineSquares; g++)
                 {
                     areaWatch.Restart();
-                    int jv0 = jvN, jt0 = jtN;
                     var ob = own.Value; int sq = g / 2, sx = sq % LineSquares, sz = sq / LineSquares;
                     double w = (ob.MaxE - ob.MinE) / LineSquares, h = (ob.MaxN - ob.MinN) / LineSquares;
                     var square = new Bounds25833(ob.MinE + sx * w, ob.MinN + sz * h, ob.MinE + (sx + 1) * w, ob.MinN + (sz + 1) * h);
                     areaGrid ??= TileSegGrid(strips);
-                    var lps = LinePolys(strips, bp.Lines, (g & 1) == 1, square, bp.Ground, out float lineLayer, areaGrid);
-                    foreach (var lp in lps)
+                    int jv0 = jvN, jt0 = jtN;
+                    foreach (var (lp, lineLayer) in LinePolys(strips, bp.Lines, (g & 1) == 1, square, bp.Ground, areaGrid))
                     {
                         lp.NoCars = true;   // paths and railway beds: closed to cars (learner mode)
                         int v0 = nv;
                         Emit(lp, lineLayer, own, origin, ref verts, ref nv, tarmac, gravel, AreaTag);
                         if (nv > v0) { flat.Add((v0, nv)); LastLineParts++; LastLineVerts += nv - v0; }
+                        jvN = jv0; jtN = jt0;
+                        LineTook(areaWatch);
+                        if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
+                        areaWatch.Restart();
                     }
-                    jvN = jv0; jtN = jt0;
-                    double ms = areaWatch.Elapsed.TotalMilliseconds; LastLineMs += ms; LastLineMaxMs = System.Math.Max(LastLineMaxMs, ms);
+                    LineTook(areaWatch);
                     if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
                 }
+            foreach (var jp in LastJunctionSurfaces) jp.DropOutline();
             if (nv == 0 || tarmac.N + gravel.N == 0) { result.Value = null; yield break; }
             if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
             // Straight into the mesh: a writable mesh data first was a second copy of the tile's ~23 MB in the wasm heap, which keeps its peak.
