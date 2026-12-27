@@ -9,6 +9,13 @@ Not published yet.
 - Owner's phone, Ring 1: blue patches in the Ekeberg slope 200 to 400 m off. The ground was cut open for a tunnel as soon as the game knew of it, but the tunnel itself is drawn later, and far ones on a phone not at all.
   Ground (and water) is left out only for tunnels that are on screen, from the frame they come. Test in `TunnelTests`.
 
+## 2026-12-27 — Unity: no slits of sky in the hillsides on phones
+
+Not published yet.
+
+- The ground is drawn in rings round the car, each twice as coarse as the one inside it. On phones the rings do not go over to each other, and where a hillside stood higher in the outer ring thin slits of sky showed between the
+  two (Ekeberg, seen from Ring 1). Each ring now hangs a curtain down round its hole as well as round its outer edge (`Clipmap.BuildGrid`): 132 more points a ring.
+
 ## 2026-12-27 — Unity: LEARNER stays behind the car ahead and out of the way of oncoming cars
 
 Not published yet.
