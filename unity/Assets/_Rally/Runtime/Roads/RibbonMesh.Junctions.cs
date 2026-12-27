@@ -1921,7 +1921,7 @@ namespace Rally.Roads
             int kept = 0, corners = 0;
             for (int pass = 0; pass < 2; pass++)
             {
-                if (pass == 1) { patch.Tri = new int[kept * 3]; patch.TriP = new double2[corners]; patch.TriY = new float[corners]; kept = 0; }
+                if (pass == 1) { patch.Tri = new Corners(kept * 3, corners); patch.TriP = new NearPoints(p.At, corners); patch.TriY = new float[corners]; kept = 0; }
                 for (int t = 0; t + 2 < p.TN; t += 3)
                 {
                     ref var a = ref jv[jt[p.T0 + t]]; ref var bb = ref jv[jt[p.T0 + t + 1]]; ref var c = ref jv[jt[p.T0 + t + 2]];

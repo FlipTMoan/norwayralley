@@ -27,6 +27,20 @@ namespace Rally.Tests.World
             return g;
         }
 
+        /// <summary>The corners of the paved ground in half the bytes (2026-12-27): under 0.1 mm off, and a corner shared by two pieces stays one point.</summary>
+        [Test]
+        public void NearPoints_KeepACornerSharedByTwoPiecesAsOnePoint()
+        {
+            var rnd = new Unity.Mathematics.Random(5);
+            for (int k = 0; k < 2000; k++)
+            {
+                double2 p = new double2(261615.68, 6648697.77) + new double2(rnd.NextDouble(-300, 300), rnd.NextDouble(-300, 300)), a = p + new double2(rnd.NextDouble(-400, 400), 137.123456), b = p - new double2(77.77, rnd.NextDouble(-400, 400));
+                double2 pa = NearPoints.Of(a, p)[0], pb = NearPoints.Of(b, p)[0];
+                Assert.IsTrue(math.all(pa == pb), "the same point from both pieces"); Assert.Less(math.distance(p, pa), 1e-4);
+            }
+            var many = new Corners(3, 70000); many[1] = 69999; Assert.AreEqual(69999, many[1]); Assert.AreEqual(2, Corners.Of(0, 1, 2)[2]); Assert.AreEqual(0, default(Corners).Length + default(NearPoints).Length);
+        }
+
         [Test]
         // Since 2026-12-11 (tasks/road_types_20261211.md) the highest triangle holding the point wins (the drawn top: a car park over a junction
         // piece's shoulder ring), not the first; the index must still agree with a scan of all of them.
@@ -35,7 +49,7 @@ namespace Rally.Tests.World
             var rnd = new Unity.Mathematics.Random(11);
             JunctionPatch Patch(int tris, double size)
             {
-                var p = new JunctionPatch { At = new double2(1000, 1000), Paved = true, TriP = new double2[tris * 3], TriY = new float[tris * 3], Tri = new int[tris * 3] };
+                var p = new JunctionPatch { At = new double2(1000, 1000), Paved = true, TriP = new NearPoints(new double2(1000, 1000), tris * 3), TriY = new float[tris * 3], Tri = new Corners(tris * 3, tris * 3) };
                 for (int k = 0; k < tris * 3; k++) { p.TriP[k] = new double2(1000, 1000) + (double2)rnd.NextFloat2(0, (float)size); p.TriY[k] = rnd.NextFloat(10, 20); p.Tri[k] = k; }
                 return p;
             }

@@ -555,7 +555,7 @@ namespace Rally.Roads
             var q = new Paths64();
             foreach (var jp in LastJunctionSurfaces)
             {
-                if (jp.NoCars || jp.TriP == null || jp.Tri == null) continue;
+                if (jp.NoCars) continue;
                 for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
                 {
                     double2 a = jp.TriP[jp.Tri[t]], b = jp.TriP[jp.Tri[t + 1]], c = jp.TriP[jp.Tri[t + 2]];

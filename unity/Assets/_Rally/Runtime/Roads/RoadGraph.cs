@@ -77,8 +77,30 @@ namespace Rally.Roads
         public float KerbFlat;
         /// <summary>Indexed since 2026-12-12: three points and heights per triangle took ~60 bytes a triangle, and a car park's 3 m mesh shares
         /// each corner among ~6 triangles (Oslo centre: 1.7–2.3 M triangles, ~0.1 GB of the heap; tasks/road_types_20261211.md).</summary>
-        public double2[] TriP; public float[] TriY; public int[] Tri;
+        public NearPoints TriP; public float[] TriY; public Corners Tri;
         public double2[][] KerbP; public float[][] KerbY;
+    }
+
+    /// <summary>Points round one place kept as floats from it, half the bytes of <c>double2[]</c> (2026-12-27: a town's paved triangles were some 25 MB of a phone's heap). On a
+    /// 1/8192 m grid, so a corner two pieces share stays one point and no seam opens between them (exact to 1 km from the place).</summary>
+    public struct NearPoints
+    {
+        const double Grid = 8192;
+        readonly double2 at; readonly float2[] p;
+        public NearPoints(double2 at, int count) { this.at = math.round(at * Grid) / Grid; p = new float2[count]; }
+        public static NearPoints Of(double2 at, params double2[] points) { var r = new NearPoints(at, points.Length); for (int i = 0; i < points.Length; i++) r[i] = points[i]; return r; }
+        public int Length => p == null ? 0 : p.Length;
+        public double2 this[int i] { get => at + p[i]; set => p[i] = (float2)(math.round(value * Grid) / Grid - at); }
+    }
+
+    /// <summary>Corner numbers in 16 bits; in 32 only for a piece of more than 65,536 corners.</summary>
+    public struct Corners
+    {
+        readonly ushort[] few; readonly int[] many;
+        public Corners(int count, int corners) { few = corners <= 65536 ? new ushort[count] : null; many = few == null ? new int[count] : null; }
+        public static Corners Of(params int[] c) { var r = new Corners(c.Length, 0); for (int i = 0; i < c.Length; i++) r[i] = c[i]; return r; }
+        public int Length => few != null ? few.Length : many == null ? 0 : many.Length;
+        public int this[int i] { get => few != null ? few[i] : many[i]; set { if (few != null) few[i] = (ushort)value; else many[i] = value; } }
     }
 
     /// <summary>
@@ -1995,7 +2017,9 @@ namespace Rally.Roads
             public JunctionPatch[] Patches;
             /// <summary>The box of every indexed triangle (a question outside it skips the tile).</summary>
             public double2 Lo, Hi;
-            public long[] TriCells; public int[] TriStart, TriPatch, TriT;
+            public long[] TriCells; public int[] TriStart;
+            /// <summary>An entry's triangle (corner / 3) above its patch's number, which takes the lowest <see cref="PatchBits"/> bits.</summary>
+            public uint[] TriAt; public int PatchBits;
             public long[] KerbCells; public int[] KerbStart, KerbPatch, KerbChain, KerbK;
             /// <summary>The 48 m buckets the kerb entries are in, as a box (a bucket outside it skips the tile).</summary>
             public int KerbX0 = int.MaxValue, KerbX1 = int.MinValue, KerbZ0 = int.MaxValue, KerbZ1 = int.MinValue;
@@ -2032,8 +2056,8 @@ namespace Rally.Roads
             }
             pt.Lo -= 0.01; pt.Hi += 0.01;   // a point on an edge within the tests' tolerance is still inside
             var order = Csr(cells, out pt.TriCells, out pt.TriStart);
-            pt.TriPatch = new int[order.Length]; pt.TriT = new int[order.Length];
-            for (int e = 0; e < order.Length; e++) { pt.TriPatch[e] = ep[order[e]]; pt.TriT[e] = et[order[e]]; }
+            pt.PatchBits = 32 - math.lzcnt((uint)pt.Patches.Length); pt.TriAt = new uint[order.Length];
+            for (int e = 0; e < order.Length; e++) pt.TriAt[e] = (uint)(et[order[e]] / 3) << pt.PatchBits | (uint)ep[order[e]];
             cells.Clear(); ep.Clear(); et.Clear();
             for (int pi = 0; pi < pt.Patches.Length; pi++)
             {
@@ -2138,7 +2162,7 @@ namespace Rally.Roads
                 if (ci < 0) continue;
                 for (int e = pt.TriStart[ci]; e < pt.TriStart[ci + 1]; e++)
                 {
-                    var jp = pt.Patches[pt.TriPatch[e]]; int t = pt.TriT[e];
+                    uint at = pt.TriAt[e]; var jp = pt.Patches[at & (1u << pt.PatchBits) - 1]; int t = (int)(at >> pt.PatchBits) * 3;
                     int c0 = jp.Tri[t], c1 = jp.Tri[t + 1], c2 = jp.Tri[t + 2];
                     double2 a = jp.TriP[c0], v0 = jp.TriP[c1] - a, v1 = jp.TriP[c2] - a, v2 = q - a;
                     double den = v0.x * v1.y - v1.x * v0.y;
