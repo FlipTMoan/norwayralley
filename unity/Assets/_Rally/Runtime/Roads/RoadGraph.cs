@@ -308,6 +308,15 @@ namespace Rally.Roads
         public const int KeepNetworks = 6;
         /// <summary>Idle networks kept: <see cref="KeepNetworks"/>, 0 under the phone memory budget (GameController.PhoneBudget.cs).</summary>
         public int KeepIdle = KeepNetworks;
+        /// <summary>False on phones (2026-12-27): a built tile holds no network, <see cref="KeepIdle"/> in all are kept and the farthest from <see cref="Focus"/> go
+        /// first. Held by every live tile there were 23 in central Oslo, some of them behind the car, and one just left behind was built again on turning round.</summary>
+        public bool HoldBuilt = true;
+        /// <summary>A little ahead of the car: the next tiles are built there.</summary>
+        public Utm33 Focus;
+        /// <summary>The ways a tile was set with (their tags), and how many tiles have each: what is asked about a way whose network is gone.</summary>
+        readonly Dictionary<long, (RoadWay way, int tiles)> wayOf = new Dictionary<long, (RoadWay, int)>(LongKeys.Comparer);
+        readonly Dictionary<TileKey, List<long>> waysByTile = new Dictionary<TileKey, List<long>>();
+        RoadWay WayOf(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 ? l[0].Raw : wayOf.TryGetValue(way, out var w) ? w.way : null;
 
         /// <summary>The regions whose networks a tile's runs come from: those its padded box touches (1, 2 or 4).</summary>
         public static List<RegionKey> RegionsFor(TileKey key)
@@ -426,9 +435,20 @@ namespace Rally.Roads
             foreach (var id in ids) RefreshView(id);
         }
 
-        /// <summary>Forget the oldest networks no tile uses beyond <see cref="KeepNetworks"/>.</summary>
+        /// <summary>Forget the oldest networks no tile uses beyond <see cref="KeepNetworks"/> (phones: the farthest, <see cref="HoldBuilt"/>).</summary>
         void TrimNetworks()
         {
+            while (!HoldBuilt && networks.Count > KeepIdle && idleNetworks.Count > 0)
+            {
+                int far = 0; double most = -1;
+                for (int i = 0; i < idleNetworks.Count; i++)
+                {
+                    var b = idleNetworks[i].Bounds; double e = (b.MinE + b.MaxE) / 2 - Focus.E, n = (b.MinN + b.MaxN) / 2 - Focus.N, d = e * e + n * n;
+                    if (d > most) { most = d; far = i; }
+                }
+                RemoveNetwork(idleNetworks[far]);
+            }
+            if (!HoldBuilt) return;
             while (idleNetworks.Count > KeepIdle) RemoveNetwork(idleNetworks[0]);
         }
 
@@ -647,6 +667,11 @@ namespace Rally.Roads
                     wl.Add(pc);
                 }
             }
+            if (!HoldBuilt)
+            {
+                waysByTile[key] = wayOrder;
+                foreach (var id in wayOrder) wayOf[id] = wayOf.TryGetValue(id, out var wt) ? (wt.way, wt.tiles + 1) : (piecesByWay[id][0].Raw, 1);
+            }
             var groups = new List<List<NetPiece>>();
             foreach (var id in wayOrder)
             {
@@ -843,7 +868,7 @@ namespace Rally.Roads
                 }
             }
             TubeWalls.Set(lines);
-            if (byTile.TryGetValue(key, out var mine) && mine == owned) complete.Add(key);
+            if (byTile.TryGetValue(key, out var mine) && mine == owned) { complete.Add(key); if (!HoldBuilt) LetGo(key); }
         }
 
         /// <summary>The shoulder ends at the wall of the tube from this far (m) before its portal (the collar and the face stand there); before that the road is
@@ -1710,22 +1735,31 @@ namespace Rally.Roads
             }
         }
 
+        /// <summary>The tile holds its regions' networks no more (<see cref="HoldRegions"/>).</summary>
+        void LetGo(TileKey key)
+        {
+            if (!regionsByTile.TryGetValue(key, out var regions)) return;
+            regionsByTile.Remove(key);
+            foreach (var r in regions)
+                if (networkUse.TryGetValue(r, out var u))
+                {
+                    networkUse[r] = u - 1;
+                    if (u - 1 > 0) continue;
+                    if (!networks.ContainsKey(r)) networkUse.Remove(r);   // held but never built
+                    else if (!idleNetworks.Contains(r)) idleNetworks.Add(r);
+                }
+            TrimNetworks();
+        }
+
         public void RemoveTile(TileKey key)
         {
             complete.Remove(key);
             inputs.Remove(key);
-            if (regionsByTile.TryGetValue(key, out var regions))
+            LetGo(key);
+            if (waysByTile.TryGetValue(key, out var ways))
             {
-                regionsByTile.Remove(key);
-                foreach (var r in regions)
-                    if (networkUse.TryGetValue(r, out var u))
-                    {
-                        networkUse[r] = u - 1;
-                        if (u - 1 > 0) continue;
-                        if (!networks.ContainsKey(r)) networkUse.Remove(r);   // held but never built
-                        else if (!idleNetworks.Contains(r)) idleNetworks.Add(r);
-                    }
-                TrimNetworks();
+                waysByTile.Remove(key);
+                foreach (var id in ways) if (wayOf[id].tiles > 1) wayOf[id] = (wayOf[id].way, wayOf[id].tiles - 1); else wayOf.Remove(id);
             }
             if (!byTile.TryGetValue(key, out var owned)) return;
             foreach (int h in owned)
@@ -1786,15 +1820,15 @@ namespace Rally.Roads
         public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Nearest(p, limit, layer, 0, out hit);
 
         /// <summary>The OSM highway class of a way whose region network is loaded (its <c>highway</c> tag), or null (GameController.RoadsideWinter: the winter class under the car).</summary>
-        public string KindOf(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 ? l[0].Raw?.Kind : null;
+        public string KindOf(long way) => WayOf(way)?.Kind;
 
         /// <summary>A paved town street: a kerb at its side, not a gravel shoulder.</summary>
-        public bool Kerbed(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && IsStreet(l[0].Raw);
+        public bool Kerbed(long way) => IsStreet(WayOf(way));
 
         /// <summary>A loaded way's one-way sense (OSM <c>oneway</c>: +1 along the way, −1 against it), 0 two-way or unknown (SignalPlacement: exit-only arms).</summary>
         public int WayOneway(long way)
         {
-            if (piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && l[0].Raw != null) return OnewayOf(l[0].Raw);
+            if (WayOf(way) is RoadWay known) return OnewayOf(known);
             foreach (var input in inputs.Values) foreach (var w in input.data.Ways) if (w.Id == way) return OnewayOf(w);   // tiles drawn without a region network (tests)
             return 0;
         }
@@ -2138,10 +2172,10 @@ namespace Rally.Roads
         }
 
         /// <summary>A loaded way's tag; null without it.</summary>
-        public string TagOf(long way, string key) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 ? l[0].Raw?.Tag(key) : null;
+        public string TagOf(long way, string key) => WayOf(way)?.Tag(key);
 
         /// <summary>IDrivableRoads: a town street (<see cref="IsStreet"/>; a way not loaded is not).</summary>
-        public bool StreetWay(long way) => piecesByWay.TryGetValue(way, out var l) && l.Count > 0 && IsStreet(l[0].Raw);
+        public bool StreetWay(long way) => IsStreet(WayOf(way));
 
         /// <summary>A town street by its tags (<see cref="RoadMarkings.IsTownStreet"/>).</summary>
         public static bool IsStreet(RoadWay w) => w != null && RoadMarkings.IsTownStreet(w.Tags);

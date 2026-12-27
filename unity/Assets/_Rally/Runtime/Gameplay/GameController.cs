@@ -619,6 +619,7 @@ namespace Rally.Gameplay
                 if ((now & (OverlayData.Roads | OverlayData.Surfaces)) != 0 && d.Roads != null)
                 {
                     long t0 = FrameProbe.Start();
+                    roads.Focus = car != null ? StreamGovernor.AheadPoint(CarOrStart, car.State.Yaw, car.State.Speed) : startArea;
                     roads.HoldRegions(key);   // none of them trimmed by other tiles' builds before this tile is set
                     // The networks of the regions the tile touches (RoadNetwork): built once per region from the region's whole answer,
                     // fitted on the raw coarse DTM, water for the bridge rule from that DTM's sea (the same whichever tile asks first).
