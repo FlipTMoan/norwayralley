@@ -155,6 +155,9 @@ namespace Rally.Editor
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.WebGL, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetIl2CppCompilerConfiguration(NamedBuildTarget.WebGL, Il2CppCompilerConfiguration.Release);
+            // One shared body for the generic methods instead of one per type: a smaller program, which the browser keeps three ways (the file, its own
+            // copy, the machine code; tasks/plan_20261227_phone_memory.md).
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, Il2CppCodeGeneration.OptimizeSize);
             PlayerSettings.runInBackground = true;
             AssetDatabase.SaveAssets();
         }

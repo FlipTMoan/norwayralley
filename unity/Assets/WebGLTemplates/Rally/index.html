@@ -688,8 +688,9 @@
       productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
       productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
       matchWebGLToCanvasSize: true,
-      // iPhone / iPad: 1.5 × (the camera's colour, depth and edge buffers are per pixel; ~0.1 GB less at 2 ×, iPhone 2026-12-17).
-      devicePixelRatio: Math.min(window.devicePixelRatio || 1, /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 1.5 : 2),
+      // Phones and tablets: 1.5 × (the camera's colour, depth and edge buffers are per pixel; ~0.1 GB less than at 2 ×, iPhone 2026-12-17; Android
+      // too since 2026-12-27: 74 -> 42 MB of them, and 40 % fewer pixels to draw).
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 1.5 : 2),
     };
 
     // ---- Start files given back (2026-12-27, tasks/plan_20261227_phone_memory.md) ----------------------------------------

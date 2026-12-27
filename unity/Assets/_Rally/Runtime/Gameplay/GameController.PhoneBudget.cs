@@ -20,10 +20,11 @@ namespace Rally.Gameplay
     public sealed partial class GameController
     {
         public const float NearScale = 0.15f;
-        /// <summary>A world made in NEAR has texture arrays for this many coarse and fine tiles (TileWorld: 96 and 32, 54 MB of GPU memory more).</summary>
-        public const int NearCoarseSlices = 48, NearFineSlices = 16;
+        /// <summary>A world made in NEAR has texture arrays for this many coarse and fine tiles (TileWorld: 96 and 32; 0.8 MB of GPU memory a coarse one).
+        /// At most 8 coarse tiles are alive in NEAR on a winding stage at 180 km/h, 17 at <see cref="SmallWorldScale"/> (PhoneBudgetTests; 48 until 2026-12-27).</summary>
+        public const int NearCoarseSlices = 24, NearFineSlices = 16;
         /// <summary>FULL chosen in SETTINGS in a world made in NEAR: the rings its arrays hold; the whole range at the next start.</summary>
-        public const float SmallWorldScale = 0.5f;
+        public const float SmallWorldScale = 0.4f;
         /// <summary>NEAR: coarse tiles per road region side (RoadNetwork.RegionTiles).</summary>
         public const int NearRegionTiles = 1;
         /// <summary>NEAR: managed MB the streaming may allocate per frame (WorkBudget.FrameAllocBytes).</summary>
