@@ -45,7 +45,7 @@ namespace Rally.Editor
                     }
                 }
             }
-            var spots = new Dictionary<(int, int, string), (int n, float2 at)>(); int bad = 0, road = 0, across = 0; var graph = world.Roads as RoadGraph;
+            var spots = new Dictionary<(int, int, string), (int n, float2 at)>(); int bad = 0, road = 0, across = 0, flat = 0; var graph = world.Roads as RoadGraph;
             for (float x = -BandR; x <= BandR; x += BandStep) for (float z = -BandR; z <= BandR; z += BandStep)
             {
                 var q = new float2(x, z); if (math.lengthsq(q) > BandR * BandR || !square.TryGetValue(((int)math.floor(x / 4), (int)math.floor(z / 4)), out var l)) continue;
@@ -70,6 +70,7 @@ namespace Rally.Editor
                 road++;
                 foreach (var h in hits) if (h.past < -0.25f && tris[h.i].Paved) lanes.Add((h.y, h.i));
                 foreach (var h in hits) { float y = h.y + tris[h.i].Layer * 1e-3f; if (y > topY) { topY = y; top = h.i; topShoulder = h.past > 0.05f; } }
+                if (top >= 0 && tris[top].Poly && tris[top].Paved && hits.Any(h => h.i == top && math.abs(h.past) < 1e-3f)) flat++;
                 if (top < 0 || !topShoulder) continue;
                 // On a drawn paved carriageway, or where a paved road's own carriageway should be (two junction polygons that meet with a shoulder each).
                 var under = lanes.Where(k => math.abs(k.y - topY) < 0.35f).ToList(); string on = null;
@@ -106,7 +107,7 @@ namespace Rally.Editor
                 File.WriteAllText(Path.Combine(outDir, "probe.txt"), ps.ToString());
             }
             float m2 = BandStep * BandStep;
-            var sb = new StringBuilder(FormattableString.Invariant($"shoulder on a paved carriageway: {bad * m2:0} m2 ({across * m2:0} with no road drawn under it) in {spots.Keys.Select(k => (k.Item1, k.Item2)).Distinct().Count()} places, of {road * m2:0} m2 of road surface within {BandR:0} m\n"));
+            var sb = new StringBuilder(FormattableString.Invariant($"shoulder on a paved carriageway: {bad * m2:0} m2 ({across * m2:0} with no road drawn under it) in {spots.Keys.Select(k => (k.Item1, k.Item2)).Distinct().Count()} places, of {road * m2:0} m2 of road surface within {BandR:0} m; paved junction polygons without a measure inside {flat * m2:0} m2 (drawn as one ragged edge before 2026-12-27)\n"));
             foreach (var s in spots.OrderByDescending(s => s.Value.n).Take(60)) sb.Append(FormattableString.Invariant($"  {s.Value.n * m2:0.0} m2 at {LL(s.Value.at)} {s.Key.Item3}\n"));
             File.WriteAllText(Path.Combine(outDir, "bands.txt"), sb.ToString());
             Debug.Log("PreviewShots " + sb.ToString().Split('\n')[0]);

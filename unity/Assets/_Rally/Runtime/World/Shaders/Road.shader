@@ -354,6 +354,9 @@ Shader "Rally/Road"
                 bool kerbed = fmod(styleCode, 1024) > 511.5 && !plain;  // RoadMarkings.KerbBit: a town street, kerb and pavement (KerbMesh)
                 float markCode = fmod(styleCode, 16);
                 float across = AcrossOf(i);                            // metres from the centre line
+                // A narrow junction polygon (half width up to 3 m, RibbonMesh.Lined) says 0 m inside its kerb all over: that is its inside, not one great edge. Drawn as an edge its asphalt
+                // broke into gravel bands right across the road and dark spots (Ring 3, 59.95218,10.76111, 2026-12-26).
+                if (jn && abs(i.uv.x) < 1e-3) across = max(i.halfW - 1, 0);
                 float side = abs(across);
                 float along = i.uv.y * 4;                              // metres along
                 float dist = distance(i.positionWS, _WorldSpaceCameraPos);
