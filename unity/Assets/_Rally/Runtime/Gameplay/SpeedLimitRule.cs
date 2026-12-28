@@ -33,18 +33,29 @@ namespace Rally.Gameplay
         /// <summary>
         /// The limit of the polyline the car at <paramref name="p"/>, heading <paramref name="heading"/> (east, north; any
         /// length, zero for none), is on: the smallest distance + <see cref="TurnWeight"/> × (1 − |cos| of the angle between
-        /// the piece and the heading), only pieces within <paramref name="maxDist"/>; 0 when none.
+        /// the piece and the heading), only pieces within <paramref name="maxDist"/>; 0 when none. <paramref name="tube"/>: the car is in a tunnel (or is not):
+        /// the limits of its own level first (<see cref="TubeLimits"/>), a street and the tunnel under it have lines on top of each other.
         /// </summary>
-        public static int KmhAt(IReadOnlyList<SpeedLimitSegment> limits, Utm33 p, double2 heading, double maxDist = MaxDistance)
+        public static int KmhAt(IReadOnlyList<SpeedLimitSegment> limits, Utm33 p, double2 heading, double maxDist = MaxDistance, bool? tube = null)
         {
             if (limits == null) return 0;
+            if (tube is bool inTube)
+            {
+                int own = Nearest(limits, p, heading, inTube ? math.max(maxDist, TubeLimits.Reach) : maxDist, tube);
+                if (own > 0) return own;   // (else any: OSM's portal and the register's are up to some 30 m apart)
+            }
+            return Nearest(limits, p, heading, maxDist, null);
+        }
+
+        static int Nearest(IReadOnlyList<SpeedLimitSegment> limits, Utm33 p, double2 heading, double maxDist, bool? tube)
+        {
             double hl = math.length(heading);
             var h = hl > 1e-6 ? heading / hl : double2.zero;
             var q = new double2(p.E, p.N);
             double best = double.PositiveInfinity; int kmh = 0;
             foreach (var l in limits)
             {
-                if (l == null || l.Kmh <= 0 || l.Points == null) continue;
+                if (l == null || l.Kmh <= 0 || l.Points == null || tube is bool own && l.Tube != own) continue;
                 for (int i = 0; i + 1 < l.Points.Count; i++)
                 {
                     double2 a = new double2(l.Points[i].E, l.Points[i].N), b = new double2(l.Points[i + 1].E, l.Points[i + 1].N), ab = b - a;

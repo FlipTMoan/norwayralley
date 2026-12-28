@@ -47,7 +47,7 @@ namespace Rally.Gameplay
             if (limitTimer <= 0f)
             {
                 float step = 0.2f - limitTimer; limitTimer = 0.2f;
-                int raw = s.OnRoad ? SpeedLimitHere(FloatingOrigin.ToUtm(s.Pos), (double2)CarSim.Forward(s.Yaw)) : 0;
+                int raw = s.OnRoad ? SpeedLimitHere(FloatingOrigin.ToUtm(s.Pos), (double2)CarSim.Forward(s.Yaw), world.TunnelAt(s.Pos.xz, out _)) : 0;
                 int before = limitRule.Shown;
                 limitRule.Update(raw, s.OnRoad, math.min(step, 1f));
                 if (limitRule.Shown != before) RallyLog.Info(limitRule.Shown > 0 ? $"speed sign: {limitRule.Shown} km/h" : "speed sign: hidden");
@@ -60,12 +60,12 @@ namespace Rally.Gameplay
         }
 
         /// <summary>The NVDB limit at a point and heading: the coarse tile's Fartsgrense polylines (0 when its signs data is not in).</summary>
-        int SpeedLimitHere(Utm33 p, double2 heading)
+        int SpeedLimitHere(Utm33 p, double2 heading, bool? tube = null)
         {
             int lowered = WorksLimit(p, heading);   // roadworks (GameController.Roadworks.cs)
             if (lowered > 0) return lowered;
             if (!overlays.TryGetValue(TileKey.At(TileKind.Coarse, p), out var d) || d.Signs == null) return 0;
-            return SpeedLimitRule.KmhAt(d.Signs.SpeedLimits, p, heading);
+            return SpeedLimitRule.KmhAt(d.Signs.SpeedLimits, p, heading, tube: tube);
         }
 
         /// <summary>
