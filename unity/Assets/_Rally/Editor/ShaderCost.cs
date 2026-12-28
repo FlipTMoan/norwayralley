@@ -21,15 +21,15 @@ namespace Rally.Editor
         public static void Run()
         {
             var args = Environment.GetCommandLineArgs(); string dir = args[Array.IndexOf(args, "-shaderCostDir") + 1], own = File.ReadAllText(Ground);
-            var sb = new StringBuilder();
+            var sb = new StringBuilder(); int passes = Array.IndexOf(args, "-shaderCostAll") >= 0 ? 99 : 1;
             try
             {
                 foreach (string f in Directory.GetFiles(dir, "*.hlsl").OrderBy(f => f))
                 {
                     File.WriteAllText(Ground, File.ReadAllText(f)); AssetDatabase.ImportAsset(Ground, ImportAssetOptions.ForceUpdate); AssetDatabase.ImportAsset(Clipmap, ImportAssetOptions.ForceUpdate);
-                    var sub = ShaderUtil.GetShaderData(AssetDatabase.LoadAssetAtPath<Shader>(Clipmap)).GetSubshader(0);
+                    var sub = ShaderUtil.GetShaderData(AssetDatabase.LoadAssetAtPath<Shader>(Clipmap)).GetSubshader(0); passes = Math.Min(passes, sub.PassCount);
                     foreach (var api in new[] { ShaderCompilerPlatform.GLES3x, ShaderCompilerPlatform.WebGPU })
-                        for (int p = 0; p < sub.PassCount; p++)
+                        for (int p = 0; p < passes; p++)
                         {
                             var w = System.Diagnostics.Stopwatch.StartNew();
                             var r = sub.GetPass(p).CompileVariant(ShaderType.Vertex, p == 0 ? new[] { "_MAIN_LIGHT_SHADOWS_CASCADE" } : new string[0], api, BuildTarget.WebGL, true);

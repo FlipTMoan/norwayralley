@@ -44,6 +44,8 @@ Not published yet.
   the debug snapshot now says "float blend yes / no", and so does the LOG.
 - The game asks the browser for the ability (`GpuCaps.BlendsFloat`). Without it, or where it cannot be found out, the shaders blend the four height points themselves (`AtlasHeight`, `AtlasMask` in `TerrainGround.hlsl`; tree
   placing in `Scatter.compute`). Everything that stands on the ground reads the same height. The car's wake is a half-float texture now, which every device can blend.
+- The terrain's vertex program asks for its neighbours' heights in one loop (`VertexHeight`, `TerrainClipmap.shader`): the same sums, a third of the program, compiled in half the time. With the hand-blended heights and without
+  the loop the shader compiler gave up, and the web build came out with ground missing. A web build with a shader that did not compile now fails (`BuildWeb`), and `ShaderCost.Run` measures what a change to the shared file costs.
 
 ## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
 
