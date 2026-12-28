@@ -310,7 +310,7 @@ namespace Rally.Tests.World
             Assert.AreEqual(8 + 4 * bushCards, mesh.vertexCount);
             Assert.LessOrEqual(mesh.bounds.min.y, 98f); Assert.GreaterOrEqual(mesh.bounds.max.y, 120f + 3.6f);
             // every vertex stays inside the cell's bounds and no higher than its plant
-            var v = mesh.vertices;
+            var v = System.Array.ConvertAll(mesh.vertices, q => q * VergeMesh.Span);
             var uv = new List<Vector4>(); mesh.GetUVs(0, uv);
             for (int i = 0; i < v.Length; i++)
             {
@@ -382,13 +382,13 @@ namespace Rally.Tests.World
             var herbs = new List<VergePlant>();
             for (uint s = 0; s < 200; s++) herbs.Add(new VergePlant { Pos = new float2(s % 16 * 4, s / 16 * 4), Kind = VergeKind.TallGrass, Scale = 1, Tint = Color.white, Seed = s * 7919u });
             var mesh = VergeMesh.Build(herbs, 64, 0, 1, "herbs");
-            var v = mesh.vertices;
+            var v = System.Array.ConvertAll(mesh.vertices, q => q * VergeMesh.Span);
             var angles = new HashSet<int>();
             for (int k = 0; k < herbs.Count; k++)
             {
                 Vector3 d1 = v[k * 8 + 1] - v[k * 8], d2 = v[k * 8 + 5] - v[k * 8 + 4];
                 float angle = Vector2.Angle(new Vector2(d1.x, d1.z), new Vector2(d2.x, d2.z));
-                Assert.That(angle, Is.InRange(59.9f, 120.1f), $"herb {k}");
+                Assert.That(angle, Is.InRange(59.4f, 120.6f), $"herb {k} (corners lie on 4 mm steps)");
                 angles.Add((int)angle);
             }
             Assert.Greater(angles.Count, 30, "the angle varies from clump to clump");
