@@ -401,6 +401,23 @@ namespace Rally.Roads
         /// <summary>The fit's own split (NetworkFit.PartMs): assembly, chain elimination, CG, back-substitution.</summary>
         public double[] FitPartMs, FitStepMax;
 
+        /// <summary>A strip (<c>near</c> of <see cref="BuildSteps"/>): a neighbour region's roads worked out only as far as this (m) past the box asked for, and what meets what looked up this much further.
+        /// Counted on four tiles of central Oslo (2026-12-28, 8,622 samples in the 60 m outside them): with 500 m the heights are the whole network's, with 400 m up to 2 cm off, with 250 m 7 cm;
+        /// 15 to 18 % of the work. Seven tiles there and three at Fetsund: every sample inside the tiles the same to the bit.</summary>
+        public const double StripM = 500, StripTopologyM = 300;
+        static bool Reaches(List<Utm33> raw, Bounds25833 b)
+        {
+            double lo0 = double.MaxValue, lo1 = lo0, hi0 = double.MinValue, hi1 = hi0;
+            foreach (var p in raw) { lo0 = math.min(lo0, p.E); hi0 = math.max(hi0, p.E); lo1 = math.min(lo1, p.N); hi1 = math.max(hi1, p.N); }
+            return hi0 >= b.MinE && lo0 <= b.MaxE && hi1 >= b.MinN && lo1 <= b.MaxN;
+        }
+        static bool Reaches(List<double2> raw, Bounds25833 b)
+        {
+            foreach (var p in raw) if (p.x >= b.MinE && p.x <= b.MaxE && p.y >= b.MinN && p.y <= b.MaxN) return true;
+            for (int i = 0; i + 1 < raw.Count; i++) if (RoadGraph.Crosses(raw[i], raw[i + 1], b.MinE, b.MinN, b.MaxE, b.MaxN)) return true;
+            return false;
+        }
+
         static RoadWay Stand(RoadWay w, List<Utm33> nodes) => new RoadWay { Id = w.Id, Tags = w.Tags, Nodes = nodes };
 
         /// <summary>
@@ -408,11 +425,11 @@ namespace Rally.Roads
         /// <paramref name="data"/>: the region's answer (every way that intersects it, whole); <paramref name="ground"/>: the natural
         /// ground anywhere the region's pieces, their border windows and its tubes reach; <paramref name="wet"/> (optional): the
         /// water for bridges found from the map. <paramref name="tubeContext"/>: the tubes its tubes go on into in other regions, and the roads at their
-        /// nodes; <paramref name="shared"/>: what the regions agree on about them. <paramref name="pinsOnly"/>: only this region's word on the shared
+        /// nodes; <paramref name="shared"/>: what the regions agree on about them. <paramref name="near"/>: only the ways that reach this box (<see cref="StripM"/>). <paramref name="pinsOnly"/>: only this region's word on the shared
         /// portals that lie in it goes into <paramref name="shared"/>, no network.
         /// </summary>
         public static IEnumerator BuildSteps(RegionKey key, RoadGraphData data, Func<Utm33, float> ground, Func<double2, bool> wet, Action<RoadNetwork> done, double stepMs = 4, IReadOnlyList<RoadWay> tubeContext = null,
-            SharedTubes shared = null, bool pinsOnly = false)
+            SharedTubes shared = null, bool pinsOnly = false, Bounds25833? near = null)
         {
             var net = new RoadNetwork(key);
             var sw = Stopwatch.StartNew();
@@ -430,6 +447,12 @@ namespace Rally.Roads
             }
             void Phase(int k) { double t = sw.Elapsed.TotalMilliseconds; net.PhaseMs[cur] += t - inStep; inStep = t; cur = k; }
             var ways = data?.Ways ?? new List<RoadWay>();
+            if (near is Bounds25833 nw)
+            {
+                double t = StripTopologyM; var wide = new Bounds25833(nw.MinE - t, nw.MinN - t, nw.MaxE + t, nw.MaxN + t); var some = new List<RoadWay>();
+                foreach (var w in ways) if (w.Nodes != null && Reaches(w.Nodes, wide)) some.Add(w);
+                ways = some;
+            }
             // Topology from the whole answer: complete for every node inside the region.
             var nodeCount = new Dictionary<long, int>(LongKeys.Comparer);
             var wayEnds = new Dictionary<long, List<(RoadWay way, bool start)>>(LongKeys.Comparer);
@@ -858,7 +881,7 @@ namespace Rally.Roads
                 bool any = false;
                 foreach (var p in raw) if (key.Contains(p)) { any = true; break; }
                 for (int i = 0; !any && i + 1 < nn; i++) any = RoadGraph.Crosses(raw[i], raw[i + 1], rb.MinE, rb.MinN, rb.MaxE, rb.MaxN);
-                if (!any) continue;
+                if (!any || near is Bounds25833 nb && !Reaches(raw, nb)) continue;
                 var rawSt = new double[nn];
                 for (int i = 1; i < nn; i++) rawSt[i] = rawSt[i - 1] + math.distance(raw[i], raw[i - 1]);
                 double rawLen = rawSt[nn - 1];

@@ -49,7 +49,7 @@ namespace Rally.Roads
         static readonly List<double2> ovP = new List<double2>(); static readonly List<float> ovY = new List<float>(); static readonly List<int> ovT = new List<int>();
 
         /// <summary>Of a drawn quad between the stations at <paramref name="sa"/> and <paramref name="sb"/> the parts <see cref="OverlapMask"/> names (a shoulder only where it is drawn).</summary>
-        static void OverlapQuad(VertexBuffer v, int a, int b, float sa, float sb, int gap, Strip st, byte[] mask, Utm33 origin)
+        static void OverlapQuad(Blocks<Vertex> v, int a, int b, float sa, float sb, int gap, Strip st, byte[] mask, Utm33 origin)
         {
             if (sb - sa < 0.01f) return;
             var o = new double2(origin.E, origin.N); var smp = st.Smp;

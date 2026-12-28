@@ -324,7 +324,9 @@ QualitySettings:
     terrainFadeLength: 5
     terrainMaxTrees: 50
     excludedTargetPlatforms: []
-  m_TextureMipmapLimitGroupNames: []
+  m_TextureMipmapLimitGroupNames:
+  - CarSkins
+  - Trees
   m_PerPlatformDefaultQuality:
     Android: 2
     EmbeddedLinux: 5

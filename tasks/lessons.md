@@ -41,7 +41,6 @@
 - Any launch/landing pair must use consistent geometry (same wheel margin,
   with hysteresis) or they alternate every substep.
 
-
 ## 2026-11-16 — `git add -A` swept the user's downloads into the repo
 - What happened: the user dropped car model zips into `unity/Assets/_Rally/Art/Cars/`
   while I was committing a checkpoint with `git add -A`; 128 MB of archives were
@@ -727,7 +726,6 @@
   (Emscripten's own glue does this; ours must too). When a load keeps failing, read the exact error and the stored bytes
   before theorising; a cache must never serve an entry it cannot decode (validate on hit, drop, fetch again).
 
-
 ## 2026-12-08: `pkill -f <pattern>` killed its own shell (exit 144), twice
 - `pkill -f "bake/download_nvdb.py"` (and `-f "http.server 8096"`) matched the Bash tool's own command line, which
   contains the pattern, so the shell running the command was killed (exit 144) and the rest of the command never ran.
@@ -812,7 +810,6 @@
   gets a release-build browser check with `window.alert` stubbed and console errors counted before publishing (an `alert`
   from the page froze the first check's tab, and no tool can read or close it).
 
-
 ## 2026-12-09 — Pages got index.html alone (stuck on "Waking the mountain…")
 - What happened: `publish-web.sh --no-build` zipped `unity/Build/Web` after another build on the machine had emptied `Build/Web/Build` (12:10); the script only checked that `index.html` existed, so Pages served a page whose loader.js was 404. My own HTTP 200 checks looked at `/unity/` (index.html) and passed.
 - Rules: publish-web.sh now refuses unless every build file named in index.html exists. After a publish, check the loader named in the live index.html returns 200 (and load the page once in Chrome to the start screen). Build releases for publishing from a clean worktree of HEAD when agents have uncommitted work in `unity/`; agents build into `Build/WebDev` only.
@@ -873,7 +870,6 @@
   close the shared tab group mid-check: re-read the tab context after any "Couldn't determine which page" error.
 - Every regression test was first run against the old behaviour with a temporary one-line revert (marked TEMP-RED, grep
   before the next run) — cheaper than reasoning that it would have failed.
-
 
 ## 2026-12-09 — The name on the loading screen went invisible and I did not notice
 - What happened: splitting the loading-screen lines into letter spans (for the drive-off) broke the name's `background-clip: text` gold gradient: split inline-block letters do not get the parent's clipped background, so FILIP TOBIAS MOAN was transparent. My checks after that change looked at the drive-off and the headlights, not at the still image, and the owner found it on Pages.
@@ -1050,7 +1046,6 @@
   reading it back. Rule: a re-run on drain needs an "empty → return" guard before it starts the step loop.
 - CDP `Emulation.setDeviceMetricsOverride` is dropped when the session detaches: with short step scripts, set the
   viewport in every session (headless `--window-size=1600,900` gives a 1600×813 viewport).
-
 
 ## 2026-12-11 — debug window: glyphs the UI font does not have
 - Section headers written as "— car —" showed as blank space in the browser build: the HUD font has no em dash ("…" is
@@ -1264,7 +1259,6 @@
   pasture, Røros town lies 8.9 km outside the Sámi herding area, Kongsvinger 0.1 km outside the wolf zone. The raw,
   unsimplified layers agreed, so the data was right and the points were wrong. Rule: check every test place against the
   raw layer (shapely distance) before you take a miss for a bug, and pick points on the road outside the villages.
-
 
 ## 2026-12-11 — wasm heap A/B (road types, car-park budget)
 - A cut of ~1 000 car parks in Oslo's tiles hardly moved the wasm heap. The heap grows in steps of 0.13–0.19 GB, so one run
@@ -1594,7 +1588,6 @@
 - Lock time: two survey jobs were stopped half way when a test failed or a further cause turned up. Let the suite run first in the job and
   stop the job when it fails (`multi.sh`), and look at the first place's survey before queueing seven more.
 
-
 ## 2026-12-14 — tunnel audit: the truncating one-liner again, and measuring before the lock
 - I repeated the 2026-12-13 slip in a scratch script: `open(p, 'w').write(open(p).read() + …)` emptied a section file (the write opens
   and truncates before the read). Only scratch was lost. Rule kept: read into a variable first, then write; check `wc -l` after.
@@ -1886,7 +1879,6 @@ like `float.MaxValue` reach a loop bound, and count steps with an int; when a lo
   road's tags and the gap across the street, and classify (shoulder only / in the carriageway / over the centre line / off-centre line).
 - Run counts of one area vary between runs (Oslo loaded 20–23 k houses); compare a before and after of the same clone and session,
   with a switch for the old rule, not old run folders.
-
 
 ## 2026-12-17 — Vigeland: pgrep/kill on a pattern killed my own shell, and a queued "before" job that could run after
 - To cancel my queued baseline job I ran `for p in $(pgrep -f "flock … job.sh shots base"); do kill $p; done` inside one `bash -c`:
@@ -2402,7 +2394,6 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Memory was held for 96 tiles where 9 can be seen. Look at who needs the data before making it smaller per item.
 - When a queue helper is killed, its Unity keeps running without the lock: find it by its project path and stop it too.
 
-
 ## 2026-12-23 — 51 more birds: check every nth thing by its own turn, not by a shared counter
 - `loopChecks++ % 8` over a fixed round of flying groups never reaches some of them when their number shares a factor with 8 (Vardø: gulls through a roof). Rule: spread work by the
   thing's own number plus the round, so each one's turn comes.
@@ -2755,11 +2746,19 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   looked right for another reason).
 - **Rule:** an "it frees X" fix is measured (the start files' fix of 26 Dec gave back a copy, not the original).
 
+## 2026-12-27 — booms at the border: a second way of asking found what the first one's own count could not
+- The maker counted "crossings without a boom: 0" by its own rules. A separate walk over the road graph (can a car get 150 m abroad without passing a boom?) found Rotnemovegen open: a piece of Norway between two crossings had
+  been called "reached from abroad only", although a road along the border led to it. Rule: check a rule-made table with a question that knows nothing of the rules.
+- That check was wrong itself twice (it started on the bridge beyond the boom; it cut the wrong piece of road), and both looked like leaks at Svinesund. Rule: look at one named place before believing either side.
+- Norway's own relation (admin_level=2) does not come whole out of the Geofabrik extract; ogr2ogr gave three islands and said nothing. The mainland counties together have the same land border.
+
 ## 2026-12-27 — a white glare is found by patching the shaders in the browser, not by reading them
 - I read the shaders for the glare, found a `normalize` without a guard in House.shader and called it the likely cause. It was not: bridges are drawn with another shader than I had assumed. What found it: a hook on `shaderSource`
   that replaces NaN and infinite colours, a colour per shader, in half of the shaders at a time (six runs of two minutes), then the one line of the guilty shader that cures it.
 - Rule: before naming a shader, look up the material the object is drawn with (the `.mat` file's guid). A cause is a cause when switching it off alone takes the fault away.
 - Rule: `math.normalizesafe` hides a face without a normal: 0 goes to the shader, and `normalize(0)` there is NaN. Mesh code gives such a face a direction.
+- 2026-12-28, the third of the same kind: `SceneryLayer.powerRoads` took all road segments of a tile for the few at the poles, just after the engine's start. When a fault is a pattern (a list of `CarveSegment` for a whole tile), search
+  for every place that has it at once, not one a day.
 
 ## 2026-12-27 — A line in the register is not where a tube is (tunnel equipment)
 - **Mistake pattern:** stations were matched to tunnels by distance to the tunnel's line. Twin tubes often share one line in the middle, 12 to 15 m from either: hundreds of real stations fell out, and 26 long tunnels that

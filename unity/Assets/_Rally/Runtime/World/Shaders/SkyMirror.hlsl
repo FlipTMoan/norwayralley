@@ -37,7 +37,7 @@ float CoarseCanopy(float2 wxz, float y, float level, out float crown)
     crown = 0;
     int s = CoarseTile(wxz, local);
     if (s < 0) { float f; return FarDrawn(wxz, f) ? f : -1e5; }   // the mountains past the loaded tiles (the far terrain)
-    float h = SAMPLE_TEXTURE2D_ARRAY_LOD(_HeightsCoarse, sampler_HeightsCoarse, TileUV(local, _AtlasParams.y), s, 0).r;
+    float h = AtlasHeight(TEXTURE2D_ARRAY_ARGS(_HeightsCoarse, sampler_HeightsCoarse), TileUV(local, _AtlasParams.y), s);
     #ifdef RALLY_SOFT_TOPS
     float from = level - 3;   // (the wood grows in with the ground's height: beginning at one it stood as a wall in a puddle)
     #else

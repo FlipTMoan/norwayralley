@@ -835,7 +835,7 @@ namespace Rally.World
         public static void BuildMeshes(WaterBodies bodies, Func<Utm33, float> ground, out Mesh lakes, out Mesh rivers)
         {
             lakes = null; rivers = null;
-            var verts = new List<Vertex>(); var idx = new List<int>();
+            var verts = new ChunkList<Vertex>(); var idx = new ChunkList<int>();   // in blocks: lists that double cost the web heap a step (9.6 MB in one frame in Oslo, 2026-12-28)
             var tris = new List<int>();
             foreach (var lake in bodies.Lakes)
             {
@@ -848,7 +848,7 @@ namespace Rally.World
                 for (int t = 0; t < tris.Count; t += 3) { idx.Add(b + tris[t]); idx.Add(b + tris[t + 2]); idx.Add(b + tris[t + 1]); }   // flip: Unity's y-up left-handed winding
             }
             if (idx.Count > 0) lakes = ToMesh(verts, idx, "Lakes");
-            verts.Clear(); idx.Clear();
+            verts.Free(); idx.Free();
             foreach (var lake in bodies.Lakes) if (lake.Surface != null) SlopedMesh(bodies, lake, verts, idx, tris, steep: true);
             foreach (var river in bodies.Rivers)
             {
@@ -884,6 +884,7 @@ namespace Rally.World
                 rivers = ToMesh(verts, idx, "Rivers");
                 var b = rivers.bounds; b.Expand(new Vector3(0, 120, 0)); rivers.bounds = b;   // the drawn ground may lie tens of metres off the heights used here
             }
+            verts.Free(); idx.Free();
         }
 
         /// <summary>The pieces of a ribbon's line outside the named waterfalls' beds (two points at least each).</summary>
@@ -924,7 +925,7 @@ namespace Rally.World
         const float RiverCap = 2e5f;
 
         /// <summary>A sloped river area's mesh: its outline cut into <see cref="SlopeStep"/> cells (rows first), each piece ear-clipped, every vertex at <see cref="WaterBodies.Lake.LevelAt"/>.</summary>
-        static void SlopedMesh(WaterBodies bodies, WaterBodies.Lake lake, List<Vertex> verts, List<int> idx, List<int> tris, bool steep)
+        static void SlopedMesh(WaterBodies bodies, WaterBodies.Lake lake, ChunkList<Vertex> verts, ChunkList<int> idx, List<int> tris, bool steep)
         {
             var path = new PathD(lake.Ring.Count);
             foreach (var p in lake.Ring) path.Add(new PointD(p.x, p.y));
@@ -1034,7 +1035,7 @@ namespace Rally.World
             }
         }
 
-        static Mesh ToMesh(List<Vertex> verts, List<int> idx, string name)
+        static Mesh ToMesh(ChunkList<Vertex> verts, ChunkList<int> idx, string name)
         {
             var data = Mesh.AllocateWritableMeshData(1);
             var md = data[0];
@@ -1111,9 +1112,9 @@ namespace Rally.World
     }
 
     /// <summary>
-    /// The car's wake: a small RFloat texture over a window around the car (256 texels over 128 m) that the
+    /// The car's wake: a small half-float texture (every device can blend those) over a window around the car (256 texels over 128 m) that the
     /// water shader adds foam from. <see cref="Add"/> queues a splat; <see cref="Update"/> decays the texture,
-    /// stamps the splats and re-uploads it (256 KB). The window follows the car in whole texels. Once the foam has
+    /// stamps the splats and re-uploads it (128 KB). The window follows the car in whole texels. Once the foam has
     /// decayed below <see cref="Quiet"/> the texture is cleared and left alone until the next splat: shifting, decaying and
     /// uploading an empty window every frame was ~2.8 ms a frame in the editor drives (2026-11-30), the car almost never in water.
     /// </summary>
@@ -1135,7 +1136,7 @@ namespace Rally.World
 
         public WaterWake()
         {
-            Texture = new Texture2D(Res, Res, TextureFormat.RFloat, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Wake" };
+            Texture = new Texture2D(Res, Res, TextureFormat.RHalf, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Wake" };
             Shader.SetGlobalTexture(TexId, Texture);
         }
 
@@ -1184,7 +1185,8 @@ namespace Rally.World
             splats.Clear();
             live = peak >= Quiet;
             if (!live) for (int i = 0; i < cells.Length; i++) cells[i] = 0f;   // uploaded once more as all zero, then left alone
-            Texture.SetPixelData(cells, 0);
+            var upload = Texture.GetPixelData<half>(0);
+            for (int i = 0; i < cells.Length; i++) upload[i] = (half)cells[i];
             Texture.Apply(false, false);
             Shader.SetGlobalVector(WindowId, new Vector4(origin.x, origin.y, SizeM, 0));
         }

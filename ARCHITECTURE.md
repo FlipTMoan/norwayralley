@@ -447,6 +447,7 @@ flowchart LR
   TC --> TV[TrainView<br/>nearest trains on the drawn track]
   TC --> LC[LevelCrossings<br/>lamps + barriers by seconds to go]
   LC -->|dark TrafficPlant, Flashing| SL[SignalLayer: traffic, red light rule]
+  BT[Border/Crossings.txt<br/>make_border_crossings.py] --> BB[BorderBooms<br/>closed booms at the border] -->|Shut| TN[TrafficNet]
   TM[TrainSets + TrainMesh<br/>types, paint] --> TV
   TV --> HIT[contact · sound · click]
 ```
@@ -1250,8 +1251,9 @@ P3/P5 (2026-11-24): `GameController.BuildRibbon` runs `RibbonMesh.BuildSteps` (p
 hands the tile's junction patches to the road graph and recarves; the car stands on the drawn fillet. Rings split into several
 untagged ways are found by a circle fit in `RoadGraph.FindRings` and treated as roundabouts. NVDB plates 204/202 near a side arm
 set its control through `RibbonMesh.NodeControl`.
-Build is main-thread only (Mesh API): it reuses its vertex, index, station and segment-grid buffers from one build to the
-next (static scratch, 2026-11-23), and each side arm's radius-independent lines (`SideArm`) are kept across the kerb-radius
+Build is main-thread only (Mesh API): it reuses its station and segment-grid buffers from one build to the next (static
+scratch, 2026-11-23); vertices, indices and polygons lie in blocks outside the managed heap and are given back after each build
+(`Blocks`, 2026-12-28); and each side arm's radius-independent lines (`SideArm`) are kept across the kerb-radius
 retries of its node (`NodePlan`). Polygons are built into static scratch too (`jv`, `jt`); a tile checks every polygon near
 it (so the tiles at a border cut alike) and writes only those of the nodes it owns. Markings: `RoadMarkings` holds the N302 /
 V121 values; the ribbon packs a per-station code into UV1.x (half + 16 × code) and the mouth's edge-line mode into UV2, and
@@ -1280,6 +1282,11 @@ flowchart LR
 Roads are built once per OSM road region (3 × 3 coarse tiles, ≈ 6 km), from the region's whole Overpass answer and the raw coarse
 DTM, so the result does not depend on which tiles are loaded or in which order. Tiles cut runs, segments and links from the networks
 of the regions their padded box touches.
+
+On phones a road region is one coarse tile, so a tile's runs (60 m past it, `RoadGraph.TilePad`) touch nine regions. Since 2026-12-28 only its own network is built whole; a
+neighbour nobody has built yet gives a **strip** (`RoadGraph.EnsureStripSteps`, `RoadNetwork.BuildSteps(near:)`): only the ways that reach 500 m past the 60 m (`StripM`), with what
+meets what looked up 300 m further. Its heights are the whole network's (`RoadStripTests`); it is let go of as soon as the tile's runs are cut, and its region is built whole when its own
+tile is. `&strips=0` in a link builds all nine, as before.
 
 ```mermaid
 flowchart LR

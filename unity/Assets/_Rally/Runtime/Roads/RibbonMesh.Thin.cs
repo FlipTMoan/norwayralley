@@ -38,7 +38,7 @@ namespace Rally.Roads
 
         /// <summary>The run's quads into <paramref name="idx"/>, its vertices from <paramref name="v0"/> on moved together over those no quad uses; <paramref name="rowsAt"/>
         /// gets where the rows of the stations that stay begin (every end of a drawn stretch stays: RibbonMesh.Ends closes it).</summary>
-        static void ThinRun(VertexBuffer verts, int v0, ref int nv, IndexBuffer idx, List<int> rowsAt, Strip st, List<Station> stations, byte[] over, Utm33 origin)
+        static void ThinRun(Blocks<Vertex> verts, int v0, ref int nv, IndexBuffer idx, List<int> rowsAt, Strip st, List<Station> stations, byte[] over, Utm33 origin)
         {
             LastStations += tN;
             int w = v0, lastFrom = -1, lastAt = -1;
@@ -86,7 +86,7 @@ namespace Rally.Roads
         static void FunnelOpen() { for (int n = 0; n < slopeLo.Length; n++) { slopeLo[n] = float.NegativeInfinity; slopeHi[n] = float.PositiveInfinity; } }
 
         /// <summary>The station at row <paramref name="x"/> is to be left out: the line from <paramref name="a"/> must pass it. False: none can.</summary>
-        static bool FunnelNarrow(VertexBuffer v, int a, int x)
+        static bool FunnelNarrow(Blocks<Vertex> v, int a, int x)
         {
             float dv = v[x].UV.y - v[a].UV.y;
             if (dv < 1e-4f) return false;
@@ -111,7 +111,7 @@ namespace Rally.Roads
         }
 
         /// <summary>The line from <paramref name="a"/> to the station at row <paramref name="b"/> passes every station left out, and the quad between the two is no more twisted than <see cref="ThinTwist"/>.</summary>
-        static bool FunnelHolds(VertexBuffer v, int a, int b)
+        static bool FunnelHolds(Blocks<Vertex> v, int a, int b)
         {
             float dv = v[b].UV.y - v[a].UV.y;
             if (dv < 1e-4f) return false;

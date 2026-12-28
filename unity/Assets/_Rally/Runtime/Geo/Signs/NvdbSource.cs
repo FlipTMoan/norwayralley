@@ -143,7 +143,8 @@ namespace Rally.Geo
                 var masts = FetchObjects(TypeLightMast, bounds, cts.Token, LightInclude, tally);
                 var stretches = FetchEach(TypeLightStretch, bounds, cts.Token, o => { var l = ParseLightStretch(o); if (l != null) set.Stretches.Add(l); }, LightInclude, tally);
                 await points;
-                JoinMasts(set.Points, await masts);
+                var all = await masts;
+                long t0 = FrameProbe.Start(); JoinMasts(set.Points, all); FrameProbe.Stop("lights.masts", t0);
                 await stretches;
                 tally.Log("lights", bounds);
                 return set;

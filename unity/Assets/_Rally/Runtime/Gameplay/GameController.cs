@@ -275,6 +275,7 @@ namespace Rally.Gameplay
             QualityFromLink(query);              // GameController.Quality.cs: &quality=auto|high|medium|low for this visit; &bench pins HIGH
             WildlifeFromLink(query);             // GameController.Wildlife.cs: &moose / &muskox / &reindeer / &bear / &wolf put animals standing in the road near the start, &rudolph red noses
             if (query.Contains("probe")) { FrameProbe.Begin(); ProbeLoop.EveryStep = true; }   // ?probe: every frame over 33 ms with its sections, in the log ("probe:")
+            if (!query.Contains("types=1")) WebHeap.ForgetTypes();
             StartTimings();                      // GameController.Timings.cs: what takes time on this device, in the LOG
             ChoosePhoneBudget(query);            // GameController.PhoneBudget.cs: iOS, a start that died, &budget=
             query = ResumeQuery(query);          // GameController.Resume.cs: a drive the phone dropped, carried on
@@ -377,7 +378,7 @@ namespace Rally.Gameplay
             {
                 if (Style.TerrainMaterial != null) world.Clipmap = new Clipmap(Style.TerrainMaterial, Style.ClipmapLevels);
                 if (bundle != null && world.Clipmap != null && !FarView.OffByQuery(BrowserDom.UrlParams()))   // the mountains past 4 km (bundle far/)
-                    world.Far = new FarTerrain(bundle.FarHeights, bundle.FarIce, bundle.HasFar(), world.Clipmap, Style.TerrainMaterial, Style.TreeLineOffset);
+                    world.Far = new FarTerrain(bundle.FarHeights, bundle.FarIce, bundle.HasFar(), world.Clipmap, Style.TerrainMaterial, Style.TreeLineOffset) { used = GtdmCell.Give };
                 if (Style.Vegetation != null) world.Vegetation = new VegetationRenderer(Style.Vegetation, Style.ScatterShader, world.CoarseAtlas, world.Trees, nearDetail);
             }
             FrameProbe.Next(".cw.clipveg", ref tc);
@@ -387,6 +388,7 @@ namespace Rally.Gameplay
             world.GroundChanged += signs.GroundChanged;   // the posts are checked where the ground changed
             world.GroundChanged += WorksGroundChanged;    // and what stands at roadworks
             world.GroundChanged += b => crossings?.GroundChanged(b);   // and the barriers of level crossings
+            CreateBorder();   // GameController.Border.cs: the booms where a road leaves Norway
             world.GroundChanged += b => sights?.GroundChanged(b);   // where a waterfall begins and ends
             lights = new LightLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
             world.Lights = lights;
@@ -628,6 +630,8 @@ namespace Rally.Gameplay
                     foreach (var r in RoadGraph.RegionsFor(key))
                     {
                         if (roads.HasNetwork(r)) continue;
+                        bool strip = roads.StripFor(key, r);   // phones: a neighbour only as far as this tile looks into it
+                        if (strip && roads.HasStrip(key, r)) continue;
                         RoadGraphData regionData = null;
                         if (roadRegions != null)
                         {
@@ -670,7 +674,8 @@ namespace Rally.Gameplay
                         try
                         {
                             var sea = new WaterProbe(null, roadGround.HeightAt);
-                            for (var build = roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext, sharedTubes); ;)
+                            for (var build = strip ? roads.EnsureStripSteps(key, r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext, sharedTubes)
+                                                   : roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext, sharedTubes); ;)
                             {
                                 bool more = build.MoveNext();
                                 FrameProbe.Stop(".ov.network", t0);
@@ -681,9 +686,9 @@ namespace Rally.Gameplay
                             }
                         }
                         finally { roadGround.Release(groundTiles); }
-                        var net = roads.NetworkOf(r);
+                        var net = strip ? roads.StripOf(key, r) : roads.NetworkOf(r);
                         if (net != null)
-                            RallyLog.Info(FormattableString.Invariant($"roads: {r} network {net.Pieces.Count} pieces, {net.Samples} samples, {net.Separators} separators, fit {net.FitMs:0} ms ({net.Iterations} CG iterations, residual {net.Residual:0.0e0}), work {net.WorkMs:0} ms in {net.Steps} steps (largest {net.WorstStepMs:0.0} ms; without a GC in it p95 {net.StepP95Ms:0.0}, largest {net.WorstStepNoGcMs:0.0} ms; {net.GcSteps} with a GC), ground {groundTiles.Count} tiles in {groundMs} ms, {netWatch.ElapsedMilliseconds} ms after asking"));
+                            RallyLog.Info(FormattableString.Invariant($"roads: {r} {(strip ? "strip for " + key : "network")} {net.Pieces.Count} pieces, {net.Samples} samples, {net.Separators} separators, fit {net.FitMs:0} ms ({net.Iterations} CG iterations, residual {net.Residual:0.0e0}), work {net.WorkMs:0} ms in {net.Steps} steps (largest {net.WorstStepMs:0.0} ms; without a GC in it p95 {net.StepP95Ms:0.0}, largest {net.WorstStepNoGcMs:0.0} ms; {net.GcSteps} with a GC), ground {groundTiles.Count} tiles in {groundMs} ms, {netWatch.ElapsedMilliseconds} ms after asking"));
                         t0 = FrameProbe.Start();
                     }
                     var lines = new List<RoadPolyline>();
@@ -722,7 +727,8 @@ namespace Rally.Gameplay
                     yield return null;
                     if (!world.Tiles.ContainsKey(key)) yield break;
                     // The ribbon in two steps, a frame apart (planning, then the mesh): a town tile's was one 70 ms frame.
-                    for (var rb = BuildRibbon(key, lines); ;)
+                    d.FarRuns = FarRoads(key) ? lines : null;   // GameController.PhoneBudget.cs
+                    for (var rb = d.FarRuns != null ? BuildFarRoads(key, lines) : BuildRibbon(key, lines); ;)
                     {
                         t0 = FrameProbe.Start();
                         bool more = rb.MoveNext();
@@ -772,6 +778,20 @@ namespace Rally.Gameplay
                     else now |= against;
                     yield return null;
                     if (!world.Tiles.ContainsKey(key)) yield break;
+                }
+                else if ((now & OverlayData.Surface) != 0 && d.FarRuns != null)
+                {
+                    // The car comes near: the surface in full, on the roads as they were graded. The strips stay until it is made.
+                    for (var rb = BuildRibbon(key, d.FarRuns); ;)
+                    {
+                        long t0 = FrameProbe.Start();
+                        bool more = rb.MoveNext();
+                        FrameProbe.Stop(".ov.ribbon", t0);
+                        yield return null;
+                        if (!world.Tiles.ContainsKey(key)) yield break;
+                        if (!more) break;
+                    }
+                    d.FarRuns = null;
                 }
                 if ((now & OverlayData.Signs) != 0 && d.RoadsIn && d.Signs != null)
                 {
@@ -1016,7 +1036,7 @@ namespace Rally.Gameplay
             return ra != rb ? ra.CompareTo(rb) : Urgency(a.Key, sortAt, sortAhead).CompareTo(Urgency(b.Key, sortAt, sortAhead));   // around the car, the route, the rest
         }
 
-        static bool RoadsPending(TileResult r) => r.Data != null && r.Data.Roads != null && (r.Data.Pending & (OverlayData.Roads | OverlayData.Surfaces)) != 0;
+        static bool RoadsPending(TileResult r) => r.Data != null && r.Data.Roads != null && (r.Data.Pending & (OverlayData.Roads | OverlayData.Surfaces | OverlayData.Surface)) != 0;
 
         void ApplyOneTileResult()
         {
@@ -1236,6 +1256,25 @@ namespace Rally.Gameplay
             trains?.Changed();   // GameController.Trains.cs: the tracks' heights again
         }
 
+        /// <summary>A far tile's roads on phones: strips (<see cref="FarRoadMesh"/>) in the ribbon's place.</summary>
+        System.Collections.IEnumerator BuildFarRoads(TileKey key, List<RoadPolyline> lines)
+        {
+            Mesh mesh = null;
+            for (var steps = FarRoadMesh.BuildSteps(lines, key.Origin, key.Bounds, m => mesh = m); steps.MoveNext();) yield return null;
+            if (world == null || !world.Tiles.ContainsKey(key)) { if (mesh != null) Destroy(mesh); yield break; }
+            DropRibbon(key);
+            if (mesh == null) yield break;
+            var go = new GameObject("Ribbon " + key);
+            go.transform.SetParent(world.Root, false);
+            go.transform.position = FloatingOrigin.ToWorld(key.Origin, 0);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = new[] { TarmacMaterial, GravelMaterial };
+            ribbons[key] = go;
+            go.SetActive(roadsCarved.Contains(key));
+            trains?.Changed();
+            RallyLog.Info($"overlay: {key} roads as strips, {mesh.vertexCount} vertices");
+        }
+
         /// <summary>The tile's tracks (RailMesh: rails in the streets, on their beds, across level crossings, on the trains' bridges), a kilometre or so of them a frame.</summary>
         System.Collections.IEnumerator RailSteps(TileKey key, List<RoadWay> rails, List<Mesh> into)
         {
@@ -1267,6 +1306,13 @@ namespace Rally.Gameplay
             RallyLog.Info(FormattableString.Invariant($"overlay: {key} kerbs: {metres:0} m of town street, {mesh.vertexCount} vertices"));
         }
 
+        /// <summary>
+        /// The kerbs' own: vertex colour in the game's lamp light (Rally/Boats). In Unity's particle material the headlights fall off with the square of the distance: a kerb a few metres ahead was a white bar across the
+        /// picture, many times brighter than the road beside it (28 Dec 2026).
+        /// </summary>
+        Material KerbMaterial { get { if (kerbMaterial == null) { var m = Resources.Load<Material>("Boats/Boats"); if (m != null && m.shader.isSupported) kerbMaterial = new Material(m) { name = "Kerbs" }; } return kerbMaterial; } }
+        Material kerbMaterial;
+
         /// <summary>A mesh in the house material as a child of the tile's ribbon: shown, hidden and dropped with it.</summary>
         void AddToRibbon(GameObject ribbon, string name, Mesh mesh, Material second = null)
         {
@@ -1276,7 +1322,7 @@ namespace Rally.Gameplay
             go.transform.SetParent(ribbon.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = world.Style != null ? world.Style.BuildingMaterial : null;
+            mr.sharedMaterial = second == null && KerbMaterial != null ? KerbMaterial : world.Style != null ? world.Style.BuildingMaterial : null;
             if (second != null) mr.sharedMaterials = new[] { mr.sharedMaterial, second };
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = true;
         }
@@ -1958,7 +2004,9 @@ namespace Rally.Gameplay
             UpdateAddress();         // GameController.Share.cs: the address bar to the stage and settings, once a second
             ResumeTick();            // GameController.Resume.cs: the drive saved for a reload after the phone dropped the tab
             PhoneRingTick();         // GameController.PhoneBudget.cs
+            FarRoadsTick();
             MemLogTick();            // GameController.MemLog.cs: &memlog, the heap and live objects every 10 s
+            HouseCheckTick();
             WebHeap.Tell();
             UpdateTeam();            // GameController.Team.cs: the TEAM button's count, the popup and overlay rows
             frames.Record(Time.unscaledDeltaTime);
@@ -1993,6 +2041,7 @@ namespace Rally.Gameplay
             UpdateCarLamps(dt);   // GameController.CarLamps.cs: head, tail, brake and reversing lamps of the player's and the opponents' cars
             UpdateRoadworks(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Roadworks.cs
             UpdateTrains(MainCamera != null ? (float3)MainCamera.transform.position : carPos, carPos, dt);   // GameController.Trains.cs: before the signals, which show the crossings' lamps
+            UpdateBorder(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Border.cs
             long tSigns = FrameProbe.Start();
             signs?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             long tLights = FrameProbe.Start();
@@ -3287,7 +3336,7 @@ namespace Rally.Gameplay
             BrowserDom.LoaderHide();
             DropBackdrop();   // GameController.StartChoice.cs
             status = "";
-            if (flow.StartWanted) { if (audio != null) audio.Started = true; RallyLog.Info("start: the engine starts (START ENGINE was pressed while loading)"); }
+            if (flow.StartWanted) { if (audio != null) audio.Started = true; RallyLog.Info("start: the engine starts (START ENGINE was pressed while loading)"); RallyLog.Info("start: texture formats " + TexturesText()); }
             flow.WorldReady();
             _ = RefreshCacheInfo();
             StartCacheSweep();   // GameController.Cache.cs: old versions' entries, once a session, in the background
@@ -3348,6 +3397,7 @@ namespace Rally.Gameplay
             lights?.Dispose(); lights = null;
             DisposeSpeedCameras();   // GameController.SpeedCameras.cs
             DisposeTrains();   // GameController.Trains.cs
+            DisposeBorder();   // GameController.Border.cs
             trafficSignals?.Dispose(); trafficSignals = null;
             verges?.Dispose(); verges = null;
             DisposeScenery();

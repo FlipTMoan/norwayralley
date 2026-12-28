@@ -334,13 +334,15 @@ namespace Rally.Roads
             public const float Margin = 0.1f;
             /// <summary>How far under another tube's floor a point still counts as in it (the shell's outside reaches 1.5 m down).</summary>
             public const float Below = 2.5f;
-            readonly List<(float3 a, float3 b, Section sa, Section sb, int line)> segs = new List<(float3, float3, Section, Section, int)>();
+            // In blocks, as the pieces below: at Oslo's 11 000 pieces the list and the array were over a megabyte each in one piece, and the web heap grew by 64 to 80 MB in a frame to find room for
+            // one of them (drives into central Oslo, 2026-12-28).
+            readonly ChunkList<(float3 a, float3 b, Section sa, Section sb, int line)> segs = new ChunkList<(float3 a, float3 b, Section sa, Section sb, int line)>();
             readonly Dictionary<long, List<int>> cells = new Dictionary<long, List<int>>();
             /// <summary>Per piece: where it goes on at its first point and at its last one, the normal of the plane between the two, into this piece (zero: an open end).</summary>
-            readonly List<(float2 before, float2 after)> joints = new List<(float2, float2)>();
+            readonly ChunkList<(float2 before, float2 after)> joints = new ChunkList<(float2 before, float2 after)>();
             /// <summary>The pieces as <see cref="Depth"/> reads them: worked out once and read in place, it is asked a million times in Oslo.</summary>
             struct Piece { public float2 A, B, Dir, Before, After; public float Len, Y, Climb, L, LClimb, R, RClimb, Widest, ArchA, ArchClimb, Roof; public int Line; public bool OpenA, OpenB; }
-            Piece[] pieces;
+            readonly ChunkList<Piece> pieces = new ChunkList<Piece>();
             /// <summary>The pieces <see cref="Near"/> found last: all that <see cref="Depth"/> and <see cref="UnderFloor"/> ask while a piece is cut (null: by place).</summary>
             List<int> found;
             /// <summary>Of those: does one lie over the piece (its roof then ends under that road); how much a wall between two tubes moves in where it begins.</summary>
@@ -358,7 +360,7 @@ namespace Rally.Roads
                 var at = new Dictionary<int3, List<float2>>();   // the ways into the tubes from each end point
                 int3 Key(float3 p) => (int3)math.round(p * new float3(50, 5, 50));
                 void End(float3 p, float3 q) { var k = Key(p); if (!at.TryGetValue(k, out var l)) at[k] = l = new List<float2>(2); l.Add(math.normalizesafe((q - p).xz)); }
-                foreach (var (a, b, _, _, _) in segs) { End(a, b); End(b, a); }
+                for (int k = 0; k < segs.Count; k++) { var (a, b, _, _, _) = segs[k]; End(a, b); End(b, a); }
                 float2 Straightest(float3 p, float2 back)
                 {
                     var best = float2.zero; float top = 0.7f;
@@ -371,18 +373,18 @@ namespace Rally.Roads
                     var on = Straightest(p, back);
                     return math.all(on == 0f) || math.distancesq(Straightest(p, on), back) > 1e-6f ? float2.zero : math.normalizesafe(back - on);
                 }
-                joints.Clear();
-                foreach (var (a, b, _, _, _) in segs) { var d = math.normalizesafe((b - a).xz); joints.Add((Plane(a, d), Plane(b, -d))); }
-                pieces = new Piece[segs.Count];
-                for (int k = 0; k < pieces.Length; k++)
+                joints.Free();
+                for (int k = 0; k < segs.Count; k++) { var (a, b, _, _, _) = segs[k]; var d = math.normalizesafe((b - a).xz); joints.Add((Plane(a, d), Plane(b, -d))); }
+                pieces.Free();
+                for (int k = 0; k < segs.Count; k++)
                 {
                     var (a, b, sa, sb, ln) = segs[k]; float len = math.max(1e-3f, math.distance(a.xz, b.xz));
-                    pieces[k] = new Piece
+                    pieces.Add(new Piece
                     {
                         A = a.xz, B = b.xz, Dir = (b - a).xz / len, Before = joints[k].before, After = joints[k].after, OpenA = math.all(joints[k].before == 0f), OpenB = math.all(joints[k].after == 0f), Len = len, Line = ln,
                         Y = a.y, Climb = (b.y - a.y) / len, L = sa.L, LClimb = (sb.L - sa.L) / len, R = sa.R, RClimb = (sb.R - sa.R) / len, Widest = math.max(sa.W, sb.W),
                         ArchA = RoadConstants.TunnelArch * sa.W, ArchClimb = RoadConstants.TunnelArch * (sb.W - sa.W) / len, Roof = sa.Box ? sa.Lanes.Tube.Roof : 0f,
-                    };
+                    });
                 }
             }
 
@@ -395,7 +397,7 @@ namespace Rally.Roads
                 float best = -99f; float2 at = q.xz; var ask = At(q);
                 for (int n = 0; n < ask.Count; n++)
                 {
-                    ref readonly var p = ref pieces[ask[n]];
+                    ref readonly var p = ref pieces.Ref(ask[n]);
                     if (p.Line == self.Line || p.Line == self.Before || p.Line == self.After) continue;
                     float2 o = at - p.A; float left = o.y * p.Dir.x - o.x * p.Dir.y, lat = math.abs(left);
                     if (p.Widest - lat <= best) continue;
@@ -921,12 +923,13 @@ namespace Rally.Roads
             // UV0.x: the natural ground over each tube vertex (Rally/Tunnel hides what is above it while the camera is outside every
             // tube: a shallow tunnel or an underpass stays under the surface). Galleries stand on the ground: never hidden.
             int tubeVerts = draw.V.Count;
-            var groundY = new List<Vector2>(tubeVerts + open.V.Count);
-            for (int k = 0; k < draw.V.Count; k++) { var v = draw.V[k]; groundY.Add(new Vector2(ground(new Utm33(origin.E + v.Pos.x, origin.N + v.Pos.z)), 0)); }
+            // Native: one array of a town tile's tunnels in the managed heap found no room and made it grow for good (Oslo, 173 to 198 MB in one frame, 2026-12-27).
+            var groundY = new Unity.Collections.NativeArray<Vector2>(tubeVerts + open.V.Count, Unity.Collections.Allocator.Temp);
+            for (int k = 0; k < tubeVerts; k++) { var v = draw.V[k]; groundY[k] = new Vector2(ground(new Utm33(origin.E + v.Pos.x, origin.N + v.Pos.z)), 0); }
             foreach (var (from, to) in mouth) for (int i = from; i < to; i++) groundY[i] = new Vector2(NeverHidden, 0);
-            for (int i = 0; i < open.V.Count; i++) groundY.Add(new Vector2(NeverHidden, 0));
+            for (int i = tubeVerts; i < groundY.Length; i++) groundY[i] = new Vector2(NeverHidden, 0);
             var mesh = BridgeMesh.ToMesh(draw, open, "Tunnels");
-            mesh.SetUVs(0, groundY);
+            mesh.SetUVs(0, groundY); groundY.Dispose();
             done(mesh, collider);
         }
     }

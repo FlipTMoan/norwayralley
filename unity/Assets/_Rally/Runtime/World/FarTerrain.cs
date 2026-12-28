@@ -49,6 +49,8 @@ namespace Rally.World
             EdgeBandId = Shader.PropertyToID("_RallyEdgeBand"), HeightFogId = Shader.PropertyToID("_HeightFog"), HeightFogBaseId = Shader.PropertyToID("_HeightFogBase");
 
         readonly Func<long, long, Task<float[]>> source, ice;
+        /// <summary>Takes back a source's array once it is packed (Geo.GtdmCell.Give); null: the source keeps its own.</summary>
+        public Action<float[]> used;
         readonly Task<bool> available;
         readonly Clipmap mesh, near;
         readonly Material material, terrain;
@@ -223,7 +225,7 @@ namespace Rally.World
                 if (iceTask != null) { try { cover = await iceTask; } catch (Exception) { cover = null; } }   // no glaciers is no reason to lose the tile
                 if (disposed) return;
                 if (h == null) { failed.Add(t); return; }
-                decoded[t] = Pack(h, cover);
+                decoded[t] = Pack(h, cover); used?.Invoke(h); used?.Invoke(cover);
                 Touch(t);
             }
             catch (Exception e)

@@ -163,6 +163,43 @@ namespace Rally.World
                 }
             }
         }
+        /// <summary>
+        /// Which road segments of a tile the lines can meet: bridge decks all, the others only within <see cref="Cell"/> m of a line. All segments of a dense Oslo tile (some 40 000) asked for 6 MB in one frame, for the few
+        /// at the poles, and the web heap, which cannot collect within a frame, keeps such a step for good (2026-12-28).
+        /// </summary>
+        public sealed class Near
+        {
+            const float Cell = 64f, Out = 256f;
+            readonly int n; readonly bool[] at;
+
+            public Near(Features f, Utm33 tileOrigin, float size)
+            {
+                n = (int)math.ceil((size + 2 * Out) / Cell); at = new bool[n * n];
+                foreach (var line in f.PowerLines)
+                    for (int k = 0; line.Points != null && k + 1 < line.Points.Count; k++)
+                    {
+                        float2 a = Local(line.Points[k], tileOrigin) + Out, b = Local(line.Points[k + 1], tileOrigin) + Out;
+                        if (math.any(math.max(a, b) < -Cell) || math.any(math.min(a, b) > n * Cell + Cell)) continue;
+                        int steps = 1 + (int)(math.distance(a, b) / (Cell * 0.5f));
+                        for (int s = 0; s <= steps; s++)
+                        {
+                            var c = (int2)math.floor(math.lerp(a, b, s / (float)steps) / Cell);
+                            for (int y = math.max(c.y - 1, 0); y <= math.min(c.y + 1, n - 1); y++)
+                                for (int x = math.max(c.x - 1, 0); x <= math.min(c.x + 1, n - 1); x++) at[y * n + x] = true;
+                        }
+                    }
+            }
+
+            public bool Keeps(in CarveSegment s)
+            {
+                if ((s.Flags & CarveSegment.DeckOnly) != 0) return true;
+                float r = s.HalfWidth + RoadClear;
+                int2 lo = math.max((int2)math.floor((math.min(s.A, s.B) - r + Out) / Cell), 0), hi = math.min((int2)math.floor((math.max(s.A, s.B) + r + Out) / Cell), n - 1);
+                for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++) if (at[y * n + x]) return true;
+                return false;
+            }
+        }
+
         readonly static RoadIndex index = new RoadIndex();
         readonly static List<float2> placed = new List<float2>();
         readonly static List<bool> shared = new List<bool>();

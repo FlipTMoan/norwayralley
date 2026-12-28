@@ -388,6 +388,38 @@ namespace Rally.Roads
                 idleNetworks.Remove(r);
             }
         }
+        // ---- Strips (phones, 2026-12-28) ----
+        // A tile's runs reach 60 m past it, into eight neighbour regions of 2 km. Each was worked out whole for that: nine networks for one tile, 4 s of the start in Oslo. A neighbour nobody has
+        // built yet gives only a strip now (RoadNetwork.StripM: the same heights for a sixth of the work), held until the tile's runs are cut; its whole network is built when its own tile is.
+
+        /// <summary>On with road regions of one tile (GameController.PhoneBudget.cs); <c>&amp;strips=0</c> in a link compares.</summary>
+        public static bool Strips = false;
+        readonly Dictionary<(TileKey t, RegionKey r), RoadNetwork> strips = new Dictionary<(TileKey, RegionKey), RoadNetwork>();
+        readonly Dictionary<(TileKey t, RegionKey r), System.Collections.IEnumerator> pendingStrips = new Dictionary<(TileKey, RegionKey), System.Collections.IEnumerator>();
+        /// <summary>Only a strip of the region is needed for the tile: it is a neighbour's, and its network is not there.</summary>
+        public bool StripFor(TileKey t, RegionKey r) => Strips && RoadNetwork.RegionTiles == 1 && !(r.I == t.I && r.J == t.J) && !networks.ContainsKey(r);
+        public bool HasStrip(TileKey t, RegionKey r) => strips.ContainsKey((t, r));
+        public RoadNetwork StripOf(TileKey t, RegionKey r) => strips.TryGetValue((t, r), out var n) ? n : null;
+
+        /// <summary>As <see cref="EnsureNetworkSteps"/>, the strip of region <paramref name="r"/> along tile <paramref name="t"/>.</summary>
+        public System.Collections.IEnumerator EnsureStripSteps(TileKey t, RegionKey r, Func<RoadGraphData> data, Func<Utm33, float> ground, Func<double2, bool> wet, IReadOnlyList<RoadWay> tubeContext = null, SharedTubes shared = null)
+        {
+            var b = t.Bounds; const double m = TilePad + RoadNetwork.StripM; var near = new Bounds25833(b.MinE - m, b.MinN - m, b.MaxE + m, b.MaxN + m);
+            while (!strips.ContainsKey((t, r)) && !networks.ContainsKey(r))
+            {
+                if (!pendingStrips.TryGetValue((t, r), out var s))
+                    pendingStrips[(t, r)] = s = RoadNetwork.BuildSteps(r, data(), ground, wet, n => { n.NodeCount = null; strips[(t, r)] = n; }, tubeContext: tubeContext, shared: shared, near: near);
+                if (!s.MoveNext()) { pendingStrips.Remove((t, r)); yield break; }
+                if (!strips.ContainsKey((t, r))) yield return null;
+            }
+            pendingStrips.Remove((t, r));
+        }
+
+        void DropStrips(TileKey t)
+        {
+            if (strips.Count + pendingStrips.Count > 0) foreach (var r in RegionsFor(t)) { strips.Remove((t, r)); pendingStrips.Remove((t, r)); }
+        }
+
         public RoadNetwork NetworkOf(RegionKey r) => networks.TryGetValue(r, out var n) ? n : null;
 
         /// <summary>
@@ -674,12 +706,13 @@ namespace Rally.Roads
             // build, and a network rebuilt from one tile's ways misses the rest of its region (roads cut off at the border).
             var regions = RegionsFor(key);
             Hold(regions);
+            Dictionary<RegionKey, RoadNetwork> only = null; foreach (var r in regions) if (strips.TryGetValue((key, r), out var strip)) (only ??= new Dictionary<RegionKey, RoadNetwork>())[r] = strip;
             RemoveTile(key);
             regionsByTile[key] = regions;
             inputs[key] = (data, ground, surfaces, wet);
             if (data == null || data.Ways == null) { complete.Add(key); yield break; }
             foreach (var r in regions)
-                for (var ens = EnsureNetworkSteps(r, () => data, ground, wet); ens.MoveNext();)
+                for (var ens = only != null && only.ContainsKey(r) ? new object[0].GetEnumerator() : EnsureNetworkSteps(r, () => data, ground, wet); ens.MoveNext();)
                 {
                     yield return null;
                     if (!inputs.ContainsKey(key)) yield break;   // removed meanwhile
@@ -702,7 +735,7 @@ namespace Rally.Roads
             var wayOrder = new List<long>();
             foreach (var r in regions)
             {
-                if (!networks.TryGetValue(r, out var net)) continue;
+                if (!networks.TryGetValue(r, out var net) && (only == null || !only.TryGetValue(r, out net))) continue;
                 foreach (var pc in net.Pieces)
                 {
                     if (pc.Max.x < minE || pc.Min.x > maxE || pc.Max.y < minN || pc.Min.y > maxN) continue;
@@ -716,7 +749,7 @@ namespace Rally.Roads
             if (!HoldBuilt)
             {
                 waysByTile[key] = wayOrder;
-                foreach (var id in wayOrder) wayOf[id] = wayOf.TryGetValue(id, out var wt) ? (wt.way, wt.tiles + 1) : (piecesByWay[id][0].Raw, 1);
+                foreach (var id in wayOrder) wayOf[id] = wayOf.TryGetValue(id, out var wt) ? (wt.way, wt.tiles + 1) : (byWay[id][0].Raw, 1);
             }
             var groups = new List<List<NetPiece>>();
             foreach (var id in wayOrder)
@@ -1811,7 +1844,7 @@ namespace Rally.Roads
         {
             complete.Remove(key);
             inputs.Remove(key);
-            LetGo(key);
+            LetGo(key); DropStrips(key);
             if (waysByTile.TryGetValue(key, out var ways))
             {
                 waysByTile.Remove(key);
@@ -1962,7 +1995,7 @@ namespace Rally.Roads
         /// <summary>How far (m) past its end a way still answers for a point no other road's band covers (27 Dec 2026).</summary>
         const double EndReach = 0.75;
 
-        bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float level = float.NaN)
+        internal bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float level = float.NaN)
         {
             var q = new double2(p.E, p.N);
             // Only the buckets a segment within the limit can be in (by its middle: SegReach past the limit). It scanned ±1 bucket
@@ -2174,7 +2207,7 @@ namespace Rally.Roads
             public double2 Lo, Hi;
             public long[] TriCells; public int[] TriStart;
             /// <summary>An entry's triangle (corner / 3) above its patch's number, which takes the lowest <see cref="PatchBits"/> bits.</summary>
-            public uint[] TriAt; public int PatchBits;
+            public BlockArray<uint> TriAt; public int PatchBits;
             public long[] KerbCells; public int[] KerbStart, KerbPatch, KerbChain, KerbK;
             /// <summary>The 48 m buckets the kerb entries are in, as a box (a bucket outside it skips the tile).</summary>
             public int KerbX0 = int.MaxValue, KerbX1 = int.MinValue, KerbZ0 = int.MaxValue, KerbZ1 = int.MinValue;
@@ -2200,7 +2233,7 @@ namespace Rally.Roads
             {
                 if (pass == 1)
                 {
-                    pt.TriAt = new uint[Csr(out pt.TriCells, out pt.TriStart)];
+                    pt.TriAt = new BlockArray<uint>(Csr(out pt.TriCells, out pt.TriStart));
                     pt.PatchBits = 32 - math.lzcnt((uint)pt.Patches.Length);
                 }
                 for (int pi = 0; pi < pt.Patches.Length; pi++)

@@ -47,6 +47,7 @@ RWTexture2D<float> _BestD;                // scratch, N x N, distance of the nea
 RWTexture2D<float> _BestY;                // scratch, its road height there
 RWTexture2D<float> _LayerD;               // scratch, distance of the nearest layer segment so far
 RWTexture2D<float> _Low;                  // scratch, the lowest road whose own band covers the texel so far (CarveSegment.Keeps)
+RWTexture2D<float> _LowWide;              // scratch, the lowest that only reaches it by CarveSegment.WideOf
 StructuredBuffer<CarveSegment> _Segments;
 int _SegmentCount;
 int _Slice;
@@ -66,6 +67,7 @@ float _CellM;
 #define PATH_FLAG 512u        // CarveSegment.Path
 #define KERB_KEEP 3.5         // CarveSegment.KerbKeep
 #define KEEP_PAST 0.5         // CarveSegment.KeepPast
+#define WIDE_FROM 0.6         // CarveSegment.WideFrom
 #define KEEP_FROM 0.04        // CarveSegment.KeepFrom
 
 float Smoothstep01(float t) { t = saturate(t); return t * t * (3.0 - 2.0 * t); }
@@ -90,6 +92,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
     float h = _First ? ground : _Heights[texel];
     float mask = _First ? 0.0 : _Mask[texel];
     float low = _First ? 1e30 : _Low[id.xy];
+    float lowWide = _First ? 1e30 : _LowWide[id.xy];
     float layY = 0.0, layFlat = 0.0;
     uint layFlags = 0u;
     bool layNew = false;
@@ -118,7 +121,8 @@ void Carve(uint3 id : SV_DispatchThreadID)
             continue;
         }
         float len = sqrt(len2), keeps = (seg.flags & (BODY_FLAG | PATH_FLAG)) != 0u ? seg.halfWidth : (seg.flags & KERB_FLAG) != 0u ? KERB_KEEP : 0.0;
-        if (d >= bestD && d > keeps) continue;
+        float wide = keeps > 0.0 ? keeps + max(0.0, 0.71 * _CellM - 2.0) : 0.0;   // CarveSegment.WideOf
+        if (d >= bestD && d > wide) continue;
         // Banked bend (RoadProfile.BankedY / RoadConstants.BankHeight): the signed offset to the left of a->b, held at crossHalf.
         float u = 0.0;                                         // RoadProfile.Lateral
         if (len > 1e-6)
@@ -127,10 +131,10 @@ void Carve(uint3 id : SV_DispatchThreadID)
             u = (ab.x * (p.y - c.y) - ab.y * (p.x - c.x)) / len;
         }
         if (seg.crossHalf > 0.0 && len > 1e-6) roadY += lerp(seg.bankA, seg.bankB, t) * clamp(u, -seg.crossHalf, seg.crossHalf);
-        if (keeps > 0.0 && d <= keeps)                         // a road keeps the ground down over its own band, beside it only (CarveSegment.Keeps)
+        if (keeps > 0.0 && d <= wide)                          // a road keeps the ground down over its own band, beside it only (CarveSegment.Keeps)
         {
             float along = len > 1e-3 ? dot(p - seg.a, ab) / len : 0.0;
-            if (along >= -KEEP_PAST && along <= len + KEEP_PAST) low = min(low, roadY);
+            if (along >= -KEEP_PAST && along <= len + KEEP_PAST) { if (d <= keeps) low = min(low, roadY); else lowWide = min(lowWide, roadY); }
         }
         if (d >= bestD) continue;
         if ((seg.flags & BODY_FLAG) != 0u)                     // a road: its body (RoadBody)
@@ -163,15 +167,17 @@ void Carve(uint3 id : SV_DispatchThreadID)
             }
             h = min(ground, cap);
         }
-        else low = 1e30;                                       // a road beside a tube does not dig the hill over it (the layers come last)
+        else low = lowWide = 1e30;                                       // a road beside a tube does not dig the hill over it (the layers come last)
         bool footprint = layD <= layFlat + ((layFlags & 1u) != 0 ? 0.0 : TUNNEL_TREE_MARGIN) && ((layFlags & 1u) != 0 || ground - layY < TUNNEL_MASK_COVER);
         mask = footprint ? 0.5 : 0.0;
     }
     if (low < h - KEEP_FROM) { h = low; if (!layNew || layD >= bestD) mask = 1.0; }   // the lowest road whose own band covers the texel, whichever line is nearer
+    else if (mask > 0.75 && lowWide < h - WIDE_FROM) h = lowWide;   // a cell on a road's own band: also a lower road that reaches it by its wider coarse band
     _BestD[id.xy] = bestD;
     _BestY[id.xy] = bestY;
     _LayerD[id.xy] = layD;
     _Low[id.xy] = low;
+    _LowWide[id.xy] = lowWide;
     _Heights[texel] = h;
     _Mask[texel] = mask;
 }

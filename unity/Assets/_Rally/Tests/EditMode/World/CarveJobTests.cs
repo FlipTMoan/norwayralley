@@ -94,6 +94,28 @@ namespace Rally.Tests.World
             }
         }
 
+        /// <summary>
+        /// A coarse tile's 8 m cells: a cell on the higher road's band 7 m from the lower road's line goes down too, else the ground slopes from it over the lower road's edge (Lienvegen, 60.66797, 10.36868: 57 cm of grass on
+        /// the gravel). On a hillside without a road, and on 2 m cells, nothing more is dug.
+        /// </summary>
+        [Test]
+        public void OnCoarseCells_AHigherRoadsBandGivesWayFurtherOut()
+        {
+            float Cell(float x, float cell, float ground, params CarveSegment[] segs)
+            {
+                var baseH = new NativeArray<float>(33 * 33, Allocator.TempJob); for (int i = 0; i < baseH.Length; i++) baseH[i] = ground;
+                var heights = new NativeArray<float>(33 * 33, Allocator.TempJob); var mask = new NativeArray<byte>(33 * 33, Allocator.TempJob); var segsN = new NativeArray<CarveSegment>(segs, Allocator.TempJob);
+                try { new CarveJob { N = 33, CellM = cell, Base = baseH, Segments = segsN, SegmentCount = segs.Length, Heights = heights, Mask = mask }.Schedule(33, 8).Complete(); return heights[(int)(32 / cell) * 33 + (int)(x / cell)]; }
+                finally { baseH.Dispose(); heights.Dispose(); mask.Dispose(); segsN.Dispose(); }
+            }
+            CarveSegment Road(float x, float y) => new CarveSegment { A = new float2(x, 0), B = new float2(x, 64), Ha = y, Hb = y, HalfWidth = 4.8f, Shoulder = 3.25f, Flags = RoadBody.Body };
+            CarveSegment low = Road(17, 110), high = Road(26, 112);
+            Assert.AreEqual(110, Cell(24, 8, 112, low, high), 1e-3, "7 m from the lower road, on the higher one's band"); Assert.AreEqual(110, Cell(24, 8, 112, high, low), 1e-3, "in either order");
+            Assert.AreEqual(112, Cell(24, 2, 112, low, high), 1e-3, "2 m cells: the higher road keeps its ground");
+            Assert.AreEqual(112.4f, Cell(24, 8, 112.4f, low, Road(26, 112.4f)) + 2.4f, 1e-3, "any height"); Assert.AreEqual(110.4f, Cell(24, 8, 112, low, Road(26, 110.4f)), 1e-3, "a road only a little higher keeps its ground");
+            Assert.AreEqual(Cell(24, 8, 112, low), Cell(24, 8, 112, low, Road(200, 112)), 1e-5, "a hillside without a road: its own cut face, no shelf");
+        }
+
         // ---- the road body (Core/RoadBody, plan_20261212_embankment): a road segment with RoadBody.Body ----------------------------
 
         const int NB = 161; const float CellB = 0.25f;   // 40 m at 25 cm
