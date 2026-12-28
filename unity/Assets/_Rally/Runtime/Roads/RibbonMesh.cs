@@ -379,6 +379,15 @@ namespace Rally.Roads
             public void Room(int n) { while (blocks.Count << Bits < n) blocks.Add(new T[Size]); }
         }
 
+        /// <summary>The look-ups between builds that hold on to the last one: its strips with every point of the tile's roads (<see cref="stripBoxes"/>), its cells and ground heights. Each build empties them
+        /// when it needs them; the last tile's stayed for the whole drive (2026-12-28).
+        /// Only where one build runs at a time (phones): another one's would go too.</summary>
+        static void ForgetLookups()
+        {
+            stripBoxes.Clear(); surfCells.Clear(); latticeGround.Clear(); latticeMean.Clear(); runEnds.Clear(); armNodes.Clear();
+            if (!Application.isEditor) { LastUnionRings.Clear(); LastUnionCuts.Clear(); LastUnionWhy.Clear(); }   // the editor's surveys read them
+        }
+
         /// <summary>A build's scratch: swapped in for each of its steps (<see cref="BuildSteps"/>), so builds may interleave frame by frame.</summary>
         sealed class Scratch
         {
@@ -657,7 +666,7 @@ namespace Rally.Roads
             foreach (var jp in LastJunctionSurfaces) jp.DropOutline();
             lowRoads?.Done(); lowRoads = null;
             // Let go of by hand: a finished iterator keeps its locals for as long as somebody holds it (central Oslo on a phone: 14 MB of these lists alive after the start, 2026-12-28).
-            if (LetGo) areaGrid?.Clear();
+            if (LetGo) { areaGrid?.Clear(); if (MaxActiveBuilds == 1) ForgetLookups(); }
             if (nv == 0 || tarmac.N + gravel.N == 0) { result.Value = null; yield break; }
             if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
             // Straight into the mesh: a writable mesh data first was a second copy of the tile's ~23 MB in the wasm heap, which keeps its peak.
