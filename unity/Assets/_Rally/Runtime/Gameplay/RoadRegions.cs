@@ -99,7 +99,9 @@ namespace Rally.Gameplay
         static async Task<RoadGraphData> Pruned(Task<RoadGraphData> answer, Bounds25833 region)
         {
             var d = await answer;
-            return d == null ? null : Rally.Roads.RoadStubs.Prune(d, region);
+            if (d == null) return null;
+            long t0 = FrameProbe.Start(); d = Rally.Roads.RoadStubs.Prune(d, region); FrameProbe.Stop("roads.region", t0);
+            return d;
         }
 
         /// <summary>
@@ -144,6 +146,7 @@ namespace Rally.Gameplay
             var tasks = new List<Task<RoadGraphData>>(keys.Count);
             foreach (var k in keys) tasks.Add(Region(k, ct));
             await Task.WhenAll(tasks);
+            long t0 = FrameProbe.Start();
             var b = t.Bounds;
             double pad = RoadGraph.TilePad;
             double minE = b.MinE - pad, minN = b.MinN - pad, maxE = b.MaxE + pad, maxN = b.MaxN + pad;
@@ -167,6 +170,7 @@ namespace Rally.Gameplay
                     foreach (var a in r.Areas)
                         if (seenAreas.Add(a.Id) && Reaches(a.Outer, minE, minN, maxE, maxN)) data.Areas.Add(a);
             }
+            FrameProbe.Stop("roads.region", t0);
             return data;
         }
 

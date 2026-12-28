@@ -67,6 +67,7 @@ namespace Rally.Geo
         {
             if (raws.TryGetValue(layer, out var r)) return r;
             if (!toc.TryGetValue(layer, out var e)) return null;
+            long t0 = Rally.Core.FrameProbe.Start();
             r = new Pieces<byte>(e.rawLength);
             using (var ms = new MemoryStream(data, e.offset, e.packed, false))
             using (var z = new DeflateStream(ms, CompressionMode.Decompress))
@@ -74,6 +75,7 @@ namespace Rally.Geo
                 int got = r.Fill(z.Read);
                 if (got != r.Length) throw new InvalidDataException($"layer {layer}: {got} bytes, expected {r.Length}");
             }
+            Rally.Core.FrameProbe.Stop("bundle.unpack", t0);
             return raws[layer] = r;
         }
 

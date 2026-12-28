@@ -115,6 +115,7 @@ namespace Rally.Gameplay
             double heap = BrowserDom.HeapBytes();
             sb.Append(heap > 0 ? FormattableString.Invariant($"   wasm heap {WebHeap.UsedMB} of {heap / 1048576:0} MB\n") : "\n");
             sb.Append(CacheDebug());   // GameController.Cache.cs: size, persistent storage, FULL, the version sweep
+            sb.Append(TimingsDebug());   // GameController.Timings.cs: what takes time here
             sb.Append("[stage]\n");
             sb.Append($"stage {link.Kind}{(stage != null ? " · " + stage.Name : "")}   sound {(muted ? "off" : "on")}\nlink {(gpsOn ? "GPS" : CurrentQuery())}\n");
             if (debugLogVersion != RallyLog.Version)

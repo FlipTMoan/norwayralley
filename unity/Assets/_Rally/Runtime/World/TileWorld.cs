@@ -354,11 +354,11 @@ namespace Rally.World
             UpdateHouseColliders(carWorld);
             long tp = FrameProbe.Start();
             GatherRoadPoints(TileScheduler.LedPoint(focus, velocity));
-            FrameProbe.Stop(".w.points", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.points", ref tp);
             Scheduler.Update(focus, velocity, roadPoints, roadPointsStamp);
-            FrameProbe.Stop(".w.sched", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.sched", ref tp);
             if (Scheduler.TryDequeue(out var key)) TileNeeded?.Invoke(key);
-            FrameProbe.Stop(".w.dequeue", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.dequeue", ref tp);
             CountLead(focus);
             var c = TileKey.At(TileKind.Coarse, focus);
             if (tablesDirty || !TileKey.At(TileKind.Fine, lastTableFocus).Equals(TileKey.At(TileKind.Fine, focus)) || !TileKey.At(TileKind.Coarse, lastTableFocus).Equals(c))
@@ -366,19 +366,18 @@ namespace Rally.World
                 Binding.RebuildTables(focus, Tiles);
                 lastTableFocus = focus; tablesDirty = false;
             }
-            FrameProbe.Stop(".w.tables", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.tables", ref tp);
             if (sea != null) sea.transform.position = new Vector3(carWorld.x, Water.SeaLevel, carWorld.z);
             tp = FrameProbe.Start();
             Far?.Update(focus);
-            FrameProbe.Stop(".w.far", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.far", ref tp);
             Wake?.Update(carWorld.xz, dt);
-            FrameProbe.Stop(".w.wake", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.wake", ref tp);
             TreeColliders?.Update(carWorld);
             FrameProbe.Stop(".w.treecol", tp);
             long t0 = FrameProbe.Start();
             RecarveQueued(focus);
-            FrameProbe.Stop(".recarve", t0);
-            t0 = FrameProbe.Start();
+            FrameProbe.Next(".recarve", ref t0);
             ScatterNext(focus);
             FrameProbe.Stop(".scatter", t0);
             tp = FrameProbe.Start();
@@ -388,7 +387,7 @@ namespace Rally.World
             {
                 tp = FrameProbe.Start();
                 UpdateTunnelHoles((float3)camera.transform.position);
-                FrameProbe.Stop(".w.tunnel", tp); tp = FrameProbe.Start();
+                FrameProbe.Next(".w.tunnel", ref tp);
                 Clipmap?.ShareView((float3)camera.transform.position);
                 Clipmap?.Render((float3)camera.transform.position);
                 Far?.Render(camera);
