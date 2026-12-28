@@ -15,8 +15,8 @@ namespace Rally.Tests.World
             var bad = Directory.GetFiles("Assets/_Rally", "*.*", SearchOption.AllDirectories).Where(f => f.EndsWith(".shader") || f.EndsWith(".hlsl"))
                 .SelectMany(f => File.ReadLines(f).Where(l => filtered.IsMatch(l)).Select(l => Path.GetFileName(f) + ": " + l.Trim())).ToList();
             Assert.That(bad, Is.Empty, "use AtlasHeight / AtlasMask (TerrainGround.hlsl)");
-            var compute = File.ReadLines("Assets/_Rally/Runtime/World/Scatter.compute").Where(l => l.Contains(".SampleLevel(")).ToList();
-            Assert.That(compute, Is.Not.Empty.And.All.Contains("_HeightsByHand"));
+            Assert.That(File.ReadAllText("Assets/_Rally/Runtime/World/Scatter.compute"), Does.Not.Contain("SampleLevel").And.Not.Contain("SamplerState"),
+                "WebGPU refuses a compute program that can blend a float texture on a device that cannot");
         }
     }
 }

@@ -211,7 +211,7 @@ namespace Rally.World
                 cs.SetBuffer(kScatter, "_Paths", pathBuffer); cs.SetInt("_PathsN", masked ? PathMask.N : 0);
                 counts.SetData(zero, 0, slot, 1);
                 cs.SetTexture(kScatter, "_CoverAtlas", atlas.Cover);
-                cs.SetTexture(kScatter, "_HeightsCoarse", atlas.Heights); cs.SetFloat("_HeightsByHand", Rally.Core.GpuCaps.BlendsFloat ? 0 : 1);
+                cs.SetTexture(kScatter, "_HeightsCoarse", atlas.Heights);
                 cs.SetTexture(kScatter, "_MaskCoarse", atlas.Mask);
                 cs.SetBuffer(kScatter, "_Instances", instances);
                 cs.SetBuffer(kScatter, "_Counts", counts);

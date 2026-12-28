@@ -18,7 +18,7 @@ namespace Rally.Core
         /// <summary>
         /// The device blends (filters) 32-bit float textures. Not every phone does; there a read of the ground's heights gave the nearest 8 m point,
         /// the ground stood in steps and grass came up across the roads (Lienvegen, 2026-12-28). false, also where it cannot be found out: the shaders
-        /// blend the points themselves (AtlasHeight in TerrainGround.hlsl, HeightAt in Scatter.compute). Settable for tests and surveys.
+        /// blend the points themselves (AtlasHeight in TerrainGround.hlsl, ByHand in Scatter.compute, always). Settable for tests and surveys.
         /// </summary>
         public static bool BlendsFloat
         {
