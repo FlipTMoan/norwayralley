@@ -20,6 +20,7 @@ namespace Rally.Gameplay
     {
         readonly SpeedLimitRule limitRule = new SpeedLimitRule();
         readonly RecoverHint recoverHint = new RecoverHint();
+        readonly DeadEnd deadEnd = new DeadEnd(); System.Func<bool> roadGoesOn;
         float limitTimer, lastRecoverAt = -99f, welcomeOpenedAt;
         float bestStageS;          // furthest point reached on the stage road this run (Recovery.StageS)
         double2 roadHeading;       // the car's heading the last time it drove on a road (free-drive recovery)
@@ -29,13 +30,15 @@ namespace Rally.Gameplay
         void WireAssist()
         {
             Hud.RecoverClicked += Recover;
-            Hud.ToRoadClicked += TryRecover;
+            Hud.ToRoadClicked += () => TryRecover();
             Hud.WelcomeHelpClicked += () => ShowWelcome(true);
         }
 
         /// <summary>Every frame with a car: the speed sign (5× a second), the stage progress and road heading RECOVER uses, the stuck hint.</summary>
         void UpdateAssist(ref CarState s, in Rally.Track.RouteQuery q, float dt)
         {
+            if (deadEnd.Update(dt, learner && flow.Phase == Phase.Racing && !gpsOn, s.Speed, car.LastInput.Throttle, car.LastInput.Brake, math.abs(car.LastInput.Steer - car.Guide.Bias) > LearnerGuide.LetGo, roadGoesOn ??= () => LearnerRoad(car.State.Pos.xz, CarSim.Forward(car.State.Yaw) * 5f, out _, out _)))
+                TryRecover(true);
             if (Hud == null) return;
             bool racing = flow.Phase == Phase.Racing;
             if (s.OnRoad && s.Speed > 2f) roadHeading = (double2)CarSim.Forward(s.Yaw);
@@ -89,11 +92,12 @@ namespace Rally.Gameplay
         /// stage the place is the stage line's nearest point (never past where the car left it, <see cref="Recovery.StageS"/>), facing
         /// the stage's way; in free drive the nearest road, facing the car's last heading on a road.
         /// </summary>
-        void TryRecover()
+        /// <param name="turn">LEARNER at a road's end (<see cref="DeadEnd"/>): in free drive the way out; on a stage the stage's way as always.</param>
+        void TryRecover(bool turn = false)
         {
             if (car == null || gpsOn) return;
             string no = Recovery.Refusal(flow.Phase, flow.Repair.Holding, false, Time.time - lastRecoverAt);
-            if (no != null) { if (no.Length > 0) Say(no, 1.5f); return; }
+            if (no != null) { if (no.Length > 0 && !turn) Say(no, 1.5f); return; }
             ref var s = ref car.State;
             double2 anchor, guide;
             double2 fallbackPos = default, fallbackDir = default; bool fallback = false;
@@ -110,6 +114,7 @@ namespace Rally.Gameplay
                 var u = FloatingOrigin.ToUtm(s.Pos.xz); anchor = new double2(u.E, u.N);
                 guide = math.lengthsq(roadHeading) > 0 ? roadHeading : (double2)CarSim.Forward(s.Yaw);
             }
+            if (turn && stage == null && roads != null && roads.NearestCarRoad(new Utm33(anchor.x, anchor.y), Recovery.SearchRadius, RoadLayer.Ground, out var end)) { var way = roads.WayOut(new Utm33(end.Point.x, end.Point.y), end.Id); guide = math.lengthsq(way) > 0 ? way : -guide; }
             double2 pos, dir;
             float level = float.NaN;   // the road found: a road on the ground at its height (not a tube under it), a tube or deck as the ground answers
             var au = new Utm33(anchor.x, anchor.y);
@@ -137,7 +142,7 @@ namespace Rally.Gameplay
             limitRule.Reset(); limitTimer = 0f;
             recoverHint.Clear();
             bool charged = !flow.FreeDrive && !learner;   // learner mode: no penalties (GameFlow.Learner)
-            Say(charged ? FormattableString.Invariant($"BACK ON THE ROAD +{Recovery.PenaltySeconds:0} S") : "BACK ON THE ROAD", 2f);
+            Say(charged ? FormattableString.Invariant($"BACK ON THE ROAD +{Recovery.PenaltySeconds:0} S") : turn ? stage != null ? "THE ROAD ENDS - BACK ON THE ROUTE" : "THE ROAD ENDS - TURNED ROUND" : "BACK ON THE ROAD", 2f);
             RallyLog.Info(FormattableString.Invariant($"recover: #{flow.Recoveries} from ({from.x:0.0},{from.y:0.0},{from.z:0.0}) {(s.OnRoad ? "on" : "off")} road to ({car.State.Pos.x:0.0},{car.State.Pos.z:0.0}) yaw {math.degrees(car.State.Yaw):0}°{(charged ? $", +{Recovery.PenaltySeconds:0} s" : "")}"));
         }
 

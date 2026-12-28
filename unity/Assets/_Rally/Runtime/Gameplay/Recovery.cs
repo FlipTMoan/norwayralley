@@ -1,3 +1,4 @@
+using System;
 using Rally.Core;
 using Unity.Mathematics;
 
@@ -62,6 +63,24 @@ namespace Rally.Gameplay
         }
 
         public static bool Allowed(Phase phase, bool repairing, bool held, float sinceLast) => Refusal(phase, repairing, held, sinceLast) == null;
+    }
+
+    /// <summary>
+    /// LEARNER at a road's end (28 Dec 2026: with the gas held and nobody steering the car crept over the end at 5 km/h and stood in the reeds of a harbour for good): after <see cref="Seconds"/> s at walking pace with the
+    /// gas down, no steering and no road ahead it is turned round. A driver who steers turns it himself.
+    /// </summary>
+    public sealed class DeadEnd
+    {
+        public const float Seconds = 3f, Pace = 2f;
+        float stood;
+
+        /// <summary>One frame; true once, when the car is to be turned round. <paramref name="goesOn"/> is asked only for a slow car with the gas down.</summary>
+        public bool Update(float dt, bool learner, float speed, float throttle, float brake, bool steered, Func<bool> goesOn)
+        {
+            if (!learner || speed > Pace || throttle < 0.5f || brake > 0.1f || steered || goesOn()) { stood = 0f; return false; }
+            if ((stood += dt) < Seconds) return false;
+            stood = 0f; return true;
+        }
     }
 
     /// <summary>
