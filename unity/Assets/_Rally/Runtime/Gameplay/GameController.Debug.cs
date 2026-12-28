@@ -34,7 +34,16 @@ namespace Rally.Gameplay
                 textureKinds = $"{Has("S3TC", TextureFormat.DXT5)}, {Has("ASTC", TextureFormat.ASTC_6x6)}, {Has("ETC2", TextureFormat.ETC2_RGBA8)} · ours {(ours == 0 ? "not loaded yet" : ours + (SystemInfo.SupportsTextureFormat(ours) ? "" : " UNPACKED"))}";
                 if (ours == 0) { string now = textureKinds; textureKinds = null; return now; }
             }
-            return $"{textureKinds} · {Texture.totalTextureMemory / 1e6:0} MB of textures";
+            double bytes = 0;
+            foreach (var t in Resources.FindObjectsOfTypeAll<Texture>())
+            {
+                var f = t.graphicsFormat; int depth = t is RenderTexture r ? r.volumeDepth : t is Texture2DArray a ? a.depth : t is Texture3D v ? v.depth : t is Cubemap ? 6 : 1;
+                if (f == UnityEngine.Experimental.Rendering.GraphicsFormat.None) { if (t is RenderTexture z) bytes += (double)z.width * z.height * depth * Math.Max(1, z.antiAliasing) * 4; continue; }
+                bool packed = UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsCompressedFormat(f), reads = !packed || SystemInfo.IsFormatSupported(f, UnityEngine.Experimental.Rendering.GraphicsFormatUsage.Sample);
+                double one = reads ? UnityEngine.Experimental.Rendering.GraphicsFormatUtility.ComputeMipmapSize(t.width, t.height, f) : 4.0 * t.width * t.height;
+                bytes += one * depth * (t.mipmapCount > 1 ? 4.0 / 3 : 1) * (t is RenderTexture q ? Math.Max(1, q.antiAliasing) : 1);
+            }
+            return FormattableString.Invariant($"{textureKinds} · about {bytes / 1e6:0} MB of textures{(signs?.Atlas != null ? ", sign pages " + signs.Atlas.PageCount + " x " + signs.Atlas.PagesText : "")}");
         }
         string debugPage, debugBuild, debugMachine;   // fixed for the visit (dom.jslib RallyPageInfo, SystemInfo)
         RoadWay debugWay; long debugWayId; float debugWayRetry;
