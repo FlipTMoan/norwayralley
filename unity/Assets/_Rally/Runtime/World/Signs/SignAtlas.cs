@@ -26,6 +26,14 @@ namespace Rally.World
         /// at 10 m and 115 at 4 m. A quarter of the area of a desktop's faces: central Oslo in one page (22 MB) instead of two at 0.7 (2026-12-27).</summary>
         public const float PhoneDensity = 0.5f;
         readonly float px = PxPerMm * Density;
+        /// <summary>Under the phone budget: pages half as high and of 2 bytes a texel (5-6-5, no alpha, which a face has none of), where the chip draws into them: 5.6 MB each instead of 22.4 (2026-12-28: one or two pages of
+        /// 22 MB were the largest textures of all, on every phone). A country road needs one small page, a town as many as it fills. Set before the world is made.</summary>
+        public static bool Small;
+        readonly int pageHeight = Small ? PageSize / 2 : PageSize;
+        readonly UnityEngine.Experimental.Rendering.GraphicsFormat pageFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB;
+        /// <summary>The page holds the faces' sRGB values as they are (5-6-5 has no sRGB kind): Rally/Sign turns them into light.</summary>
+        readonly bool gamma;
+        static readonly int GammaId = Shader.PropertyToID("_FaceGamma"), ToGammaId = Shader.PropertyToID("_ToGamma");
 
         public sealed class Face
         {
@@ -69,6 +77,16 @@ namespace Rally.World
         public double PaintMs { get; private set; }
         public int PageCount { get { int n = 0; foreach (var p in pages) if (p != null) n++; return n; } }
         public int FaceCount => faces.Count;
+        /// <summary>For the log: the pages' size, kind and MB with their mips, and how much of them the faces take.</summary>
+        public string PagesText
+        {
+            get
+            {
+                long used = 0; foreach (var p in pages) if (p != null) foreach (var f in p.Faces) used += f.Cell.width * f.Cell.height;
+                int n = PageCount; double area = n * (double)PageSize * pageHeight;
+                return FormattableString.Invariant($"{PageSize}x{pageHeight} {(gamma ? "565" : "RGBA8")}, {area * (gamma ? 2 : 4) * 4 / 3 / 1e6:0.0} MB, {(n == 0 ? 0 : 100 * used / area):0} % full");
+            }
+        }
         public int Pending => toPaint.Count + (painting != null ? 1 : 0);
         /// <summary>Every face painted and every page uploaded: the faces show right on a mesh built now.</summary>
         public bool Settled { get { if (Pending > 0) return false; foreach (var p in pages) if (p != null && p.Dirty) return false; return true; } }
@@ -78,6 +96,10 @@ namespace Rally.World
             this.shader = shader;
             var copy = Application.isEditor ? null : Resources.Load<Shader>("Signs/SignCell");
             if (copy != null && copy.isSupported) cellCopy = new Material(copy) { name = "SignCell" };
+            if (cellCopy == null || !Small) return;
+            const UnityEngine.Experimental.Rendering.GraphicsFormatUsage use = UnityEngine.Experimental.Rendering.GraphicsFormatUsage.Render | UnityEngine.Experimental.Rendering.GraphicsFormatUsage.Linear;
+            foreach (var f in new[] { UnityEngine.Experimental.Rendering.GraphicsFormat.B5G6R5_UNormPack16, UnityEngine.Experimental.Rendering.GraphicsFormat.R5G6B5_UNormPack16 })
+                if (SystemInfo.IsFormatSupported(f, use)) { pageFormat = f; gamma = true; cellCopy.SetFloat(ToGammaId, 1f); break; }
         }
 
         /// <summary>
@@ -109,7 +131,7 @@ namespace Rally.World
         bool Allocate(Face f)
         {
             int w = Mathf.CeilToInt(f.Design.WidthMm * px) + 2 * Gutter, h = Mathf.CeilToInt(f.Design.HeightMm * px) + 2 * Gutter;
-            w = Mathf.Min(w, PageSize); h = Mathf.Min(h, PageSize);
+            w = Mathf.Min(w, PageSize); h = Mathf.Min(h, pageHeight);
             for (int i = 0; i < pages.Count; i++) if (pages[i] != null && Pack(pages[i], i, f, w, h)) return true;
             // A page whose faces nobody uses any more makes room before a new page is made.
             for (int i = 0; i < pages.Count; i++)
@@ -117,7 +139,7 @@ namespace Rally.World
             int slot = pages.IndexOf(null);
             if (slot < 0)
             {
-                if (pages.Count >= MaxPages) { RallyLog.Warn($"signs: atlas full ({MaxPages} pages in use), {f.Key} not drawn"); return false; }
+                if (pages.Count >= MaxPages * PageSize / pageHeight) { RallyLog.Warn($"signs: atlas full ({pages.Count} pages in use), {f.Key} not drawn"); return false; }
                 pages.Add(null); slot = pages.Count - 1;
             }
             pages[slot] = NewPage();
@@ -128,16 +150,16 @@ namespace Rally.World
         {
             if (cellCopy != null)
             {
-                var rt = new RenderTexture(new RenderTextureDescriptor(PageSize, PageSize, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB, 0) { useMipMap = true, autoGenerateMips = false })
+                var rt = new RenderTexture(new RenderTextureDescriptor(PageSize, pageHeight, pageFormat, 0) { useMipMap = true, autoGenerateMips = false })
                 {
                     name = "SignAtlas", anisoLevel = 8, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp,
                 };
                 rt.Create();
                 var was = RenderTexture.active;
-                RenderTexture.active = rt; GL.Clear(false, true, ((Color)new Color32(200, 200, 200, 255)).linear); RenderTexture.active = was;
+                RenderTexture.active = rt; GL.Clear(false, true, gamma ? new Color32(200, 200, 200, 255) : ((Color)new Color32(200, 200, 200, 255)).linear); RenderTexture.active = was;
                 return new Page { Texture = rt, Material = PageMaterial(rt), Dirty = true };
             }
-            var tex = new Texture2D(PageSize, PageSize, TextureFormat.RGBA32, true, false)
+            var tex = new Texture2D(PageSize, pageHeight, TextureFormat.RGBA32, true, false)
             {
                 name = "SignAtlas", anisoLevel = 8, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp,
             };
@@ -154,6 +176,7 @@ namespace Rally.World
             if (shader == null) return null;
             var mat = new Material(shader) { name = "SignPlates" };
             mat.SetTexture("_BaseMap", tex);
+            mat.SetFloat(GammaId, gamma ? 1f : 0f);
             return mat;
         }
 
@@ -178,7 +201,7 @@ namespace Rally.World
                     return true;
                 }
             }
-            if (p.Top + h > PageSize) return false;
+            if (p.Top + h > pageHeight) return false;
             p.Shelves.Add((p.Top, h, w));
             Place(p, index, f, 0, p.Top, w, h);
             p.Top += h;
@@ -190,8 +213,8 @@ namespace Rally.World
             f.Page = index;
             f.Cell = new RectInt(x, y, w, h);
             // canvas row 0 (plate top) is written to the cell's top row: v(mm y) = (top − Gutter − y·px) / size
-            f.UvOrigin = new Vector2((x + Gutter) / (float)PageSize, (y + h - Gutter) / (float)PageSize);
-            f.UvPerMm = new Vector2(px / PageSize, -px / PageSize);
+            f.UvOrigin = new Vector2((x + Gutter) / (float)PageSize, (y + h - Gutter) / (float)pageHeight);
+            f.UvPerMm = new Vector2(px / PageSize, -px / pageHeight);
             p.Faces.Add(f);
         }
 

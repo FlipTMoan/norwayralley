@@ -431,7 +431,7 @@ namespace Rally.World
             int plates = 0;
             foreach (var post in t.Posts) plates += post.Plates.Count;
             t.Plates = plates;
-            RallyLog.Info($"signs: {t.Key} built {t.Posts.Count} posts in {t.Chunks.Count} meshes, {plates} plates ({Atlas.FaceCount} faces in {Atlas.PageCount} atlas pages, {Atlas.Painted} painted in {Atlas.PaintMs:0} ms so far)");
+            RallyLog.Info($"signs: {t.Key} built {t.Posts.Count} posts in {t.Chunks.Count} meshes, {plates} plates ({Atlas.FaceCount} faces in {Atlas.PageCount} atlas pages of {Atlas.PagesText}, {Atlas.Painted} painted in {Atlas.PaintMs:0} ms so far)");
         }
 
         readonly List<(float d2, TileSigns tile, float3 w, float height, float radius)> nearPosts = new List<(float, TileSigns, float3, float, float)>();
