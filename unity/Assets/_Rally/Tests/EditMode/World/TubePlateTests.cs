@@ -213,6 +213,19 @@ namespace Rally.Tests.World
             var valve = Of(-3); Assert.IsTrue(valve.Valve && valve.Plates.Count == 0); Assert.Greater(math.abs(valve.Position.E - Of(1).Position.E), 1.7, "beside the kiosk"); Assert.Less(math.abs(valve.Position.E - 257040), 3);
         }
 
+        /// <summary>A hydrant is drawn, beside a sign whose page it borrows and where there is no sign at all (28 December 2026: placed, counted and not drawn).</summary>
+        [Test]
+        public void AHydrantIsDrawnWithoutAnyPlate([Values(false, true)] bool alone)
+        {
+            var hydrant = new SignPlate { Id = -3, Number = TubeObjects.Valve, Code = TubeObjects.Valve, Facing = SignFacing.Both, Position = new Utm33(257100, TubeN + 4) };
+            var list = new List<SignPlate> { hydrant }; if (!alone) list.Add(Registered("362.80", SignFacing.Both)); var strip = SignAtlas.KeyOf(SignCatalog.Digits);
+            var posts = SignPlacement.Place(list, new OneTube(), x => SignCatalog.For(x), Tile, out _, out _);
+            // As the layer gives them: the strip only where a hydrant asked for it.
+            UnityEngine.Mesh Of(List<SignPost> p) => SignMesh.Build(p, new Utm33(257000, TubeN), (_, y) => y, d => alone == (SignAtlas.KeyOf(d) == strip) ? new SignAtlas.Face { UvPerMm = new UnityEngine.Vector2(1e-4f, -1e-4f) } : null, new List<int>());
+            var mesh = Of(posts); Assert.IsNotNull(mesh); int near = 0; foreach (var v in mesh.vertices) if (math.abs(v.x - 100) < 0.6f && v.y - TubeY > 0.4f && v.y - TubeY < 1.4f) near++;
+            Assert.AreEqual(72, near, "its three boxes"); UnityEngine.Object.DestroyImmediate(mesh);
+        }
+
         /// <summary>The light a face gets goes by its vertex alpha (Rally/Sign). On a tunnel's wall every painted face has <see cref="SignMesh.InTube"/>; a post in the open has 1 and 0 (metal) as always, so no sign outside
         /// changes by day or night.</summary>
         [Test]

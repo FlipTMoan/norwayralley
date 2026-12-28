@@ -2760,3 +2760,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Rule:** use the register's own ties (a station's parent tube) before geometry, count over the tubes as they are drawn, and set registered against drawn for a few places by name: the table showed in a minute what
   the totals hid.
 - The bundle's line layers are thinned in plan (`bake_nvdb.py`, 0.5 m rounding): heights between the points left are wrong by up to 60 m on straight undersea tunnels. Read heights from raw/nvdb.
+
+## 2026-12-28 — Placed is not drawn (hydrants)
+- **Mistake pattern:** 1,102 hydrants were reported as drawn. The count was of posts placed; the mesh left every one out, because a post without a plate has no sign page. All 633 tests passed.
+- **Rule:** a new kind of object gets one test of the finished mesh and one close picture before its number is told to anybody. `-previewInsideAt` writes drawn.txt: every kind placed against drawn, from the finished meshes.

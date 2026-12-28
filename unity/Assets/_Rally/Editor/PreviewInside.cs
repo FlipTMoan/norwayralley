@@ -229,6 +229,51 @@ namespace Rally.Editor
             Debug.Log($"PreviewShots inside: {inPieces.Count} pieces, {inViews.Count} views, {inSkipped} not drawn");
         }
 
+        /// <summary>
+        /// Placed against drawn (28 December 2026: 1 100 hydrants placed, none drawn): every tunnel post of the tiles whose signs are built, looked for in the finished meshes: a fitting by the colour only its kind
+        /// has, a plate by its face's place on its sign page. DIR/drawn.txt.
+        /// </summary>
+        static void FittingsDrawn(System.Collections.IDictionary tiles, BindingFlags any)
+        {
+            var n = new SortedDictionary<string, (int placed, int drawn, string first)>(); var atlas = ((SignLayer)typeof(GameController).GetField("signs", any).GetValue(game)).Atlas; int left = 0;
+            var faces = (System.Collections.IDictionary)typeof(SignAtlas).GetField("faces", any).GetValue(atlas);
+            foreach (var t in tiles.Values)
+                foreach (var c in (System.Collections.IEnumerable)t.GetType().GetField("Chunks", any).GetValue(t))
+                {
+                    var list = (List<SignPost>)c.GetType().GetField("Posts", any).GetValue(c); var mesh = (Mesh)c.GetType().GetField("Mesh", any).GetValue(c);
+                    if (!(bool)c.GetType().GetField("Built", any).GetValue(c)) { foreach (var p in list) if (p.OnWall) left++; continue; }
+                    // The mesh's corners in 2 m cells: place, colour, place on the page, page.
+                    var cells = new Dictionary<int2, List<(Vector3 v, Color c, Vector2 uv, Material page)>>(); var origin = (Utm33)((TileKey)t.GetType().GetField("Key", any).GetValue(t)).Origin;
+                    if (mesh != null)
+                    {
+                        var v = mesh.vertices; var col = mesh.colors; var uv = mesh.uv; var mats = ((GameObject)c.GetType().GetField("Go", any).GetValue(c)).GetComponent<MeshRenderer>().sharedMaterials;
+                        for (int s = 0; s < mesh.subMeshCount; s++) foreach (int i in new HashSet<int>(mesh.GetIndices(s))) { var k = (int2)math.floor(new float2(v[i].x, v[i].z) / 2f); if (!cells.TryGetValue(k, out var l)) cells[k] = l = new List<(Vector3, Color, Vector2, Material)>(); l.Add((v[i], col[i], uv[i], mats[s])); }
+                    }
+                    foreach (var p in list)
+                    {
+                        if (!p.OnWall) continue;
+                        var at = new float2((float)(p.Position.E - origin.E), (float)(p.Position.N - origin.N)); var near = new List<(Vector3 v, Color c, Vector2 uv, Material page)>(); var k0 = (int2)math.floor(at / 2f);
+                        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) if (cells.TryGetValue(k0 + new int2(x, y), out var l)) near.AddRange(l.FindAll(q => math.distance(new float2(q.v.x, q.v.z), at) < 1.6f));
+                        void Say(string kind, bool drawn) { n.TryGetValue(kind, out var a); if (!drawn && a.first == null) a.first = LL(new double2(p.Position.E, p.Position.N)); n[kind] = (a.placed + 1, a.drawn + (drawn ? 1 : 0), a.first); }
+                        if (p.Door || p.Cabinet || p.Valve) { var mark = SignMesh.Mark(p); Say(p.Door ? "exit door" : p.Valve ? "hydrant" : p.Kiosk ? "kiosk" : "cabinet", near.Exists(q => math.abs(q.c.r - mark.r) + math.abs(q.c.g - mark.g) + math.abs(q.c.b - mark.b) + math.abs(q.c.a - mark.a) < 0.03f)); }
+                        foreach (var pp in p.Plates)
+                        {
+                            var d = pp.Design; string key = d.Key.Split('|')[0], kind = key == "605" ? "605 phone" : key == "606" ? "606 extinguisher" : key == "600" ? "600 phone and extinguisher" : key.StartsWith("570.1") ? "570.1 exit" : key.StartsWith("570.2") ? "570.2 way to the exit" : "other signs";
+                            bool drawn = false;
+                            if (faces[SignAtlas.KeyOf(d)] is SignAtlas.Face f)
+                            {
+                                var a = f.UvOrigin; var b = a + new Vector2(d.WidthMm * f.UvPerMm.x, d.HeightMm * f.UvPerMm.y); var page = atlas.MaterialOf(f.Page); const float E = 1e-4f; int inside = 0;
+                                foreach (var q in near) if (q.page == page && q.c.a > 0.6f && q.uv.x > math.min(a.x, b.x) - E && q.uv.x < math.max(a.x, b.x) + E && q.uv.y > math.min(a.y, b.y) - E && q.uv.y < math.max(a.y, b.y) + E) inside++;
+                                drawn = inside >= 4;
+                            }
+                            Say(kind, drawn);
+                        }
+                    }
+                }
+            var sb = new StringBuilder("# in the finished meshes: kind, placed, drawn, the first that is not\n"); foreach (var x in n) sb.Append($"{x.Key}: placed {x.Value.placed}, drawn {x.Value.drawn}{(x.Value.first != null ? ", not at " + x.Value.first : "")}\n");
+            sb.Append($"tunnel posts in chunks not built (far off): {left}\n"); File.WriteAllText(Path.Combine(outDir, "drawn.txt"), sb.ToString()); Debug.Log("PreviewShots inside: " + sb);
+        }
+
         /// <summary>With -previewInsideAt: the nearest two of each thing low on the walls (cabinet, kiosk, door, hydrant), as the game placed them, from the lane 5 m and 14 m before them.</summary>
         static void FittingViews(Utm33 at)
         {
@@ -238,6 +283,7 @@ namespace Rally.Editor
             foreach (var t in tiles.Values)
                 foreach (var p in (List<SignPost>)t.GetType().GetField("Posts", Any).GetValue(t))
                     if (p.Cabinet || p.Door || p.Valve) posts.Add((math.distance(new double2(p.Position.E, p.Position.N), new double2(at.E, at.N)), p.Door ? "door" : p.Valve ? "hydrant" : p.Kiosk ? "kiosk" : "cabinet", p));
+            FittingsDrawn(tiles, Any);
             posts.Sort((x, y) => x.d.CompareTo(y.d)); var had = new Dictionary<string, int>();
             foreach (var (d, kind, p) in posts)
             {

@@ -70,7 +70,7 @@ namespace Rally.World
             List<int> pagesUsed, Action<Mesh> done, List<(float3 foot, float height, float radius)> postFeet = null, List<PlateInfo> plates = null)
         {
             var b = new Builder();
-            int postPage = -1, built = 0;
+            int postPage = -1, built = 0; List<SignPost> valves = null;
             foreach (var post in posts)
             {
                 if (built++ > 0 && built % PostsPerStep == 0) yield return null;
@@ -87,8 +87,7 @@ namespace Rally.World
                 }
                 if (groups.Count == 0)
                 {
-                    int page = post.Valve ? faceOf(SignCatalog.Digits)?.Page ?? -1 : -1; if (page < 0) continue;   // (no plate: any page will do, its colours are its own)
-                    Fitting(b, page, new float3((float)(post.Position.E - origin.E), ground(post.Position, post.Level), (float)(post.Position.N - origin.N)), -new float3((float)post.Wall.x, 0, (float)post.Wall.y), new float3(0, 1, 0), post);
+                    if (post.Valve) (valves ??= new List<SignPost>()).Add(post);
                     continue;
                 }
                 float y0 = ground(post.Position, post.Level);
@@ -178,6 +177,12 @@ namespace Rally.World
                     postFeet?.Add((basePos, postTop, radius));
                 }
             }
+            // A hydrant has no plate and no face of its own: with any page the others use (its colours are its own), the distances' strip where there is none.
+            // Until 2026-12-28 it always asked for that strip, which the layer had not taken for it: 1 100 hydrants were placed and none was drawn.
+            int page = -1; foreach (var k in b.Tris.Keys) page = page < 0 ? k : math.min(page, k); if (page < 0) page = faceOf(SignCatalog.Digits)?.Page ?? -1;
+            if (page >= 0 && valves != null)
+                foreach (var post in valves)
+                    Fitting(b, page, new float3((float)(post.Position.E - origin.E), ground(post.Position, post.Level), (float)(post.Position.N - origin.N)), -new float3((float)post.Wall.x, 0, (float)post.Wall.y), new float3(0, 1, 0), post);
             if (b.V.Count == 0) { done(null); yield break; }
             var mesh = new Mesh { name = "Signs", indexFormat = b.V.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(b.V); mesh.SetNormals(b.N); mesh.SetColors(b.C); mesh.SetUVs(0, b.UV);
@@ -243,6 +248,8 @@ namespace Rally.World
         }
         /// <summary>The furthest anything on a tunnel's wall under 1.9 m stands out from it (m).</summary>
         public const float Proud = 0.07f;
+        /// <summary>The colour that only this kind of fitting has, to find it in a finished mesh (surveys, tests).</summary>
+        public static Color Mark(SignPost p) => p.Door ? DoorGreen : p.Kiosk ? Glass : p.Valve ? ValveGrey : CabinetRed;
         static readonly Color Glass = new Color(0.1f, 0.13f, 0.15f, FittingInTube), ValveGrey = new Color(0.42f, 0.44f, 0.45f, FittingInTube), DoorGreen = new Color(0.05f, 0.42f, 0.22f, FittingInTube), DoorFrame = new Color(0.72f, 0.74f, 0.72f, FittingInTube), DoorBar = new Color(0.3f, 0.31f, 0.32f, FittingInTube), CabinetRed = new Color(0.72f, 0.05f, 0.05f, FittingInTube), CabinetDoor = new Color(0.78f, 0.77f, 0.72f, FittingInTube);
 
         static float Scaled(in PostPlate p) => p.Scale > 0 ? p.Scale : 1;
