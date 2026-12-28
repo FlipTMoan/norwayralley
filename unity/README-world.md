@@ -1954,6 +1954,7 @@ Chrome without WebGPU runs the build on WebGL 2 = GLES 3.0: no compute shaders, 
 | | WebGPU / desktop (`GpuCaps.Compute`) | WebGL 2 fallback |
 | --- | --- | --- |
 | Tile tables `_CoarseSlices` / `_FineSlices` | dim × dim RFloat `Texture2D`, `LOAD_TEXTURE2D_LOD` in the vertex shader (both paths; `TileTable`) | same |
+| Blending the 32-bit float heights | the device's filter with `float32-filterable`, else by hand (heights and carve masks) | the device's filter with `OES_texture_float_linear`, else by hand (heights; the masks are 8-bit): `GpuCaps.BlendsFloat`, `_HeightsByHand`, `AtlasHeight` / `AtlasMask`. Never read `_HeightsCoarse` / `_HeightsFine` with a plain filtered sample |
 | Height / mask atlas | random-write RenderTexture arrays, `Carve.compute`, `AsyncGPUReadback` into the `HeightGrid` | RenderTexture arrays (`TileAtlas.BlitSlices`, also base, splat and cover); `CpuCarver` runs the Burst `CarveJob` on the grid and `TerrainTile.UploadHeights` blits the slice from its staging texture |
 | Trees | `Scatter.compute` → instance buffer, GPU cull, `RenderMeshIndirect` (`_RALLY_INDIRECT`) | `ScatterJob` (Burst) → `RenderMeshInstanced` per (species, LOD) bucket from CPU-culled matrices; tint = position hash, snow from `_TreeSnowLine` |
 | Car dents | `_Impacts` StructuredBuffer in `Rally/CarBody` | `CarDamageVisual` rewrites the mesh vertices |

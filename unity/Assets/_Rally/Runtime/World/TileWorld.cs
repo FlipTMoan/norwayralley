@@ -204,6 +204,7 @@ namespace Rally.World
             carver = Carvers.Create(carveShader);
             Binding = new TerrainBinding(CoarseAtlas, FineAtlas);
             Binding.Bind();
+            RallyLog.Info($"graphics: 32-bit float textures blended by the device: {GpuCaps.BlendText}");
             segsNative = new NativeArray<CarveSegment>(4096, Allocator.Persistent);
             splatScratch = new NativeArray<Color32>(SplatRes * SplatRes, Allocator.Persistent);
             splat2Scratch = new NativeArray<Color32>(SplatRes * SplatRes, Allocator.Persistent);
@@ -1699,7 +1700,7 @@ namespace Rally.World
             var key = t.Key;
             var near = WaterNear(key.Origin + new double2(key.SizeM / 2, key.SizeM / 2));
             if (near.Count == 0 || Water.LowerBeds(near, t.Base, t.Grid.N, t.Grid.CellM, key.Origin) == 0) return false;
-            t.Atlas.UploadSlice(t.Atlas.Base, t.Base, t.Slice);
+            t.UploadBase();
             return true;
         }
 

@@ -23,6 +23,28 @@ TEXTURE2D(_FineSlices);
 TEXTURE2D(_CoarseSlices);
 float4 _FineWindow, _CoarseWindow, _AtlasParams;
 
+// The ground's height from a height atlas. Some graphics chips cannot blend 32-bit float textures (WebGL 2 without OES_texture_float_linear):
+// a read there gives the nearest point, the ground stood in 8 m steps and grass came up across the roads at every step (Lienvegen,
+// 2026-12-28). There (_HeightsByHand = 1, TerrainBinding.Bind) the four points are blended here, with the filter's own weights.
+float _HeightsByHand;   // 1 the heights, 2 the carve masks as well (float in the compute path's atlases, 8-bit elsewhere)
+float AtlasByHand(TEXTURE2D_ARRAY(atlas), float2 uv, int slice)
+{
+    float2 p = clamp(uv * _AtlasParams.x - 0.5, 0, _AtlasParams.x - 1), f = frac(p);
+    int2 a = (int2)p, b = min(a + 1, (int)_AtlasParams.x - 1);
+    return lerp(lerp(LOAD_TEXTURE2D_ARRAY_LOD(atlas, a, slice, 0).r, LOAD_TEXTURE2D_ARRAY_LOD(atlas, int2(b.x, a.y), slice, 0).r, f.x),
+                lerp(LOAD_TEXTURE2D_ARRAY_LOD(atlas, int2(a.x, b.y), slice, 0).r, LOAD_TEXTURE2D_ARRAY_LOD(atlas, b, slice, 0).r, f.x), f.y);
+}
+float AtlasHeight(TEXTURE2D_ARRAY_PARAM(heights, smp), float2 uv, int slice)
+{
+    [branch] if (_HeightsByHand > 0.5) return AtlasByHand(heights, uv, slice);
+    return SAMPLE_TEXTURE2D_ARRAY_LOD(heights, smp, uv, slice, 0).r;
+}
+float AtlasMask(TEXTURE2D_ARRAY(masks), float2 uv, int slice)
+{
+    [branch] if (_HeightsByHand > 1.5) return AtlasByHand(masks, uv, slice);
+    return SAMPLE_TEXTURE2D_ARRAY_LOD(masks, sampler_MaskCoarse, uv, slice, 0).r;
+}
+
 // Slice of the tile under a world XZ in a table window, and the position inside that tile.
 int CoarseTile(float2 wxz, out float2 local)
 {
@@ -88,8 +110,8 @@ float GroundHeightMask(float2 wxz, out float found, out float mask)
     if (slice >= 0)
     {
         float2 uv = TileUV(local, _AtlasParams.z);
-        mf = SAMPLE_TEXTURE2D_ARRAY_LOD(_MaskFine, sampler_MaskCoarse, uv, slice, 0).r;
-        hf = SAMPLE_TEXTURE2D_ARRAY_LOD(_HeightsFine, sampler_HeightsFine, uv, slice, 0).r;
+        mf = AtlasMask(_MaskFine, uv, slice);
+        hf = AtlasHeight(TEXTURE2D_ARRAY_ARGS(_HeightsFine, sampler_HeightsFine), uv, slice);
         w = FineWeight(slice, ij, local);
         if (w >= 1) { found = 1; mask = mf; return hf; }
     }
@@ -98,8 +120,8 @@ float GroundHeightMask(float2 wxz, out float found, out float mask)
     {
         found = 1;
         float2 uv = TileUV(cl, _AtlasParams.y);
-        float mc = SAMPLE_TEXTURE2D_ARRAY_LOD(_MaskCoarse, sampler_MaskCoarse, uv, cs, 0).r;
-        float hc = SAMPLE_TEXTURE2D_ARRAY_LOD(_HeightsCoarse, sampler_HeightsCoarse, uv, cs, 0).r;
+        float mc = AtlasMask(_MaskCoarse, uv, cs);
+        float hc = AtlasHeight(TEXTURE2D_ARRAY_ARGS(_HeightsCoarse, sampler_HeightsCoarse), uv, cs);
         mask = lerp(mc, mf, w);
         return lerp(hc, hf, w);
     }
@@ -213,8 +235,8 @@ void GroundCover(float2 wxz, float2 splatOffset, out float4 s0, out float4 s1, o
     if (slice < 0) return;
     float2 fl; int2 fij;
     int fs = FineTile(wxz, fl, fij);
-    mask = SAMPLE_TEXTURE2D_ARRAY_LOD(_MaskCoarse, sampler_MaskCoarse, TileUV(local, _AtlasParams.y), slice, 0).r * 0.35;   // coarse: a faint verge tone only (its flat band is widened, TileWorld.Carve)
-    if (fs >= 0) mask = lerp(mask, SAMPLE_TEXTURE2D_ARRAY_LOD(_MaskFine, sampler_MaskCoarse, TileUV(fl, _AtlasParams.z), fs, 0).r, FineWeight(fs, fij, fl));   // TileWorld.VergeMaskAt
+    mask = AtlasMask(_MaskCoarse, TileUV(local, _AtlasParams.y), slice) * 0.35;   // coarse: a faint verge tone only (its flat band is widened, TileWorld.Carve)
+    if (fs >= 0) mask = lerp(mask, AtlasMask(_MaskFine, TileUV(fl, _AtlasParams.z), fs), FineWeight(fs, fij, fl));   // TileWorld.VergeMaskAt
     float2 jl;
     int js = CoarseTile(wxz + splatOffset, jl);
     if (js < 0) { js = slice; jl = local; }

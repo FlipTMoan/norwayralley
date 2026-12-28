@@ -59,7 +59,7 @@ namespace Rally.Gameplay
                 var other => other.ToString(),
             };
             string browser = info.Length > 2 ? DebugReport.ShortAgent(info[2]) : Application.platform.ToString();
-            debugMachine = $"graphics {api} · {SystemInfo.graphicsDeviceName}\nbrowser {browser}";
+            debugMachine = $"graphics {api} · {SystemInfo.graphicsDeviceName} · float blend {GpuCaps.BlendText}\nbrowser {browser}";
         }
 
         string DebugText()

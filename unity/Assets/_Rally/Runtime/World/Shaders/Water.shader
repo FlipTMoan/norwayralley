@@ -169,7 +169,7 @@ Shader "Rally/Water"
                 float2 local;
                 int s = CoarseTile(wxz, local);
                 if (s < 0) return -1e5;   // (Mirror stops there: nothing further out is loaded either)
-                return SAMPLE_TEXTURE2D_ARRAY_LOD(_HeightsCoarse, sampler_HeightsCoarse, TileUV(local, _AtlasParams.y), s, 0).r;
+                return AtlasHeight(TEXTURE2D_ARRAY_ARGS(_HeightsCoarse, sampler_HeightsCoarse), TileUV(local, _AtlasParams.y), s);
             }
 
             // The wind on the water at a point (m/s): the gust there, less on a small lake and behind a shore upwind. A shore, a wood (taken as
