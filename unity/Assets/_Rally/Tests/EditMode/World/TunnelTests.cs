@@ -295,7 +295,7 @@ namespace Rally.Tests.World
                 var inside = FloatingOrigin.ToWorld(new Utm33(RoadE, RidgeN), tn.RoadY + 2f);
                 world.UpdateTunnelHoles(new float3(inside.x, inside.y, inside.z));
                 Assert.IsTrue(world.CameraInTube);
-                Assert.GreaterOrEqual(world.TunnelHoleCount, near);
+                Assert.Greater(world.TunnelHoleCount, 0);   // (fewer than from outside: the pieces are joined to runs)
                 // A tube that is not on screen: no hole for it, or one sees through the hill (Ekeberg, 2026-12-27). It comes on screen: its holes at once, not with the next half-second's turn.
                 int whole = world.TunnelHoleCount; bool shown = false; world.TubeDrawn = _ => shown; world.TubesChanged(); Assert.AreEqual(0, world.TunnelHoleCount, "not drawn: not cut");
                 shown = true; world.TubesChanged(); Assert.AreEqual(whole, world.TunnelHoleCount, "drawn: cut in the same frame"); Assert.IsTrue(world.CameraInTube);
@@ -376,6 +376,24 @@ namespace Rally.Tests.World
             public bool AnyNear(Utm33 p, double limit) => true; public int BridgeSegmentCount => 0; public int TunnelSegmentCount => 0; public int Version => 0;
             public void TunnelSegmentsNear(Utm33 p, double radius, List<TunnelPiece> output) { }
             public double CellSize => 48; public void CollectCarveSegments(Bounds25833 bounds, Utm33 origin, List<CarveSegment> output) { } public void PointsNear(Utm33 p, double radius, List<Utm33> output) { }
+        }
+
+        /// <summary>
+        /// From inside, a tube under low ground is open all the way: the shader takes 48 holes, and one for every 5 m piece gave out part of the way in; from there on grass stood across the road
+        /// (Tåsentunnelen, 2026-12-28).
+        /// </summary>
+        [Test]
+        public void ALongTubeUnderLowGroundIsOpenToItsEnd()
+        {
+            var (world, graph, _, _) = MakeWorld((e, n) => (float)(50 + 4 * math.saturate(math.min(n - 504, 1496 - n) / 20)), Way(1, 404, 504), Way(2, 504, 1496, "yes", step: 8), Way(3, 1496, 1596));
+            try
+            {
+                Assert.Greater(graph.TunnelSegmentCount, TileWorld.MaxTunnelHoles, "more pieces than holes (else this shows nothing)");
+                float3 At(double n, float up) { Assert.IsTrue(graph.Nearest(new Utm33(RoadE, n), 16, RoadLayer.Tunnel, out var h)); return FloatingOrigin.ToWorld(new Utm33(RoadE, n), h.RoadY + up); }
+                world.UpdateTunnelHoles(At(540, 2)); Assert.IsTrue(world.CameraInTube); Assert.LessOrEqual(world.TunnelHoleCount, TileWorld.MaxTunnelHoles);
+                for (double n = 520; n < 1490; n += 10) Assert.IsTrue(world.GroundCut(At(n, 2)), $"ground across the tube {n - 540:0} m ahead");
+            }
+            finally { world.Dispose(); }
         }
 
         [Test]
