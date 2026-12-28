@@ -101,7 +101,8 @@ namespace Rally.Gameplay
             ref var s = ref car.State;
             double2 anchor, guide;
             double2 fallbackPos = default, fallbackDir = default; bool fallback = false;
-            if (stage != null)
+            bool here = turn && TurnHere(s.Pos.xz, out _);
+            if (stage != null && !here)
             {
                 var q = stage.Nearest(s.Pos.xz, 200f);
                 var p = stage.SampleAtDistance(Recovery.StageS(q.S, bestStageS));
@@ -114,7 +115,7 @@ namespace Rally.Gameplay
                 var u = FloatingOrigin.ToUtm(s.Pos.xz); anchor = new double2(u.E, u.N);
                 guide = math.lengthsq(roadHeading) > 0 ? roadHeading : (double2)CarSim.Forward(s.Yaw);
             }
-            if (turn && stage == null && roads != null && roads.NearestCarRoad(new Utm33(anchor.x, anchor.y), Recovery.SearchRadius, RoadLayer.Ground, out var end)) { var way = roads.WayOut(new Utm33(end.Point.x, end.Point.y), end.Id); guide = math.lengthsq(way) > 0 ? way : -guide; }
+            if (here) TurnHere(s.Pos.xz, out guide);
             double2 pos, dir;
             float level = float.NaN;   // the road found: a road on the ground at its height (not a tube under it), a tube or deck as the ground answers
             var au = new Utm33(anchor.x, anchor.y);
@@ -142,8 +143,20 @@ namespace Rally.Gameplay
             limitRule.Reset(); limitTimer = 0f;
             recoverHint.Clear();
             bool charged = !flow.FreeDrive && !learner;   // learner mode: no penalties (GameFlow.Learner)
-            Say(charged ? FormattableString.Invariant($"BACK ON THE ROAD +{Recovery.PenaltySeconds:0} S") : turn ? stage != null ? "THE ROAD ENDS - BACK ON THE ROUTE" : "THE ROAD ENDS - TURNED ROUND" : "BACK ON THE ROAD", 2f);
+            Say(charged ? FormattableString.Invariant($"BACK ON THE ROAD +{Recovery.PenaltySeconds:0} S") : turn ? !here ? "THE ROAD ENDS - BACK ON THE ROUTE" : "THE ROAD ENDS - TURNED ROUND" : "BACK ON THE ROAD", 2f);
             RallyLog.Info(FormattableString.Invariant($"recover: #{flow.Recoveries} from ({from.x:0.0},{from.y:0.0},{from.z:0.0}) {(s.OnRoad ? "on" : "off")} road to ({car.State.Pos.x:0.0},{car.State.Pos.z:0.0}) yaw {math.degrees(car.State.Yaw):0}°{(charged ? $", +{Recovery.PenaltySeconds:0} s" : "")}"));
+        }
+
+        /// <summary>LEARNER at a road's end: turned round on the road it came by, which way is out of it. On a route only where that is far off and the road here is known to lead out (<see cref="DeadEnd.RouteNear"/>).</summary>
+        bool TurnHere(float2 xz, out double2 way)
+        {
+            way = 0; var u = FloatingOrigin.ToUtm(xz);
+            if (stage != null) { var q = stage.Nearest(xz, 2000f); if (math.distance(stage.SampleAtDistance(Recovery.StageS(q.S, bestStageS)).XZ, xz) < DeadEnd.RouteNear) return false; }
+            if (roads == null || !roads.NearestCarRoad(u, stage != null ? 30 : Recovery.SearchRadius, RoadLayer.Ground, out var end)) return stage == null;
+            way = roads.WayOut(new Utm33(end.Point.x, end.Point.y), end.Id);
+            if (math.lengthsq(way) > 0) return true;
+            way = -(math.lengthsq(roadHeading) > 0 ? roadHeading : (double2)CarSim.Forward(car.State.Yaw));
+            return stage == null;
         }
 
         /// <summary>The player's input for the welcome card and the stuck hint.</summary>
