@@ -1,14 +1,13 @@
 // Wires of fences and power lines (World/Scenery: SceneryMesh.Wires, tasks/plan_20261212_shores.md). Each span is a ribbon
 // built in the vertex shader: both ends are put on the drawn ground at their pole's root (TerrainGround.hlsl) plus their
-// height, the point at t sags as a parabola (4 · sag · t(1 − t)), and the ribbon is turned to face the camera and made at least
-// ~0.7 px wide; its alpha is the wire's real width over the drawn width, so a 1 cm wire at 300 m is a faint line, not a
-// shimmering dotted one. Where either end has no ground loaded the span collapses. Transparent, no shadows. Target 3.5.
+// height, the point at t sags as a parabola (4 · sag · t(1 − t)), and the ribbon is turned to face the camera and made half a
+// pixel wider on each side than the wire; its alpha is how much of a pixel the wire covers there, so a 1 cm wire at 300 m is a
+// faint even line, not a shimmering dotted one (0.7 px wide it still came out dotted; 28 Dec 2026). Where either end has no ground loaded the span collapses. Transparent, no shadows. Target 3.5.
 Shader "Rally/Wire"
 {
     Properties
     {
         _Fade ("Fade start, end (m)", Vector) = (210, 300, 0, 0)
-        _MinPixels ("Least width (px)", Float) = 0.7
     }
     SubShader
     {
@@ -32,7 +31,6 @@ Shader "Rally/Wire"
 
             CBUFFER_START(UnityPerMaterial)
             float4 _Fade;
-            float _MinPixels;
             CBUFFER_END
 
             struct Attributes
@@ -47,7 +45,8 @@ Shader "Rally/Wire"
             {
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
-                float4 color : TEXCOORD1;       // rgb, coverage
+                float4 color : TEXCOORD1;       // rgb, fade
+                float3 across : TEXCOORD2;      // from the wire's middle, its radius, a pixel (m)
             };
 
             Varyings Vert(Attributes v)
@@ -70,13 +69,14 @@ Shader "Rally/Wire"
                 side = side * rsqrt(max(dot(side, side), 1e-12));
                 float pixel = dist * 2 / (abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y);   // metres a pixel covers at this distance
                 float r = v.span.w;
-                float w = max(r, pixel * _MinPixels * 0.5);
+                float w = r + pixel * 0.5;
                 float fade = saturate((_Fade.y - distance(p.xz, _WorldSpaceCameraPos.xz)) / max(_Fade.y - _Fade.x, 1));
                 float live = fa * fb;
                 p += side * w * v.span.y * live;
                 o.positionWS = p;
                 o.positionCS = TransformWorldToHClip(p);
-                o.color = float4(v.color.rgb, saturate(r / w) * fade * live);
+                o.color = float4(v.color.rgb, fade * live);
+                o.across = float3(w * v.span.y, r, pixel);
                 return o;
             }
 
@@ -84,10 +84,14 @@ Shader "Rally/Wire"
             {
                 Light light = GetMainLight();
                 float3 ambient = SampleSH(float3(0, 1, 0));
-                float3 color = i.color.rgb * (ambient + light.color * saturate(light.direction.y) * 0.6 + light.color * 0.15);
+                // Seen from below, against the sky, a wire shows its shaded underside: dark, as real ones are by day (28 Dec 2026: it had the light of its top and was paler than the sky). Same width and coverage.
+                float3 toWire = i.positionWS - _WorldSpaceCameraPos;
+                half below = saturate(toWire.y * rsqrt(max(dot(toWire, toWire), 1e-4)) * 8);   // full from 7 degrees up
+                float3 color = i.color.rgb * lerp(ambient + light.color * saturate(light.direction.y) * 0.6 + light.color * 0.15, ambient * 0.25, below);
                 color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 color = RallyHeightFog(color, i.positionWS);
-                return half4(color, i.color.a);
+                float covered = min(saturate((i.across.y - abs(i.across.x)) / i.across.z + 0.5), 2 * i.across.y / i.across.z);
+                return half4(color, i.color.a * covered);
             }
             ENDHLSL
         }
