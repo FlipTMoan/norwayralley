@@ -58,7 +58,9 @@ Not published yet.
   In 40 test drives with traffic: stuck for 15 s twice before, never now; hits 8 before, 10 now. Touches from behind under 5 km/h no longer count as hits: the cars are pushed apart, without a bump or a stop.
 - **LEARNER at a road's end**: with the gas held and nobody steering the car is turned round after three seconds (on a route: put back on it) instead of standing in the reeds.
 - A junction more than 1.2 m above the car is no longer its ground (2 m).
-
+- Where two roads lie close side by side at different heights the higher one's shoulder and edge stay off the lower one's lanes (below Ekeberg, 59.89940, 10.75722, they reached 1.4 m over them), and such an edge is lit as the wall it is.
+- Phones without the 1 m ground (8 m cells): a road 1.5 to 2.5 m higher some 9 m away held a cell up, and grass lay on the lower road (Lienvegen, 60.66924, 10.37226). Such cells go down too: ground on its gravel 42 -> 14 m2 per km.
+- Tests: `CarveJobTests.ALowerRoadBesideAHigherLine_KeepsTheGroundDownOverItsBand`, `CarveJobTests.OnCoarseCells_AHigherRoadsBandGivesWayFurtherOut`, `RibbonGroundTests.NoSkirtStandsInATunnelMouth`, `RibbonGroundTests.AHigherRoadsEdgeStaysOffTheLowerRoadsLanes`.
 
 ## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
 

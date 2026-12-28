@@ -29,7 +29,7 @@ namespace Rally.World
         public readonly Texture Base;
         public readonly Texture Heights;
         public readonly Texture Mask;
-        public readonly RenderTexture BestD, BestY, LayerD, Low;   // compute scratch (Carve.compute)
+        public readonly RenderTexture BestD, BestY, LayerD, Low, LowWide;   // compute scratch (Carve.compute)
         public readonly Texture Splat, Splat2, Cover; // null for fine tiles
         /// <summary>The CPU-written arrays are render textures filled slice by slice with a blit (no CopyTexture: WebGL 2).</summary>
         public readonly bool BlitSlices;
@@ -57,6 +57,8 @@ namespace Rally.World
                 LayerD.Create();
                 Low = new RenderTexture(n, n, 0, RenderTextureFormat.RFloat) { enableRandomWrite = true, name = "CarveLow" };
                 Low.Create();
+                LowWide = new RenderTexture(n, n, 0, RenderTextureFormat.RFloat) { enableRandomWrite = true, name = "CarveLowWide" };
+                LowWide.Create();
             }
             else if (BlitSlices)
             {
@@ -148,7 +150,7 @@ namespace Rally.World
             RallyObjects.Destroy(Mask);
             if (BestD != null) BestD.Release();
             if (BestY != null) BestY.Release();
-            if (LayerD != null) LayerD.Release(); if (Low != null) Low.Release();
+            if (LayerD != null) LayerD.Release(); if (Low != null) Low.Release(); if (LowWide != null) LowWide.Release();
             if (Splat != null) RallyObjects.Destroy(Splat);
             if (Splat2 != null) RallyObjects.Destroy(Splat2);
             if (Cover != null) RallyObjects.Destroy(Cover);
