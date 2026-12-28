@@ -32,7 +32,7 @@ Not published yet.
 - As a precaution no mesh maker gives a face without a normal (`MeshNormalTests`), and the house and traffic shaders make no invalid number of one.
 - **Traffic**: a car you hit or touched stood where it was for good. After three seconds it backs off, not into anybody behind it, and drives on when you are by. LEARNER goes by one that stands facing it, at a crawl.
   In 40 test drives with traffic: stuck for 15 s twice before, never now; hits 8 before, 10 now. Touches from behind under 5 km/h no longer count as hits: the cars are pushed apart, without a bump or a stop.
-- **LEARNER at a road's end**: with the gas held and nobody steering the car is turned round after three seconds (on a route: put back on it) instead of standing in the reeds.
+- **LEARNER at a road's end**: with the gas held and nobody steering the car is turned round after three seconds (on a route: put back on it where it is within 100 m) instead of standing in the reeds.
 - A junction more than 1.2 m above the car is no longer its ground (2 m).
 
 ## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
