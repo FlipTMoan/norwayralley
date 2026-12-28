@@ -83,11 +83,12 @@ namespace Rally.Tests.World
             finally { foreach (var g in grids.Values) g?.Dispose(); }
         }
 
-        static RoadNetwork BuildWith(bool joins, bool nvdb)
+        /// <summary>With the joint rules given. The surveyed mouths are off unless asked for: with them the portals already stand within the deck's grade, and the rules have nothing to do.</summary>
+        static RoadNetwork BuildWith(bool joins, bool nvdb, bool mouths = false)
         {
-            bool j0 = RoadNetwork.StructureJoinsOn, n0 = Tunnels.NvdbPortalHeights;
-            try { RoadNetwork.StructureJoinsOn = joins; Tunnels.NvdbPortalHeights = nvdb; return Build(); }
-            finally { RoadNetwork.StructureJoinsOn = j0; Tunnels.NvdbPortalHeights = n0; }
+            bool j0 = RoadNetwork.StructureJoinsOn, n0 = Tunnels.NvdbPortalHeights, m0 = MouthHeights.On;
+            try { RoadNetwork.StructureJoinsOn = joins; Tunnels.NvdbPortalHeights = nvdb; MouthHeights.On = mouths; return Build(); }
+            finally { RoadNetwork.StructureJoinsOn = j0; Tunnels.NvdbPortalHeights = n0; MouthHeights.On = m0; }
         }
 
         /// <summary>The chain's pieces end to end, south to north: per way its (point, height) samples, oriented along the chain.</summary>
@@ -126,7 +127,7 @@ namespace Rally.Tests.World
         [Test]
         public void Hardangerbrua_DeckEndsAtThePortals_OneHeightAtEveryJoint()
         {
-            var net = Build();
+            var net = BuildWith(true, true);
             var chain = ChainOf(net);
             for (int k = 0; k + 1 < chain.Count; k++)
             {
@@ -150,10 +151,11 @@ namespace Rally.Tests.World
         /// deck never sags under the line between its ends (a deck is level or arches up; real Hardangerbrua runs ~50–55 m end to end).
         /// </summary>
         [Test]
-        public void Hardangerbrua_SmoothFromTubeToTube_DeckNeverSags()
+        public void Hardangerbrua_SmoothFromTubeToTube_DeckNeverSags([Values(false, true)] bool mouths)
         {
-            var net = Build();
+            var net = BuildWith(true, true, mouths);
             var chain = ChainOf(net);
+            for (int k = 0; k + 1 < chain.Count; k++) Assert.AreEqual(chain[k].line[chain[k].line.Count - 1].h, chain[k + 1].line[0].h, 0.02, $"joint {chain[k].way} → {chain[k + 1].way}: one height");
             var (s, h) = Flatten(chain);
             double sIn = s[chain[0].line.Count - 1], sOut = s[s.Count - chain[5].line.Count];   // the two portals
             for (int i = 0; i < s.Count; i++)
