@@ -19,6 +19,14 @@ Not published yet.
 - The ground's heights lay on the graphics chip twice: as drawn, and as they were before the roads were cut in. Only the compute carve reads the second set, and WebGL 2 has no compute: it was uploaded there and never read. Not made there
   any more: 10.6 MB less on a phone (24 + 16 tiles of 257 × 257 points), 33.8 MB less on WebGL 2 with full detail. No height changes. `TileAtlas.Base`, `TerrainTile.UploadBase`, test `HeightTexturesTests`.
 
+## 2026-12-28 — Unity: road signs and the car's paint take a quarter of the memory on phones
+
+Not published yet.
+
+- **Signs**: under the phone budget the pages the sign faces are painted on are half as high and take 2 bytes a dot instead of 4: 5.6 MB a page instead of 22.4, as many as the place needs. The faces are as sharp as before. PCs as before.
+- **The car**: skins of 2048 dots across are loaded at 1024 under the phone budget; the largest step is never made (`CarSkinTextures`).
+- The start's LOG and the debug text say which packed texture formats the device reads, which ours are in, and whether they had to be unpacked.
+
 ## 2026-12-28 — Unity: snow and kerbs in the headlights keep their shape
 
 Not published yet.
