@@ -215,7 +215,7 @@ namespace Rally.Roads
                     }
                 }
             }
-            collider = solid.V.Count > 0 ? ToMesh(solid, "BridgeSolids") : null;
+            collider = solid.V.Count > 0 ? ToSolid(solid, "BridgeSolids") : null;
             return draw.V.Count > 0 ? ToMesh(draw, "Bridges") : null;
         }
 
@@ -243,36 +243,57 @@ namespace Rally.Roads
 
         internal static Mesh ToMesh(Buf b, string name) => ToMesh(b, null, name);
 
-        /// <summary>One mesh (and both lists empty again), <paramref name="b"/> as submesh 0 and <paramref name="second"/> (when given) as submesh 1 (TunnelMesh: tubes, then galleries).</summary>
-        internal static Mesh ToMesh(Buf b, Buf second, string name)
+        /// <summary>A drawn vertex as the graphics card holds it, 20 bytes (the builders' has 28): the normal as SNorm8.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        struct Packed { public float3 Pos; public uint Normal; public Color32 Color; }
+
+        /// <summary>One mesh (and both lists empty again), <paramref name="b"/> as submesh 0 and <paramref name="second"/> (when given) as submesh 1 (TunnelMesh: tubes, then galleries).
+        /// <paramref name="u"/>: a value a vertex, UV0.x, in a stream of its own (TunnelMesh: the ground's height).</summary>
+        internal static Mesh ToMesh(Buf b, Buf second, string name, List<float> u = null)
         {
+            int split = b.I.Count;
             if (second != null)
             {
-                int baseV = b.V.Count, baseI = b.I.Count;
+                int baseV = b.V.Count;
                 b.V.AddRange(second.V);
                 for (int k = 0; k < second.I.Count; k++) b.I.Add(second.I[k] + baseV);
                 second.V.Free(); second.I.Free();
-                return ToMeshSplit(b, baseI, name);
             }
-            return ToMeshSplit(b, b.I.Count, name);
+            var data = Mesh.AllocateWritableMeshData(1);
+            var md = data[0]; int nv = b.V.Count;
+            var pos = new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3);
+            var normal = new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4);
+            var colour = new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4);
+            if (u == null) md.SetVertexBufferParams(nv, pos, normal, colour);
+            else md.SetVertexBufferParams(nv, pos, normal, colour, new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 1, 1));
+            var vb = md.GetVertexData<Packed>();
+            for (int k = 0; k < nv; k++) { var q = b.V[k]; vb[k] = new Packed { Pos = q.Pos, Normal = Snorm8(q.Normal), Color = q.Color }; }
+            if (u != null) { var ub = md.GetVertexData<float>(1); for (int k = 0; k < nv; k++) ub[k] = u[k]; }
+            return Finish(data, b, split, name);
         }
 
-        static Mesh ToMeshSplit(Buf b, int split, string name)
+        /// <summary>A collider's mesh (and its list empty again): places and triangles only, the physics reads nothing else.</summary>
+        internal static Mesh ToSolid(Buf b, string name)
         {
             var data = Mesh.AllocateWritableMeshData(1);
-            var md = data[0];
-            md.SetVertexBufferParams(b.V.Count,
-                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4));
-            var vb = md.GetVertexData<Vertex>();
-            b.V.CopyTo(vb);
-            md.SetIndexBufferParams(b.I.Count, IndexFormat.UInt32);
-            var ib = md.GetIndexData<uint>();
-            for (int i = 0; i < b.I.Count; i++) ib[i] = (uint)b.I[i];
-            md.subMeshCount = split < b.I.Count ? 2 : 1;
+            var md = data[0]; int nv = b.V.Count;
+            md.SetVertexBufferParams(nv, new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3));
+            var vb = md.GetVertexData<float3>();
+            for (int k = 0; k < nv; k++) vb[k] = b.V[k].Pos;
+            return Finish(data, b, b.I.Count, name);
+        }
+
+        internal static uint Snorm8(float3 n) { var v = (int3)math.round(math.clamp(n, -1f, 1f) * 127f); return (uint)(v.x & 255) | (uint)(v.y & 255) << 8 | (uint)(v.z & 255) << 16; }
+
+        static Mesh Finish(Mesh.MeshDataArray data, Buf b, int split, string name)
+        {
+            var md = data[0]; int n = b.I.Count; bool small = b.V.Count < 65536;
+            md.SetIndexBufferParams(n, small ? IndexFormat.UInt16 : IndexFormat.UInt32);
+            if (small) { var ib = md.GetIndexData<ushort>(); for (int i = 0; i < n; i++) ib[i] = (ushort)b.I[i]; }
+            else { var ib = md.GetIndexData<uint>(); for (int i = 0; i < n; i++) ib[i] = (uint)b.I[i]; }
+            md.subMeshCount = split < n ? 2 : 1;
             md.SetSubMesh(0, new SubMeshDescriptor(0, split), MeshUpdateFlags.DontRecalculateBounds);
-            if (split < b.I.Count) md.SetSubMesh(1, new SubMeshDescriptor(split, b.I.Count - split), MeshUpdateFlags.DontRecalculateBounds);
+            if (split < n) md.SetSubMesh(1, new SubMeshDescriptor(split, n - split), MeshUpdateFlags.DontRecalculateBounds);
             var mesh = new Mesh { name = name };
             Mesh.ApplyAndDisposeWritableMeshData(data, mesh);
             mesh.RecalculateBounds();

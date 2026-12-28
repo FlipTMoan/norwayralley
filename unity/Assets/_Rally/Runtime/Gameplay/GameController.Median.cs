@@ -24,6 +24,7 @@ namespace Rally.Gameplay
             medianSegments[key] = segments;
             if (Application.isEditor) medianLines[key] = lines;   // the survey only: every road sample of a tile, ~1.5 MB each in central Oslo (2026-12-27)
             if (draw == null) return;
+            if (!Application.isEditor) draw.UploadMeshData(true);   // only drawn: no copy kept in the heap
             var go = new GameObject("Median " + key) { layer = RallyLayers.Buildings, isStatic = true };
             go.transform.SetParent(world.Root, false);
             go.transform.position = FloatingOrigin.ToWorld(key.Origin, 0);
