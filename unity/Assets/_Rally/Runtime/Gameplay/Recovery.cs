@@ -66,20 +66,21 @@ namespace Rally.Gameplay
     }
 
     /// <summary>
-    /// LEARNER at a road's end (28 Dec 2026: with the gas held and nobody steering the car crept over the end at 5 km/h and stood in the reeds of a harbour for good): after <see cref="Seconds"/> s at walking pace with the
-    /// gas down, no steering and no road ahead it is turned round. A driver who steers turns it himself.
+    /// LEARNER at a road's end (28 Dec 2026: with the gas held and nobody steering the car crept over the end at 5 km/h and stood in the reeds of a harbour for good): after <see cref="Seconds"/> s at a standstill with the
+    /// gas down, no steering, and no road ahead or a wheel off it, it is turned round, not twice within <see cref="Again"/> s. A driver who steers turns it himself; one who creeps off the road is let.
     /// </summary>
     public sealed class DeadEnd
     {
-        public const float Seconds = 3f, Pace = 2f;
-        float stood;
+        public const float Seconds = 3f, Pace = 0.6f, Again = 20f;
+        float stood, rest;
 
         /// <summary>One frame; true once, when the car is to be turned round. <paramref name="goesOn"/> is asked only for a slow car with the gas down.</summary>
         public bool Update(float dt, bool learner, float speed, float throttle, float brake, bool steered, Func<bool> goesOn)
         {
-            if (!learner || speed > Pace || throttle < 0.5f || brake > 0.1f || steered || goesOn()) { stood = 0f; return false; }
+            rest -= dt;
+            if (!learner || rest > 0f || speed > Pace || throttle < 0.5f || brake > 0.1f || steered || goesOn()) { stood = 0f; return false; }
             if ((stood += dt) < Seconds) return false;
-            stood = 0f; return true;
+            stood = 0f; rest = Again; return true;
         }
     }
 

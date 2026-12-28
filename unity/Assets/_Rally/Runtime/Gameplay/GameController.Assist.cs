@@ -37,7 +37,7 @@ namespace Rally.Gameplay
         /// <summary>Every frame with a car: the speed sign (5× a second), the stage progress and road heading RECOVER uses, the stuck hint.</summary>
         void UpdateAssist(ref CarState s, in Rally.Track.RouteQuery q, float dt)
         {
-            if (deadEnd.Update(dt, learner && flow.Phase == Phase.Racing && !gpsOn, s.Speed, car.LastInput.Throttle, car.LastInput.Brake, math.abs(car.LastInput.Steer - car.Guide.Bias) > LearnerGuide.LetGo, roadGoesOn ??= () => LearnerRoad(car.State.Pos.xz, CarSim.Forward(car.State.Yaw) * 5f, out _, out _)))
+            if (deadEnd.Update(dt, learner && flow.Phase == Phase.Racing && !gpsOn, s.Speed, car.LastInput.Throttle, car.LastInput.Brake, math.abs(car.LastInput.Steer - car.Guide.Bias) > LearnerGuide.LetGo, roadGoesOn ??= () => !car.Guide.Out && LearnerRoad(car.State.Pos.xz, CarSim.Forward(car.State.Yaw) * 5f, out _, out _)))
                 TryRecover(true);
             if (Hud == null) return;
             bool racing = flow.Phase == Phase.Racing;
@@ -120,7 +120,7 @@ namespace Rally.Gameplay
             var au = new Utm33(anchor.x, anchor.y);
             double reach = stage != null ? 15 : Recovery.SearchRadius;
             bool inTube = CarInTube(s.Pos);   // in a tube under a street: back onto the tube's road, not up onto the street
-            if (roads != null && ((inTube && roads.Nearest(au, reach, RoadLayer.Tunnel, out var hit)) || roads.Nearest(au, reach, out hit)))
+            if (roads != null && ((inTube && roads.Nearest(au, reach, RoadLayer.Tunnel, out var hit)) || (turn ? roads.NearestCarRoad(au, Recovery.SearchRadius, RoadLayer.Ground, out hit) : roads.Nearest(au, reach, out hit))))
             {
                 (pos, dir) = Recovery.Pose(hit.Point, hit.Tangent, hit.Half, guide);
                 if (!hit.Tunnel && !hit.Bridge) level = hit.RoadY;
