@@ -213,7 +213,7 @@ namespace Rally.Roads
     /// route: <see cref="Nearest"/>, <see cref="RoadWidth"/>, <see cref="StartPose"/> and the HUD fields are what
     /// car.js / stage.js read from a StageRoute.
     /// </summary>
-    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads, ITubeLevels, IRoadOverlaps
+    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads, ITubeLevels, IRoadOverlaps, ILowerRoads
     {
         public const double Cell = 48;          // roads.js RoadNetwork cell
         /// <summary>A segment is bucketed by its middle and is at most 1.25 sample steps long (ResampleEven): its points lie within this of it.</summary>
@@ -1905,6 +1905,42 @@ namespace Rally.Roads
         /// </summary>
         public bool NearestCarRoad(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Nearest(p, limit, layer, 0, CarWay, out hit);
 
+        /// <summary><see cref="ILowerRoads"/>: as CarveJob, over the same segments.</summary>
+        public float LowestBand(Utm33 p)
+        {
+            if (!LowerRoads.KeepDown) return float.PositiveInfinity;
+            var q = new double2(p.E, p.N); float low = float.PositiveInfinity; const double most = RoadConstants.MaxHalf + 6;
+            void Ask(double2 a, double2 b, float ya, float yb, float ba, float bb, double keeps, float cross)
+            {
+                double2 ab = b - a, w = q - a; double len = math.length(ab); if (len < 1e-3) return; double along = (w.x * ab.x + w.y * ab.y) / len; if (along < -CarveSegment.KeepPast || along > len + CarveSegment.KeepPast) return;
+                double t = math.saturate(along / len); double2 c = a + ab * t; if (math.distancesq(q, c) > keeps * keeps) return; float u = (float)((ab.x * (q.y - c.y) - ab.y * (q.x - c.x)) / len);
+                low = math.min(low, math.lerp(ya, yb, (float)t) + (cross > 0 ? RoadConstants.BankHeight(math.lerp(ba, bb, (float)t), u, cross) : 0));
+            }
+            int bx0 = (int)math.floor((q.x - most - SegReach) / Cell), bx1 = (int)math.floor((q.x + most + SegReach) / Cell), bz0 = (int)math.floor((q.y - most - SegReach) / Cell), bz1 = (int)math.floor((q.y + most + SegReach) / Cell);
+            for (int bz = bz0; bz <= bz1; bz++)
+                for (int bx = bx0; bx <= bx1; bx++)
+                {
+                    long key = Key(bx, bz);
+                    if (buckets.TryGetValue(key, out var list))
+                        for (int i = 0; i < list.Count; i++)
+                        {
+                            ref var seg = ref SegAt(list[i]); if (seg.Bridge || seg.Tunnel || math.abs(seg.A.x - q.x) > 24 || math.abs(seg.A.y - q.y) > 24) continue;
+                            float flat = RoadConstants.FlatHalf(seg.Lanes.Half) + RoadConstants.CarveApron; Ask(seg.A, seg.B, seg.Ya + RoadConstants.RoadLift + RoadConstants.CarveLift, seg.Yb + RoadConstants.RoadLift + RoadConstants.CarveLift, seg.Ba, seg.Bb, flat, flat);
+                        }
+                    if (kerbSegments == 0) continue;
+                    foreach (var pt in patchTiles)
+                    {
+                        if (!pt.KerbIn(bx, bz)) continue; int ci = Array.BinarySearch(pt.KerbCells, key); if (ci < 0) continue;
+                        for (int e = pt.KerbStart[ci]; e < pt.KerbStart[ci + 1]; e++)
+                        {
+                            var jp = pt.Patches[pt.KerbPatch[e]]; int c = pt.KerbChain[e], k = pt.KerbK[e];
+                            Ask(jp.KerbP[c][k], jp.KerbP[c][k + 1], KerbTerrace(jp.KerbY[c][k]), KerbTerrace(jp.KerbY[c][k + 1]), 0, 0, jp.KerbFlat > 0 ? jp.KerbFlat : CarveSegment.KerbKeep, 0);
+                        }
+                    }
+                }
+            return low;
+        }
+
         /// <summary><see cref="ITubeLevels"/>: the nearest tunnel road that is not way <paramref name="exclude"/> (TileWorld.TubeAtLevel).</summary>
         public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit) => Nearest(p, limit, RoadLayer.Tunnel, exclude, out hit);
         public bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit) => Nearest(p, limit, layer, 0, null, out hit, level);
@@ -2046,6 +2082,7 @@ namespace Rally.Roads
 
         public void CollectCarveSegments(Bounds25833 bounds, Utm33 origin, List<CarveSegment> output)
         {
+            uint keep = LowerRoads.KeepDown ? 0u : CarveSegment.Yields;
             int bx0 = (int)math.floor((bounds.MinE - 32) / Cell), bx1 = (int)math.floor((bounds.MaxE + 32) / Cell);
             int bz0 = (int)math.floor((bounds.MinN - 32) / Cell), bz1 = (int)math.floor((bounds.MaxN + 32) / Cell);
             // Junction kerb lines (fillets): flat like a road's band either side, at the junction's height (P3: the fillets are carved, so
@@ -2068,7 +2105,7 @@ namespace Rally.Roads
                                 {
                                     A = (float2)(a - new double2(origin.E, origin.N)), B = (float2)(b - new double2(origin.E, origin.N)),
                                     Ha = KerbTerrace(jp.KerbY[c][k]), Hb = KerbTerrace(jp.KerbY[c][k + 1]),
-                                    HalfWidth = jp.KerbFlat > 0 ? jp.KerbFlat : RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder,
+                                    HalfWidth = jp.KerbFlat > 0 ? jp.KerbFlat : RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder, Flags = (jp.KerbFlat > 0 ? CarveSegment.Path : CarveSegment.Kerb) | keep,
                                 });
                             }
                         }
@@ -2093,7 +2130,7 @@ namespace Rally.Roads
                             Ha = seg.Ya + RoadConstants.RoadLift + RoadConstants.CarveLift, Hb = seg.Yb + RoadConstants.RoadLift + RoadConstants.CarveLift,
                             HalfWidth = seg.Bridge ? RoadConstants.DeckHalf(seg.Lanes.Half) : seg.Tunnel ? RoadConstants.TunnelHalf(seg.Lanes.Half, seg.Lanes.Tube) + RoadConstants.TunnelWallThick : flat,
                             Shoulder = seg.Bridge || seg.Tunnel ? RoadConstants.MaxEarthwork : shoulder,
-                            Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : BodyFlags(h),
+                            Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : BodyFlags(h) | keep,
                             BankA = seg.Ba, BankB = seg.Bb, CrossHalf = seg.Bridge || seg.Tunnel ? 0f : flat,
                         });
                     }

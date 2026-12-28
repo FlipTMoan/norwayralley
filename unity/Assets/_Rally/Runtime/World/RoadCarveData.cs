@@ -38,6 +38,25 @@ namespace Rally.World
         public float CrossHalf;
 
         public const uint DeckOnly = 1, TunnelOnly = 2, Layer = DeckOnly | TunnelOnly;
+        /// <summary>A junction's or car park's kerb line: it is carved flat <see cref="HalfWidth"/> to either side where nothing is nearer, but keeps the ground down (<see cref="Keeps"/>) only <see cref="KerbKeep"/> m from it.</summary>
+        public const uint Kerb = 256;
+        /// <summary>A path's line (a pavement, a cycle way, a railway bed): its band is its own width and the apron.</summary>
+        public const uint Path = 512;
+        /// <summary>The nearest line alone decides, as before 2026-12-27 (<see cref="LowerRoads.KeepDown"/> off; comparing only, the processor's carve).</summary>
+        public const uint Yields = 1024;
+        /// <summary>A kerb line's shoulder and the apron past it (m).</summary>
+        public const float KerbKeep = 3.5f;
+        /// <summary>
+        /// How far from its line a road on the ground keeps the ground down to its own height, whichever line is nearer (owner 2026-12-27, "part of a sloping hill w grass or rock that goes into the road"): its flat band. The nearest line
+        /// alone gave a slip road's lane to the higher road or junction it had just left (59.90262, 10.75935: 2.4 m of ground on it). 0: a deck, a tube, a pad, a stream.
+        /// </summary>
+        public float Keeps => (Flags & (Layer | RoadBody.Stream | Yields)) != 0 ? 0f : (Flags & (RoadBody.Body | Path)) != 0 ? HalfWidth : (Flags & Kerb) != 0 ? KerbKeep : 0f;
+        /// <summary>… and only beside it, this far (m) past its ends: an end's round cap reached into the hill over a portal and off a bridge's abutment.</summary>
+        public const float KeepPast = 0.5f;
+        /// <summary>Less than this (m) under the nearest line's ground it changes nothing: a road's own next segment on a grade or a bend is a little lower too, and the ground would leave the ribbon's edge (RoadEdgeFitTests). The ground lies as much under the edge.</summary>
+        public const float KeepFrom = RoadConstants.EdgeTuck;
+        /// <summary><paramref name="h"/>, or the lowest road's height that covers the cell.</summary>
+        public static float Lowered(float h, float low) => low < h - KeepFrom ? low : h;
         /// <summary>A tunnel footprint is masked where the natural ground is less than this above its road (portals, thin cover).</summary>
         public const float TunnelMaskCover = 10f;
         /// <summary>
@@ -227,6 +246,19 @@ namespace Rally.World
         public float Half;       // carriageway half width
         public TubeShape Tube;   // its registered inside (LaneSpec.Tube)
         public bool PortalA, PortalB;   // that end is a portal (a way end), not the middle of a tube
+    }
+
+    public static class LowerRoads
+    {
+        /// <summary>A/B switch (PreviewShots -previewNearestLine): false carves by the nearest line alone (<see cref="CarveSegment.Keeps"/>). Always true in the game.</summary>
+        public static bool KeepDown = true;
+    }
+
+    /// <summary>What keeps the ground down beside the nearest road (<see cref="CarveSegment.Keeps"/>), for the car's ground: <see cref="TileWorld.HeightAt"/>.</summary>
+    public interface ILowerRoads
+    {
+        /// <summary>The lowest road on the ground or junction kerb whose own band covers the point: its terrace height (as the carve's), +∞: none.</summary>
+        float LowestBand(Utm33 p);
     }
 
     /// <summary>

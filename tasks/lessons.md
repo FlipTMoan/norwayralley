@@ -2743,3 +2743,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Rule:** a value that must reach the shader is read back from the finished mesh in a test (road-sand's edge value rode on the normals' length and RecalculateNormals wiped it; its pictures
   looked right for another reason).
 - **Rule:** an "it frees X" fix is measured (the start files' fix of 26 Dec gave back a copy, not the original).
+
+## 2026-12-27 — a white glare is found by patching the shaders in the browser, not by reading them
+- I read the shaders for the glare, found a `normalize` without a guard in House.shader and called it the likely cause. It was not: bridges are drawn with another shader than I had assumed. What found it: a hook on `shaderSource`
+  that replaces NaN and infinite colours, a colour per shader, in half of the shaders at a time (six runs of two minutes), then the one line of the guilty shader that cures it.
+- Rule: before naming a shader, look up the material the object is drawn with (the `.mat` file's guid). A cause is a cause when switching it off alone takes the fault away.
+- Rule: `math.normalizesafe` hides a face without a normal: 0 goes to the shader, and `normalize(0)` there is NaN. Mesh code gives such a face a direction.

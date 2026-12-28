@@ -296,6 +296,10 @@ section of `.claude/skills/check-road-surface-norms`).
   (coarse tile from the bundle fixture, hillside roads to ~20 %: nothing over the ribbon within 512 m, < 0.5 m at
   512–1024 m; 1 m tiles 3 m above the graded road: nothing over within 128 m). Left: from 64 m cells (beyond 1 km) two roads
   at very different heights within one cell (stacked hairpins) still share a triangle.
+- **A lower road keeps the ground down (2026-12-27).** The carve gave each cell to the nearest line; a junction's kerb line (flat 7 m to either side) or a higher road took part of a slip road's lane beside it. After the nearest line every road
+  on the ground (its band), kerb line (`CarveSegment.KerbKeep` 3.5 m) and path (its band) that covers the cell may lower it to its own height: `CarveSegment.Keeps` in `CarveJob` and `Carve.compute` (scratch `_Low`), `RoadGraph.LowestBand` in
+  `TileWorld.HeightAt`. Beside a segment only (0.5 m past its ends), not where a tube wins the cell. `RibbonMesh.LowRoads` (an 8 m raster of the lowest road, one per build from a pool) takes the higher road's skirt down to that ground.
+  Compare with `-previewNearestLine`. Left: a vertex ON a higher road's band is not lowered by the rings' rule above, so from the 8 m ring on ground still lies over the lower road.
 - Measured with `PreviewShots -previewRoadDebug` (live, 59.6501, 6.34968, `road.txt` + the `edge fit:` log line).
 - **A road is dry:** `TileWorld.WaterAt` returns no water on a carriageway or its shoulder. Measured against the carved
   road, roads graded near sea level sat under the 0.45 m sea plane and every OSM waterway crossing a road (culverts too)

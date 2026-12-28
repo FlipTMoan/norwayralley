@@ -72,6 +72,28 @@ namespace Rally.Tests.World
             finally { h.Dispose(); mask.Dispose(); baseH.Dispose(); }
         }
 
+        /// <summary>
+        /// Where a slip road (4.75 m band at 110 m) has left a wide road or a junction (114 m) and runs 8 m beside it, the higher line was the nearer one on part of its lane and gave it 4 m of ground (Ring 1, 59.90262, 10.75935). The
+        /// lower road keeps the ground down over its whole band; the higher one keeps its own ground elsewhere; nothing is dug past the lower road's end.
+        /// </summary>
+        [TestCase(RoadBody.Body)]
+        [TestCase(CarveSegment.Kerb)]
+        public void ALowerRoadBesideAHigherLine_KeepsTheGroundDownOverItsBand(uint highFlags)
+        {
+            var low = new CarveSegment { A = new float2(80, 40), B = new float2(80, 170), Ha = 110, Hb = 110, HalfWidth = 4.75f, Shoulder = 3.25f, Flags = RoadBody.Body };
+            var high = new CarveSegment { A = new float2(86, -10), B = new float2(86, 170), Ha = 114, Hb = 114, HalfWidth = 8f, Shoulder = 3.25f, Flags = highFlags };
+            foreach (var order in new[] { new[] { low, high }, new[] { high, low } })
+            {
+                var (h, mask, baseH) = Run(order);
+                try
+                {
+                    Assert.AreEqual(110, At(h, 80, 80), 1e-4, "the lower road's centre line"); Assert.AreEqual(110, At(h, 84, 80), 1e-4, "4 m out, nearer to the higher line: still its own height"); Assert.AreEqual(255, mask[(80 / 2) * N + 84 / 2], "and its flat band");
+                    Assert.AreEqual(114, At(h, 88, 80), 1e-4, "the higher road keeps its ground"); Assert.AreEqual(114, At(h, 84, 20), 1e-4, "before the lower road begins nothing is dug");
+                }
+                finally { h.Dispose(); mask.Dispose(); baseH.Dispose(); }
+            }
+        }
+
         // ---- the road body (Core/RoadBody, plan_20261212_embankment): a road segment with RoadBody.Body ----------------------------
 
         const int NB = 161; const float CellB = 0.25f;   // 40 m at 25 cm
@@ -167,14 +189,14 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void NearestWinsStillAtACrossing_RoadBodies()
+        public void NearestWinsAtACrossing_TheLowerInsideBothBands_RoadBodies()
         {
             var a = new CarveSegment { A = new float2(20, -10), B = new float2(20, 50), Ha = 100, Hb = 100, HalfWidth = 6f, Shoulder = 2f, Flags = RoadBody.Body | RoadBody.Ditches };
             var b = new CarveSegment { A = new float2(-10, 20), B = new float2(50, 20), Ha = 101, Hb = 101, HalfWidth = 6f, Shoulder = 2f, Flags = RoadBody.Body | RoadBody.Ditches };
             var r = RunBody((x, z) => 99f, a, b);
             Assert.AreEqual(101f, AtB(r, 5f, 21f), 1e-5f, "1 m from B's centre, 15 m from A: B's band");
             Assert.AreEqual(100f, AtB(r, 21f, 5f), 1e-5f, "1 m from A, 15 m from B: A's band");
-            Assert.AreEqual(101f, AtB(r, 24f, 23f), 1e-5f, "inside both bands, nearer B: B wins");
+            Assert.AreEqual(100f, AtB(r, 24f, 23f), 1e-5f, "inside both bands, nearer B: the lower road keeps its ground (CarveSegment.Keeps, owner 2026-12-27; B won here before)");
             Assert.AreEqual(100f, AtB(r, 23f, 25f), 1e-5f, "inside both bands, nearer A: A wins");
             // In the quadrant between them nothing is higher than either band.
             for (float x = 21f; x < 35f; x += 1f)
