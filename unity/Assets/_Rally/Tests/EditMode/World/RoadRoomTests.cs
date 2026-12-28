@@ -75,6 +75,20 @@ namespace Rally.Tests.World
             Pier(d => No(d, 0, 80), out any); Assert.IsFalse(any, "nowhere free: a longer span");
         }
 
+        /// <summary>A lower road along the deck's edge takes every place a whole pier could move to: what stands clear of it is drawn, not a deck of 80 m on nothing.</summary>
+        [Test]
+        public void ARoadAlongTheDeckLeavesANarrowerPier()
+        {
+            var deck = Road(1, new double2(0, 0), new double2(80, 0), 22, 0, 80, 40); const float beside = 6.5f;
+            var draw = BridgeMesh.Build(new List<RoadPolyline> { deck, Road(2, new double2(-40, beside), new double2(120, beside), 10) }, default, p => 9.5f, out var solid);
+            try
+            {
+                float lo = float.MaxValue, hi = float.MinValue; foreach (var v in solid.vertices) if (v.y < 15 && v.x > 5 && v.x < 75) { lo = Mathf.Min(lo, v.z); hi = Mathf.Max(hi, v.z); Assert.AreEqual(40, v.x, 0.71f); }
+                Assert.Greater(hi - lo, 2f, "a pier stands"); Assert.Less(hi, beside - Edge, "clear of the road's shoulder");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(draw); UnityEngine.Object.DestroyImmediate(solid); }
+        }
+
         [Test]
         public void ASlipRoadBesideTheEndTakesOnlyItsPartOfTheWall()
         {

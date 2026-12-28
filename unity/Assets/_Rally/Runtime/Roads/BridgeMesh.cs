@@ -69,6 +69,9 @@ namespace Rally.Roads
             }
         }
 
+        /// <summary>The narrowest pier (m) left of one that a road beside it cuts.</summary>
+        const float NarrowPier = 2f;
+
         /// <summary>Spans <c>[i0, i1]</c> of the run's samples flagged <see cref="RoadSample.Bridge"/>.</summary>
         public static List<BridgeSpan> Spans(List<RoadSample> s)
         {
@@ -210,7 +213,7 @@ namespace Rally.Roads
                     }
                     // Piers and the two abutment walls from the deck's underside down into the ground, never in a road's room (RoadRoom): an end wall is cut where a road
                     // passes, a pier is not drawn there (false).
-                    bool Stand(int i, bool isEnd, float2 axis, string what)
+                    bool Stand(int i, bool isEnd, float2 axis, string what, bool narrow = false)
                     {
                         float2 p = L(i), t = Tangent(i), n = new float2(-t.y, t.x) * W;
                         float bottom = isEnd ? Under(i) : Bottom(i);
@@ -226,7 +229,12 @@ namespace Rally.Roads
                             t = new float2(axis.y, -axis.x);   // Box's width runs along (-t.y, t.x) = axis
                         }
                         var across = new float2(-t.y, t.x); (room ??= new RoadRoom(lines, o)).Clear(p, across, hw, hl, g, bottom, clear);
-                        if (!isEnd && (clear.Count != 1 || clear[0].x > -hw + 0.01f || clear[0].y < hw - 0.01f)) return false;
+                        if (!isEnd && (clear.Count != 1 || clear[0].x > -hw + 0.01f || clear[0].y < hw - 0.01f))
+                        {
+                            if (!narrow) return false;
+                            var best = float2.zero; foreach (var u in clear) if (u.y - u.x > best.y - best.x) best = u;
+                            if (best.y - best.x < NarrowPier) return false; clear.Clear(); clear.Add(best);
+                        }
                         parts?.Add((draw.V.Count, what, line.Id));
                         foreach (var u in clear)
                         {
@@ -237,7 +245,7 @@ namespace Rally.Roads
                         return true;
                     }
                     // A pier whose place is a road as wide as it is drawn (the network placed it by the roads' usual widths) moves along the deck to the nearest free place, as far as the network's own rule
-                    // lets it (Bridges.PierShift); none there: a longer span.
+                    // lets it (Bridges.PierShift); none there (a road along the deck's edge): what of it stands clear, a narrower pier; not even that: a longer span.
                     bool Moved(int i)
                     {
                         int a = i - 1, b = i + 1; while (a > sp.I0 && !s[a].Pier) a--; while (b < sp.I1 && !s[b].Pier) b++;
@@ -253,7 +261,7 @@ namespace Rally.Roads
                     {
                         bool isEnd = i == sp.I0 || i == sp.I1;
                         if (isEnd) { if (!Cut(i)) Stand(i, true, default, "end wall"); }
-                        else if (s[i].Pier && !Stand(i, false, s[i].PierAxis, "pier") && !Moved(i)) parts?.Add((draw.V.Count, "pier left out", line.Id));
+                        else if (s[i].Pier && !Stand(i, false, s[i].PierAxis, "pier") && !Moved(i) && !Stand(i, false, s[i].PierAxis, "pier narrower", true)) parts?.Add((draw.V.Count, "pier left out", line.Id));
                     }
                 }
             }

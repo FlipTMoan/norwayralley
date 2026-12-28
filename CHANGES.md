@@ -7,8 +7,8 @@ _Updated 2026-12-28 (Unity: mountain heath down to the shore in the far north; t
 Not published yet.
 
 - At the Kværner bridges in Oslo a concrete wall stood across the lanes of the E6 (59.90345, 10.78325): a bridge's end wall is as wide as its deck and stood where the bridge ends, also when another road passes there. Every road now has
-  free room over its lanes and shoulders, from its surface to 4.5 m (`RoadRoom`): an end wall is cut where a road passes, a pillar there moves along the deck to the nearest free place and is left out only when there is none, and so is a piece of railing in another road's lane. The same for what the car hits.
-- Over the whole country: end walls in lanes 227 -> 1 (a place where the road's own height jumps), pillars 83 -> 0, railings at a car's height 322 -> 10 (Svalbard and three small roads). Test `RoadRoomTests`.
+  free room over its lanes and shoulders, from its surface to 4.5 m (`RoadRoom`): an end wall is cut where a road passes, a pillar there moves along the deck to the nearest free place, stands narrower where a road runs along the deck's edge, and is left out only when neither fits, and so is a piece of railing in another road's lane. The same for what the car hits.
+- Over the whole country (pairs of bridge and road, by the walls' own footprints): end walls in lanes 577 -> 4, each less than 0.3 m over the road's surface; pillars 156 -> 0. 171 of some 8,800 pillars moved, 68 left out (longest new span 85 m). Test `RoadRoomTests`.
 
 ## 2026-12-28 — Unity: less graphics memory for roads, houses, kerbs and tunnels
 
