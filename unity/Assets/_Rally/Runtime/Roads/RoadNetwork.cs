@@ -405,6 +405,25 @@ namespace Rally.Roads
         /// Counted on four tiles of central Oslo (2026-12-28, 8,622 samples in the 60 m outside them): with 500 m the heights are the whole network's, with 400 m up to 2 cm off, with 250 m 7 cm;
         /// 15 to 18 % of the work. Seven tiles there and three at Fetsund: every sample inside the tiles the same to the bit.</summary>
         public const double StripM = 500, StripTopologyM = 300;
+        /// <summary>A strip's decks go on as whole decks: the bridge ways joined to one that is in it, however far, and what lies in their boxes (the roads under them lift them). A deck cut off there ended on the ground.</summary>
+        static void AddDecksOn(List<RoadWay> ways, List<RoadWay> some)
+        {
+            static bool Deck(RoadWay w) => w.Nodes != null && w.Nodes.Count > 1 && Bridges.IsBridgeTag(w.Tags); var ends = new HashSet<long>(LongKeys.Comparer); var have = new HashSet<RoadWay>(some); var boxes = new List<Bounds25833>();
+            void Ends(RoadWay w) { ends.Add(RoadGraph.NodeKey(w.Nodes[0])); ends.Add(RoadGraph.NodeKey(w.Nodes[w.Nodes.Count - 1])); }
+            foreach (var w in some) if (Deck(w)) Ends(w);
+            if (ends.Count == 0) return;
+            for (bool grew = true; grew;)
+            {
+                grew = false;
+                foreach (var w in ways)
+                {
+                    if (!Deck(w) || have.Contains(w) || !ends.Contains(RoadGraph.NodeKey(w.Nodes[0])) && !ends.Contains(RoadGraph.NodeKey(w.Nodes[w.Nodes.Count - 1]))) continue;
+                    have.Add(w); some.Add(w); Ends(w); grew = true; double e0 = double.MaxValue, n0 = e0, e1 = double.MinValue, n1 = e1; foreach (var p in w.Nodes) { e0 = math.min(e0, p.E); e1 = math.max(e1, p.E); n0 = math.min(n0, p.N); n1 = math.max(n1, p.N); }
+                    boxes.Add(new Bounds25833(e0 - 20, n0 - 20, e1 + 20, n1 + 20));
+                }
+            }
+            foreach (var b in boxes) foreach (var w in ways) if (w.Nodes != null && !have.Contains(w) && Reaches(w.Nodes, b)) { have.Add(w); some.Add(w); }
+        }
         static bool Reaches(List<Utm33> raw, Bounds25833 b)
         {
             double lo0 = double.MaxValue, lo1 = lo0, hi0 = double.MinValue, hi1 = hi0;
@@ -450,7 +469,7 @@ namespace Rally.Roads
             if (near is Bounds25833 nw)
             {
                 double t = StripTopologyM; var wide = new Bounds25833(nw.MinE - t, nw.MinN - t, nw.MaxE + t, nw.MaxN + t); var some = new List<RoadWay>();
-                foreach (var w in ways) if (w.Nodes != null && Reaches(w.Nodes, wide)) some.Add(w);
+                foreach (var w in ways) if (w.Nodes != null && Reaches(w.Nodes, wide)) some.Add(w); AddDecksOn(ways, some);
                 ways = some;
             }
             // Topology from the whole answer: complete for every node inside the region.
