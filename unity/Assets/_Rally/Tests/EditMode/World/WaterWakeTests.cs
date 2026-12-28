@@ -10,7 +10,7 @@ namespace Rally.Tests.World
         static float Peak(WaterWake w)
         {
             float m = 0;
-            foreach (var v in w.Texture.GetPixelData<float>(0)) m = math.max(m, v);
+            foreach (var v in w.Texture.GetPixelData<half>(0)) m = math.max(m, v);   // (half floats: every device can blend those)
             return m;
         }
 
