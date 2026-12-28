@@ -205,10 +205,13 @@ Not published yet.
 - Where a street meets a road on a slope the corner had an edge of up to 0.4 m in the middle of the lane: its surface was stretched between rim points that had either the one road's height or the other's.
 - **One surface per junction**: the road that goes on keeps its height, a side road has its own where the junction ends, and between them the surface turns evenly from one slope into the other. Where no road is
   above the others the widest one that goes on leads.
-- The junctions' triangles are turned to well-shaped ones, and points are added only where the surface is more than 1.5 cm off.
+- The junctions' triangles are turned to well-shaped ones, and points are added only where the surface is more than 2.5 cm off.
+- Junctions merged into one surface (slip roads, dual roads) take in only what lies within 2 m of each other in height: below the trunk road at 58.14764, 7.98747 one surface ran from the bridge's end down to the slip road, 186 % steep.
+- Roads that share a node keep one height until they are clear of each other, so a sharp fork has no step beside it.
+- Counted again 2026-12-28 on the release candidate, junction surfaces with more than 5 m² steeper than 25 %, a tenth of the country: 1,828 -> 727 of 11,563, 22,797 -> 10,897 m².
 - Counted on a tenth of the country (3,194 km): steep ramps over 20 % 10,458 -> 2,020, edges over 10 cm 1,013 -> 781, over 5 cm 4,623 -> 4,310; no class of road is worse. Most edges that are left lie on private roads.
 - A car park ends at the kerb of a junction and meets it there; it lay over the junction at another height.
-- Test: `RoadJunctionTests.SteepMainRoadPastASteepSideStreet_NoEdgeInTheMouth`.
+- Tests: `RoadJunctionTests.SteepMainRoadPastASteepSideStreet_NoEdgeInTheMouth`, `JunctionUnionTests.SlipRoadsWellBelowAJunction_AreNotMergedWithIt`.
 
 ## 2026-12-27 — Unity: Akershus castle and fortress as the real place
 

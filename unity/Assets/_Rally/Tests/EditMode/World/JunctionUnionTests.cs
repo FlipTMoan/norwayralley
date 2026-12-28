@@ -57,10 +57,10 @@ namespace Rally.Tests.World
         sealed class Built { public Mesh Mesh; public List<RoadPolyline> Lines; public RoadGraph Roads; }
         static List<RoadJunction> table;
 
-        static Built Build(RoadGraphData d)
+        static Built Build(RoadGraphData d, System.Func<Utm33, float> ground = null)
         {
             var roads = new RoadGraph();
-            var lines = roads.SetTile(Key, d, Flat);
+            var lines = roads.SetTile(Key, d, ground ?? Flat);
             var old = RibbonMesh.JunctionsBuilt;
             RibbonMesh.JunctionsBuilt = (own, js, l) => table = js;
             Mesh mesh;
@@ -118,6 +118,20 @@ namespace Rally.Tests.World
             foreach (var kv in RibbonMesh.LastUnionWhy) sb.Append($"<seed {kv.Key}: {kv.Value}> ");
             if (table != null) foreach (var j in table) sb.Append($"{{{j.P} {j.Kind} {j.Reason} arms {j.Arms.Count}}} ");
             return sb.ToString();
+        }
+
+        /// <summary>Two slip roads side by side, 20 m from a trunk road's junction: hung on that junction where they lie at its height, not where they lie 8 m
+        /// under it (58.14764, 7.98747: one surface from the trunk road down to the slip roads, 186 % steep).</summary>
+        [Test]
+        public void SlipRoadsWellBelowAJunction_AreNotMergedWithIt()
+        {
+            RoadGraphData Two() => Data(
+                Way(30, "trunk", 8, false, 300, 500, 400, 500, 500, 500, 600, 500, 700, 500),
+                Way(31, "secondary", 7, false, 500, 500, 500, 450, 500, 400),
+                Way(32, "tertiary", 4, true, 300, 520, 400, 520, 500, 520, 600, 520, 700, 520),
+                Way(33, "tertiary", 4, true, 300, 524.5, 400, 524.5, 500, 524.5, 600, 524.5, 700, 524.5));
+            var b = Build(Two()); try { Assert.Greater(RibbonMesh.LastUnionWhy.Count, 0, "at one height: hung on the junction, as before"); } finally { Destroy(b); }
+            b = Build(Two(), p => p.N > 512 ? 92f : 100f); try { Assert.AreEqual(0, RibbonMesh.LastUnionWhy.Count, "8 m lower: " + Why()); } finally { Destroy(b); }
         }
 
         // ---- The outline ----------------------------------------------------------------------------------------------------------
