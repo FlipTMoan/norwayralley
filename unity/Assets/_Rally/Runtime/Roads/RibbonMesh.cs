@@ -388,6 +388,10 @@ namespace Rally.Roads
             /// <summary>The first <paramref name="n"/> values, block by block: (block, where it starts, how many).</summary>
             public IEnumerable<(NativeArray<T> block, int at, int count)> Parts(int n) { for (int b = 0, at = 0; at < n; b++, at += Size) yield return (blocks[b], at, math.min(Size, n - at)); }
             public void Free() { foreach (var b in blocks) b.Dispose(); blocks.Clear(); }
+#if !UNITY_EDITOR
+            /// <summary>A build whose tile was dropped half-way is never finished: its blocks go when the collector finds it (the editor's own thread for this may not free them).</summary>
+            ~Blocks() => Free();
+#endif
         }
 
         /// <summary>The look-ups between builds that hold on to the last one: its strips with every point of the tile's roads (<see cref="stripBoxes"/>), its cells and ground heights. Each build empties them
