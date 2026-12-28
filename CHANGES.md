@@ -188,6 +188,18 @@ Known: LEARNER can still meet oncoming cars head on; paths and squares lie over 
   ground's own surface: no step at its edge. The park's trees are where the map has them and still hide the palace from Henrik Ibsens gate, Parkveien and Wergelandsveien.
 - Heights: Kartverket (CC BY 4.0). Estimated: the number of windows on the ends, the court side and the wings; the flagpole's height.
 
+## 2026-12-27 — Unity: junctions are one even surface
+
+Not published yet.
+
+- Where a street meets a road on a slope the corner had an edge of up to 0.4 m in the middle of the lane: its surface was stretched between rim points that had either the one road's height or the other's.
+- **One surface per junction**: the road that goes on keeps its height, a side road has its own where the junction ends, and between them the surface turns evenly from one slope into the other. Where no road is
+  above the others the widest one that goes on leads.
+- The junctions' triangles are turned to well-shaped ones, and points are added only where the surface is more than 1.5 cm off.
+- Counted on a tenth of the country (3,194 km): steep ramps over 20 % 10,458 -> 2,020, edges over 10 cm 1,013 -> 781, over 5 cm 4,623 -> 4,310; no class of road is worse. Most edges that are left lie on private roads.
+- A car park ends at the kerb of a junction and meets it there; it lay over the junction at another height.
+- Test: `RoadJunctionTests.SteepMainRoadPastASteepSideStreet_NoEdgeInTheMouth`.
+
 ## 2026-12-27 — Unity: Akershus castle and fortress as the real place
 
 - Owner: "Castle in oslo need to be more realistic". It was dark red walls without a window, between slabs of wall that hung over the cliff. tasks/plan_20261227_akershus.md.
