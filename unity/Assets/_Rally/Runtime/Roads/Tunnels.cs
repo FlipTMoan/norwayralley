@@ -638,8 +638,9 @@ namespace Rally.Roads
         /// Two tubes that run side by side without a wall's width between their carriageways (<see cref="TubeWalls.FloorGap"/>) are one room and have one floor, at the mouths too: half way between the two. Each had its own
         /// from the terrain over its own mouth, 0.6 to 3.4 m apart, and a car at the edge of its lane stepped up or down (tunnel_steps_20261227: 27 of the 44 places with data). In the register both have one height wherever it knows
         /// them, below the game's.
+        /// Off: with the surveyed mouths (<see cref="MouthHeights"/>) nearly all such tubes agree by themselves, and in a dozen other places a tube moved half way was too steep or left too little under a slip road (59.90941, 10.62743).
         /// </summary>
-        public static bool TwinFloors = true;
+        public static bool TwinFloors = false;
         /// <summary>Two floors further apart than this (m) are on two levels.</summary>
         const double TwinMost = 4;
         /// <summary>Their floors come together at this part of <see cref="SplitGrade"/>: at the whole of it more tubes were too steep.</summary>
@@ -669,7 +670,7 @@ namespace Rally.Roads
                             {
                                 if (other == w) continue; double2 q = pos[b] - pos[a]; double len = math.length(q); if (len < 1e-3 || math.abs(math.dot(q, dir)) < 0.9 * len) continue;
                                 double t = math.dot(p - pos[a], q) / (len * len), past = math.max(-t, t - 1) * len; if (past > (isPortal[idx[k]] ? MouthsBeside : 0.5)) continue; t = math.saturate(t);
-                                double d = math.abs(q.x * (p.y - pos[a].y) - q.y * (p.x - pos[a].x)) / len + math.max(0, past) * 0.01; if (d < best && d < half[w] + half[other] + TubeWalls.FloorGap) { best = d; at = (a, b, t); }
+                                double d = math.abs(q.x * (p.y - pos[a].y) - q.y * (p.x - pos[a].x)) / len + math.max(0, past) * 0.01; if (d < best && d < half[w] + half[other]) { best = d; at = (a, b, t); }
                             }
                     if (best < double.MaxValue) list.Add((idx[k], at.a, at.b, at.t));
                 }

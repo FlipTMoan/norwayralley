@@ -10,8 +10,7 @@ Not published yet.
 - The first 100 m from every mouth stay as they were, nothing outside the tunnels moves. From there the floor goes to the surveyed one at 9.8 % at most, so some reach it a little later than the real ones.
 - Where two mouths are at heights that no such road joins, the tunnel between them keeps the floor it had.
 - The depth of the sea bed over the tunnels is not known to the game; the register's floor is used as it is. Source: NVDB 67 (Statens vegvesen).
-- Two tubes side by side without a wall between them have one floor, half way between their own: a car at the edge of its lane stepped 0.6 to 1.8 m.
-- Tests: `TunnelTests.UnderTheSea_TheSurveyedFloor_TheMouthsAsBefore`, `TunnelTests.TwinTubesHaveOneFloor`.
+- Tests: `TunnelTests.UnderTheSea_TheSurveyedFloor_TheMouthsAsBefore`.
 
 ## 2026-12-27 — Unity: no hill over the road beside another road
 

@@ -47,7 +47,7 @@ namespace Rally.Editor
             // The surveyed heights of step D (tasks/plan_20261226_road_laws.md): tunnel floors and mouths; bridges and the roads under them.
             if (Array.IndexOf(args, "-previewNearestLine") >= 0) Rally.World.LowerRoads.KeepDown = false;   // before 2026-12-27: the ground by the nearest road alone
             if (Array.IndexOf(args, "-previewTubeSurvey") >= 0) Rally.Roads.Tunnels.RegisterFloors = Rally.Roads.MouthHeights.On = true;
-            if (Array.IndexOf(args, "-previewTwinFloorsOff") >= 0) Rally.Roads.Tunnels.TwinFloors = false;
+            if (Array.IndexOf(args, "-previewTwinFloors") >= 0) Rally.Roads.Tunnels.TwinFloors = true;
             if (Array.IndexOf(args, "-previewMouths") >= 0) Rally.Roads.MouthHeights.On = true;
             if (Array.IndexOf(args, "-previewSeaFloorsOff") >= 0) Rally.Roads.Tunnels.SeaFloors = false;
             if (Array.IndexOf(args, "-previewDeckSurvey") >= 0) Rally.Roads.BridgeHeights.On = Rally.Roads.RoadNetwork.HoldUnder = true;
