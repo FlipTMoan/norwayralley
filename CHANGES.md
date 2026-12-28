@@ -12,7 +12,10 @@ Not published yet.
 - The higher road's edge goes down as a wall to that lower ground.
 - Counted within 300 m, ground over the lanes up to 64 m from the camera: Ring 1 338 -> 14 m2, Tåsen 356 -> 0, Bergen 120 -> 2, Trollstigen 68 -> 0, Geiranger 120 -> 6. From 128 m on much is still left: the triangles there are wider than the gap
   between the roads.
-- Test: `CarveJobTests.ALowerRoadBesideAHigherLine_KeepsTheGroundDownOverItsBand`.
+- Where two roads lie close side by side at different heights the higher one's shoulder and edge stay off the lower one's lanes (below Ekeberg, 59.89940, 10.75722, they reached 1.4 m over them), and such an edge is lit as the wall it is.
+- Phones without the 1 m ground (8 m cells): a road 1.5 to 2.5 m higher some 9 m away held a cell up, and grass lay on the lower road (Lienvegen, 60.66924, 10.37226). Such cells go down too: ground on its gravel 42 -> 14 m2 per km.
+- Tests: `CarveJobTests.ALowerRoadBesideAHigherLine_KeepsTheGroundDownOverItsBand`, `CarveJobTests.OnCoarseCells_AHigherRoadsBandGivesWayFurtherOut`, `RibbonGroundTests.NoSkirtStandsInATunnelMouth`, `RibbonGroundTests.AHigherRoadsEdgeStaysOffTheLowerRoadsLanes`.
+
 ## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
 
 Not published yet.
