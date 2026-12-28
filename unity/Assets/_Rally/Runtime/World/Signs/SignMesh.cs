@@ -29,6 +29,9 @@ namespace Rally.World
         /// <summary>One drawn plate, for tests: world centre of its face and the face's normal.</summary>
         public struct PlateInfo { public float3 Centre, Normal; public float Width, Height; public string Key; }
 
+        /// <summary>A/B: <c>&amp;mem=0</c> in a link builds every chunk with new lists, as before 2026-12-28.</summary>
+        public static bool KeepLists = true;
+
         sealed class Builder
         {
             public readonly List<Vector3> V = new List<Vector3>(); public readonly List<Vector3> N = new List<Vector3>();
@@ -46,7 +49,7 @@ namespace Rally.World
                 b.V.Clear(); b.N.Clear(); b.C.Clear(); b.UV.Clear(); foreach (var l in b.Tris.Values) l.Clear();
                 return b;
             }
-            public void Give() => kept = this;
+            public void Give() => kept = KeepLists ? this : null;
         }
 
         /// <summary>
