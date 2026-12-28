@@ -2793,3 +2793,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-28 — Placed is not drawn (hydrants)
 - **Mistake pattern:** 1,102 hydrants were reported as drawn. The count was of posts placed; the mesh left every one out, because a post without a plate has no sign page. All 633 tests passed.
 - **Rule:** a new kind of object gets one test of the finished mesh and one close picture before its number is told to anybody. `-previewInsideAt` writes drawn.txt: every kind placed against drawn, from the finished meshes.
+
+## 2026-12-28 — one wrong frame every 2,048 m
+
+- **Mistake pattern:** something every script reads (the coordinate origin) was changed in the middle of the frame by one of them; whoever had already run drew with the old one. **Rule:** such a change happens once, first in the game's frame.
+- **Mistake pattern:** a new test failed on the old code for another reason than the fault (in batch mode no camera draws: 0 frames), which looks like a proof. **Rule:** read why a test fails before calling the fault shown.
+- **Rule:** look at every picture of a run. All numbers of that drive were good; one picture of eighteen showed the fault.
