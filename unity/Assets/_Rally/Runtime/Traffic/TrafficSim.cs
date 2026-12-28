@@ -861,6 +861,7 @@ namespace Rally.Traffic
                 if (!start) continue;
                 var rel = player.Velocity - t * c.V;
                 float closing = (float)math.max(0, -math.dot(rel, normal));
+                if (closing < 1.5f && math.dot(player.Position - p, t) < 0) continue;   // leaned on from behind it drives on (pushed apart all the same: Pushes); it was stopped anew every three seconds
                 Hits.Add(new TrafficHit { Car = i, Normal = normal, ClosingSpeed = closing, Mass = type.Mass });
                 c.HitCooldown = 2f;
                 if (closing > 5f || c.State != CarState.Crashed) c.StoodHit = 0f;   // (nudged while it backs away it goes on backing)

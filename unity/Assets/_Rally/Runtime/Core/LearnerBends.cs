@@ -121,13 +121,14 @@ namespace Rally.Core
                 float aside = math.dot(at - Line[i], new float2(dir.y, -dir.x)), ahead = i * Step + s, speed = math.dot(vel, dir), mine = math.length(c.Vel);
                 if (math.abs(aside) > Half[i] + 1.5f || ahead < front) return float.PositiveInfinity;   // on another road, or beside the car
                 float need = wide + halfWidth + 0.3f;
-                bool comes = speed < -1f || faces && speed < 1f && ahead - front < 25f;   // one that stands facing the car (they have touched) is passed like one that comes, not waited for
+                bool stands = faces && math.abs(speed) < 1f && ahead - front < 25f, comes = speed < -1f || stands;   // one that stands facing the car (they have touched) is passed like one that comes, not waited for
                 if (comes && ahead < 8f * (mine - speed)) Meets = true;
                 // Where it will be when they meet: where the driver has it, or in its lane if there is time to get there. Behind somebody neither may be in the way.
                 float lane = InLane(c, out float has); bool there = !steered && ahead / math.max(mine - speed, 1f) > math.abs(lane - has) / AsideSpeed;
                 bool clear = math.abs(aside - has) > need, lanes = math.abs(aside - lane) > need;
                 if (steered ? clear : comes ? there ? lanes : clear : clear && lanes) return float.PositiveInfinity;
                 float gap = ahead - front - halfLength;
+                if (stands) return gap < 1.2f ? 0f : From(CreepSpeed, math.max(0f, gap - 3f), plan);   // it backs away (TrafficSim.GiveWay): after it and aside at a crawl, not into it
                 if (comes) return From(PassSpeed, math.max(0f, gap * mine / math.max(mine - speed, 1f) - 8f), plan);   // no room for two: slow where they meet
                 speed = math.max(speed, 0f);
                 return From(speed, math.max(0f, gap - 4f - 0.6f * speed), plan);
@@ -141,7 +142,7 @@ namespace Rally.Core
         /// <summary>How fast (m/s) the car gets back into its lane, about.</summary>
         const float AsideSpeed = 1.5f;
         /// <summary>The speed (m/s) past somebody there is hardly room for.</summary>
-        const float PassSpeed = 4f;
+        const float PassSpeed = 4f, CreepSpeed = 1.6f;
 
         /// <summary>The car, nobody steering, is not where it belongs: the road ahead gets narrow there, or it is left of the middle of a two-way road. With somebody coming it is led along its lane all the time: going straight on until it was 0.4 m out it was half over the middle in a slight bend, and too late (Hamar, 27 Dec 2026: 160 km/h into one at 58).</summary>
         public bool Astray(in LearnerCar c) => Count > 1 && (Meets || math.abs(InLane(c, out float has) - has) > 0.4f);

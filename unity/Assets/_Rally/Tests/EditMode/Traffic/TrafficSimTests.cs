@@ -403,6 +403,19 @@ namespace Rally.Tests.Traffic
             Run(4f); Assert.AreEqual(CarState.Driving, sim.Cars[0].State, "the player is by"); Assert.Greater(sim.Cars[0].V, 2f);
         }
 
+        /// <summary>28 Dec 2026, Lillehammer: a car hit from behind started again, the player leaned on it at 0.5 km/h and that stopped it anew, every three seconds.</summary>
+        [Test]
+        public void ACarLeanedOnFromBehindDrivesOn()
+        {
+            var net = Straight(out _); var sim = new TrafficSim(net) { Density = 0f }; int lane = -1;
+            for (int i = 0; i < net.Lanes.Count; i++) if (net.Lanes[i].Link.Points[0].x < 200) lane = i;
+            sim.Cars[0] = new TrafficCar { Alive = true, Id = 1, Lane = lane, Next = -1, Prev = -1, S = 300, V = 0f, Type = 0, Factor = 1, Headway = 2 }; sim.Pose(0, out var p, out var t, out _); float half = VehicleSheet.All[0].Length * 0.5f;
+            var obs = new List<TrafficObstacle> { new TrafficObstacle { Position = p - t * (half + 2.2), Forward = t, Velocity = t * 5, HalfLength = 2.2f, HalfWidth = 0.9f, Mass = 1200 } };
+            sim.Step(1f / 30, p, t, obs); Assert.AreEqual(1, sim.Hits.Count, "a real hit stops it"); int hits = 0;
+            for (int f = 0; f < 30 * 8; f++) { sim.Pose(0, out p, out t, out _); obs[0] = new TrafficObstacle { Position = p - t * (half + 2.2), Forward = t, Velocity = t * (sim.Cars[0].V + 0.3), HalfLength = 2.2f, HalfWidth = 0.9f, Mass = 1200 }; sim.Step(1f / 30, p, t, obs); hits += sim.Hits.Count; }
+            Assert.AreEqual(0, hits); Assert.Greater(sim.Cars[0].V, 3f, "after the wait it is off");
+        }
+
         [Test]
         public void OverlapGivesTheDepthThatSeparatesTheBoxes()
         {
