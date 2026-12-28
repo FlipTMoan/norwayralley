@@ -524,7 +524,7 @@ Shader "Rally/TerrainClipmap"
                 // Snow (season, snow line, glaciers) in its own light (SnowSeason.hlsl RallySnowLight): soft, blue in shade, glints.
                 float snowLit = (b[7] > 0 ? max(b[7] - bMax + 0.25, 0) / max(bSum, 1e-4) : 0) * (1 - farForest * saturate(s0.r + s0.g));
                 UNITY_BRANCH if (snowLit > 0.01)
-                    color = lerp(color, RallySnowLight(albedo, n, V, light.direction, light.color, light.shadowAttenuation, ambient * ao * i.sky, sq, dist) + albedo * addLight, snowLit);
+                    color = lerp(color, RallySnowLight(albedo, n, V, light.direction, light.color, light.shadowAttenuation, ambient * ao * i.sky, sq, dist) + RallyLampOnSnow(albedo * addLight), snowLit);
                 // Meltwater puddles: dark water, the sky and the sun mirrored (Schlick).
                 UNITY_BRANCH if (puddle > 0.01)
                 {

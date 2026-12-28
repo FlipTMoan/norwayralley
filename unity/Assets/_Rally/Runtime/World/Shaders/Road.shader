@@ -668,7 +668,9 @@ Shader "Rally/Road"
                 #endif
                 ao *= lerp(0.75, 1, saturate(tex.a * 1.6));               // crevices between the stones
                 float3 lamps = RallyAdditionalLights(i.positionWS, n, i.positionCS);
-                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + lamps);
+                float3 lampLit = albedo * lamps;
+                lampLit = lerp(lampLit, RallyLampOnSnow(lampLit), saturate(max(snowy, skirt * groundSnow)));
+                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao) + lampLit;
                 [branch] if (_RoadLook.x > 0.5)
                 {
                     float3 V = normalize(_WorldSpaceCameraPos - i.positionWS), nr = normalize(i.normalWS), L = light.direction;
