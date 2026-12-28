@@ -125,6 +125,24 @@ namespace Rally.Tests.World
             Assert.AreEqual(-Tunnels.SubseaDepth, System.Linq.Enumerable.Min(off), 1, "before: the model's depth"); Assert.Less(low, -65, "as deep as the grade from the mouths reaches");
         }
 
+        /// <summary>Two one-way tubes 4 m apart, their mouths under ground 1.8 m apart in height (62.50418, 6.12156): one floor, no step for a car at the edge of its lane; tubes 14 m apart, a wall between them, keep theirs.</summary>
+        [Test]
+        public void TwinTubesHaveOneFloor()
+        {
+            double Apart(double e, bool on)
+            {
+                var ways = new List<RoadWay>(); foreach (var (id, x) in new[] { (1L, 0.0), (2L, e) }) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "trunk"; w.Tags["tunnel"] = "yes"; w.Tags["oneway"] = "yes"; w.Tags["lanes"] = "1"; for (int i = 0; i <= 80; i++) w.Nodes.Add(new Utm33(x, i * 5)); ways.Add(w); }
+                bool was = Tunnels.TwinFloors; Tunnels.TwinFloors = on;
+                try
+                {
+                    var p = Tunnels.NetworkProfiles(ways, _ => false, q => (q.N > 20 && q.N < 380 ? 60f : 20f) + (q.E > e / 2 ? 1.8f : 0f), RoadGraph.MinGradeGround, new HashSet<long>());
+                    double most = 0; for (int i = 0; i < p[1].Item2.Length; i++) most = math.max(most, math.abs(p[1].Item2[i] - p[2].Item2[i])); return most;
+                }
+                finally { Tunnels.TwinFloors = was; }
+            }
+            Assert.Greater(Apart(4, false), 1.5, "before"); Assert.Less(Apart(4, true), 0.1, "one floor, the mouths too"); Assert.AreEqual(Apart(14, false), Apart(14, true), 1e-6, "with a wall between them each its own");
+        }
+
         /// <summary>
         /// Ål, Hallingdal (owner 2026-12-15, 60.69710, 9.00057: "looks like a canyon along the road"): a 9 m underpass under Bergensbanen
         /// whose road out crosses Eiklesvegen and the hillside rises 10–30 m past its portal. The line through the ground out there, read
