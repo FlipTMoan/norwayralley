@@ -51,7 +51,7 @@ namespace Rally.Roads
         /// Closes the run being written wherever its quads begin or stop. <paramref name="quads"/>: per station whether the quad that ends there was drawn; <paramref name="at"/>: the first
         /// vertex of the station's row (the second copy where the marking code changes).
         /// </summary>
-        static void WriteEnds(Strip st, List<Station> stations, List<bool> quads, List<int> at, List<RoadArea> areas, Utm33 origin, ref VertexBuffer verts, ref int nv, IndexBuffer idx)
+        static void WriteEnds(Strip st, List<Station> stations, List<bool> quads, List<int> at, List<RoadArea> areas, Utm33 origin, ref Blocks<Vertex> verts, ref int nv, IndexBuffer idx)
         {
             if (!CloseEnds && EndsRecord == null) return;
             int n = stations.Count;
@@ -118,7 +118,7 @@ namespace Rally.Roads
         static float2 EndUv1(Strip st) => new float2(st.Line.Lanes.Half + 16 * (st.Line.Style | RoadMarkings.UnmarkedBit), -1);
 
         /// <summary>A face straight down from the row's shoulder edges and carriageway (rows 1 to 4; seen from above it is a line, so nothing lies double at a joint), and a triangle to the foot of either side's sloping skirt (rows 0 and 5).</summary>
-        static void FlatEnd(Strip st, bool start, int row, float drop, VertexBuffer verts, ref int nv, IndexBuffer idx)
+        static void FlatEnd(Strip st, bool start, int row, float drop, Blocks<Vertex> verts, ref int nv, IndexBuffer idx)
         {
             var uv1 = EndUv1(st);
             float skirt = -RoadConstants.ShoulderOf(st.Line.Lanes.Half) - SkirtOut;
@@ -143,7 +143,7 @@ namespace Rally.Roads
         }
 
         /// <summary>The cross section turned about the end point: a fan (the carriageway), the shoulder's ring and the skirt's.</summary>
-        static void RoundEnd(Strip st, Station q, bool start, int row, Utm33 origin, VertexBuffer verts, ref int nv, IndexBuffer idx)
+        static void RoundEnd(Strip st, Station q, bool start, int row, Utm33 origin, Blocks<Vertex> verts, ref int nv, IndexBuffer idx)
         {
             float half = st.Line.Lanes.Half, shoulder = RoadConstants.ShoulderOf(half), reach = math.min(half, EndReach);
             var uv1 = EndUv1(st);
@@ -196,10 +196,10 @@ namespace Rally.Roads
             }
         }
 
-        static void Face(VertexBuffer verts, IndexBuffer idx, int a, int b, int c, int d, float3 seenFrom) { Tri(verts, idx, a, b, c, seenFrom); Tri(verts, idx, a, c, d, seenFrom); }
+        static void Face(Blocks<Vertex> verts, IndexBuffer idx, int a, int b, int c, int d, float3 seenFrom) { Tri(verts, idx, a, b, c, seenFrom); Tri(verts, idx, a, c, d, seenFrom); }
 
         /// <summary>A triangle wound to be seen from <paramref name="seenFrom"/> (Unity: clockwise).</summary>
-        static void Tri(VertexBuffer verts, IndexBuffer idx, int a, int b, int c, float3 seenFrom)
+        static void Tri(Blocks<Vertex> verts, IndexBuffer idx, int a, int b, int c, float3 seenFrom)
         {
             bool ok = math.dot(math.cross(verts[b].Pos - verts[a].Pos, verts[c].Pos - verts[a].Pos), seenFrom) >= 0;
             idx.Add((uint)a); idx.Add((uint)(ok ? b : c)); idx.Add((uint)(ok ? c : b));

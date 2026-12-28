@@ -153,5 +153,19 @@ namespace Rally.Tests.World
             foreach (var k in oldNear) Assert.IsTrue(full.Contains(k), "FULL unchanged: " + k);
             Assert.Less(near.Count * 2, oldNear.Count, $"NEAR {near.Count} vs {oldNear.Count} coarse tiles with the whole blocks");
         }
+
+        [Test]
+        public void EveryTreesBarkAndLeavesAreInTheGroupThatPhonesLoadAtHalfSize()
+        {
+            Assert.IsTrue(UnityEngine.TextureMipmapLimitGroups.HasGroup("Trees"), "QualitySettings.asset");
+            int n = 0;
+            foreach (var guid in UnityEditor.AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/_Rally/Settings/Trees" }))
+            {
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                if (!path.Contains("_bark") && !path.Contains("_foliage")) continue;
+                Assert.AreEqual("Trees", UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>(path).mipmapLimitGroup, path); n++;
+            }
+            Assert.GreaterOrEqual(n, 18);
+        }
     }
 }

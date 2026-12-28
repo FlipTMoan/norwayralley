@@ -75,12 +75,16 @@ namespace Rally.World
         [ReadOnly] public NativeArray<float4> Planes;            // 6 frustum planes, xyz normal (inward), w distance
         [ReadOnly] public NativeArray<float4> ProtoLod;          // per species: LOD 0/1/2 ends, draw distance
         public NativeArray<int> BucketCounts;
-        public NativeArray<Matrix4x4> Matrices;                  // buckets × MaxVisible
+        /// <summary>One list for all buckets, one after the other (bucket b from <see cref="Starts"/>[b]), as long as what is drawn: a list a bucket of MaxVisible was 12.6 MB for some thousand trees (2026-12-28).</summary>
+        public NativeArray<Matrix4x4> Matrices;
+        public NativeArray<int> Starts;                          // one more than the buckets; the last: how many there was wanted room for (over Matrices.Length: grow and run again)
+        public NativeArray<uint> Found;                          // as long as Matrices: instance | bucket << BucketShift
+        const int BucketShift = 22;
 
         public void Execute()
         {
             for (int b = 0; b < BucketCounts.Length; b++) BucketCounts[b] = 0;
-            float reach = 0;
+            float reach = 0; int wanted = 0;
             for (int p = 0; p < ProtoLod.Length; p++) reach = math.max(reach, ProtoLod[p].w);
             for (int ti = 0; ti < TileCount; ti++)
             {
@@ -106,12 +110,29 @@ namespace Rally.World
                     bool fade = TreeLod.InFadeBand(d, ld, lod);   // also drawn by the next LOD, dithered (Tree.shader _LodFade)
                     if (BucketCounts[b] >= MaxVisible && (!fade || BucketCounts[b + 1] >= MaxVisible)) continue;
                     if (!InFrustum(world + new float3(0, 13 * t.Scale, 0), new float3(13, 15, 13) * t.Scale)) continue;   // up to 28 m × scale: the tallest shapes, the widest far crowns (TreeVariety)
-                    var m = float4x4.TRS(world, quaternion.RotateY(t.Yaw), new float3(t.Scale));
-                    if (BucketCounts[b] < MaxVisible) Matrices[b * MaxVisible + BucketCounts[b]++] = m;
-                    if (fade && BucketCounts[b + 1] < MaxVisible) Matrices[(b + 1) * MaxVisible + BucketCounts[b + 1]++] = m;
+                    if (BucketCounts[b] < MaxVisible) wanted = Put(wanted, b, baseIdx + k);
+                    if (fade && BucketCounts[b + 1] < MaxVisible) wanted = Put(wanted, b + 1, baseIdx + k);
                 }
                 }
             }
+            int at = 0;
+            for (int b = 0; b < BucketCounts.Length; b++) { Starts[b] = at; at += BucketCounts[b]; }
+            Starts[BucketCounts.Length] = wanted;
+            if (wanted > Found.Length) return;
+            for (int k = 0; k < wanted; k++)
+            {
+                int b = (int)(Found[k] >> BucketShift), i = (int)(Found[k] & ((1u << BucketShift) - 1));
+                var t = Instances[i]; float2 o = Origins[i / Capacity].xy;
+                Matrices[Starts[b]++] = float4x4.TRS(new float3(t.Pos.x + o.x, t.Pos.y, t.Pos.z + o.y), quaternion.RotateY(t.Yaw), new float3(t.Scale));
+            }
+            for (int b = 0; b < BucketCounts.Length; b++) Starts[b] -= BucketCounts[b];
+        }
+
+        int Put(int n, int bucket, int instance)
+        {
+            if (n < Found.Length) Found[n] = (uint)instance | (uint)bucket << BucketShift;
+            BucketCounts[bucket]++;
+            return n + 1;
         }
 
         /// <summary>Box (centre, half extents) against the six planes: outside when fully behind any one.</summary>

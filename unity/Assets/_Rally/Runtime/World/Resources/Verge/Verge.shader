@@ -39,12 +39,14 @@ Shader "Rally/Verge"
 
     struct Attributes
     {
-        float3 positionOS : POSITION;
+        float3 positionOS : POSITION;      // shares of VERGE_SPAN metres, as root (VergeMesh.Span): Unpack
         float3 normalOS : NORMAL;
         float4 uv : TEXCOORD0;
         float2 root : TEXCOORD1;
         float4 color : COLOR;
     };
+    #define VERGE_SPAN 128.0
+    void Unpack(inout Attributes v) { v.positionOS *= VERGE_SPAN; v.root *= VERGE_SPAN; }
     struct Varyings
     {
         float4 positionCS : SV_POSITION;
@@ -169,6 +171,7 @@ Shader "Rally/Verge"
 
     Varyings Vert(Attributes v)
     {
+        Unpack(v);
         Varyings o;
         VergeToWorld(v, o.positionWS, o.normalWS);
         o.positionCS = TransformWorldToHClip(o.positionWS);
@@ -236,6 +239,7 @@ Shader "Rally/Verge"
     float3 _LightDirection;
     Varyings ShadowVert(Attributes v)
     {
+        Unpack(v);
         Varyings o;
         VergeToWorld(v, o.positionWS, o.normalWS, 0);   // herbs: collapsed, no shadow
         o.positionCS = TransformWorldToHClip(ApplyShadowBias(o.positionWS, o.normalWS, _LightDirection));
