@@ -4,7 +4,12 @@ _Updated 2026-12-28 (Unity: emergency equipment in tunnels; what takes time is i
 
 ## 2026-12-28 — Unity: the game says it plainly when the phone takes the graphics back
 
-Not published yet.
+**Published 2026-12-28, evening**: the game (release `unity-web`, build 48e4acd3 with the page of 71b3f999), live 20:50 UTC, with all entries down to "no sky through a hillside where a tunnel is not drawn" that were not out yet; the map data is unchanged (surfaces-data). Rollback: build 894f5cb4.
+Full suite on 48e4acd3: 3,069 tests, 3,063 passed, 0 failed, 6 skipped; the page's own tests 6 of 6. Site 933 MB of 1,000.
+Whole blocks of houses no longer hang in the air: 172 checks on five drives, none misplaced (894f5cb4 has the fault).
+RAM of the whole browser at phone size, peak on the same Oslo drive (an empty browser takes about 250 MB of it): 1,395 to 1,402 MB against 1,514 to 1,543 for 894f5cb4; on 12.5 km through Oslo 1,652 against 1,733; Fetsund 1,154 against 1,112 (one drive each). The goal of 1,000 is not reached in Oslo.
+Textures asked for at iPhone size, with ASTC imitated on a PC: Oslo 93 MB against 245. Not tried on a real iPhone.
+Known: a wall across the E6 at Kvaerner (59.90345, 10.78325), one frame every 2 km drawn with the ground off, single houses up to 5 m over the ground by railway cuts; all in 894f5cb4 too.
 
 - An iPhone took the graphics memory back on the start screen, and the browser's alert box showed forty lines of "wasm-function". Now a small window in the game's style says THE PHONE TOOK BACK THE GRAPHICS MEMORY, close other tabs and
   reload; the game and its sound stop. RELOAD starts light (near detail, fewer dots on a phone) and carries on the drive where the car stood; lost twice within five minutes, it starts without the drive.
@@ -12,7 +17,7 @@ Not published yet.
 
 ## 2026-12-28 — Unity: no houses hanging in the air after a longer drive
 
-Not published yet. The fault has been in the game since 2026-12-09.
+The fault has been in the game since 2026-12-09.
 
 - In central Oslo whole blocks could hang in the air over the street, and were missing where they belong. A map square's place in the scene was worked out before its houses and lakes were built,
   over a hundred frames; every 2,048 m driven the scene's centre moves to the car, and when that fell in between, they were put 2 km off. The place is now taken when they are put up (`TileWorld.BuildFeatures`).
@@ -20,14 +25,10 @@ Not published yet. The fault has been in the game since 2026-12-09.
 
 ## 2026-12-28 — Unity: a smaller water program for the graphics chip
 
-Not published yet.
-
 - The water asks how high the ground is drawn (streams lie on it), and that question stood in its program eighteen times over. Now it is one loop with one lookup (`DrawnGround.hlsl`): 465 to 63 KB in WebGL 2, 745 to 265 KB in WebGPU,
   built in 7 seconds instead of 155. The heights are the same; streams, falls and lakes look as before (Låtefossen, Breiddalsvatnet).
 
 ## 2026-12-28 — Unity: textures in the format phones read
-
-Not published yet.
 
 - The data file's textures are in ASTC instead of DXT. Many phones cannot read DXT, and every texture was unpacked there to 4 to 8 times its size: by calculation 70 to 90 MB less on those. The download is a fifth smaller (22.3 -> 17.4 MB in
   the test build). A PC unpacks them now, about 75 MB more, and starts as fast as before. The cars' files stay in DXT: in ASTC they would be half as large again.
@@ -35,34 +36,24 @@ Not published yet.
 
 ## 2026-12-28 — Unity: less graphics memory for the screen
 
-Not published yet.
-
 - The camera's depth carried a stencil beside it that nothing in the game draws with: up to 4 bytes a dot less, on every device. The depth is as fine as before. Test in `LakeWaterDrawnTests`.
 - WebGL 2: the page's canvas had a depth and a stencil of its own that nothing is drawn into: gone, about 4 bytes a dot.
 
 ## 2026-12-28 — Unity: bark and leaves at half size on phones
 
-Not published yet.
-
 - Under the phone budget the trees' bark and leaves (18 pictures of 512 × 512) are loaded at 256: about 5 MB less, about 19 where the phone has to unpack them. PCs as before; the far trees' pictures as before. Mipmap limit group "Trees", set by `TreeBuilder`.
 
 ## 2026-12-28 — Unity: LEARNER turns round at a road's end while it still rolls
-
-Not published yet.
 
 - With the gas held and nobody steering, LEARNER crept over a road's end at 5 km/h and on over the grass: it only turned a car that stood still. Now it is turned after three seconds past the end when nobody has steered. Who steers off
   the road may still creep on there. `DeadEnd`.
 
 ## 2026-12-28 — Unity: less graphics memory for the ground on phones
 
-Not published yet.
-
 - The ground's heights lay on the graphics chip twice: as drawn, and as they were before the roads were cut in. Only the compute carve reads the second set, and WebGL 2 has no compute: it was uploaded there and never read. Not made there
   any more: 10.6 MB less on a phone (24 + 16 tiles of 257 × 257 points), 33.8 MB less on WebGL 2 with full detail. No height changes. `TileAtlas.Base`, `TerrainTile.UploadBase`, test `HeightTexturesTests`.
 
 ## 2026-12-28 — Unity: road signs and the car's paint take a quarter of the memory on phones
-
-Not published yet.
 
 - **Signs**: under the phone budget the pages the sign faces are painted on are half as high and take 2 bytes a dot instead of 4: 5.6 MB a page instead of 22.4, as many as the place needs. The faces are as sharp as before. PCs as before.
 - **The car**: skins of 2048 dots across are loaded at 1024 under the phone budget; the largest step is never made (`CarSkinTextures`).
@@ -70,15 +61,11 @@ Not published yet.
 
 ## 2026-12-28 — Unity: snow and kerbs in the headlights keep their shape
 
-Not published yet.
-
 - **Snow in the headlights** went pure white from dusk on, its ridges and wheel marks gone (Tromsø): the dark's exposure lifted it far over the picture's white. It stays bright, with its shape (`RallyLampOnSnow`; road, verge, banks).
   Asphalt, gravel and lamps as before.
 - **Kerbs** a few metres ahead no longer light up as white bars in the headlights: they take the lamp light the road takes.
 
 ## 2026-12-28 — Unity: memory: the builders' room lies outside the game's managed heap
-
-Not published yet. The browser part is not measured yet.
 
 - The managed heap of the web player never shrinks, and one large list in one piece can make it grow several times in one frame. The builder of road surfaces kept some 30 MB in it between builds; its blocks now
   lie outside and are given back after each build (`RibbonMesh.Blocks`). Lamps, light pools and water are built in blocks too (`ChunkList`), and lamp colours take 4 bytes a vertex, not 16.
@@ -94,15 +81,11 @@ Not published yet. The browser part is not measured yet.
 
 ## 2026-12-28 — Unity: phones work out the roads' heights once, not nine times round
 
-Not published yet. Not run in a browser yet.
-
 - A map square's roads reach 60 m past it, and on phones each of the eight squares round it had its whole road network worked out for that, nine for the first square. Now a neighbour gives only a strip until its own square is built.
   Counted outside the browser with the real map: the first square of central Oslo 0.9 s of work instead of 3.0, seven squares 9.0 instead of 10.5; every road point inside the squares is the same to the bit.
 - `&strips=0` in a link compares.
 
 ## 2026-12-28 — Unity: the LOG says what takes time
-
-Not published yet.
 
 - Owner: "We need more timings on what takes time on phones. Add timers in code, and show timings in the log." Every 10 s of driving the LOG gets one line: frames a second, how much of a frame is the game, how much is
   drawing calls, how much passes outside the game, the memory in use, and the five things that took most. A frame over 0.1 s is named with its cause, at most once in 5 s, and each step of the start gets a line.
@@ -110,8 +93,6 @@ Not published yet.
 - The graphics chip's own time is shown only where the browser measures it.
 
 ## 2026-12-28 — Unity: a small sun, cars that give way, LEARNER turns at a road's end
-
-Not published yet.
 
 - Owner: "There are some bright flashes when sun shines on windows and when meeting cars." Two causes near his place on the E6 at Lillehammer. **The bridge glare** of the next entry flashed there too: 64 and 14 frames in two
   drives of the live version, none in two drives with the fix. **The sun** was a flat white disc 14 degrees across, 27 times the real one, since the first Unity version; now 1 degree, with a glare round it that fades
@@ -127,8 +108,6 @@ Not published yet.
 
 ## 2026-12-28 — Unity: no grass across the road on phones that cannot blend the ground's heights
 
-Not published yet.
-
 - Owner's phone, Lienvegen by Mjøsa: "Gravel not continuous, there is grass at regular intervals". Some graphics chips cannot blend 32-bit float textures (WebGL 2 without `OES_texture_float_linear`). There the ground
   took the height of the nearest 8 m point, stood in steps, and came up through the road at every step. Seen on the PC with that ability hidden, gone with it back. That the owner's phone is one of them is not confirmed yet:
   the debug snapshot now says "float blend yes / no", and so does the LOG.
@@ -138,8 +117,6 @@ Not published yet.
   the loop the shader compiler gave up, and the web build came out with ground missing. A web build with a shader that did not compile now fails (`BuildWeb`), and `ShaderCost.Run` measures what a change to the shared file costs.
 
 ## 2026-12-27 — Unity: emergency stations, exits and hydrants in tunnels
-
-Not published yet.
 
 - **From the road register**: 10,926 emergency stations, 1,372 emergency exits and 2,121 hydrants (NVDB 500, 801, 209), those that stand in a tunnel. Under the phone and extinguisher signs a red cabinet, or, where the
   register says kiosk, a door with a window; under an exit sign a green double door; a hydrant as a plain grey cabinet. 1,166 stations and 224 exits had no sign of their own registered and get one.
@@ -155,15 +132,11 @@ Not published yet.
 
 ## 2026-12-27 — Unity: a tunnel keeps its own speed limit
 
-Not published yet.
-
 - In Tåsentunnelen the limit in the display dropped from 70 to 40 under a street with 40. The register's limits have no height, so the nearest line won, also the street's; and where the map draws a tunnel
   beside its real place there was no limit at all. Limits that run on the register's own tunnel line now count in the tunnel, the others on the road above.
 - Calculated along 1,509 km of tunnel: another limit or none on 25.9 km before (171 tunnels), 2.8 km now, most of it where two limits meet or the register has two on one line. `TubeLimits`, `HudAssistTests`.
 
 ## 2026-12-27 — Unity: no hill over the road beside another road
-
-Not published yet.
 
 - Owner: "Several places in map there is part of a sloping hill w grass or rock that goes into the road" (Ring 1 at 59.90216, 10.7598). The ground was shaped by the nearest road line alone: where a slip road had just left a higher
   road, that road's or the junction's line was the nearer one on part of its lane, and up to 2.4 m of ground lay on it.
@@ -175,16 +148,12 @@ Not published yet.
 
 ## 2026-12-27 — Unity: the border is closed
 
-Not published yet.
-
 - Owner: "The border crossing roads should have closed barriers showing "Grense"". 176 closed booms stand where a road for cars leaves Norway: 128 towards Sweden, 43 towards Finland, 5 towards Russia, from the E6 at
   Svinesund to forest roads. Red and white, right across the road, with GRENSE on a white plate that both sides can read, and red lamps for the dark. The car stops at it, LEARNER brakes for it, no other car drives towards it.
 - Where your own route crosses the border its booms stand raised; so for friends on the same route, and with FOLLOW MY GPS.
 - A road that only runs along the border has none. On Sylsjøvegen (Tydal) and a mountain road south of Narvik, which go into Sweden and come back, both ends are closed. Tests: `BorderBoomTests`.
 
 ## 2026-12-27 — Unity: memory: signs built again use the same room
-
-Not published yet. Not measured in a browser yet.
 
 - When the ground under a group of signs changed, the group was built again with new lists, some 7 MB asked for in one frame. In central Oslo at phone size the game's memory grew from 288 to 352 MB in that frame, with 223 in
   use, and the web heap keeps what it once took. The lists are now kept from build to build (`World/Signs/SignMesh.cs`).
