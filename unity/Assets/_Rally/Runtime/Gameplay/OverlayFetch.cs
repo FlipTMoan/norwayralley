@@ -4,6 +4,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Rally.Core;
+using Rally.Roads;
 using Rally.Geo;
 using Rally.World;
 
@@ -11,7 +12,9 @@ namespace Rally.Gameplay
 {
     /// <summary>The data a coarse tile's overlay is made of; each type is fetched, applied and retried on its own.</summary>
     [Flags]
-    public enum OverlayData { None = 0, Roads = 1, Features = 2, Cover = 4, Surfaces = 8, Signs = 16, Lights = 32, Signals = 64 }
+    public enum OverlayData { None = 0, Roads = 1, Features = 2, Cover = 4, Surfaces = 8, Signs = 16, Lights = 32, Signals = 64,
+        /// <summary>Not data: the road surface in full where strips stand for it (<see cref="TileOverlay.FarRuns"/>).</summary>
+        Surface = 128 }
 
     /// <summary>What has landed for one coarse tile, and what the overlay has not applied yet.</summary>
     public sealed class TileOverlay
@@ -35,6 +38,8 @@ namespace Rally.Gameplay
         public bool SurfacesTried;
         /// <summary>The roads are graded and drawn: signs, lights and traffic signals can be placed against them.</summary>
         public bool RoadsIn;
+        /// <summary>The tile's runs while its roads are drawn as strips only (phones, far from the car: <see cref="FarRoadMesh"/>); null: the surface is in full.</summary>
+        public List<RoadPolyline> FarRuns;
         /// <summary>An overlay for the tile is queued or stepping (new data joins it).</summary>
         public bool Queued;
         /// <summary>The last sign placement (GameController.PlaceSigns): done, plates drawn, plates dropped away from every drawn road.</summary>

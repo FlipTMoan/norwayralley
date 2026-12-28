@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Rally.Core;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -15,14 +16,14 @@ namespace Rally.World
     {
         public readonly int Width, Height, Gutter;
         public readonly float PxPerMm, WidthMm, HeightMm;
-        public readonly Color[] Pixels;   // row 0 = top, sRGB values, straight alpha
+        public readonly BlockArray<Color> Pixels;   // row 0 = top, sRGB values, straight alpha
 
         public SignCanvas(float widthMm, float heightMm, float pxPerMm, int gutter = 4)
         {
             WidthMm = widthMm; HeightMm = heightMm; PxPerMm = pxPerMm; Gutter = gutter;
             Width = Mathf.Max(4, Mathf.CeilToInt(widthMm * pxPerMm)) + 2 * gutter;
             Height = Mathf.Max(4, Mathf.CeilToInt(heightMm * pxPerMm)) + 2 * gutter;
-            Pixels = new Color[Width * Height];
+            Pixels = new BlockArray<Color>(Width * Height);
         }
 
         int clipY0, clipY1 = int.MaxValue;
