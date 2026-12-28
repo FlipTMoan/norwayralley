@@ -191,6 +191,9 @@ namespace Rally.Tests.World
             // A shared node 5 m from the border on one side: the other side takes nearly all of it.
             for (int i = 0; i < h.Length; i++) h[i] = i <= 20 ? 10 : 13; RoadGraph.MeetAtBorder(h, s, new List<(long, int)> { (7, 19), (8, 30) }, 20, 3);
             Assert.AreEqual(10, h[19], 1e-9); Assert.AreEqual(13, h[30], 1e-9); for (int i = 1; i < h.Length; i++) Assert.LessOrEqual(math.abs(h[i] - h[i - 1]), 0.5, $"no step at {i}, with a node close by");
+            // 63.46307, 9.44045: a tunnel's mouth at 27.6 m 12 m before the border, the road beyond pinned to the ground at 23 m: no jump, it goes down evenly.
+            var y = new[] { 27.6, 26.1, 23.8, 22.9, 22.3, 21.8, 21.2, 20.7, 20.2, 19.7, 19.1, 18.6, 18.1, 17.6, 17.2, 16.7, 16.3, 16.0, 15.8, 15.7 }; var at = new List<float>(); for (int i = 0; i < y.Length; i++) at.Add(i * 5);
+            RoadGraph.MeetAtBorder(y, at, new List<(long, int)> { (7, 0) }, 2, -0.9); Assert.AreEqual(27.6, y[0], 1e-9); for (int i = 1; i < y.Length; i++) Assert.LessOrEqual(math.abs(y[i] - y[i - 1]) / 5, 0.16, $"no jump at {i}");
         }
 
         /// <summary>A tunnel that goes on into a region that is not known is not shared: what it is there cannot be said here.</summary>

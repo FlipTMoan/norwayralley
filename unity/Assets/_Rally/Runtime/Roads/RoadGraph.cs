@@ -1616,8 +1616,18 @@ namespace Rally.Roads
             if (before + after < 1) return; double mine = up * before / (before + after), theirs = up - mine;   // a side with a node close by has less room
             if (before > 0) for (int i = at; i >= lo && s[at] - s[i] < before; i--) { double f = 1 - (s[at] - s[i]) / before; h[i] += mine * f * f * (3 - 2 * f); }
             for (int i = at + 1; i <= hi && s[i] - s[at] < after; i++) { double f = 1 - (s[i] - s[at]) / after; h[i] -= theirs * f * f * (3 - 2 * f); }
+            // Where that is still steep (a tunnel's mouth 12 m before the border that only one side knew: 3 m up in 10 m, 63.46307, 9.44045) the road goes evenly over the shortest stretch that is not, or the least steep there is.
+            double Steepest(int from, int to) { double g = 0; for (int i = from; i < to; i++) if (s[i + 1] - s[i] > 0.5f) g = math.max(g, math.abs(h[i + 1] - h[i]) / (s[i + 1] - s[i])); return g; }
+            int a0 = at, b0 = at; while (a0 > lo && s[at] - s[a0 - 1] <= BorderReach) a0--; while (b0 < hi && s[b0 + 1] - s[at] <= BorderReach) b0++;
+            if (math.abs(up) < 0.3 || Steepest(a0, b0) <= BorderSteep) return; double best = double.MaxValue; int ba = a0, bb = b0;
+            for (int i = at; i >= a0; i--)
+                for (int k = at; k <= b0; k++)
+                {
+                    double len = s[k] - s[i]; if (len < 5) continue; double line = math.abs(h[k] - h[i]) / len, g = math.max(line, math.max(Steepest(a0, i), Steepest(k, b0))), cost = g <= BorderSteep ? len * 1e-6 : g; if (cost < best) { best = cost; ba = i; bb = k; }
+                }
+            double from0 = h[ba], to0 = h[bb]; for (int i = ba + 1; i < bb; i++) h[i] = math.lerp(from0, to0, (s[i] - s[ba]) / (s[bb] - s[ba]));
         }
-        const double BorderRun = 30, BorderGrade = 0.03;
+        const double BorderRun = 30, BorderGrade = 0.03, BorderReach = 90, BorderSteep = 0.1;
 
         /// <summary>A way's consecutive pieces (meeting where it crosses a region border) as one piece: one line through the border.</summary>
         static NetPiece Joined(List<NetPiece> parts)
@@ -2224,7 +2234,7 @@ namespace Rally.Roads
             public double2 Lo, Hi;
             public long[] TriCells; public int[] TriStart;
             /// <summary>An entry's triangle (corner / 3) above its patch's number, which takes the lowest <see cref="PatchBits"/> bits.</summary>
-            public uint[] TriAt; public int PatchBits;
+            public BlockArray<uint> TriAt; public int PatchBits;
             public long[] KerbCells; public int[] KerbStart, KerbPatch, KerbChain, KerbK;
             /// <summary>The 48 m buckets the kerb entries are in, as a box (a bucket outside it skips the tile).</summary>
             public int KerbX0 = int.MaxValue, KerbX1 = int.MinValue, KerbZ0 = int.MaxValue, KerbZ1 = int.MinValue;
@@ -2250,7 +2260,7 @@ namespace Rally.Roads
             {
                 if (pass == 1)
                 {
-                    pt.TriAt = new uint[Csr(out pt.TriCells, out pt.TriStart)];
+                    pt.TriAt = new BlockArray<uint>(Csr(out pt.TriCells, out pt.TriStart));
                     pt.PatchBits = 32 - math.lzcnt((uint)pt.Patches.Length);
                 }
                 for (int pi = 0; pi < pt.Patches.Length; pi++)

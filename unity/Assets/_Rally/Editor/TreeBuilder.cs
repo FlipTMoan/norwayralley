@@ -273,6 +273,9 @@ namespace Rally.Editor
 
         // ---- textures ---------------------------------------------------------------------------------------------
 
+        /// <summary>Bark and leaves are in this mipmap limit group (QualitySettings): under the phone budget they are loaded at half size (GameController.PhoneBudget.cs, 28 Dec 2026).</summary>
+        const string NearGroup = "Trees";
+
         static (Texture2D, Texture2D, Texture2D, Texture2D) Textures(string species, string dir, bool force)
         {
             string lp = $"{dir}/{species}_foliage.png", lnp = $"{dir}/{species}_foliage_n.png", bp = $"{dir}/{species}_bark.png", bnp = $"{dir}/{species}_bark_n.png";
@@ -293,8 +296,8 @@ namespace Rally.Editor
                 for (int y = 0; y < Tex; y++) for (int x = 0; x < 256; x++) barkN[y * Tex + half * 256 + x] = n[y * 256 + x];
             }
             return (leafTex, leafNTex,
-                    ProcTex.SavePng(bp, bark, Tex, Tex, imp => ProcTex.Colour(imp, Tex)),
-                    ProcTex.SavePng(bnp, barkN, Tex, Tex, imp => ProcTex.Normal(imp, Tex)));
+                    ProcTex.SavePng(bp, bark, Tex, Tex, imp => { ProcTex.Colour(imp, Tex); imp.mipmapLimitGroupName = NearGroup; }),
+                    ProcTex.SavePng(bnp, barkN, Tex, Tex, imp => { ProcTex.Normal(imp, Tex); imp.mipmapLimitGroupName = NearGroup; }));
         }
 
         /// <summary>The foliage atlas and its normal map; the shrub's is the birch sprays as they were before 2026-11-20 (same seed).</summary>
@@ -318,8 +321,8 @@ namespace Rally.Editor
             }
             var leafN = ProcTex.NormalsFromHeight(leaf.Height, Tex, Tex, 3f, wrap: false);
             ProcTex.Dilate(leaf.Px, Tex, Tex, 8);
-            return (ProcTex.SavePng(lp, leaf.Px, Tex, Tex, imp => ProcTex.Colour(imp, Tex, cutout: true, clamp: true)),
-                    ProcTex.SavePng(lnp, leafN, Tex, Tex, imp => ProcTex.Normal(imp, Tex, clamp: true)));
+            return (ProcTex.SavePng(lp, leaf.Px, Tex, Tex, imp => { ProcTex.Colour(imp, Tex, cutout: true, clamp: true); imp.mipmapLimitGroupName = NearGroup; }),
+                    ProcTex.SavePng(lnp, leafN, Tex, Tex, imp => { ProcTex.Normal(imp, Tex, clamp: true); imp.mipmapLimitGroupName = NearGroup; }));
         }
 
         // ---- species ----------------------------------------------------------------------------------------------

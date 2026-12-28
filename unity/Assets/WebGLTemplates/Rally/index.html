@@ -666,6 +666,11 @@
     // when the build lists it first and the browser has it, else WebGL 2.
     var unityInstance = null;
     var canvas = document.getElementById('unity-canvas');
+    // WebGL 2: Unity asks for a canvas with depth and stencil, but draws into pictures of its own and only copies the finished one here: 4 bytes a pixel nobody uses (2026-12-28).
+    canvas.getContext = function (type, attributes) {
+      if (/^webgl/.test(type) && attributes) attributes.depth = attributes.stencil = false;
+      return HTMLCanvasElement.prototype.getContext.call(this, type, attributes);
+    };
     var buildUrl = 'Build';
     var config = {
       arguments: [],

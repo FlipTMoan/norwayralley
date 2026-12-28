@@ -405,10 +405,10 @@ namespace Rally.Roads
         /// Counted on four tiles of central Oslo (2026-12-28, 8,622 samples in the 60 m outside them): with 500 m the heights are the whole network's, with 400 m up to 2 cm off, with 250 m 7 cm;
         /// 15 to 18 % of the work. Seven tiles there and three at Fetsund: every sample inside the tiles the same to the bit.</summary>
         public const double StripM = 500, StripTopologyM = 300;
-        /// <summary>A strip's decks go on as whole decks: the bridge ways joined to one that is in it, however far, and what lies in their boxes (the roads under them lift them). A deck cut off there ended on the ground.</summary>
+        /// <summary>A strip's decks go on as whole decks: the bridge ways joined to one that is in it, however far, and what passes under them (it lifts them). A deck cut off there ended on the ground.</summary>
         static void AddDecksOn(List<RoadWay> ways, List<RoadWay> some)
         {
-            static bool Deck(RoadWay w) => w.Nodes != null && w.Nodes.Count > 1 && Bridges.IsBridgeTag(w.Tags); var ends = new HashSet<long>(LongKeys.Comparer); var have = new HashSet<RoadWay>(some); var boxes = new List<Bounds25833>();
+            static bool Deck(RoadWay w) => w.Nodes != null && w.Nodes.Count > 1 && Bridges.IsBridgeTag(w.Tags); var ends = new HashSet<long>(LongKeys.Comparer); var have = new HashSet<RoadWay>(some); var added = new List<RoadWay>();
             void Ends(RoadWay w) { ends.Add(RoadGraph.NodeKey(w.Nodes[0])); ends.Add(RoadGraph.NodeKey(w.Nodes[w.Nodes.Count - 1])); }
             foreach (var w in some) if (Deck(w)) Ends(w);
             if (ends.Count == 0) return;
@@ -418,11 +418,20 @@ namespace Rally.Roads
                 foreach (var w in ways)
                 {
                     if (!Deck(w) || have.Contains(w) || !ends.Contains(RoadGraph.NodeKey(w.Nodes[0])) && !ends.Contains(RoadGraph.NodeKey(w.Nodes[w.Nodes.Count - 1]))) continue;
-                    have.Add(w); some.Add(w); Ends(w); grew = true; double e0 = double.MaxValue, n0 = e0, e1 = double.MinValue, n1 = e1; foreach (var p in w.Nodes) { e0 = math.min(e0, p.E); e1 = math.max(e1, p.E); n0 = math.min(n0, p.N); n1 = math.max(n1, p.N); }
-                    boxes.Add(new Bounds25833(e0 - 20, n0 - 20, e1 + 20, n1 + 20));
+                    have.Add(w); some.Add(w); Ends(w); grew = true; added.Add(w);
                 }
             }
-            foreach (var b in boxes) foreach (var w in ways) if (w.Nodes != null && !have.Contains(w) && Reaches(w.Nodes, b)) { have.Add(w); some.Add(w); }
+            foreach (var deck in added) foreach (var w in ways) if (w.Nodes != null && !have.Contains(w) && PassesUnder(w, deck)) { have.Add(w); some.Add(w); }
+        }
+        /// <summary>Whether a way comes within some 20 m of a bridge's line (by the boxes of their segments).</summary>
+        public static bool PassesUnder(RoadWay w, RoadWay deck)
+        {
+            for (int i = 0; i + 1 < deck.Nodes.Count; i++)
+            {
+                Utm33 a = deck.Nodes[i], b = deck.Nodes[i + 1]; double e0 = math.min(a.E, b.E) - 20, e1 = math.max(a.E, b.E) + 20, n0 = math.min(a.N, b.N) - 20, n1 = math.max(a.N, b.N) + 20;
+                for (int k = 0; k + 1 < w.Nodes.Count; k++) { Utm33 p = w.Nodes[k], q = w.Nodes[k + 1]; if (math.max(p.E, q.E) >= e0 && math.min(p.E, q.E) <= e1 && math.max(p.N, q.N) >= n0 && math.min(p.N, q.N) <= n1) return true; }
+            }
+            return false;
         }
         static bool Reaches(List<Utm33> raw, Bounds25833 b)
         {

@@ -160,7 +160,7 @@ namespace Rally.Gameplay
                     if (d != null) foreach (var w in d.Ways)
                     {
                         if (w?.Nodes == null || w.Nodes.Count < 2 || own.Contains(w.Id) || added.Contains(w.Id)) continue; double2 a = P(w.Nodes[0]), b = a; foreach (var p in w.Nodes) { a = math.min(a, P(p)); b = math.max(b, P(p)); }
-                        if (math.all(a <= hi + 20) && math.all(b >= lo - 20)) { added.Add(w.Id); into.Add(w); }
+                        if (math.all(a <= hi + 20) && math.all(b >= lo - 20) && RoadNetwork.PassesUnder(w, deck)) { added.Add(w.Id); into.Add(w); }
                     }
                 if (Pause()) yield return null;
             }

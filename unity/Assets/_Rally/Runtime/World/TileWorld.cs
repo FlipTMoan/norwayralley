@@ -75,7 +75,9 @@ namespace Rally.World
 
         readonly ICarver carver;
         // segs at its full size from the start (3 MB; a dense Oslo tile has over 32 000): doubling up to it in one frame of the drive left holes and cost the web heap a step of 37 to 47 MB (2026-12-27).
-        readonly List<CarveSegment> segs = new List<CarveSegment>(65536), layerScratch = new List<CarveSegment>(256), streamScratch = new List<CarveSegment>(256);
+        // One for the whole visit (every world works on it in turn): a new one with every new place had to be found in one piece again, and the web heap grew by 48 to 80 MB each time (2026-12-28).
+        static readonly List<CarveSegment> segs = new List<CarveSegment>(65536);
+        readonly List<CarveSegment> layerScratch = new List<CarveSegment>(256), streamScratch = new List<CarveSegment>(256);
         /// <summary>A drawn stream keeps road faces off this far past its half width (its banks).</summary>
         public const float StreamBank = 1f;
         /// <summary>A/B switch (PreviewShots -previewNoStreams): drawn streams in the carve (always on in the game).</summary>
@@ -167,6 +169,8 @@ namespace Rally.World
             public GameObject Root;
             public WaterBodies Water;
             public BuildingSet Buildings;
+            /// <summary>The houses being built (null: none): a tile dropped half-way takes the meshes made so far with it (they stayed for the whole visit until 2026-12-28).</summary>
+            public BuildingSet Making;
             public Features Features;
             public CoverRaster Cover;
             public bool FeaturesIn;   // splat / water / houses built: the scatter may read the cover slice
@@ -232,6 +236,7 @@ namespace Rally.World
         static void DestroyView(TileView view)
         {
             DestroyWater(view);
+            view.Making?.DestroyMeshes(); view.Making = null;
             view.Buildings?.DestroyMeshes();
             if (view.Root != null) RallyObjects.Destroy(view.Root);
         }
@@ -790,7 +795,7 @@ namespace Rally.World
             t0 = FrameProbe.Start();
             // In steps (Buildings.BuildSteps): a town tile's 3 000 houses took ~100 ms in one frame. The old set stays until the new one is made.
             BuildingSet built = null;
-            var houseSteps = Buildings.BuildSteps(features, key, p => tile.SampleBase(p), p => tile.Slope(p), Roads, s => built = s);
+            var houseSteps = Buildings.BuildSteps(features, key, p => tile.SampleBase(p), p => tile.Slope(p), Roads, s => built = s, begun: s => { view.Making?.DestroyMeshes(); view.Making = s; });
             double buildMs = 0; int buildSteps = 0;
             for (;;)
             {
@@ -803,7 +808,7 @@ namespace Rally.World
                 t0 = FrameProbe.Start();
             }
             view.Buildings?.DestroyMeshes();
-            view.Buildings = built;
+            view.Buildings = built; view.Making = null;
             yield return null;
             t0 = FrameProbe.Start();
             long th = System.Diagnostics.Stopwatch.GetTimestamp();
