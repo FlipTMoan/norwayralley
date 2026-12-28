@@ -325,6 +325,18 @@ Not published yet. Not measured in a browser yet.
   (59.92675, 10.73761 and three more in Oslo), and a dense Oslo tile took about a second longer. The edge across the lane at Ring 3 is back until the repair.
 - **Paths and squares end at a junction's surface** again (`RibbonMesh.PathsLeaveRoadsWhole`), now cut at its outline: the longest step of a tile's paths at Fetsund 62-70 ms to 19-28 ms in the browser.
 
+## 2026-12-27 — Unity: no holes in the ground beside tunnel portals
+
+Not published yet.
+
+- Driving into Tåsentunnelen from the west one saw sky, water and houses through the ground beside the portal's walls. In front of a portal the ground was cut away over the road and the cut's
+  sides stayed open. A concrete wing wall closes each side now, as high as the ground behind it and only where there is ground. Beside a slip road that runs up along the mouth the cut ends at that
+  road's edge. Counted on
+  the game's own tunnel floors: 1,084 of 4,093 portals on public roads stood open like that (941 of them by more than a metre), those where the game has the coarse ground only; at the others until
+  the fine ground was in.
+- No green line of ground across the lane at the mouth. Looking into a tunnel from the road, or far ahead inside it, no grass stands across the tube any more, and no foot or cycle path hangs under the ceiling.
+- Survey `-previewMouths`; tests in `TunnelTests`.
+
 ## 2026-12-27 — Unity: the Royal Palace and its square
 
 **Published 2026-12-27, evening**: the game (release `unity-web`, build 50446e5d), live 17:39 UTC, with all entries down to "a bridge no longer pulls the car into its railing"; the map data is unchanged (surfaces-data).

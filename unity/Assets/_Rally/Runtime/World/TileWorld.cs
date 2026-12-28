@@ -397,6 +397,7 @@ namespace Rally.World
                 FrameProbe.Next(".w.tunnel", ref tp);
                 Clipmap?.ShareView((float3)camera.transform.position);
                 Clipmap?.Render((float3)camera.transform.position);
+                Wings.Render();
                 Far?.Render(camera);
                 FrameProbe.Stop(".w.clipmap", tp);
                 t0 = FrameProbe.Start();
@@ -437,16 +438,18 @@ namespace Rally.World
         readonly Vector4[] tunnelA = new Vector4[MaxTunnelHoles], tunnelB = new Vector4[MaxTunnelHoles];
         readonly List<TunnelPiece> tunnelPieces = new List<TunnelPiece>(256);
         readonly List<double2> tunnelPortals = new List<double2>(16);
+        readonly List<PortalWings.Mouth> mouths = new List<PortalWings.Mouth>(16);
+        /// <summary>The cuts in front of the portals near the camera (surveys, tests).</summary>
+        public IReadOnlyList<PortalWings.Mouth> Mouths => mouths;
+        /// <summary>The walls beside the cuts in front of the portals near the camera, renewed with the holes.</summary>
+        public readonly PortalWings Wings = new PortalWings();
         readonly List<(float d, Vector4 a, Vector4 b)> tunnelHoles = new List<(float, Vector4, Vector4)>(64);
         float3 tunnelHoleCam = new float3(float.MaxValue);
         float tunnelHoleTime = -1f;
         int tunnelHoleCount = -1, tunnelHoleSegs = -1;
         /// <summary>The tubes the drawn water is left out of (<see cref="DryTubes"/>), renewed with the holes.</summary>
         public readonly DryTubes Dry = new DryTubes();
-        readonly List<TunnelPiece> holePieces = new List<TunnelPiece>(256), boxPieces = new List<TunnelPiece>(64);
-        readonly List<DryTubes.Run> holeRuns = new List<DryTubes.Run>(64);
-        readonly HashSet<double4> holeSeen = new HashSet<double4>();   // a piece across a bucket's edge comes twice
-        /// <summary>The terrain shader's own question (TunnelClip): is the ground at this point cut away now (tests)?</summary>
+        /// <summary>The terrain shader's own question (TunnelClip): is the ground at this point cut away now?</summary>
         public bool GroundCut(float3 p)
         {
             for (int k = 0; k < tunnelHoleCount; k++)
@@ -458,20 +461,61 @@ namespace Rally.World
             }
             return false;
         }
+        /// <summary>Are the tubes shown whole now (from inside, or LooksIn)?</summary>
+        public bool TubesWhole => wholeTubes;
+        /// <summary>A tunnel came on screen or went: its cut in the same frame, for the camera of the last one. A tube on screen without its cut has grass across the road.</summary>
+        public void TubesChanged() { tunnelHoleSegs = -1; if (tunnelHoleCam.x < float.MaxValue) UpdateTunnelHoles(tunnelHoleCam); }
+        /// <summary>Work the holes out again at the next frame (A/B).</summary>
+        public void HolesAgain() => tunnelHoleSegs = -1;
         /// <summary>The holes cut now (bench / tests).</summary>
         public int TunnelHoleCount => math.max(0, tunnelHoleCount);
 
         /// <summary>
+        /// How high a wall from <paramref name="foot"/> to <paramref name="top"/> may be at <paramref name="at"/> for the roads and paths there (in their width and shoulder): up to just under the surface of
+        /// one that runs higher, whose ground it holds up; NaN where it would stand on one, or less than 4.5 m over it, unless the ground itself stands there.
+        /// </summary>
+        public float OnRoad(float2 at, float foot, float top)
+        {
+            var p = FloatingOrigin.ToUtm(at);
+            void Road(float y) { if (float.IsNaN(top) || foot >= y + 4.5f || top <= y) return; top = y > foot + 1f ? math.min(top, y) : top - y > 1f ? top : float.NaN; }   // (a bank over a metre high stands on that surface already: the wall only holds it)
+            if (Roads != null && Roads.Nearest(p, 12, RoadLayer.Ground, out var r) && r.Distance < RoadConstants.FlatHalf(r.Half)) Road(r.RoadY + RoadConstants.RoadLift);
+            if (Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out float jy, out _)) Road(jy - 0.05f);
+            return top;
+        }
+
+        /// <summary>
         /// Is the tunnel of a coarse tile on screen (null: all)? No ground is cut for one that is not: a tile's roads and tubes come after its ground, on a phone the far ones not at all, and until
-        /// 2026-12-27 the holes for them were there from the first moment: blue patches of sky in the Ekeberg hillside, 200 to 400 m from the road (owner's phone, Ring 1). Whoever shows or drops a tunnel
-        /// says so at once (<see cref="TubesChanged"/>): a tube on screen without its cut has grass across the road.
+        /// 2026-12-27 the holes for them were there from the first moment: blue patches of sky in the Ekeberg hillside, 200 to 400 m from the road (owner's phone, Ring 1).
         /// </summary>
         public Func<TileKey, bool> TubeDrawn;
         /// <summary>The tile that draws a piece holds its middle (Roads.RibbonMesh.Owns).</summary>
         bool NotDrawn(TunnelPiece p) { var m = (p.A + p.B) / 2; return !TubeDrawn(TileKey.At(TileKind.Coarse, new Utm33(m.x, m.y))); }
 
-        /// <summary>A tunnel came on screen or went: its cut in the same frame, for the camera of the last one.</summary>
-        public void TubesChanged() { tunnelHoleSegs = -1; if (tunnelHoleCam.x < float.MaxValue) UpdateTunnelHoles(tunnelHoleCam); }
+        /// <summary>From this far (m) before a portal a driver looks into the tube.</summary>
+        const float LooksInFrom = 250f;
+        bool wholeTubes;
+        /// <summary>A/B (PreviewShots -previewMouths): false as before 2026-12-27, a hole for every 5 m piece and only the mouths for who stands outside.</summary>
+        public static bool WholeTubes = true;
+        readonly List<TunnelPiece> holePieces = new List<TunnelPiece>(256), boxPieces = new List<TunnelPiece>(64);
+        readonly List<DryTubes.Run> holeRuns = new List<DryTubes.Run>(64);
+        readonly HashSet<double4> holeSeen = new HashSet<double4>();
+
+        /// <summary>
+        /// Does the camera look into a tube from the road before it: in front of a portal and lower than its face's top, so that the ground and the tubes behind the face are out of sight? Then
+        /// the tubes are drawn and cut as from inside. Until 2026-12-27 they were not, 12 m in from the mouth: a tube under too little ground had holes in its ceiling and grass across it (59.31435, 10.37010).
+        /// </summary>
+        public static bool LooksIn(float3 camera, List<TunnelPiece> pieces)
+        {
+            foreach (var p in pieces)
+                for (int end = 0; end < 2; end++)
+                {
+                    if (!(end == 0 ? p.PortalA : p.PortalB)) continue;
+                    double2 at = end == 0 ? p.A : p.B, o = math.normalizesafe(at - (end == 0 ? p.B : p.A)); float2 c = camera.xz - FloatingOrigin.ToWorldXZ(new Utm33(at.x, at.y));
+                    float t = math.dot(c, (float2)o), lat = math.abs(math.dot(c, new float2((float)-o.y, (float)o.x))), y = end == 0 ? p.Ya : p.Yb;
+                    if (t > -1f && t < LooksInFrom && lat < RoadConstants.TunnelHalf(p.Half, p.Tube) + 0.5f * t && camera.y > y - 10f && camera.y < y + RoadConstants.TunnelCrown(p.Half, p.Tube)) return true;
+                }
+            return false;
+        }
 
         /// <summary>
         /// The clipmap is one height per point, so where a road enters a mountain its surface runs down the portal and across the
@@ -487,19 +531,22 @@ namespace Rally.World
             bool inTube = segCount > 0 && Roads.Nearest(FloatingOrigin.ToUtm(camera.xz), 16, RoadLayer.Tunnel, out var th)
                 && th.Distance <= th.TubeHalf + RoadConstants.TunnelWallThick
                 && camera.y > th.RoadY - 1f && camera.y < th.RoadY + RoadConstants.TunnelCrown(th.Half, th.Tube) + 1f;
-            if (inTube != camInTube) { camInTube = inTube; Shader.SetGlobalFloat(TunnelCamInsideId, inTube ? 1f : 0f); tunnelHoleSegs = -1; }
+            if (inTube != camInTube) { camInTube = inTube; tunnelHoleSegs = -1; }
             if (segCount == tunnelHoleSegs && math.distancesq(camera, tunnelHoleCam) < 400f && now - tunnelHoleTime < 0.5f) return;
             tunnelHoleSegs = segCount; tunnelHoleCam = camera; tunnelHoleTime = now;
-            Dry.Update(Roads, camera, BaseHeightAt, TubeDrawn != null ? NotDrawn : (Predicate<TunnelPiece>)null);   // no water in the tubes (Rally/Water)
-            tunnelHoles.Clear();
+            Dry.Update(Roads, camera, BaseHeightAt, TubeDrawn != null && WholeTubes ? NotDrawn : (Predicate<TunnelPiece>)null);   // no water in the tubes (Rally/Water)
+            tunnelHoles.Clear(); mouths.Clear();
             if (segCount > 0)
             {
                 tunnelPieces.Clear();
                 var cam = FloatingOrigin.ToUtm(camera);
                 Roads.TunnelSegmentsNear(cam, TunnelHoleRadius, tunnelPieces);
-                if (TubeDrawn != null) tunnelPieces.RemoveAll(NotDrawn);
-                tunnelPortals.Clear(); holePieces.Clear(); boxPieces.Clear(); holeSeen.Clear();
+                if (TubeDrawn != null && WholeTubes) tunnelPieces.RemoveAll(NotDrawn);
+                tunnelPortals.Clear();
                 foreach (var piece in tunnelPieces) { if (piece.PortalA) tunnelPortals.Add(piece.A); if (piece.PortalB) tunnelPortals.Add(piece.B); }
+                bool looksIn = camInTube || WholeTubes && LooksIn(camera, tunnelPieces);
+                if (looksIn != wholeTubes) { wholeTubes = looksIn; Shader.SetGlobalFloat(TunnelCamInsideId, looksIn ? 1f : 0f); }
+                holePieces.Clear(); boxPieces.Clear(); holeSeen.Clear();
                 bool NearPortal(double2 q) { foreach (var p in tunnelPortals) if (math.distancesq(p, q) < PortalHoleIn * PortalHoleIn) return true; return false; }
                 foreach (var piece in tunnelPieces)
                 {
@@ -517,37 +564,37 @@ namespace Rally.World
                     var a = FloatingOrigin.ToWorldXZ(new Utm33(piece.A.x, piece.A.y));
                     var b = FloatingOrigin.ToWorldXZ(new Utm33(piece.B.x, piece.B.y));
                     float d = math.distance(camera.xz, (a + b) / 2);
-                    if (low < top + ThinRock)
-                    {
-                        if (camInTube) { if (holeSeen.Add(new double4(piece.A, piece.B))) (piece.Tube.Box ? boxPieces : holePieces).Add(piece); }
-                        else if (NearPortal(piece.A) || NearPortal(piece.B))   // outside: only the mouths
-                            tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift - UnderFloor, piece.Yb + RoadConstants.RoadLift - UnderFloor, half, cut)));
-                    }
+                    // From outside only the mouths, but the whole tube for who looks into one (LooksIn).
+                    if (low < top + ThinRock && (looksIn || NearPortal(piece.A) || NearPortal(piece.B)) && holeSeen.Add(new double4(piece.A, piece.B))) (piece.Tube.Box ? boxPieces : holePieces).Add(piece);
                     // Out of a portal the terrain's step from the approach's carve to the rock is up to an 8 m cell wide on the coarse
-                    // grid: cut it over the road (the inside width, flat at the portal's floor) out to PortalHoleOut.
+                    // grid: cut it over the road out to PortalHoleOut, no wider than up to another road beside it, and close the cut's sides with wing walls (PortalWings).
                     for (int end = 0; end < 2; end++)
                     {
                         if (!(end == 0 ? piece.PortalA : piece.PortalB)) continue;
                         float2 p = end == 0 ? a : b, outward = math.normalizesafe(end == 0 ? a - b : b - a);
-                        float2 q = p + outward * PortalHoleOut;
-                        float y = (end == 0 ? piece.Ya : piece.Yb) + RoadConstants.RoadLift;
-                        tunnelHoles.Add((d, new Vector4(p.x, p.y, q.x, q.y), new Vector4(y, y, inside, cut - UnderFloor)));
+                        float y = end == 0 ? piece.Ya : piece.Yb;
+                        var m = PortalWings.MouthAt(d < PortalWings.Near ? Roads : null, p, outward, y, inside, RoadConstants.FlatHalf(piece.Half, piece.Tube), cut - UnderFloor);
+                        if (mouths.Exists(o => math.distancesq(o.At, m.At) < 0.25f && math.dot(o.Dir, m.Dir) > 0.9f)) continue;   // (a portal on a border comes from both regions)
+                        tunnelHoles.Add((d, m.MouthHole.a, m.MouthHole.b)); tunnelHoles.Add((d, m.RoadHole.a, m.RoadHole.b));
+                        if (d < PortalWings.Near && WholeTubes) tunnelHoles.Add((d, m.UnderRoad.a, m.UnderRoad.b));
+                        if (d < PortalWings.Near) mouths.Add(m);
                     }
                 }
-                // In a tube its pieces are joined to straight runs (as DryTubes): a hole for every 5 m gave out 120 m into a twin tunnel, and the ground stood across it from there on (Tåsentunnelen, 2026-12-28).
+                // The pieces joined to straight runs (as DryTubes): a hole for every 5 m gave out 120 m into a twin tunnel, and the ground stood across it from there on (Tåsentunnelen, 2026-12-27).
                 for (int kind = 0; kind < 2; kind++)
                 {
-                    DryTubes.Join(kind == 0 ? holePieces : boxPieces, holeRuns, 0.15f);   // (straighter than for the water: beside a bend's shell one would look into the hill)
+                    DryTubes.Join(kind == 0 ? holePieces : boxPieces, holeRuns, WholeTubes, 0.15f);   // (straighter than for the water: beside a bend's shell one would look into the hill)
                     foreach (var run in holeRuns)
                     {
-                        float2 a = FloatingOrigin.ToWorldXZ(new Utm33(run.A.x, run.A.y)), b = FloatingOrigin.ToWorldXZ(new Utm33(run.B.x, run.B.y)), ab = b - a;
-                        float lift = RoadConstants.RoadLift - UnderFloor, half = run.Half - DryTubes.Rock + RoadConstants.TunnelWallThick, up = run.Top - DryTubes.Rock + (kind == 0 ? 1f : RoadConstants.TunnelRoofThick(new TubeShape(1f, 5f))) + UnderFloor;
-                        float d = math.distance(camera.xz, a + math.saturate(math.dot(camera.xz - a, ab) / math.max(math.lengthsq(ab), 1e-6f)) * ab);
-                        tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(run.Ya + lift, run.Yb + lift, half, up)));
+                        float2 a = FloatingOrigin.ToWorldXZ(new Utm33(run.A.x, run.A.y)), b = FloatingOrigin.ToWorldXZ(new Utm33(run.B.x, run.B.y));
+                        float lift = RoadConstants.RoadLift - UnderFloor, half = run.Half - DryTubes.Rock + RoadConstants.TunnelWallThick, up = run.Top - DryTubes.Rock + (kind != 0 ? RoadConstants.TunnelRoofThick(new TubeShape(1f, 5f)) : WholeTubes ? RoadConstants.TunnelWallThick : 1f) + UnderFloor;
+                        // (An arch is cut to its shell's outside and no higher, 2026-12-28: up to a metre over the crown one looked in between the roof and the grass from the hill.)
+                        tunnelHoles.Add((math.sqrt(Geometry2D.PolylineDist2(camera.xz, new List<float2> { a, b })), new Vector4(a.x, a.y, b.x, b.y), new Vector4(run.Ya + lift, run.Yb + lift, half, WholeTubes && kind == 0 ? -up : up)));   // (an arch is cut as an arch, the shader's negative top: over the shoulders of a box one looked into the hill)
                     }
                 }
                 tunnelHoles.Sort((x, y) => x.d.CompareTo(y.d));
             }
+            Wings.Update(mouths, q => CarvedHeightAt(FloatingOrigin.ToUtm(q)), q => CarveMaskAt(FloatingOrigin.ToUtm(q)), OnRoad);
             Torghatten.AddHoles(camera, tunnelHoles);   // the hole through Torghatten (an arch profile), first
             int n = math.min(MaxTunnelHoles, tunnelHoles.Count);
             for (int i = 0; i < n; i++) { tunnelA[i] = tunnelHoles[i].a; tunnelB[i] = tunnelHoles[i].b; }
@@ -1755,7 +1802,7 @@ namespace Rally.World
             FloatingOrigin.Rebased -= OnRebased;
             foreach (var t in Tiles.Values) { DestroyView((TileView)t.UserData); t.Dispose(); }
             Tiles.Clear();
-            Vegetation?.Dispose(); TreeColliders?.Dispose(); PropColliders?.Dispose(); Wake?.Dispose(); Clipmap?.Dispose(); Far?.Dispose();
+            Vegetation?.Dispose(); TreeColliders?.Dispose(); PropColliders?.Dispose(); Wake?.Dispose(); Clipmap?.Dispose(); Wings.Dispose(); Far?.Dispose();
             Trees.Dispose(); Binding.Dispose(); carver.Dispose(); CoarseAtlas.Dispose(); FineAtlas.Dispose();
             segsNative.Dispose(); if (bandedSegs.IsCreated) bandedSegs.Dispose(); if (bandedHeights.IsCreated) { bandedHeights.Dispose(); bandedMask.Dispose(); }
             splatScratch.Dispose(); splat2Scratch.Dispose(); coverScratch.Dispose();

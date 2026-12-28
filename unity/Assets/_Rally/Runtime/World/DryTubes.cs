@@ -40,8 +40,8 @@ namespace Rally.World
         public static bool Wet(in TunnelPiece p, float level)
             => level > math.min(p.Ya, p.Yb) - Margin && level < math.max(p.Ya, p.Yb) + RoadConstants.TunnelCrown(p.Half, p.Tube) + Margin;
 
-        /// <summary>The pieces joined end to end to straight runs; every piece is in one run.</summary>
-        public static void Join(List<TunnelPiece> pieces, List<Run> output, float side = RunSide)
+        /// <summary>The pieces joined end to end to straight runs; every piece is in one run. Not <paramref name="join"/>: every piece its own (A/B).</summary>
+        public static void Join(List<TunnelPiece> pieces, List<Run> output, bool join = true, float side = RunSide)
         {
             output.Clear();
             var from = new Dictionary<double2, int>(pieces.Count);
@@ -59,7 +59,7 @@ namespace Rally.World
                         var p = pieces[k]; used[k] = true; mids.Clear();
                         var run = new Run { A = p.A, B = p.B, Ya = p.Ya, Yb = p.Yb, Half = RoadConstants.TunnelHalf(p.Half, p.Tube) + Rock, Top = RoadConstants.TunnelCrown(p.Half, p.Tube) + Rock };
                         int next = -1;
-                        while (from.TryGetValue(run.B, out next) && !used[next])
+                        while (join && from.TryGetValue(run.B, out next) && !used[next])
                         {
                             var q = pieces[next];
                             if (math.abs(q.Ya - run.Yb) > 0.05f || !Straight(run, q, mids, side)) break;
@@ -69,7 +69,7 @@ namespace Rally.World
                             run.Top = math.max(run.Top, RoadConstants.TunnelCrown(q.Half, q.Tube) + Rock);
                             next = -1;
                         }
-                        output.Add(run);
+                        output.Add(run); if (!join) break;
                         k = next >= 0 && next < pieces.Count && !used[next] ? next : -1;   // go on where the run bent
                     }
                 }

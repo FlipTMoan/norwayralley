@@ -2745,6 +2745,13 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - The same at a tunnel's mouth: "am I in the tube" and "am I on the road before it" asked for the nearest road in two ways, and at one spot both said no. Rule: two questions that share a border use one and the same answer
   for it; and a survey drives all lanes, not only the one the car kept to last week (the fault showed when LEARNER moved to the right).
 
+## 2026-12-27 — A cut in the ground needs sides (Tåsentunnelen)
+- **Mistake pattern:** terrain in the way was discarded in the pixel shader, on the word that "the approach's carve is flat" there. That holds on the 1 m ground; most of the country has the 8 m ground
+  only, where the slope up to the rock begins a cell early, and every discarded box through a slope leaves an open side. The hole surveys looked at heights (pits), which a discarded pixel does not change.
+- **Rule:** what is cut gets walls at the cut's edge, as high as the ground there. Judge ground changes on the 8 m grid alone, too.
+- **First try, dropped:** lowering the vertices in the terrain's shader. The pixel compiler worked on that one shader for over nine minutes without an end, and it dug under the slip road beside the mouth. Rule: no loop
+  over an array inside a function the terrain's vertex shader calls several times; look for a mesh first. The pure compile check does not compile shaders.
+
 ## 2026-12-27 — The web heap keeps every peak
 - **Mistake pattern:** memory was judged by what the game holds. The web player's managed heap never shrinks, so it is as large as the worst second since the start: one array of megabytes that
   did not fit a hole, or lists that double, set the page's size for good (300 MB in use lay in 563-811).
@@ -2793,3 +2800,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-28 — Placed is not drawn (hydrants)
 - **Mistake pattern:** 1,102 hydrants were reported as drawn. The count was of posts placed; the mesh left every one out, because a post without a plate has no sign page. All 633 tests passed.
 - **Rule:** a new kind of object gets one test of the finished mesh and one close picture before its number is told to anybody. `-previewInsideAt` writes drawn.txt: every kind placed against drawn, from the finished meshes.
+
+## 2026-12-28 — The quick compile knows no assemblies
+- **Mistake pattern:** PortalWings (Runtime/World) was made to use BridgeMesh (Runtime/Roads). The compile outside Unity takes all of Runtime as one piece and gave 0 errors; Unity did not compile it (World does not refer to Roads), and a run was lost.
+- **Rule:** before a new `using Rally.X` in Runtime, look in that folder's .asmdef whether it refers to Rally.X.
