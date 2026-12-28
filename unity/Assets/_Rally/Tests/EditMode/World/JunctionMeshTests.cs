@@ -60,10 +60,10 @@ namespace Rally.Tests.World
             if (string.IsNullOrEmpty(dir) || m == null) return;
             Directory.CreateDirectory(dir);
             var sb = new StringBuilder();
-            var v = m.vertices; var uv = new List<Vector2>(); var uv1 = new List<Vector2>(); var uv2 = new List<Vector2>();
-            m.GetUVs(0, uv); m.GetUVs(1, uv1); m.GetUVs(2, uv2); var uv3 = new List<Vector2>(); m.GetUVs(3, uv3);
+            var v = m.vertices; 
+            var uv = RoadVertex.UVs(m, 0); var uv1 = RoadVertex.UVs(m, 1); var uv2 = RoadVertex.UVs(m, 2); var uv3 = RoadVertex.UVs(m, 3);
             for (int i = 0; i < v.Length; i++)
-                sb.Append(string.Format(CultureInfo.InvariantCulture, "v {0:R} {1:R} {2:R} {3:R} {4:R} {5:R} {6:R} {7:R} {8:R} {9:R} {10:R}\n", origin.E + v[i].x, origin.N + v[i].z, v[i].y, uv[i].x, uv[i].y, uv1[i].x, uv1[i].y, uv2[i].x, uv2[i].y, uv3.Count > 0 ? uv3[i].x : 0, uv3.Count > 0 ? uv3[i].y : 0));
+                sb.Append(string.Format(CultureInfo.InvariantCulture, "v {0:R} {1:R} {2:R} {3:R} {4:R} {5:R} {6:R} {7:R} {8:R} {9:R} {10:R}\n", origin.E + v[i].x, origin.N + v[i].z, v[i].y, uv[i].x, uv[i].y, uv1[i].x, uv1[i].y, uv2[i].x, uv2[i].y, uv3.Length > 0 ? uv3[i].x : 0, uv3.Length > 0 ? uv3[i].y : 0));
             for (int sm = 0; sm < m.subMeshCount; sm++) { var t = m.GetTriangles(sm); for (int i = 0; i < t.Length; i += 3) sb.Append($"t {t[i]} {t[i + 1]} {t[i + 2]} {sm}\n"); }
             File.WriteAllText(Path.Combine(dir, name + ".txt"), sb.ToString());
         }
@@ -715,11 +715,7 @@ namespace Rally.Tests.World
                 Assert.IsNotNull(stepped);
                 CollectionAssert.AreEqual(whole.vertices, stepped.vertices);
                 for (int ch = 0; ch < 3; ch++)
-                {
-                    List<Vector2> a = new List<Vector2>(), b = new List<Vector2>();
-                    whole.GetUVs(ch, a); stepped.GetUVs(ch, b);
-                    CollectionAssert.AreEqual(a, b, $"UV{ch}");
-                }
+                    CollectionAssert.AreEqual(RoadVertex.UVs(whole, ch), RoadVertex.UVs(stepped, ch), $"UV{ch}");
                 for (int sm = 0; sm < 2; sm++) CollectionAssert.AreEqual(whole.GetIndices(sm), stepped.GetIndices(sm), $"sub-mesh {sm}");
             }
             finally { RibbonMesh.StepMs = step; Object.DestroyImmediate(whole); if (stepped != null) Object.DestroyImmediate(stepped); if (other != null) Object.DestroyImmediate(other); }

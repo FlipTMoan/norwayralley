@@ -97,7 +97,7 @@ namespace Rally.Tests.World
         /// <summary>Edges of the drawn mesh with one triangle only, but the ends' and skirts' own foot (UV0.x at the skirt: buried): (either end, height).</summary>
         static List<(double2 at, float y)> OpenEdges(Mesh m, Utm33 origin)
         {
-            var v = m.vertices; var uv = m.uv; var uv1 = new List<Vector2>(); m.GetUVs(1, uv1);
+            var v = m.vertices; var uv = RoadVertex.UVs(m, 0); var uv1 = RoadVertex.UVs(m, 1);
             // Vertices at one place are one: seams between a ribbon and its end are no openings.
             var ids = new Dictionary<(int, int, int), int>(); var id = new int[v.Length];
             for (int i = 0; i < v.Length; i++) { var k = ((int)math.round(v[i].x * 200), (int)math.round(v[i].y * 200), (int)math.round(v[i].z * 200)); if (!ids.TryGetValue(k, out id[i])) ids[k] = id[i] = ids.Count; }

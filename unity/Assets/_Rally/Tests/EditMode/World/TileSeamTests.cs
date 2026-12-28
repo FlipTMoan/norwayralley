@@ -240,7 +240,7 @@ namespace Rally.Tests.World
                 float vw = float.NaN, ve = float.NaN;
                 void Scan(Mesh m, TileKey key, ref double maxOut, ref float vAtBorder)
                 {
-                    var v = m.vertices; var t = m.triangles; var uv = m.uv;
+                    var v = m.vertices; var t = m.triangles; var uv = RoadVertex.UVs(m, 0);
                     for (int i = 0; i < t.Length; i += 3)
                     {
                         var c = (v[t[i]] + v[t[i + 1]] + v[t[i + 2]]) / 3;

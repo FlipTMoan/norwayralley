@@ -658,12 +658,11 @@ namespace Rally.Editor
                 foreach (var mf in ribbons)
                 {
                     var mesh = mf.sharedMesh; var v = mesh.vertices; var o = mf.transform.position;
-                    var uv = new List<Vector2>(); var uv1 = new List<Vector2>(); var uv2 = new List<Vector2>(); var uv3 = new List<Vector2>();
-                    mesh.GetUVs(0, uv); mesh.GetUVs(1, uv1); mesh.GetUVs(2, uv2); mesh.GetUVs(3, uv3);
+                    var uv = RoadVertex.UVs(mesh, 0); var uv1 = RoadVertex.UVs(mesh, 1); var uv2 = RoadVertex.UVs(mesh, 2); var uv3 = RoadVertex.UVs(mesh, 3);
                     for (int i = 0; i < v.Length; i++)
                     {
                         var u = FloatingOrigin.ToUtm(new float2(v[i].x + o.x, v[i].z + o.z));
-                        md.Append(FormattableString.Invariant($"v {u.E:R} {u.N:R} {v[i].y + o.y:R} {uv[i].x:R} {uv[i].y:R} {uv1[i].x:R} {uv1[i].y:R} {(uv2.Count > i ? uv2[i].x : 0):R} {(uv2.Count > i ? uv2[i].y : 0):R} {(uv3.Count > i ? uv3[i].x : 0):R} {(uv3.Count > i ? uv3[i].y : 0):R}\n"));
+                        md.Append(FormattableString.Invariant($"v {u.E:R} {u.N:R} {v[i].y + o.y:R} {uv[i].x:R} {uv[i].y:R} {uv1[i].x:R} {uv1[i].y:R} {(uv2.Length > i ? uv2[i].x : 0):R} {(uv2.Length > i ? uv2[i].y : 0):R} {(uv3.Count > i ? uv3[i].x : 0):R} {(uv3.Count > i ? uv3[i].y : 0):R}\n"));
                     }
                     for (int sm = 0; sm < mesh.subMeshCount; sm++)
                     {

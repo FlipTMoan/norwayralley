@@ -106,9 +106,9 @@ namespace Rally.Editor
             {
                 if (!mf.name.StartsWith("Ribbon") || mf.sharedMesh == null) continue;
                 if (mf.GetComponent<Renderer>().bounds.SqrDistance(new Vector3(0, mf.GetComponent<Renderer>().bounds.center.y, 0)) > EndSurveyM * EndSurveyM) continue;   // the tiles round the start
-                var m = mf.sharedMesh; var v = m.vertices; var uv3 = new List<Vector2>(); m.GetUVs(3, uv3); var o = mf.transform.position;
+                var m = mf.sharedMesh; var v = m.vertices; var uv3 = RoadVertex.UVs(m, 3); var o = mf.transform.position;
                 verts += v.Length;
-                var uv0 = m.uv; var uv1 = new List<Vector2>(); m.GetUVs(1, uv1);
+                var uv0 = RoadVertex.UVs(m, 0); var uv1 = RoadVertex.UVs(m, 1);
                 for (int i = 0; i < v.Length; i++)
                 {
                     float half = uv1[i].x % 16; int code = (int)(uv1[i].x / 16);

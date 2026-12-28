@@ -29,7 +29,7 @@ namespace Rally.Editor
             foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
             {
                 if (!mf.name.StartsWith("Ribbon") || mf.sharedMesh == null) continue;
-                var m = mf.sharedMesh; var v = m.vertices; float3 o = mf.transform.position; var u0 = m.uv; var u1 = m.uv2; var u2 = m.uv3; var u3 = m.uv4;
+                var m = mf.sharedMesh; var v = m.vertices; float3 o = mf.transform.position; var u0 = RoadVertex.UVs(m, 0); var u1 = RoadVertex.UVs(m, 1); var u2 = RoadVertex.UVs(m, 2); var u3 = RoadVertex.UVs(m, 3);
                 for (int s = 0; s < m.subMeshCount; s++)
                 {
                     bool paved = s == 0; var t = m.GetTriangles(s);

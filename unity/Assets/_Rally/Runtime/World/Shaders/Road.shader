@@ -52,14 +52,38 @@ Shader "Rally/Road"
     float4 _Tint;
     float _Gravel;
     CBUFFER_END
-    struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; float2 uv2 : TEXCOORD2; float2 uv3 : TEXCOORD3; };
+    // The mesh's packed vertex, 32 bytes (Roads/RoadVertex.cs is the C# twin: change both together).
+    struct Packed { float3 positionOS : POSITION; float along : TEXCOORD0; float2 nxz : TEXCOORD1; float2 acrossHalf : TEXCOORD2; float4 rest : TEXCOORD3; };
+    struct Attributes { float3 positionOS; float3 normalOS; float2 uv, uv1, uv2, uv3; };   // the plain values, as the head of this file has them
+    float2 Metres2(float2 v) { float2 k = v - 32768, a = abs(k); return sign(k) * lerp(16 + (a - 16384) / 64, a / 1024, step(a, 16384)); }
+    float2 Mouth2(float2 v)
+    {
+        float2 mode = floor(v / 8192), k = v - 8192 * mode - 4096, a = abs(k);
+        return sign(k) * lerp(1.25 + (a - 2560) / 10, a / 2048, step(a, 2560)) + 200 * mode;
+    }
+    Attributes RoadVertex(Packed p)
+    {
+        Attributes v;
+        float2 ah = round(p.acrossHalf * 65535); float4 r = round(p.rest * 65535);
+        v.positionOS = p.positionOS;
+        v.normalOS = float3(p.nxz.x, sqrt(max(1 - dot(p.nxz, p.nxz), 0)), p.nxz.y);
+        v.uv = float2(Metres2(ah.xx).x, p.along);
+        float lightLow = floor(ah.y / 16384), lightHigh = floor(r.z / 2048), light = lightLow + 4 * lightHigh;
+        bool junction = light > 126.5;
+        v.uv1 = float2((ah.y - 16384 * lightLow) / 512 + 16 * (r.z - 2048 * lightHigh), junction ? -1 : light * (0.9 / 126));
+        v.uv2 = junction ? Metres2(r.xy) : Mouth2(r.xy);
+        float cover = floor(r.w / 256);
+        v.uv3 = float2(r.w - 256 * cover, cover > 200.5 ? cover - 200 : (cover - 100) / 50);
+        return v;
+    }
     struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float2 uv : TEXCOORD2; float halfW : TEXCOORD3; float inside : TEXCOORD4; float2 mouth : TEXCOORD5; float2 mark : TEXCOORD6; float cover : TEXCOORD7; };
     // RibbonMesh.LayerStep: the depth bias of one layer (UV3.x), in normalised device depth.
     #define RALLY_LAYER_STEP 2.5e-7
-    Varyings Vert(Attributes v)
+    Varyings Vert(Packed p)
     {
+        Attributes v = RoadVertex(p);
         Varyings o;
-        o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+        o.positionWS = TransformObjectToWorld(v.positionOS);
         o.positionWS.y = RallyEdgeRoad(o.positionWS.xz, o.positionWS.y);
         o.positionCS = TransformWorldToHClip(o.positionWS);
         // Two roads lying on each other (a dual carriageway, a slip road, an old mouth): the higher layer wins by a depth bias, positions

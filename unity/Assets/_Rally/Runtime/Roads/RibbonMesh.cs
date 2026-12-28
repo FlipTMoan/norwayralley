@@ -661,16 +661,14 @@ namespace Rally.Roads
             foreach (var jp in LastJunctionSurfaces) jp.DropOutline();
             lowRoads?.Done(); lowRoads = null;
             if (nv == 0 || tarmac.N + gravel.N == 0) { result.Value = null; yield break; }
+            // The normals from the triangles' areas, here and not by Mesh.RecalculateNormals: the packed vertex (RoadVertex) has no normal Unity knows.
+            // A merged surface's heights blend several roads: its own normals would ripple (a mottled shading the ribbon next to it does
+            // not have). Up, as the ribbon's are on its gentle grades.
+            verts.Normals(nv, tarmac, gravel, flat);
             if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
             // Straight into the mesh: a writable mesh data first was a second copy of the tile's ~23 MB in the wasm heap, which keeps its peak.
             var mesh = new Mesh { name = "RoadRibbon" };
-            mesh.SetVertexBufferParams(nv,
-                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 2),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float32, 2));
+            mesh.SetVertexBufferParams(nv, RoadVertex.Layout);
             const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
             verts.Upload(mesh, nv, quiet);
             mesh.SetIndexBufferParams(tarmac.N + gravel.N, IndexFormat.UInt32);
@@ -679,22 +677,9 @@ namespace Rally.Roads
             mesh.subMeshCount = 2;
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, tarmac.N), quiet);
             mesh.SetSubMesh(1, new SubMeshDescriptor(tarmac.N, gravel.N), quiet);
-            mesh.RecalculateNormals();
-            if (flat.Count > 0)
-            {
-                // A merged surface's heights blend several roads: its recalculated normals would ripple (a mottled shading the ribbon next to
-                // it does not have). Up, as the ribbon's are on its gentle grades. Read and written as native data: `mesh.normals` made a
-                // managed array of every vertex of the tile, and such a large array in a fragmented managed heap grew the wasm heap by
-                // ~0.1 GB at a time, for good (Oslo, with car parks and paths as flat parts too: tasks/road_types_20261211.md).
-                var normals = new NativeArray<Vector3>(nv, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-                using (var ro = Mesh.AcquireReadOnlyMeshData(mesh)) ro[0].GetNormals(normals);
-                foreach (var (a, b) in flat) for (int i = a; i < b; i++) normals[i] = Vector3.up;
-                mesh.SetNormals(normals);
-                normals.Dispose();
-            }
             mesh.RecalculateBounds();
-            // The player never reads a ribbon back (a change builds a new one): no CPU copy of its 56-byte vertices (a town tile's
-            // ribbons were ~2.7 M vertices, ~150 MB of wasm heap; iPhone 2026-12-16). The editor's surveys and tests read them.
+            // The player never reads a ribbon back (a change builds a new one): no CPU copy of its vertices (a town tile's
+            // ribbons were ~2.7 M vertices, ~150 MB of wasm heap at 56 bytes; iPhone 2026-12-16). The editor's surveys and tests read them.
             if (!Application.isEditor) mesh.UploadMeshData(true);
             result.Value = mesh;
         }
@@ -713,7 +698,22 @@ namespace Rally.Roads
             public void Room(int n) { while (blocks.Count << Bits < n) blocks.Add(new Vertex[Size]); }
             public void Upload(Mesh mesh, int n, MeshUpdateFlags flags)
             {
-                for (int b = 0, at = 0; at < n; b++, at += Size) mesh.SetVertexBufferData(blocks[b], 0, at, math.min(Size, n - at), 0, flags);
+                for (int b = 0, at = 0; at < n; b++, at += Size)
+                {
+                    int m = math.min(Size, n - at); var from = blocks[b];
+                    for (int i = 0; i < m; i++) { ref var v = ref from[i]; packed[i] = RoadVertex.Pack(v.Pos, v.Normal, v.UV, v.UV1, v.UV2, v.UV3); }
+                    mesh.SetVertexBufferData(packed, 0, at, m, 0, flags);
+                }
+            }
+            static readonly RoadVertex[] packed = new RoadVertex[Size];
+
+            /// <summary>Smooth normals over the triangles, each by its area; straight up in the <paramref name="flat"/> parts.</summary>
+            public void Normals(int n, IndexBuffer tarmac, IndexBuffer gravel, List<(int a, int b)> flat)
+            {
+                for (int i = 0; i < n; i++) this[i].Normal = float3.zero;
+                tarmac.AddNormals(this); gravel.AddNormals(this);
+                for (int i = 0; i < n; i++) { ref var v = ref this[i]; v.Normal = math.normalizesafe(v.Normal, new float3(0, 1, 0)); }
+                foreach (var (a, b) in flat) for (int i = a; i < b; i++) this[i].Normal = new float3(0, 1, 0);
             }
         }
 
@@ -734,6 +734,18 @@ namespace Rally.Roads
             {
                 if (N >> Bits == blocks.Count) blocks.Add(new uint[Size]);
                 blocks[N >> Bits][N & (Size - 1)] = i; N++;
+            }
+
+            uint At(int k) => blocks[k >> Bits][k & (Size - 1)];
+
+            public void AddNormals(VertexBuffer verts)
+            {
+                for (int k = 0; k < N; k += 3)
+                {
+                    ref var a = ref verts[(int)At(k)]; ref var b = ref verts[(int)At(k + 1)]; ref var c = ref verts[(int)At(k + 2)];
+                    var n = math.cross(b.Pos - a.Pos, c.Pos - a.Pos);
+                    a.Normal += n; b.Normal += n; c.Normal += n;
+                }
             }
 
             public void Upload(Mesh mesh, int start, MeshUpdateFlags flags)
