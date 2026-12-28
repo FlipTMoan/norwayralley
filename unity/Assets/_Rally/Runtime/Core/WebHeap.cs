@@ -36,7 +36,8 @@ namespace Rally.Core
         /// start made 326 MB into 438 (2026-12-24). A sixteenth here, and it collects after every 16 MB: with 32, about what it was, the same start took
         /// 688 to 798 MB from run to run, with 16 640 to 693 in the same time; 8 MB saves no more and starts later.
         /// </summary>
-        public static void SmallSteps() { GC_set_free_space_divisor(16); GC_set_min_bytes_allocd(16u << 20); }
+        /// <param name="divisor">the share it grows by: <c>&amp;gcstep=64</c> in a link compares (2026-12-28: one array that found no room took 18 to 22 MB at a heap of 300)</param>
+        public static void SmallSteps(uint divisor = 16) { GC_set_free_space_divisor(divisor); GC_set_min_bytes_allocd(16u << 20); }
 
         static float nextTell;
         /// <summary>Every frame: once a second the page's start diagnostics hear how much is used.</summary>
