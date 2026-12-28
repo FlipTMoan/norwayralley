@@ -863,7 +863,7 @@ namespace Rally.Traffic
                 float closing = (float)math.max(0, -math.dot(rel, normal));
                 Hits.Add(new TrafficHit { Car = i, Normal = normal, ClosingSpeed = closing, Mass = type.Mass });
                 c.HitCooldown = 2f;
-                if (closing > 2f || c.State != CarState.Crashed) c.StoodHit = 0f;   // (nudged while it backs away it goes on backing)
+                if (closing > 5f || c.State != CarState.Crashed) c.StoodHit = 0f;   // (nudged while it backs away it goes on backing)
                 c.State = CarState.Crashed;
                 c.Indicator = 0;
                 ReleaseBox(i);
