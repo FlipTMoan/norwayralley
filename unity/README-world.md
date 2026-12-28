@@ -484,8 +484,11 @@ stood over the deck and the deck fell 26 m across the fjord. NVDB 69 surveyed th
   - Over the bundle, 217 bridge ends run into a portal (176 over a connector), with a median 6.7 m between the two DTM heights.
   - At the 113 that have NVDB heights, the deck end's DTM is a median 3.5 m off and the portal's 6.4 m.
   - NVDB 69 heights agree with nearby NVDB sign heights (median 0.00 m) and lie a median 6.5 m under the 20 m DTM at the portal
-    point. The bundle's NVDB 67 runs have heights since the December bake, but `RoadStubs.Prune` drops them: undersea tunnels stop at −40 m.
-    `Tunnels.RegisterFloors` (off) takes the floors, and only those, from them (scan 2026-12-27).
+    point. The bundle's NVDB 67 runs have heights since the December bake, but `RoadStubs.Prune` drops them.
+    `Tunnels.SeaFloors` (on, 2026-12-27) gives the tube networks that go under −35 m in the register their surveyed floor (Resources/Bridges/Tubes.bytes, made from NVDB 67) instead of −40 m: the first `MouthKeep` (100) m from
+    every mouth keep the terrain's floor, from there it goes to the register's at `SeaGrade` (9.8 %) at most, never above the floor it had; between two mouths that grade does not join it stays as it was. The sea bed is not known:
+    the register's floor is used as it is. 76 regions, 168 km of tube: two thirds of the length within 2 m of the register (1 % before); no road outside a tube moves; one height on both sides of every region border.
+    `Tunnels.RegisterFloors` (off) takes the floors of all tubes from there, mouths too.
 - **Surveyed heights** (2026-12-27, all off until the pit survey is done; `-previewTubeSurvey`, `-previewDeckSurvey`):
   - tunnel floors from NVDB 67, 3 % at the mouth and at most 8 % from 50 m in; where no such road joins two mouths, the old floor;
   - `MouthHeights` (`Mouths.bytes`, bake/gen_mouth_heights.py): the mouth and the road outside at their surveyed height, faded into the terrain's within 200 m, so the mouth stands in a cutting;

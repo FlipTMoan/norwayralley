@@ -25,6 +25,8 @@ namespace Rally.Tests.World
             for (int i = 0; i < xs.Count; i++) for (int j = 0; j + 1 < ys.Count; j += 5) { var n = new List<Utm33>(); for (int k = j; k <= j + 5 && k < ys.Count; k++) n.Add(At(i, k)); Way(i % 4 == 0 ? "secondary" : "residential", n); }
             for (int j = 0; j < ys.Count; j++) for (int i = 0; i + 1 < xs.Count; i += 5) { var n = new List<Utm33>(); for (int k = i; k <= i + 5 && k < xs.Count; k++) n.Add(At(k, j)); Way(j % 3 == 0 ? "tertiary" : "residential", n); }
             Way("secondary", new List<Utm33> { new Utm33(1950, 700), new Utm33(2150, 760) }, "bridge"); Way("secondary", new List<Utm33> { new Utm33(900, 1900), new Utm33(960, 2250) }, "tunnel");
+            // A bridge 1.5 km long in three ways from the first tile into the next: its far end lies past the strip.
+            Way("secondary", new List<Utm33> { new Utm33(1890, 1507), new Utm33(2260, 1507) }, "bridge"); Way("secondary", new List<Utm33> { new Utm33(2260, 1507), new Utm33(2900, 1513) }, "bridge"); Way("secondary", new List<Utm33> { new Utm33(2900, 1513), new Utm33(3390, 1507) }, "bridge");
             return d;
         }
 

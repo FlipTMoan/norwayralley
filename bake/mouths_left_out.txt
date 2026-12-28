@@ -1,0 +1,171 @@
+# Made by mouths_worse.py, not by hand: tunnel mouths within so many metres of these places keep the terrain's height. With the surveyed one a road there broke a law of slope, sudden change, twin carriageways or clearance more than before.
+60.28807,5.32820 150 Slope Ramp way 1110238438 0.150, before 0.120
+60.38161,5.31361 150 Slope Ramp way 1063536451 0.141, before 0.120
+60.62405,5.82299 150 Slope Private way 1110800340 0.213, before 0.182
+58.19642,7.05773 150 Slope Main way 982043129 0.204, before 0.100
+61.83059,6.10127 150 Slope Main way 368480839 0.133, before 0.100
+62.47788,6.17700 150 Slope Main way 44327026 0.156, before 0.145
+61.94999,6.94934 150 Slope Private way 1204454194 0.302, before 0.222
+58.14298,7.90863 300 Slope Ramp way 1009717001 0.212, before 0.198
+60.86247,7.30463 150 Slope County way 5023176 0.185, before 0.162
+60.86015,7.30724 150 Slope Private way 549710302 0.570, before 0.200
+61.45520,7.50816 150 Slope Private way 762502877 0.253, before 0.202
+58.62578,8.95242 300 Slope Private way 37352625 0.320, before 0.200
+59.91965,10.63335 150 Slope Ramp way 151306731 0.132, before 0.120
+59.90399,10.75786 300 Slope Main way 204039520 0.110, before 0.100
+59.91641,10.74119 150 Slope Ramp way 4821257 0.273, before 0.221
+63.56896,10.97643 150 Slope Main way 1075086166 0.137, before 0.100
+63.56761,10.97485 150 Slope Main way 1075086166 0.422, before 0.100
+65.91852,13.13990 150 Slope Private way 623403312 0.270, before 0.200
+67.19378,15.69639 150 Slope County way 593168993 0.184, before 0.154
+60.42365,5.50514 150 Slope Main way 258934981 0.248, before 0.100
+58.69589,6.27549 150 Slope Private way 568787858 0.612, before 0.507
+60.63582,5.94254 150 Slope Main way 697189505 0.151, before 0.139
+61.57034,7.28966 150 Slope Private way 885955903 0.408, before 0.200
+61.90791,7.11147 150 Slope County way 521802888 0.253, before 0.140
+59.93939,10.42243 300 Slope Main way 259888907 0.117, before 0.100
+59.92740,10.80054 150 Slope Main way 224011064 0.126, before 0.106
+66.99000,14.13055 150 Slope Local way 330356160 0.228, before 0.200
+69.27940,17.09928 150 Slope Private way 1590252443 0.487, before 0.319
+70.62558,25.30956 300 Slope Main way 693453021 0.130, before 0.100
+58.46193,5.99201 300 Break Main way 124593950 0.136, before 0.105
+60.47731,5.35437 150 Break Main way 176111482 0.119, before 0.107
+60.80637,5.76133 150 Break County way 692987284 0.215, before 0.191
+59.27919,6.23634 300 Break Main way 1116839542 0.178, before 0.116
+59.59657,6.73340 150 Break Private way 858644647 0.135, before 0.120
+62.47669,6.17685 150 Break Main way 25301692 0.219, before 0.209
+60.86320,7.30562 150 Break County way 1279821924 0.180, before 0.159
+62.84282,8.12033 150 Break County way 42782019 0.111, before 0.100
+59.07341,9.90740 150 Break Main way 1185322353 0.089, before 0.080
+59.06617,9.95530 150 Break Main way 39896927 0.093, before 0.080
+59.07184,9.93540 150 Break Main way 39896506 0.090, before 0.080
+59.91267,10.63582 150 Break Ramp way 150972054 0.132, before 0.120
+59.91669,10.74190 150 Break Local way 221069102 0.133, before 0.120
+63.42193,10.61884 150 Break County way 112796377 0.480, before 0.299
+66.62794,13.41307 600 Break County way 568930176 0.138, before 0.128
+59.75269,5.40523 150 Break Main way 8039595 0.125, before 0.080
+61.49293,5.42038 150 Break County way 383263595 0.152, before 0.100
+59.78531,6.15773 150 Break Local way 786269951 0.152, before 0.120
+61.16421,5.71696 150 Break Main way 1060213597 0.102, before 0.080
+59.79936,6.19802 150 Break Local way 786269255 0.663, before 0.561
+59.79274,6.18612 150 Break Local way 786269259 0.143, before 0.120
+59.81162,6.76573 300 Break Main way 1089997078 0.105, before 0.092
+59.36456,10.38371 150 Break Main way 462069650 0.095, before 0.080
+59.90828,10.82034 150 Break Main way 242100882 0.091, before 0.080
+60.38882,5.33967 150 Twin Main way 5543085 0.060, before 0.035
+58.19692,7.05574 150 Twin Main way 1178168867 0.069, before 0.020
+62.47305,6.17667 150 Twin Main way 25301559 0.066, before 0.020
+62.47249,6.17643 300 Twin Main way 479666893 0.103, before 0.064
+58.13755,7.95741 150 Twin Main way 281825595 0.077, before 0.020
+59.06550,9.95747 150 Twin Main way 166598303 0.039, before 0.020
+59.15238,10.18160 150 Twin Main way 237023784 0.073, before 0.049
+59.15194,10.18086 150 Twin Main way 367871408 0.047, before 0.020
+59.48856,10.23452 150 Twin Main way 23036215 0.049, before 0.020
+59.91912,10.63228 150 Twin Main way 13795996 0.052, before 0.020
+59.92062,10.63335 150 Twin Main way 151030020 0.053, before 0.025
+59.95336,10.76167 150 Twin Main way 4341398 0.046, before 0.024
+59.95120,10.73954 150 Twin Main way 311648213 0.064, before 0.020
+59.59086,11.10464 600 Twin Main way 74233947 0.042, before 0.026
+59.94794,11.03943 300 Twin Main way 23282229 0.041, before 0.020
+59.72750,10.21785 150 Twin Main way 726989465 0.091, before 0.063
+59.36365,10.38362 150 Twin Main way 462069647 0.053, before 0.035
+59.93069,10.44751 300 Twin Main way 33925370 0.050, before 0.020
+59.93209,10.44304 300 Twin Main way 33925370 0.037, before 0.020
+59.88929,10.51597 600 Twin Main way 325812073 0.059, before 0.032
+60.38386,5.33476 150 Clearance Main way 51201244 3.319, before 4.202
+59.90941,10.62768 300 Clearance Ramp way 8367461 2.633, before 4.338
+59.75236,10.78451 300 Clearance Main way 40486889 3.417, before 3.913
+60.19383,11.09416 300 Clearance Private way 136861359 3.955, before 4.305
+60.60582,5.28838 300 Clearance County way 425501836 2.866, before 4.700
+62.47610,6.17617 150 Slope Main way 25301692 0.280, before 0.227
+62.50308,6.14535 150 Slope Main way 625065020 0.137, before 0.100
+60.38278,5.31397 150 Break County way 191290511 0.237, before 0.211
+58.46213,5.99061 300 Break Main way 124593947 0.133, before 0.105
+60.62348,5.82506 150 Break County way 1152514518 0.126, before 0.110
+59.90977,10.79306 150 Break Main way 258824065 0.149, before 0.140
+59.92853,10.80135 150 Break Main way 163832980 0.118, before 0.100
+66.81039,13.93708 150 Break Private way 304518732 0.166, before 0.132
+59.95330,10.75899 150 Twin Main way 311648213 0.039, before 0.020
+63.43561,10.45172 300 Twin Main way 238086622 0.079, before 0.060
+59.93930,10.42222 150 Slope Main way 259888908 0.123, before 0.100
+60.36571,5.25156 150 Twin County way 191205506 0.044, before 0.020
+59.90277,10.75934 150 Twin Main way 255787190 0.105, before 0.046
+59.90945,10.62807 150 Clearance Ramp way 150888047 3.298, before 4.363
+59.90941,10.62743 150 Clearance Ramp way 150888055 1.317, before 4.363
+60.19377,11.09411 150 Clearance Private way 136861359 3.942, before 4.305
+59.91434,10.58092 150 Roof primary way 1088519693 1.0 m of ground over it, before -4.1
+63.44408,10.87518 150 Roof trunk way 1167884044 4.1 m of ground over it, before 3.3
+61.11647,6.87899 150 Roof secondary way 123652774 1.6 m of ground over it, before -2.8
+60.85312,5.33910 150 Roof primary way 128191905 14.4 m of ground over it, before 6.9
+59.30952,6.30808 150 Roof trunk way 128675544 8.3 m of ground over it, before -3.4
+61.45952,5.81617 150 Roof primary way 176298195 11.7 m of ground over it, before 8.9
+60.66017,5.78220 150 Roof primary way 177041045 19.1 m of ground over it, before 5.9
+60.61830,5.83105 150 Roof primary way 177041051 4.0 m of ground over it, before -2.3
+60.61925,5.82914 150 Roof primary way 177041052 1.5 m of ground over it, before -3.9
+60.62172,5.82792 150 Roof primary way 177320644 1.6 m of ground over it, before -2.8
+68.47647,17.61887 150 Roof trunk way 183616372 9.1 m of ground over it, before 8.4
+63.32663,10.09569 150 Roof primary way 21793058 7.5 m of ground over it, before -3.7
+58.22091,7.00531 150 Roof trunk way 230102811 4.1 m of ground over it, before -3.1
+69.27750,19.42147 150 Roof trunk way 235936053 0.4 m of ground over it, before -0.6
+59.22698,10.25634 150 Roof motorway way 237040423 1.2 m of ground over it, before -0.5
+68.45774,15.21048 150 Roof trunk way 25115786 1.8 m of ground over it, before 1.1
+59.94316,10.40616 150 Roof motorway way 259888892 5.9 m of ground over it, before -5.9
+63.83664,11.41534 150 Roof trunk way 26230470 2.4 m of ground over it, before -2.9
+60.43577,5.31795 150 Roof primary way 26806818 0.8 m of ground over it, before -1.2
+59.10110,9.68851 150 Roof trunk_link way 278508637 1.5 m of ground over it, before 0.9
+59.95278,11.02355 150 Roof residential way 28448503 2.6 m of ground over it, before -1.6
+60.24455,9.91324 150 Roof trunk way 285931533 0.9 m of ground over it, before -3.5
+59.70866,10.73036 150 Roof trunk way 299949540 5.8 m of ground over it, before -6.0
+69.80085,20.92311 150 Roof trunk way 301442579 4.7 m of ground over it, before 4.1
+61.47059,10.16252 150 Roof secondary way 320436801 0.4 m of ground over it, before -4.3
+60.18232,6.58823 150 Roof trunk way 323892133 5.6 m of ground over it, before 3.6
+59.17563,9.54763 150 Roof trunk way 327988631 0.4 m of ground over it, before -3.7
+59.17623,9.55351 150 Roof trunk way 327988633 1.5 m of ground over it, before -1.2
+59.33536,9.21460 150 Roof trunk way 328003733 4.9 m of ground over it, before 3.7
+59.98207,10.31109 150 Roof primary way 328212888 0.8 m of ground over it, before -0.4
+59.39679,6.12196 150 Roof primary way 330455454 6.2 m of ground over it, before -4.3
+59.75159,6.12435 150 Roof trunk way 35464508 6.3 m of ground over it, before 4.2
+61.53737,5.47335 150 Roof secondary way 368073523 8.4 m of ground over it, before 5.0
+60.61271,5.83756 150 Roof trunk way 37119748 10.4 m of ground over it, before 9.5
+59.76316,5.31350 150 Roof primary way 38102571 4.5 m of ground over it, before 4.0
+60.42677,5.59228 150 Roof trunk way 39027531 1.1 m of ground over it, before 0.6
+69.49702,20.79145 150 Roof trunk way 4018367 1.0 m of ground over it, before 0.2
+58.33123,6.35512 150 Roof primary way 427812529 3.6 m of ground over it, before 2.5
+61.05477,7.74282 150 Roof secondary way 435817559 0.8 m of ground over it, before -3.3
+61.16560,8.39442 150 Roof trunk way 438489301 4.8 m of ground over it, before 4.4
+60.66110,5.77835 150 Roof primary way 440504579 3.1 m of ground over it, before -0.8
+59.56012,6.61302 150 Roof trunk way 45069379 3.9 m of ground over it, before 1.9
+59.72828,6.11951 150 Roof trunk way 46735390 0.6 m of ground over it, before -3.8
+58.72676,9.03998 150 Roof trunk way 47328343 6.1 m of ground over it, before 4.5
+61.26415,7.76366 150 Roof primary way 4974771 4.3 m of ground over it, before -1.6
+58.33272,6.26147 150 Roof secondary way 498117293 7.7 m of ground over it, before 7.2
+62.63255,6.27003 150 Roof primary way 502574991 2.5 m of ground over it, before -5.5
+67.92240,15.89046 150 Roof trunk way 5029001 9.7 m of ground over it, before 9.3
+62.65998,6.30141 150 Roof primary way 503269064 5.5 m of ground over it, before -5.9
+59.32353,7.32324 300 Roof trunk way 51898841 8.0 m of ground over it, before 5.6
+61.39576,5.10968 150 Roof primary way 523742899 11.5 m of ground over it, before 0.5
+58.11835,7.84902 150 Roof motorway way 534272428 7.0 m of ground over it, before 2.0
+58.09414,7.64597 150 Roof motorway way 534283543 2.4 m of ground over it, before -4.7
+60.35074,10.58066 150 Roof motorway way 536381458 4.7 m of ground over it, before 3.9
+59.63378,6.30186 150 Roof primary way 565155819 1.0 m of ground over it, before -4.3
+59.04170,9.67841 150 Roof trunk way 57382045 11.0 m of ground over it, before 8.9
+60.20120,5.84868 150 Roof primary way 631829506 0.7 m of ground over it, before -4.9
+63.47040,9.42606 150 Roof primary way 693474553 4.1 m of ground over it, before 3.6
+59.98092,10.31413 150 Roof trunk way 70483176 8.5 m of ground over it, before 7.5
+60.50992,5.03845 150 Roof secondary way 745872541 2.8 m of ground over it, before -4.1
+61.82857,5.99730 150 Roof primary way 75804703 8.3 m of ground over it, before 5.6
+61.20402,8.23219 150 Roof trunk way 771148834 6.6 m of ground over it, before -5.8
+58.04356,7.50225 150 Roof trunk way 839116127 3.7 m of ground over it, before -1.1
+58.95596,5.74758 150 Roof secondary way 842268295 2.3 m of ground over it, before -1.5
+65.23662,13.33805 150 Roof trunk way 857826656 8.3 m of ground over it, before -5.9
+62.13324,7.18155 150 Roof primary way 863231509 4.5 m of ground over it, before -4.7
+61.99395,7.31497 150 Roof trunk way 891327607 5.3 m of ground over it, before 4.8
+58.46352,8.78231 150 Roof primary way 91241860 0.6 m of ground over it, before 0.1
+61.35350,5.77153 150 Roof trunk way 976353574 4.4 m of ground over it, before -5.1
+61.35974,5.78319 150 Roof trunk way 976353574 3.5 m of ground over it, before -4.5
+69.88488,21.45263 150 Roof trunk way 978378883 0.4 m of ground over it, before -5.1
+65.54465,13.37684 150 Roof trunk way 978506397 5.8 m of ground over it, before 2.9
+65.52813,13.38586 150 Roof trunk way 978506397 5.5 m of ground over it, before -5.7
+65.56744,13.37634 150 Roof trunk way 978510598 9.6 m of ground over it, before -6.0
+58.96131,5.72734 150 Twin Main way 192602744 0.045, before 0.020
+58.98577,5.73574 150 Twin Main way 759462448 0.047, before 0.031

@@ -10,6 +10,14 @@ Not published yet.
   table, `World/HouseFaces.cs`), kerbs, bridges and tunnels 20 instead of 28; two bytes instead of four an index for every mesh under 65,536 points. Nothing should look different: positions and the metres along a road are kept exact.
 - The solids of bridges, tunnels and median barriers hold places only, and median barriers and shop signs keep no second copy in the page's memory.
 
+## 2026-12-28 — Unity: the game says it plainly when the phone takes the graphics back
+
+Not published yet.
+
+- An iPhone took the graphics memory back on the start screen, and the browser's alert box showed forty lines of "wasm-function". Now a small window in the game's style says THE PHONE TOOK BACK THE GRAPHICS MEMORY, close other tabs and
+  reload; the game and its sound stop. RELOAD starts light (near detail, fewer dots on a phone) and carries on the drive where the car stood; lost twice within five minutes, it starts without the drive.
+- Any other error of the page gets the same window: what the browser said is folded away, COPY copies it. `rallyStop` in the page (`WebGLTemplates/Rally/index.html`), test `StoppedPageTests`.
+
 ## 2026-12-28 — Unity: no houses hanging in the air after a longer drive
 
 Not published yet. The fault has been in the game since 2026-12-09.
@@ -17,6 +25,45 @@ Not published yet. The fault has been in the game since 2026-12-09.
 - In central Oslo whole blocks could hang in the air over the street, and were missing where they belong. A map square's place in the scene was worked out before its houses and lakes were built,
   over a hundred frames; every 2,048 m driven the scene's centre moves to the car, and when that fell in between, they were put 2 km off. The place is now taken when they are put up (`TileWorld.BuildFeatures`).
 - `&memlog` in a link logs every 10 s whether all houses stand on the ground ("houses check").
+
+## 2026-12-28 — Unity: power lines can be seen against the sky
+
+Not published yet.
+
+- A wire overhead had the light of its upper side and was paler than the sky, so it could hardly be seen by day. From below it now shows its shaded side: a thin dark line. All thin wires are drawn even
+  now, where they came out dotted; they are no thicker than before.
+
+## 2026-12-28 — Unity: a cheaper smoothing of the edges on phones
+
+Not published yet.
+
+- Phones smooth the edges with FXAA from the start instead of SMAA: 9 MB less at full quality. Standing still, distant posts and roof edges are a little softer; wires and guard rails stay whole. PCs as before. `QualityLadder.FineEdges`. QUALITY AUTO passes over its
+  SMAA step on phones: it would change nothing there.
+
+## 2026-12-28 — Unity: a smaller shadow picture on phones
+
+Not published yet.
+
+- On phones the picture the shadows are taken from is half as wide and high once QUALITY has the shorter shadows (80 m, two cascades): 6 MB less. Trees' and houses' shadows look the same, the car's own has a slightly coarser edge.
+  PCs as before. `QualityLadder.ShadowSide`.
+
+## 2026-12-28 — Unity: tunnels under the sea go as deep as they are
+
+Not published yet.
+
+- Every tunnel under the sea stopped at 40 m below it. The ones the road register has deeper than 35 m now go down to their surveyed floor: Nordkapptunnelen 212 m, Ryfylketunnelen and Eiksundtunnelen almost 290 m.
+- The first 100 m from every mouth stay as they were, nothing outside the tunnels moves. From there the floor goes to the surveyed one at 9.8 % at most, so some reach it a little later than the real ones.
+- Where two mouths are at heights that no such road joins, the tunnel between them keeps the floor it had.
+- The depth of the sea bed over the tunnels is not known to the game; the register's floor is used as it is. Source: NVDB 67 (Statens vegvesen).
+- Tests: `TunnelTests.UnderTheSea_TheSurveyedFloor_TheMouthsAsBefore`.
+
+## 2026-12-28 — Unity: bridges go on over the border between two road regions
+
+Not published yet.
+
+- The roads are worked out in squares (6 km, on phones 2 km). A bridge that is several ways in the map and crosses the edge of a square was 7.5 m higher on one side than on the other in Trondheim (63.42335, 10.39424), and 13 m at one place on phones: one side did not know that the next bridge goes on, nor what passes under it.
+- Now each side reads on as far as the bridge goes. What is still left there is evened out over 30 m on each side.
+- Tests: `TubeBorderTests.BothRegionsGiveADeckTheSameHeightAtTheBorder`, `TubeBorderTests.AStepAtTheBorder_IsEvenedOut`.
 
 ## 2026-12-28 — Unity: a smaller water program for the graphics chip
 

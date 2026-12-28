@@ -253,7 +253,7 @@ namespace Rally.Tests.World
             (double main, double ramp, double plain) At(double s)
             {
                 var pr = Tunnels.NetworkProfiles(ways, Open, Ground, -500, new HashSet<long>());
-                bool was = Tunnels.LevelSplits; Tunnels.LevelSplits = false; var old = Tunnels.NetworkProfiles(ways, Open, Ground, -500, new HashSet<long>()); Tunnels.LevelSplits = was;
+                bool was = Tunnels.LevelSplits, twin = Tunnels.TwinFloors; Tunnels.LevelSplits = Tunnels.TwinFloors = false; var old = Tunnels.NetworkProfiles(ways, Open, Ground, -500, new HashSet<long>()); Tunnels.LevelSplits = was; Tunnels.TwinFloors = twin;
                 double H((double[] st, double[] h, double[] depth) p) { int i = 0; while (i + 2 < p.st.Length && p.st[i + 1] < s) i++; return math.lerp(p.h[i], p.h[i + 1], math.saturate((s - p.st[i]) / (p.st[i + 1] - p.st[i]))); }
                 return (H(pr[2]), H(pr[3]), H(old[3]));
             }

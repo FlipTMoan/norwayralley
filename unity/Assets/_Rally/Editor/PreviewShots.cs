@@ -1008,6 +1008,8 @@ namespace Rally.Editor
                         }
                         Debug.Log(sb.ToString());
                     }));
+                    var pick = System.Environment.GetEnvironmentVariable("PREVIEW_PICK");
+                    if (!string.IsNullOrEmpty(pick)) shots.Enqueue(($"skip_pick_{pname}", () => Pick(pname, pick)));
                 }
             if (carAtSpec != null)
                 foreach (var spec in carAtSpec.Split(';'))
@@ -1021,6 +1023,34 @@ namespace Rally.Editor
                     shots.Enqueue(($"19_{part[0]}_settle", () => { if (rig != null) rig.enabled = true; car.ResetTo(at, yaw); }));
                     shots.Enqueue(($"19_{part[0]}", () => { }));
                 }
+        }
+
+        /// <summary>PREVIEW_PICK="x,y;x,y" (0..1 from the left and the top): after each pose the log names the meshes drawn at those pixels, nearest first, with where they are hit.</summary>
+        static void Pick(string pose, string at)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture; 
+            foreach (var one in at.Split(';'))
+            {
+                var v = one.Split(','); var ray = cam.ViewportPointToRay(new Vector3(float.Parse(v[0], inv), 1 - float.Parse(v[1], inv), 0)); var hits = new List<(float d, string what)>();
+                foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                {
+                    if (!r.enabled || !r.bounds.IntersectRay(ray)) continue; var mf = r.GetComponent<MeshFilter>(); if (mf == null || mf.sharedMesh == null) continue;
+                    var m = mf.sharedMesh; using var data = UnityEditor.MeshUtility.AcquireReadOnlyMeshData(m); var md = data[0]; var ps = new Unity.Collections.NativeArray<Vector3>(md.vertexCount, Unity.Collections.Allocator.Temp); md.GetVertices(ps);
+                    var o = r.transform.InverseTransformPoint(ray.origin); var dir = r.transform.InverseTransformVector(ray.direction);
+                    for (int s = 0; s < md.subMeshCount; s++)
+                    {
+                        var sub = md.GetSubMesh(s); if (sub.topology != MeshTopology.Triangles) continue; var ix = new Unity.Collections.NativeArray<int>(sub.indexCount, Unity.Collections.Allocator.Temp); md.GetIndices(ix, s);
+                        for (int t = 0; t + 2 < ix.Length; t += 3)
+                        {
+                            Vector3 a = ps[ix[t]], b = ps[ix[t + 1]] - a, c = ps[ix[t + 2]] - a, n = Vector3.Cross(b, c); float det = -Vector3.Dot(dir, n); if (Mathf.Abs(det) < 1e-9f) continue;
+                            Vector3 ao = o - a, dao = Vector3.Cross(ao, dir); float u = Vector3.Dot(c, dao) / det, w = -Vector3.Dot(b, dao) / det, d = Vector3.Dot(ao, n) / det; if (u < 0 || w < 0 || u + w > 1 || d < 0.05f) continue;
+                            var h = ray.origin + ray.direction * d; var q = FloatingOrigin.ToUtm(new float2(h.x, h.z)); var nn = r.transform.TransformDirection(n).normalized;
+                            hits.Add((d, FormattableString.Invariant($"{d:0.0} m {r.name} / {(s < r.sharedMaterials.Length && r.sharedMaterials[s] != null ? r.sharedMaterials[s].name : "-")} {(det > 0 ? "front" : "back")} E{q.E:0.0} N{q.N:0.0} y {h.y:0.00} normal {nn.x:0.0},{nn.y:0.0},{nn.z:0.0}")));
+                        }
+                    }
+                }
+                hits.Sort((p, q) => p.d.CompareTo(q.d)); var c0 = FloatingOrigin.ToUtm(new float2(ray.origin.x, ray.origin.z)); Debug.Log(FormattableString.Invariant($"PICK {pose} {one} camera E{c0.E:0.0} N{c0.N:0.0} y {ray.origin.y:0.00}: ") + string.Join(" | ", hits.ConvertAll(h => h.what).GetRange(0, math.min(5, hits.Count))));
+            }
         }
 
         /// <summary>
