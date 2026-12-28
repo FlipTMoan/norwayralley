@@ -14,6 +14,12 @@ Not published yet.
 Not published yet.
 
 - Under the phone budget the trees' bark and leaves (18 pictures of 512 × 512) are loaded at 256: about 5 MB less, about 19 where the phone has to unpack them. PCs as before; the far trees' pictures as before. Mipmap limit group "Trees", set by `TreeBuilder`.
+## 2026-12-28 — Unity: LEARNER turns round at a road's end while it still rolls
+
+Not published yet.
+
+- With the gas held and nobody steering, LEARNER crept over a road's end at 5 km/h and on over the grass: it only turned a car that stood still. Now it is turned after three seconds past the end when nobody has steered. Who steers off
+  the road may still creep on there. `DeadEnd`.
 
 ## 2026-12-28 — Unity: less graphics memory for the ground on phones
 
