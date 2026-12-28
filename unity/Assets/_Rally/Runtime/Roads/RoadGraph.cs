@@ -1606,15 +1606,16 @@ namespace Rally.Roads
 
         /// <summary>
         /// Two regions gave a way two heights where it crosses their border (they take the same pin, but a deck's heights hang on the roads and decks around it, and neither region knows all of them: Drammensbrua on a phone, 0.8 m): the
-        /// car fell or jumped there. Each side comes half the way, fading over <see cref="BorderRun"/> m or at <see cref="BorderGrade"/>, not past the first node shared with another road. Both tiles at the border see both sides, so they agree.
+        /// car fell or jumped there. Each side comes a part of the way (half, where both have room), fading over <see cref="BorderRun"/> m or at <see cref="BorderGrade"/>, not past the first node shared with another road. Both tiles at the border see both sides, so they agree.
         /// </summary>
         public static void MeetAtBorder(double[] h, List<float> s, List<(long key, int sample)> shared, int at, double up)
         {
             if (!(math.abs(up) < 20)) return; double run = math.min(TilePad, math.max(BorderRun, math.abs(up) / 2 / BorderGrade)); int lo = 0, hi = h.Length - 1;
             foreach (var (_, smp) in shared) { if (smp < at) lo = math.max(lo, smp); if (smp > at) hi = math.min(hi, smp); }
             double before = math.min(run, s[at] - s[lo]), after = math.min(run, s[hi] - s[at]);
-            for (int i = at; i >= lo && s[at] - s[i] < before; i--) { double f = 1 - (s[at] - s[i]) / before; h[i] += up / 2 * f * f * (3 - 2 * f); }
-            for (int i = at + 1; i <= hi && s[i] - s[at] < after; i++) { double f = 1 - (s[i] - s[at]) / after; h[i] -= up / 2 * f * f * (3 - 2 * f); }
+            if (before + after < 1) return; double mine = up * before / (before + after), theirs = up - mine;   // a side with a node close by has less room
+            if (before > 0) for (int i = at; i >= lo && s[at] - s[i] < before; i--) { double f = 1 - (s[at] - s[i]) / before; h[i] += mine * f * f * (3 - 2 * f); }
+            for (int i = at + 1; i <= hi && s[i] - s[at] < after; i++) { double f = 1 - (s[i] - s[at]) / after; h[i] -= theirs * f * f * (3 - 2 * f); }
         }
         const double BorderRun = 30, BorderGrade = 0.03;
 
