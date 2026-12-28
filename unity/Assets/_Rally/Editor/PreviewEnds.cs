@@ -157,7 +157,7 @@ namespace Rally.Editor
                     int best = -1; double bd = double.MaxValue; int cx = (int)math.floor(up.x / cell), cy = (int)math.floor(up.y / cell);
                     for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++)
                         if (near.TryGetValue((cx + dx, cy + dy), out var l)) foreach (int i in l) { double d = math.distance(ends[i].at, up); if (d < RoadConstants.FlatHalf(ends[i].half) + (ends[i].round ? RibbonMesh.EndRamp + 1.2 : 0.7) && d < bd && math.dot(up - ends[i].at, ends[i].outward) > -0.6) { bd = d; best = i; } }
-                    string Tag(int i) => uv3.Count > 0 ? uv3[i].y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "";
+                    string Tag(int i) => uv3.Length > 0 ? uv3[i].y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "";
                     string Along(Vector3 w) { var d = ((float3)w).xz - FloatingOrigin.ToWorldXZ(new Utm33(ends[best].at.x, ends[best].at.y)); var e2 = (float2)ends[best].outward; return FormattableString.Invariant($"({math.dot(d, e2):0.00} out {Cross(e2, d):0.00} left {w.y - world.CarvedHeightAt(FloatingOrigin.ToUtm(((float3)w).xz)):0.00} up)"); }
                     if (best >= 0) { if (gap > gapAt[best]) { gapAt[best] = gap; edgeAt[best] = $"{Along(pa)} {Along(pb)} third {Along(pc)} tags {Tag(e.a)} {Tag(e.b)} {Tag(e.c)}"; } }
                     else { side++; sideWorst = math.max(sideWorst, gap); sides.Add((gap, up, Tag(e.a) + Why(at, y, pa, pb, pc))); }

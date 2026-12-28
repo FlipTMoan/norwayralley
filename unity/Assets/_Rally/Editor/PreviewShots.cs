@@ -5,6 +5,7 @@ using System.Reflection;
 using Rally.Core;
 using Rally.Gameplay;
 using Rally.Presentation;
+using Rally.Roads;
 using Rally.World;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -662,7 +663,7 @@ namespace Rally.Editor
                     for (int i = 0; i < v.Length; i++)
                     {
                         var u = FloatingOrigin.ToUtm(new float2(v[i].x + o.x, v[i].z + o.z));
-                        md.Append(FormattableString.Invariant($"v {u.E:R} {u.N:R} {v[i].y + o.y:R} {uv[i].x:R} {uv[i].y:R} {uv1[i].x:R} {uv1[i].y:R} {(uv2.Length > i ? uv2[i].x : 0):R} {(uv2.Length > i ? uv2[i].y : 0):R} {(uv3.Count > i ? uv3[i].x : 0):R} {(uv3.Count > i ? uv3[i].y : 0):R}\n"));
+                        md.Append(FormattableString.Invariant($"v {u.E:R} {u.N:R} {v[i].y + o.y:R} {uv[i].x:R} {uv[i].y:R} {uv1[i].x:R} {uv1[i].y:R} {(uv2.Length > i ? uv2[i].x : 0):R} {(uv2.Length > i ? uv2[i].y : 0):R} {(uv3.Length > i ? uv3[i].x : 0):R} {(uv3.Length > i ? uv3[i].y : 0):R}\n"));
                     }
                     for (int sm = 0; sm < mesh.subMeshCount; sm++)
                     {
