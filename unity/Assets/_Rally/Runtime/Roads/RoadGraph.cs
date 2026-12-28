@@ -821,12 +821,12 @@ namespace Rally.Roads
                     }
                     bool anyTwoLane = false;
                     foreach (var wv in width) anyTwoLane |= RoadConstants.IsTwoLane(LaneSpec.OfWidth(wv).Half);
-                    FrameProbe.Stop(".grade.surface", tr); tr = FrameProbe.Start();
+                    FrameProbe.Next(".grade.surface", ref tr);
                     string name = way.Tags != null && way.Tags.TryGetValue("name", out var nm) ? nm : null;
                     string kind = way.Tags["highway"];
                     // Links per piece (the same links in every tile), the material from this tile's samples.
                     for (int k = 0, off = 0; k < group.Count; off += group[k].Points.Count - 1, k++) AddLinks(group[k], paved, width, off, tileLinks);
-                    FrameProbe.Stop(".grade.links", tr); tr = FrameProbe.Start();
+                    FrameProbe.Next(".grade.links", ref tr);
                     float wayLength = pc.WayLength;
                     List<(long, float)> shared = null;
                     foreach (var (nk, smp) in pc.Shared) (shared ??= new List<(long, float)>()).Add((nk, pc.S[smp]));

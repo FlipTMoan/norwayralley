@@ -77,6 +77,16 @@ namespace Rally.Core
             names[sections] = name; sectionMs[sections] = ms; calls[sections] = 1; sections++;
         }
 
+        /// <summary><see cref="Stop"/> and <see cref="Start"/> for the next section in one, with one look at the clock.</summary>
+        public static void Next(string name, ref long t0)
+        {
+            if (Enabled) { Stop(name, t0); t0 = Start(); return; }
+            if (t0 == 0) return;
+            long now = Stopwatch.GetTimestamp();
+            if (FrameTimes.On) FrameTimes.Stop(name, t0, now);
+            t0 = now;
+        }
+
         /// <summary>Once per frame with the frame's real duration: record it, keep the sections of a slow frame, start the next.</summary>
         public static void EndFrame(float seconds)
         {

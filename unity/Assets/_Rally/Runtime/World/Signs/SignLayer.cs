@@ -282,11 +282,9 @@ namespace Rally.World
                 foreach (var t in tiles.Values)
                     if (ChunkRadius <= 0 && t.Acquired && !t.Built && t.Faces.TrueForAll(f => f.Painted) && Atlas.Settled) { StartBuild(t, Near(t, car), false); StepBuild(); built = true; break; }   // one tile at a time
             if (!built) built = UpdateChunks(car);
-            FrameProbe.Stop(".signs.build", t0);
-            t0 = FrameProbe.Start();
+            FrameProbe.Next(".signs.build", ref t0);
             if (!built) Reseat();
-            FrameProbe.Stop(".signs.reseat", t0);
-            t0 = FrameProbe.Start();
+            FrameProbe.Next(".signs.reseat", ref t0);
             if (Time.realtimeSinceStartup >= nextColliderUpdate) { nextColliderUpdate = Time.realtimeSinceStartup + 0.2f; UpdateColliders(carWorld); }
             FrameProbe.Stop(".signs.colliders", t0);
         }

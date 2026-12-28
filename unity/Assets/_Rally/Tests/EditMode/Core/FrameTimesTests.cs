@@ -68,7 +68,7 @@ namespace Rally.Tests.Core
         {
             var bare = new SortedSet<string>();
             foreach (var f in Directory.GetFiles(Path.Combine(Application.dataPath, "_Rally/Runtime"), "*.cs", SearchOption.AllDirectories))
-                foreach (Match m in Regex.Matches(File.ReadAllText(f), @"FrameProbe\.Stop\(([^;]*?), t\w*\)"))
+                foreach (Match m in Regex.Matches(File.ReadAllText(f), @"FrameProbe\.(?:Stop|Next)\(([^;]*?), (?:ref )?t\w*\)"))
                     foreach (Match n in Regex.Matches(m.Groups[1].Value, "\"(\\.?[a-z][\\w.]*)\"")) if (!FrameTimes.HasWords(n.Groups[1].Value)) bare.Add(n.Groups[1].Value);
             Assert.IsEmpty(bare, "give these words in FrameTimes: " + string.Join(" ", bare));
         }

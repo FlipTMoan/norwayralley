@@ -367,7 +367,7 @@ namespace Rally.Gameplay
             long tc = FrameProbe.Start();
             world = nearDetail ? new TileWorld(CarveShader, Style, NearCoarseSlices, NearFineSlices) : new TileWorld(CarveShader, Style);
             WireFineGround();   // GameController.FineGround.cs
-            FrameProbe.Stop(".cw.tileworld", tc); tc = FrameProbe.Start();
+            FrameProbe.Next(".cw.tileworld", ref tc);
             roads = new RoadGraph { Shown = k => roadsShown.Contains(k) };
             world.Roads = roads;
             world.TubeDrawn = k => tunnelObjects.TryGetValue(k, out var tube) && tube.go.activeSelf;
@@ -380,7 +380,7 @@ namespace Rally.Gameplay
                     world.Far = new FarTerrain(bundle.FarHeights, bundle.FarIce, bundle.HasFar(), world.Clipmap, Style.TerrainMaterial, Style.TreeLineOffset);
                 if (Style.Vegetation != null) world.Vegetation = new VegetationRenderer(Style.Vegetation, Style.ScatterShader, world.CoarseAtlas, world.Trees, nearDetail);
             }
-            FrameProbe.Stop(".cw.clipveg", tc); tc = FrameProbe.Start();
+            FrameProbe.Next(".cw.clipveg", ref tc);
             world.TreeColliders = new TreeColliderPool(world.Trees);
             world.PropColliders = new PropColliderPool();
             signs = new SignLayer(world.Root, world.PropColliders, (p, level) => world.HeightAtLevel(FloatingOrigin.ToWorldXZ(p), level));   // the ground the car drives on, at the post's road's level
@@ -396,7 +396,7 @@ namespace Rally.Gameplay
             verges = new VergeLayer(world.Root, new TileVergeWorld(world, signs, lights));
             world.Trees.TileAdded += key => verges?.Invalidate(key.Bounds);   // the plants keep clear of the new trunks
             CreateScenery();   // GameController.Scenery.cs
-            FrameProbe.Stop(".cw.layers", tc); tc = FrameProbe.Start();
+            FrameProbe.Next(".cw.layers", ref tc);
             world.Wake = new WaterWake();
             Style?.Apply(world);
             FrameProbe.Stop(".cw.style", tc);
@@ -1996,15 +1996,14 @@ namespace Rally.Gameplay
             ChristmasDecor.Sync(Sky != null && ChristmasSeason.Amount(OsloTime.ToLocal(Sky.Utc)) > 0f);   // the garden spruces stand in the Christmas season
             Flagpoles.Sync(Sky != null && FlagDays.FlagUp(OsloTime.ToLocal(Sky.Utc), Sky.LatitudeDeg, Sky.LongitudeDeg));   // World/Flagpoles: the flag on flag days, in flag hours
             UpdateRoadside(carPos);   // GameController.RoadsideWinter.cs: snow poles, banks, the road's winter and wet globals
-            FrameProbe.Stop(".lights", tLights); tLights = FrameProbe.Start();
+            FrameProbe.Next(".lights", ref tLights);
             trafficSignals?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             FrameProbe.Stop(".tsignals", tLights);
             FrameProbe.Stop("signs.update", tSigns);
             UpdateSpeedCameras(carPos, dt);   // GameController.SpeedCameras.cs
             long tVerges = FrameProbe.Start();
             verges?.Update(FloatingOrigin.ToUtm(MainCamera != null ? (float3)MainCamera.transform.position : carPos));   // what the camera sees
-            FrameProbe.Stop("verges.update", tVerges);
-            tVerges = FrameProbe.Start();
+            FrameProbe.Next("verges.update", ref tVerges);
             scenery?.Update(FloatingOrigin.ToUtm(MainCamera != null ? (float3)MainCamera.transform.position : carPos));   // GameController.Scenery.cs
             FrameProbe.Stop("scenery.update", tVerges);
             UpdateSights(MainCamera != null ? (float3)MainCamera.transform.position : carPos, carPos);   // GameController.Sights.cs
@@ -3220,9 +3219,9 @@ namespace Rally.Gameplay
             nextWinter = 0f;                       // the winter road of the new start at once (GameController.Settings.cs)
             long tLoad = FrameProbe.Start();
             CreateSources();
-            FrameProbe.Stop("load.sources", tLoad); tLoad = FrameProbe.Start();
+            FrameProbe.Next("load.sources", ref tLoad);
             PlaceWeather(query);                   // the WEATHER choice (a link's w= wins) and the forecast there, through the cache (GameController.Weather.cs)
-            FrameProbe.Stop("load.weather", tLoad); tLoad = FrameProbe.Start();
+            FrameProbe.Next("load.weather", ref tLoad);
             CreateWorld();
             ApplyPhoneBudget();                    // GameController.PhoneBudget.cs
             world.Scheduler.FineHold = StartFineRadius;   // 1 m terrain only round the start pin until the car is placed (the rest fades in after)

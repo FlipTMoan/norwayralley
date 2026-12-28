@@ -144,10 +144,10 @@ namespace Rally.Core
         // ---- What the timers themselves cost ----
 
         static int costFrames; static long costCalls; static double costMs, pairMs;
-        /// <summary>Times one start and stop, once: some 2 000 of them.</summary>
+        /// <summary>Times one start and stop, over some hundreds of them. Between two frames (the frame's own sums start again); at the start the browser still runs slow code, so the first driving line asks again.</summary>
         public static void Calibrate()
         {
-            thread = Thread.CurrentThread.ManagedThreadId; int c = count; const int N = 2000; long t0 = Stopwatch.GetTimestamp();
+            thread = Thread.CurrentThread.ManagedThreadId; int c = count; const int N = 500; long t0 = Stopwatch.GetTimestamp();
             for (int i = 0; i < N; i++) { long t = Stopwatch.GetTimestamp(); Stop(CalibrateName, t, Stopwatch.GetTimestamp()); }
             pairMs = (Stopwatch.GetTimestamp() - t0) * tickMs / N; count = c; names[c] = null; own[c] = 0; ended = 0; calls = 0; hint = 0;
         }
@@ -174,7 +174,7 @@ namespace Rally.Core
             [".w.tunnel"] = "the ground round tunnels", [".w.treecol"] = "trees to hit", [".w.fades"] = "fading in", [".w.wake"] = "waves behind the car", [".veg.render"] = "trees", [".gpu.veg.setdata"] = "trees", [".gpu.veg.cull"] = "trees", [".scatter"] = "planting trees",
             [".gpu.carve"] = "roads cut into the ground", [".carve.coarse"] = "roads cut into the ground", [".carve.fine"] = "roads cut into the ground", [".roadside.banks"] = "snow banks", [".roadside.poles"] = "snow poles", [".recarve"] = "roads cut into the ground", [".tile.upload"] = "heights to the graphics chip", ["apply.coarse"] = "putting a map square in", ["apply.fine"] = "putting a fine map square in",
             ["dem.fine"] = "heights", ["dem.detail"] = "heights", ["dem.bundle"] = "heights", ["dem.decode"] = "heights", ["dem.resample"] = "heights", ["sr16.decode"] = "the forest map",
-            ["osm.parse"] = "reading the map", ["osm.parse.roads"] = "reading the map's roads", ["bundle.osm"] = "reading the map", ["bundle.open"] = "opening map files", ["bundle.find"] = "finding what lies in a map square", ["bundle.tags"] = "the houses' heights and kinds", ["roads.region"] = "putting road regions together", ["overlay.in"] = "putting a map square in", ["bundle.nvdb"] = "reading the road data", ["bundle.decode"] = "unpacking map data", ["unpack.take"] = "unpacking map data",
+            ["osm.parse"] = "reading the map", ["osm.parse.roads"] = "reading the map's roads", ["bundle.osm"] = "reading the map", ["bundle.open"] = "opening map files", ["bundle.find"] = "finding what lies in a map square", ["bundle.tags"] = "the houses' heights and kinds", ["roads.region"] = "putting road regions together", ["overlay.in"] = "putting a map square in", ["bundle.nvdb"] = "reading the road data", ["bundle.decode"] = "unpacking map data", ["unpack.take"] = "unpacking map data", ["bundle.unpack"] = "unpacking map data",
             [".ov.roads"] = "building roads", [".ov.network"] = "the road network's heights", [".ov.ribbon"] = "road surfaces", [".rb.junctions"] = "junctions", [".rb.rails"] = "rails", [".rb.kerbs"] = "kerbs", [".rb.roadside"] = "snow poles and banks",
             [".grade.runs"] = "building roads", [".grade.links"] = "building roads", [".grade.surface"] = "road surfaces' materials", [".ov.tunnels"] = "tunnels", [".ov.bridges"] = "bridges", [".ov.medians"] = "crash barriers", ["bridges.update"] = "bridges",
             [".ov.buildings"] = "houses", [".ov.collider"] = "houses to hit", [".ov.water"] = "lakes and rivers", [".ov.splat"] = "the ground's colours", [".ov.signs"] = "road signs", [".ov.signals"] = "traffic lights", [".ov.lights"] = "street lamps",
