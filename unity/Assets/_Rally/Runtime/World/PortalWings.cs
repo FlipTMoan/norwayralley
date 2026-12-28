@@ -56,9 +56,9 @@ namespace Rally.World
                 {
                     float mid = math.dot(FloatingOrigin.ToWorldXZ(new Utm33(r.Point.x, r.Point.y)) - at, m.Nrm), half = RoadConstants.FlatHalf(r.Half) + Clear;
                     m.Left = math.clamp(mid + half, m.Left, inside + Wider); m.Right = math.clamp(half - mid, m.Right, inside + Wider);
-                    ribbon = math.min(ribbon, half - Clear - math.abs(mid));
+                    ribbon = math.min(ribbon, r.Half - math.abs(mid));   // (the carriageway only: under the shoulder's ragged edge one saw through, Ekeberg 2026-12-28)
                 }
-            if (ribbon < 100f) m.Ribbon = math.max(0.1f, ribbon - 0.2f);
+            if (ribbon < 100f) m.Ribbon = math.max(0.1f, ribbon);
             for (int side = -1; side <= 1; side += 2)
                 for (float t = 0.5f; t <= Out; t += 2f)
                 {

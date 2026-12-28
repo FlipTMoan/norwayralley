@@ -19,6 +19,7 @@ namespace Rally.Editor
     public static partial class PreviewShots
     {
         static bool mouthSurvey, mouthRays; static int mouthPictures;
+        static readonly HashSet<(int, int)> raysShown = new HashSet<(int, int)>();
         static readonly List<(string, Action)> mouthShots = new List<(string, Action)>();
 
         /// <summary>Runs before the next picture while it has more to do (PreviewShots, step 2).</summary>
@@ -83,7 +84,13 @@ namespace Rally.Editor
                             if (hidden || Hit(eye, d, len) < len) continue;
                             seen[now]++; float meets = Hit(to, d, 80f); bool hole = false; float into = 0;
                             for (float s = 0.15f; s < math.min(meets, 80f) && !hole; s += 0.15f) { var p = to + d * s; float g = H(p.xz); if (p.y > g + 0.05f) { hole = math.dot(p.xz - m.At, m.Dir) < -1f; into = s; break; } if (p.y < g - 0.05f && !world.GroundCut(p)) { hole = true; into = s; } }
-                            if (hole && now == 1) details.Append(FormattableString.Invariant($"{math.dot(q - m.At, m.Dir):0.0} out {math.dot(q - m.At, m.Nrm):0.0} beside of {m.Inside:0.0}, ground {to.y - m.Ribbon:0.0} over the road, from {r:0} m, down {-d.y:0.00}, whole {world.TubesWhole}: under the ground after {into:0.0}, tube or road after {meets:0.0}\n"));
+                            if (hole && now == 1) details.Append(FormattableString.Invariant($"{math.dot(q - m.At, m.Dir):0.0} out {math.dot(q - m.At, m.Nrm):0.0} beside of {m.Inside:0.0}, ground {to.y - m.Y:0.0} over the road, from {r:0} m, down {-d.y:0.00}, whole {world.TubesWhole}: under the ground after {into:0.0}, tube or road after {meets:0.0}\n"));
+                            if (hole && now == 1 && r < 120f && raysShown.Add((mouths.IndexOf(m), raysShown.Count % 2)) && raysShown.Count <= 12)
+                            {
+                                float2 e0 = eye.xz, q0 = q; string nm = FormattableString.Invariant($"ray{raysShown.Count}_{r:0}m"); details.Append($"^ picture {nm}\n");
+                                mouthShots.Add((nm, () => { TileWorld.WholeTubes = true; world.HolesAgain(); Look(e0, 1.3f, q0, 0f); }));
+                                mouthShots.Add((nm + "_near", () => { var f = q0 - e0; float l = math.length(f); Look(q0 - f / l * math.min(l, 8f), 1.3f, q0, 0f); }));
+                            }
                             if (hole && meets < ShellBehind) { shell[now]++; }
                             if (hole) { bad[now]++; if (first == "") { var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(at)); first = FormattableString.Invariant($"from {ll.Lat:0.00000},{ll.Lon:0.00000} ({r:0} m) at {math.dot(q - m.At, m.Dir):0.0} m out, {math.dot(q - m.At, m.Nrm):0.0} beside, whole {world.TubesWhole}, {into:0.0} m on"); } }
                         }
