@@ -275,6 +275,7 @@ namespace Rally.Gameplay
             QualityFromLink(query);              // GameController.Quality.cs: &quality=auto|high|medium|low for this visit; &bench pins HIGH
             WildlifeFromLink(query);             // GameController.Wildlife.cs: &moose / &muskox / &reindeer / &bear / &wolf put animals standing in the road near the start, &rudolph red noses
             if (query.Contains("probe")) { FrameProbe.Begin(); ProbeLoop.EveryStep = true; }   // ?probe: every frame over 33 ms with its sections, in the log ("probe:")
+            if (!query.Contains("types=1")) WebHeap.ForgetTypes();
             StartTimings();                      // GameController.Timings.cs: what takes time on this device, in the LOG
             ChoosePhoneBudget(query);            // GameController.PhoneBudget.cs: iOS, a start that died, &budget=
             query = ResumeQuery(query);          // GameController.Resume.cs: a drive the phone dropped, carried on
