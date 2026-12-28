@@ -26,6 +26,7 @@ namespace Rally.World
     {
         public readonly int N, Slices, SplatRes;
         public readonly bool Compute;
+        /// <summary>The uncarved heights for Carve.compute, the only shader that reads them; null without compute (WebGL 2), where the carve works on <see cref="TerrainTile.Base"/>: 10.6 MB on a phone went there unread (2026-12-28).</summary>
         public readonly Texture Base;
         public readonly Texture Heights;
         public readonly Texture Mask;
@@ -43,10 +44,10 @@ namespace Rally.World
             var copy = Resources.Load<Shader>("Atlas/SliceCopy");
             BlitSlices = SystemInfo.copyTextureSupport == CopyTextureSupport.None && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && copy != null && copy.isSupported;
             if (BlitSlices) sliceCopy = new Material(copy) { name = "SliceCopy" };
-            Base = BlitSlices ? NewArrayRT(n, slices, "TileBase", RenderTextureFormat.RFloat, FilterMode.Bilinear, false)
-                : new Texture2DArray(n, n, slices, TextureFormat.RFloat, false, true) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "TileBase" };
             if (compute)
             {
+                Base = BlitSlices ? NewArrayRT(n, slices, "TileBase", RenderTextureFormat.RFloat, FilterMode.Bilinear, false)
+                    : new Texture2DArray(n, n, slices, TextureFormat.RFloat, false, true) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "TileBase" };
                 Heights = NewArrayRT(n, slices, "TileHeights");
                 Mask = NewArrayRT(n, slices, "TileMask");
                 BestD = new RenderTexture(n, n, 0, RenderTextureFormat.RFloat) { enableRandomWrite = true, name = "CarveBestD" };
