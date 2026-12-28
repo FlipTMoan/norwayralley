@@ -93,12 +93,16 @@ namespace Rally.World
         [ReadOnly] public NativeArray<float4> Planes;            // 6 frustum planes, xyz normal (inward), w distance
         [ReadOnly] public NativeArray<float4> ProtoLod;          // per species: LOD 0/1/2 ends, draw distance (Six: the substitute's)
         public NativeArray<int> BucketCounts;
-        public NativeArray<Matrix4x4> Matrices;                  // the buckets one after the other
+        /// <summary>One list for all buckets, one after the other (bucket b from <see cref="Starts"/>[b]), as long as what is drawn: a list a bucket of MaxVisible was 12.6 MB for some thousand trees (2026-12-28).</summary>
+        public NativeArray<Matrix4x4> Matrices;
+        public NativeArray<int> Starts;                          // one more than the buckets; the last: how many there was wanted room for (over Matrices.Length: grow and run again)
+        public NativeArray<uint> Found;                          // as long as Matrices: instance | bucket << BucketShift
+        const int BucketShift = 22;
 
         public void Execute()
         {
             for (int b = 0; b < BucketCounts.Length; b++) BucketCounts[b] = 0;
-            float reach = 0;
+            float reach = 0; int wanted = 0;
             int far = BucketCounts.Length - 1;
             for (int p = 0; p < ProtoLod.Length; p++) reach = math.max(reach, ProtoLod[p].w);
             for (int ti = 0; ti < TileCount; ti++)
@@ -127,28 +131,36 @@ namespace Rally.World
                     int next = TreeLod.InFadeBand(d, ld, lod) ? TreeBuckets.Of(mesh, lod + 1, far) : -1;   // also drawn by the next LOD, dithered (Tree.shader _LodFade)
                     if (BucketCounts[b] >= Room(b, far) && (next < 0 || BucketCounts[next] >= Room(next, far))) continue;
                     if (!InFrustum(world + new float3(0, 13 * scale, 0), new float3(13, 15, 13) * scale)) continue;   // up to 28 m × scale: the tallest shapes, the widest far crowns (TreeVariety)
-                    var m = float4x4.TRS(world, quaternion.RotateY(t.Yaw), new float3(scale));
-                    Put(b, far, m, species);
-                    if (next >= 0) Put(next, far, m, species);
+                    if (BucketCounts[b] < Room(b, far)) wanted = Put(wanted, b, baseIdx + k);
+                    if (next >= 0 && BucketCounts[next] < Room(next, far)) wanted = Put(wanted, next, baseIdx + k);
                 }
                 }
             }
+            int at = 0;
+            for (int b = 0; b < BucketCounts.Length; b++) { Starts[b] = at; at += BucketCounts[b]; }
+            Starts[BucketCounts.Length] = wanted;
+            if (wanted > Found.Length) return;
+            for (int k = 0; k < wanted; k++)
+            {
+                int b = (int)(Found[k] >> BucketShift), i = (int)(Found[k] & ((1u << BucketShift) - 1));
+                var t = Instances[i]; float2 o = Origins[i / Capacity].xy;
+                int species = (int)t.Species; float scale = Six && TreeKinds.Nearest[species] != species ? t.Scale * TreeKinds.Taller(species) : t.Scale;
+                var m = float4x4.TRS(new float3(t.Pos.x + o.x, t.Pos.y, t.Pos.z + o.y), quaternion.RotateY(t.Yaw), new float3(scale));
+                // A far tree (and, with substitutes, every tree) takes its species along in the matrix (m10, which a tree turned about its own stem leaves at 0): the pictures of all species are one draw.
+                if (b == far || Six) m.c0.y = species;
+                Matrices[Starts[b]++] = m;
+            }
+            for (int b = 0; b < BucketCounts.Length; b++) Starts[b] -= BucketCounts[b];
+        }
+
+        int Put(int n, int bucket, int instance)
+        {
+            if (n < Found.Length) Found[n] = (uint)instance | (uint)bucket << BucketShift;
+            BucketCounts[bucket]++;
+            return n + 1;
         }
 
         int Room(int b, int far) => b == far ? (FarVisible > 0 ? FarVisible : MaxVisible) : KindVisible > 0 && b >= TreeBuckets.Of(VegetationSetSO.FirstKinds) ? KindVisible : MaxVisible;
-        int Base(int b)
-        {
-            int first = TreeBuckets.Of(VegetationSetSO.FirstKinds);
-            return KindVisible > 0 && b >= first ? first * MaxVisible + (b - first) * KindVisible : b * MaxVisible;
-        }
-
-        /// <summary>A far tree (and, with substitutes, every tree) takes its species along in the matrix (m10, which a tree turned about its own stem leaves at 0): the pictures of all species are one draw (Tree.shader TreeToWorld).</summary>
-        void Put(int b, int far, float4x4 m, int species)
-        {
-            if (BucketCounts[b] >= Room(b, far)) return;
-            if (b == far || Six) m.c0.y = species;
-            Matrices[Base(b) + BucketCounts[b]++] = m;
-        }
 
         /// <summary>Box (centre, half extents) against the six planes: outside when fully behind any one.</summary>
         public bool InFrustum(float3 c, float3 e)

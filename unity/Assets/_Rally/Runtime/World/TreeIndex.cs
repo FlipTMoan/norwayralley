@@ -22,7 +22,18 @@ namespace Rally.World
     public sealed class TreeIndex : System.IDisposable
     {
         public const float BucketM = 32f;
-        NativeParallelMultiHashMap<int2, TreeHit> map = new NativeParallelMultiHashMap<int2, TreeHit>(32768, Allocator.Persistent);   // doubles when full
+        /// <summary>A tree as it is kept: 16 bytes, its place within the bucket to half a millimetre (<see cref="TreeHit"/> has 40: 6 MB for 86 000 trees).</summary>
+        struct Kept
+        {
+            ushort x, z; half radius, height; float groundY; uint species;
+            public Kept(in TreeHit h, int2 b)
+            {
+                x = (ushort)math.clamp((int)math.round((h.Position.x / BucketM - b.x) * 65535.0), 0, 65535); z = (ushort)math.clamp((int)math.round((h.Position.y / BucketM - b.y) * 65535.0), 0, 65535);
+                radius = new half(h.Radius); height = new half(h.Height); groundY = h.GroundY; species = h.Species;
+            }
+            public TreeHit At(int2 b) => new TreeHit { Position = new double2((b.x + x / 65535.0) * BucketM, (b.y + z / 65535.0) * BucketM), GroundY = groundY, Radius = radius, Height = height, Species = (byte)species };
+        }
+        NativeParallelMultiHashMap<int2, Kept> map = new NativeParallelMultiHashMap<int2, Kept>(32768, Allocator.Persistent);   // doubles when full
         readonly Dictionary<TileKey, List<int2>> keysByTile = new Dictionary<TileKey, List<int2>>();
         readonly HashSet<int2> seen = new HashSet<int2>();
 
@@ -47,7 +58,7 @@ namespace Rally.World
                 };
                 var b = new int2((int)math.floor(hit.Position.x / BucketM), (int)math.floor(hit.Position.y / BucketM));
                 if (seen.Add(b)) keys.Add(b);
-                map.Add(b, hit);
+                map.Add(b, new Kept(hit, b));
             }
             keysByTile[key] = keys;
             TileAdded?.Invoke(key);
@@ -70,12 +81,14 @@ namespace Rally.World
             for (int j = j0; j <= j1; j++)
                 for (int i = i0; i <= i1; i++)
                 {
-                    if (!map.TryGetFirstValue(new int2(i, j), out var hit, out var it)) continue;
+                    var b = new int2(i, j);
+                    if (!map.TryGetFirstValue(b, out var kept, out var it)) continue;
                     do
                     {
+                        var hit = kept.At(b);
                         double dx = hit.Position.x - p.E, dy = hit.Position.y - p.N;
                         if (dx * dx + dy * dy <= r2) result.Add(hit);
-                    } while (map.TryGetNextValue(out hit, ref it));
+                    } while (map.TryGetNextValue(out kept, ref it));
                 }
         }
 

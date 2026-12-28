@@ -21,7 +21,7 @@ namespace Rally.Tests.World
             var planes = new NativeArray<float4>(6, Allocator.TempJob);
             var lod = new NativeArray<float4>(species, Allocator.TempJob);
             var bucketCounts = new NativeArray<int>(species * lods, Allocator.TempJob);
-            var matrices = new NativeArray<Matrix4x4>(species * lods * maxVisible, Allocator.TempJob);
+            var matrices = new NativeArray<Matrix4x4>(species * lods * maxVisible, Allocator.TempJob); var starts = new NativeArray<int>(species * lods + 1, Allocator.TempJob); var found = new NativeArray<uint>(species * lods * maxVisible, Allocator.TempJob);
             // Tile origin (100, 0): trees at local z 10 (LOD 0), 60 (LOD 1), 150 (LOD 2), 400 (impostor), 2000 (out of range), z −50 (behind).
             float[] z = { 10, 60, 150, 400, 2000, -50 };
             for (int i = 0; i < z.Length; i++) inst[i] = new TreeInstance { Pos = new float3(-100, 0, z[i]), Scale = 1, Yaw = 0.3f };
@@ -34,16 +34,16 @@ namespace Rally.Tests.World
             {
                 Capacity = cap, MaxVisible = maxVisible, TileCount = 1, CamPos = float3.zero,
                 Instances = inst, Blocks = blocks, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod,
-                BucketCounts = bucketCounts, Matrices = matrices,
+                BucketCounts = bucketCounts, Matrices = matrices, Starts = starts, Found = found,
             };
             job.Run();
             CollectionAssert.AreEqual(new[] { 1, 1, 1, 1 }, bucketCounts.ToArray());
-            var m = matrices[1 * maxVisible];   // LOD 1: the tree at z 60
+            var m = matrices[starts[1]];   // LOD 1: the tree at z 60
             Assert.AreEqual(60f, m.m23, 1e-4f);
             Assert.AreEqual(0f, m.m03, 1e-4f);
             var expected = Matrix4x4.TRS(new Vector3(0, 0, 60), Quaternion.Euler(0, math.degrees(0.3f), 0), Vector3.one);
             for (int i = 0; i < 16; i++) Assert.AreEqual(expected[i], m[i], 1e-4f);
-            inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose();
+            inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose(); starts.Dispose(); found.Dispose();
         }
 
         [Test]
@@ -62,12 +62,12 @@ namespace Rally.Tests.World
             var blocks = new NativeArray<TreeBlock>(TreeBlock.PerTile, Allocator.TempJob); blocks[0] = new TreeBlock { Start = 0, Count = 1, Lo = at, Hi = at };
             var origins = new NativeArray<float4>(1, Allocator.TempJob); var tiles = new NativeArray<int>(1, Allocator.TempJob);
             var planes = new NativeArray<float4>(6, Allocator.TempJob); var lod = new NativeArray<float4>(1, Allocator.TempJob); lod[0] = new float4(40, 100, 300, 900);
-            var bucketCounts = new NativeArray<int>(4, Allocator.TempJob); var matrices = new NativeArray<Matrix4x4>(16, Allocator.TempJob);
+            var bucketCounts = new NativeArray<int>(4, Allocator.TempJob); var matrices = new NativeArray<Matrix4x4>(16, Allocator.TempJob); var starts = new NativeArray<int>(5, Allocator.TempJob); var found = new NativeArray<uint>(16, Allocator.TempJob);
             planes[0] = new float4(0, 0, 1, 0);
             for (int p = 1; p < 6; p++) planes[p] = new float4(0, 1, 0, 1e5f);
-            new TreeCullJob { Capacity = 1, MaxVisible = 4, TileCount = 1, Instances = inst, Blocks = blocks, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod, BucketCounts = bucketCounts, Matrices = matrices }.Run();
+            new TreeCullJob { Capacity = 1, MaxVisible = 4, TileCount = 1, Instances = inst, Blocks = blocks, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod, BucketCounts = bucketCounts, Matrices = matrices, Starts = starts, Found = found }.Run();
             int n = 0; foreach (int c in bucketCounts) n += c;
-            inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose();
+            inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose(); starts.Dispose(); found.Dispose();
             return n;
         }
 
@@ -82,7 +82,7 @@ namespace Rally.Tests.World
             var planes = new NativeArray<float4>(6, Allocator.TempJob);
             var lod = new NativeArray<float4>(1, Allocator.TempJob);
             var bucketCounts = new NativeArray<int>(lods, Allocator.TempJob);
-            var matrices = new NativeArray<Matrix4x4>(lods * maxVisible, Allocator.TempJob);
+            var matrices = new NativeArray<Matrix4x4>(lods * maxVisible, Allocator.TempJob); var starts = new NativeArray<int>(5, Allocator.TempJob); var found = new NativeArray<uint>(lods * maxVisible, Allocator.TempJob);
             for (int i = 0; i < z.Length; i++) inst[i] = new TreeInstance { Pos = new float3(0, 0, z[i]), Scale = 1 };
             blocks[3] = new TreeBlock { Start = 0, Count = z.Length, Lo = new float3(-100, 0, -50), Hi = new float3(0, 0, 2000) };
             lod[0] = new float4(40, 100, 300, 900);
@@ -92,10 +92,10 @@ namespace Rally.Tests.World
             {
                 Capacity = z.Length, MaxVisible = maxVisible, TileCount = 1, CamPos = float3.zero,
                 Instances = inst, Blocks = blocks, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod,
-                BucketCounts = bucketCounts, Matrices = matrices,
+                BucketCounts = bucketCounts, Matrices = matrices, Starts = starts, Found = found,
             }.Run();
             var result = bucketCounts.ToArray();
-            inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose();
+            inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose(); starts.Dispose(); found.Dispose();
             return result;
         }
 
@@ -152,6 +152,56 @@ namespace Rally.Tests.World
             Assert.AreEqual(0.5f, TreeLod.Coverage(0, 36f, ld), 1e-5f, "half way through the 8 m band");
             Assert.AreEqual(0.5f, TreeLod.Coverage(3, 855f, ld), 1e-5f, "the impostor half gone 45 m before the draw distance");
             Assert.AreEqual(0f, TreeLod.Coverage(3, 900f, ld), 1e-6f);
+        }
+
+        /// <summary>One list for all buckets: too short, the job says how long it must be and draws nothing past its end; long enough, every tree stands in its bucket once.</summary>
+        [Test]
+        public void AShortListSaysHowLongItMustBe()
+        {
+            const int trees = 40, lods = 4;
+            var inst = new NativeArray<TreeInstance>(trees, Allocator.TempJob); var blocks = new NativeArray<TreeBlock>(TreeBlock.PerTile, Allocator.TempJob);
+            for (int k = 0; k < trees; k++) inst[k] = new TreeInstance { Pos = new float3(0, 0, 10 + k * 20), Scale = 1 };
+            blocks[0] = new TreeBlock { Start = 0, Count = trees, Lo = new float3(0, 0, 10), Hi = new float3(0, 0, 10 + trees * 20) };
+            var origins = new NativeArray<float4>(1, Allocator.TempJob); var tiles = new NativeArray<int>(1, Allocator.TempJob); var planes = new NativeArray<float4>(6, Allocator.TempJob);
+            for (int p = 0; p < 6; p++) planes[p] = new float4(0, 1, 0, 1e6f);
+            var lod = new NativeArray<float4>(1, Allocator.TempJob); lod[0] = new float4(40, 100, 300, 900);
+            var counts = new NativeArray<int>(lods, Allocator.TempJob); var starts = new NativeArray<int>(lods + 1, Allocator.TempJob);
+            int wanted = 0;
+            foreach (int room in new[] { 8, 128 })
+            {
+                var matrices = new NativeArray<Matrix4x4>(room, Allocator.TempJob); var found = new NativeArray<uint>(room, Allocator.TempJob);
+                new TreeCullJob
+                {
+                    Capacity = trees, MaxVisible = 64, TileCount = 1, CamPos = float3.zero, Instances = inst, Blocks = blocks, Origins = origins, Tiles = tiles, Planes = planes, ProtoLod = lod,
+                    BucketCounts = counts, Matrices = matrices, Starts = starts, Found = found,
+                }.Run();
+                int sum = 0; foreach (int c in counts) sum += c;
+                Assert.AreEqual(sum, starts[lods]); if (room == 8) { wanted = starts[lods]; Assert.Greater(wanted, room); }
+                else
+                {
+                    Assert.AreEqual(wanted, sum); int at = 0;
+                    for (int b = 0; b < lods; b++) { Assert.AreEqual(at, starts[b]); for (int k = 1; k < counts[b]; k++) Assert.Greater(matrices[at + k].m23, matrices[at + k - 1].m23, $"bucket {b}: its own trees, in order"); at += counts[b]; }
+                }
+                matrices.Dispose(); found.Dispose();
+            }
+            inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); counts.Dispose(); starts.Dispose();
+        }
+
+        /// <summary>The index keeps a tree in 16 bytes: what comes back is the tree, to a millimetre in place and a centimetre in height.</summary>
+        [Test]
+        public void TheIndexGivesBackTheTree()
+        {
+            using var index = new TreeIndex(); var r = new Unity.Mathematics.Random(5); const int n = 500; var origin = new Rally.Core.Utm33(262144, 6649344);
+            var trees = new NativeArray<TreeInstance>(n, Allocator.Temp); for (int k = 0; k < n; k++) trees[k] = new TreeInstance { Pos = new float3(r.NextFloat(0, 2048), r.NextFloat(0, 900), r.NextFloat(0, 2048)), Scale = r.NextFloat(0.3f, 1.6f), Species = 2 };
+            index.AddTile(new TileKey(TileKind.Coarse, 128, 3247), origin, trees, n, null); Assert.AreEqual(n, index.Count);
+            var hits = new NativeList<TreeHit>(Allocator.Temp);
+            for (int k = 0; k < n; k++)
+            {
+                hits.Clear(); var u = new Rally.Core.Utm33(origin.E + trees[k].Pos.x, origin.N + trees[k].Pos.z); var w = Rally.Core.FloatingOrigin.ToWorldXZ(u); index.Query(w, 0.5f, hits); bool found = false;
+                foreach (var h in hits) found |= math.abs(h.Position.x - u.E) < 1e-3 && math.abs(h.Position.y - u.N) < 1e-3 && h.GroundY == trees[k].Pos.y && math.abs(h.Height - 12f * trees[k].Scale) < 0.01f && math.abs(h.Radius - 0.25f * trees[k].Scale) < 1e-3f && h.Species == 2;
+                Assert.IsTrue(found, $"tree {k}");
+            }
+            hits.Dispose(); trees.Dispose();
         }
     }
 }

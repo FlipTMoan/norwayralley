@@ -166,7 +166,7 @@ namespace Rally.World
             }
             var mesh = new Mesh { name = name };
             if (pos.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
-            mesh.SetVertices(pos); mesh.SetNormals(nrm); mesh.SetUVs(0, uv0); mesh.SetUVs(1, uv1); mesh.SetColors(col);
+            SetPacked(mesh);
             mesh.SetTriangles(idx, 0, false);
             // The shader moves every vertex onto the ground: the bounds take the cell's ground range, not the mesh's y.
             float lo = float.IsInfinity(minY) ? -10 : minY - 2, hi = float.IsInfinity(maxY) ? 10 : maxY + tallest + 2;
@@ -174,6 +174,39 @@ namespace Rally.World
             mesh.UploadMeshData(true);
             return mesh;
         }
+
+        /// <summary>Places are kept as shares of this many metres (Verge.shader VERGE_SPAN): 4 mm steps, for cells up to 64 m and what leans out of them.</summary>
+        public const float Span = 128f;
+        struct Packed { public short X, Y, Z, W; public uint Normal; public Color32 Colour; public ushort U, V, Up, Rank; public short RootX, RootZ; }
+        static Packed[] packed = new Packed[4096];
+
+        /// <summary>28 bytes a vertex instead of 52 (2026-12-28): the plants round the car were 6 to 7 MB on a phone.</summary>
+        static void SetPacked(Mesh mesh)
+        {
+            int n = pos.Count; if (packed.Length < n) packed = new Packed[math.ceilpow2(n)];
+            for (int i = 0; i < n; i++)
+            {
+                var p = pos[i]; var m = nrm[i]; var u = uv0[i]; var r = uv1[i];
+                packed[i] = new Packed
+                {
+                    X = S16(p.x), Y = S16(p.y), Z = S16(p.z), Normal = S8(m.x) | S8(m.y) << 8 | S8(m.z) << 16, Colour = col[i],
+                    U = U16(u.x), V = U16(u.y), Up = U16(u.z), Rank = U16(u.w), RootX = S16(r.x), RootZ = S16(r.y),
+                };
+            }
+            mesh.SetVertexBufferParams(n, layout);
+            mesh.SetVertexBufferData(packed, 0, 0, n);
+
+            static short S16(float v) => (short)math.round(math.clamp(v / Span, -1f, 1f) * 32767f);
+            static ushort U16(float v) => (ushort)math.round(math.saturate(v) * 65535f);
+            static uint S8(float v) => (byte)(sbyte)math.round(math.clamp(v, -1f, 1f) * 127f);
+        }
+
+        static readonly VertexAttributeDescriptor[] layout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.SNorm16, 4), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.SNorm16, 2),
+        };
 
         /// <summary>0..1 from a herb's seed (the angle between its two cards).</summary>
         static float HerbRand(uint seed) => ScatterJob.Hash3(new uint3(seed, 7u, 0u)) * (1f / 4294967296f);
