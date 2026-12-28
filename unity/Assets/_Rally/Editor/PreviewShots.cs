@@ -245,6 +245,7 @@ namespace Rally.Editor
                         bool settled = treesSince > 0 && now - treesSince > (live ? 25 : 4);
                         if (!settled && now - started < (live ? 200 : 40)) return;
                         if (forestSurvey && !ForestReady(now)) return;
+                        if (pitSurvey && !PitSettled(now)) return;
                         Debug.Log($"PreviewShots: {world.Trees.Count} trees indexed, shooting");
                         if (roadDebug) RoadReport();
                         if (hairpinProbe != null) { HairpinProbe(); Finish(0); return; }   // -previewHairpin: the take-off probe only
