@@ -217,7 +217,8 @@ namespace Rally.Tests.World
         [Test]
         public void APathPulledUnderATubesRoofIsNotDrawnAcrossTheTube()
         {
-            float Hill(Utm33 p) => (float)(100 + 11 * math.saturate((p.E - 500) / 8) + 24 * math.saturate((p.E - 540) / 20));
+            // 11 m of ground from the mouths on: less than the two tube heights that move a portal in (RoadNetwork.PortalAt), and none that high within its 60 m.
+            float Hill(Utm33 p) { double x = math.min(p.E - 500, 700 - p.E); return (float)(100 + 11 * math.saturate(x / 8) + 24 * math.saturate((x - 65) / 20)); }
             var key = new TileKey(TileKind.Coarse, 0, 0); var d = new RoadGraphData();
             RoadWay Road(long id, double e0, double e1) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "secondary"; w.Tags["width"] = "8"; for (double e = e0; e <= e1; e += 10) w.Nodes.Add(new Utm33(e, 500)); d.Ways.Add(w); return w; }
             Road(1, 300, 500); var tube = Road(2, 500, 700); tube.Tags["tunnel"] = "yes"; tube.Tags["layer"] = "-1";

@@ -61,7 +61,8 @@ namespace Rally.Editor
             foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
                 if (mf.sharedMesh != null && (mf.name.StartsWith("Tunnels") || mf.name.StartsWith("Ribbon"))) Solid(mf.sharedMesh, mf.transform, mf.name.StartsWith("Tunnels") ? "tube" : "road");
             float Raw(float2 q) => world.CarvedHeightAt(FloatingOrigin.ToUtm(q)); float H(float2 q) => Clipmap.DrawnHeight(q, 2f, Raw, null, dilate: false);
-            var seen = new int[2]; var bad = new int[2]; var badMouths = new int[2]; var total = new int[2];
+            var seen = new int[2]; var bad = new int[2]; var shell = new int[2]; var details = new StringBuilder();   // (shell: the terrain has no back side, so under its edge one still sees the shell when it is this near)
+            const float ShellBehind = 6f; var badMouths = new int[2]; var total = new int[2];
             for (int now = 0; now < 2; now++)
             {
                 TileWorld.WholeTubes = now == 1; world.HolesAgain(); world.UpdateTunnelHoles(near); if (walls != null) walls.SetActive(false);
@@ -78,10 +79,12 @@ namespace Rally.Editor
                         {
                             float2 q = m.At + m.Dir * rng.NextFloat(-40f, PortalWings.Out) + m.Nrm * rng.NextFloat(-m.Inside - 1f, m.Inside + 1f); var to = new float3(q.x, H(q), q.y); if (!world.GroundCut(to)) continue;
                             float3 d = to - eye; float len = math.length(d); d /= len; bool hidden = false;
-                            for (float s = 1f; s < len - 0.3f && !hidden; s += math.max(0.4f, s * 0.01f)) { var p = eye + d * s; hidden = p.y < H(p.xz) - 0.05f && !world.GroundCut(p); }
+                            for (float s = 1f; s < len - 0.3f && !hidden; s += len - s < 15f ? 0.15f : math.min(math.max(0.4f, s * 0.01f), len - s - 14.9f)) { var p = eye + d * s; hidden = p.y < H(p.xz) - 0.05f && !world.GroundCut(p); }
                             if (hidden || Hit(eye, d, len) < len) continue;
                             seen[now]++; float meets = Hit(to, d, 80f); bool hole = false; float into = 0;
                             for (float s = 0.15f; s < math.min(meets, 80f) && !hole; s += 0.15f) { var p = to + d * s; float g = H(p.xz); if (p.y > g + 0.05f) { hole = math.dot(p.xz - m.At, m.Dir) < -1f; into = s; break; } if (p.y < g - 0.05f && !world.GroundCut(p)) { hole = true; into = s; } }
+                            if (hole && now == 1) details.Append(FormattableString.Invariant($"{math.dot(q - m.At, m.Dir):0.0} out {math.dot(q - m.At, m.Nrm):0.0} beside of {m.Inside:0.0}, ground {to.y - m.Ribbon:0.0} over the road, from {r:0} m, down {-d.y:0.00}, whole {world.TubesWhole}: under the ground after {into:0.0}, tube or road after {meets:0.0}\n"));
+                            if (hole && meets < ShellBehind) { shell[now]++; }
                             if (hole) { bad[now]++; if (first == "") { var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(at)); first = FormattableString.Invariant($"from {ll.Lat:0.00000},{ll.Lon:0.00000} ({r:0} m) at {math.dot(q - m.At, m.Dir):0.0} m out, {math.dot(q - m.At, m.Nrm):0.0} beside, whole {world.TubesWhole}, {into:0.0} m on"); } }
                         }
                     }
@@ -89,8 +92,8 @@ namespace Rally.Editor
                     var at0 = Proj.ToLatLon(FloatingOrigin.ToUtm(m.At)); rows.Append(FormattableString.Invariant($"{(now == 1 ? "now   " : "before")} {at0.Lat:0.00000},{at0.Lon:0.00000}: {bad[now] - b0} of {seen[now] - s0} {first}\n"));
                 }
             }
-            foreach (var g in made) UnityEngine.Object.DestroyImmediate(g); TileWorld.WholeTubes = true; world.HolesAgain();
-            return FormattableString.Invariant($"RAYS round {mouths.Count} mouths: into the hill or the sky before {bad[0]} of {seen[0]} ({badMouths[0]} mouths), now {bad[1]} of {seen[1]} ({badMouths[1]} mouths)\n");
+            rows.Append(details); foreach (var g in made) UnityEngine.Object.DestroyImmediate(g); TileWorld.WholeTubes = true; world.HolesAgain();
+            return FormattableString.Invariant($"RAYS round {mouths.Count} mouths: into the hill or the sky before {bad[0]} of {seen[0]} ({badMouths[0]} mouths), now {bad[1]} of {seen[1]} ({badMouths[1]} mouths); of these with a tube, wall or road less than {ShellBehind:0} m behind: before {shell[0]}, now {shell[1]}\n");
 
             // The nearest drawn face ahead; a tube's face over the natural ground is not drawn for who stands outside (Rally/Tunnel _GroundClip; uv.x its ground).
             float Hit(float3 from, float3 dir, float max)

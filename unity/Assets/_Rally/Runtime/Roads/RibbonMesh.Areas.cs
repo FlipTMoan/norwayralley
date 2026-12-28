@@ -565,17 +565,25 @@ namespace Rally.Roads
         {
             var q = new Paths64();
             foreach (var st in strips)
+            {
+                var lanes = st.Line.Lanes; double half = RoadConstants.TunnelHalf(lanes.Half, lanes.Tube) + RoadConstants.TunnelWallThick; float roof = RoadConstants.TunnelCrown(lanes.Half, lanes.Tube) + RoadConstants.TunnelRoofThick(lanes.Tube);
+                bool Low(int i)
+                {
+                    if (i < 0 || i + 1 >= st.Smp.Count || !st.Smp[i].Tunnel || !st.Smp[i + 1].Tunnel) return false;
+                    double2 mid = (st.P[i] + st.P[i + 1]) / 2; float road = 0.5f * (st.Smp[i].RoadY + st.Smp[i + 1].RoadY);
+                    if (mid.x < own.MinE - 15 - half || mid.x > own.MaxE + 15 + half || mid.y < own.MinN - 15 - half || mid.y > own.MaxN + 15 + half) return false;
+                    for (int side = -1; side <= 1; side++) { float over = AreaSurfaceY(strips, grid, mid + st.N[i] * half * side, ground, true) - road; if (over > 1f && over < roof) return true; }
+                    return false;
+                }
+                bool before = false, low = Low(0);
                 for (int i = 0; i + 1 < st.Smp.Count; i++)
                 {
-                    if (!st.Smp[i].Tunnel || !st.Smp[i + 1].Tunnel) continue;
-                    var lanes = st.Line.Lanes; double2 p0 = st.P[i], p1 = st.P[i + 1], mid = (p0 + p1) / 2;
-                    double half = RoadConstants.TunnelHalf(lanes.Half, lanes.Tube) + RoadConstants.TunnelWallThick; double2 n0 = st.N[i] * half, n1 = st.N[i + 1] * half;
-                    if (mid.x < own.MinE - 10 - half || mid.x > own.MaxE + 10 + half || mid.y < own.MinN - 10 - half || mid.y > own.MaxN + 10 + half) continue;
-                    float road = 0.5f * (st.Smp[i].RoadY + st.Smp[i + 1].RoadY), roof = RoadConstants.TunnelCrown(lanes.Half, lanes.Tube) + RoadConstants.TunnelRoofThick(lanes.Tube); bool low = false;
-                    for (int side = -1; side <= 1; side++) { float over = AreaSurfaceY(strips, grid, mid + n0 * side, ground, true) - road; low |= over > 1f && over < roof; }
-                    if (!low) continue;
+                    bool next = Low(i + 1), any = before || low || next; before = low; low = next;
+                    if (!any || !st.Smp[i].Tunnel || !st.Smp[i + 1].Tunnel) continue;   // (the pieces next to a low one too: a path's triangles are 5 m long)
+                    double2 p0 = st.P[i], p1 = st.P[i + 1], n0 = st.N[i] * half, n1 = st.N[i + 1] * half;
                     q.Add(new Path64(4) { p64(p0 - n0), p64(p1 - n1), p64(p1 + n1), p64(p0 + n0) });
                 }
+            }
             return q.Count > 1 ? Clipper.Union(q, FillRule.NonZero) : q;
         }
 
