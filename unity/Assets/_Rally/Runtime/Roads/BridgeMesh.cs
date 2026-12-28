@@ -35,6 +35,9 @@ namespace Rally.Roads
             public void Quad(float3 a, float3 b, float3 c, float3 d, float3 outward, Color32 col)
             {
                 float3 n = math.normalizesafe(math.cross(b - a, c - a));
+                // Two corners in one point leave the first triangle without a normal and the second one drawn with it: 0, which the shader normalises to NaN and the bloom makes a white sun of
+                // (the bridge over the E18 south of 59.3144, 10.3701; 27 Dec 2026).
+                if (math.lengthsq(n) < 0.5f) n = math.normalizesafe(math.cross(c - a, d - a), math.normalizesafe(outward, new float3(0, 1, 0)));
                 if (math.dot(n, outward) < 0) { (b, d) = (d, b); n = -n; }
                 int k = V.Count;
                 V.Add(new Vertex { Pos = a, Normal = n, Color = col }); V.Add(new Vertex { Pos = b, Normal = n, Color = col });

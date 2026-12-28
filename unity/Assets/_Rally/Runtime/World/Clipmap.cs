@@ -59,7 +59,7 @@ namespace Rally.World
     /// There is one surface for the whole world, so there is nothing to stitch between tiles and no
     /// per-tile mesh to rebuild after a carve — the carve writes the texture and the next frame shows it.
     /// Level 0 is a full grid, levels ≥ 1 are rings with a hole for the level inside; every mesh has a
-    /// skirt (TEXCOORD0.x = 1) dropped by the shader to hide T-junction cracks at ring seams. Ring
+    /// skirt (TEXCOORD0.x = 1, 2 round the hole) dropped by the shader to hide T-junction cracks at ring seams. Ring
     /// origins snap to twice their cell so the finer level's vertices stay on the coarser level's grid.
     /// The finer level then sits 0 or 1 coarse cell off the ring's centre on each axis, so each ring has its hole
     /// where the finer level actually is (four ring meshes, one per offset): a centred hole left a one-cell strip
@@ -145,10 +145,10 @@ namespace Rally.World
 
         /// <summary>
         /// A (cells+1)² vertex grid in cell units centred on 0, minus a square hole of `hole` cells in the
-        /// middle (shifted by holeDx, holeDz cells), plus a one-vertex skirt border. Vertex = (i, 0, j) with TEXCOORD0.x = 1 on skirt
-        /// vertices; the shader does world = _Level.xy + vertex.xz × _Level.z and samples the height there.
+        /// middle (shifted by holeDx, holeDz cells), plus a one-vertex skirt border, along the hole's edge as well. Vertex = (i, 0, j) with TEXCOORD0.x = 1 on skirt
+        /// vertices (2 at the hole: twice as deep); the shader does world = _Level.xy + vertex.xz × _Level.z and samples the height there.
         /// </summary>
-        static Mesh BuildGrid(int cells, int hole, string name, int holeDx = 0, int holeDz = 0)
+        public static Mesh BuildGrid(int cells, int hole, string name, int holeDx = 0, int holeDz = 0)
         {
             int n = cells + 1, half = cells / 2, h0 = half - hole / 2, h1 = half + hole / 2;
             var verts = new List<Vector3>(n * n + 4 * n);
@@ -163,22 +163,30 @@ namespace Rally.World
                     int a = j * n + i, b = a + 1, c = a + n, d = c + 1;
                     tris.Add(a); tris.Add(c); tris.Add(b); tris.Add(b); tris.Add(c); tris.Add(d);
                 }
-            // Outer skirt: a copy of each border vertex flagged for the shader to drop, quads to the border.
-            void Skirt(System.Func<int, int> border)
+            // Skirt: a copy of each border vertex flagged for the shader to drop, quads to the border.
+            void Skirt(System.Func<int, int> border, int len, float drop)
             {
                 int start = verts.Count;
-                for (int k = 0; k < n; k++) { verts.Add(verts[border(k)]); uvs.Add(new Vector2(1, 0)); }
-                for (int k = 0; k < cells; k++)
+                for (int k = 0; k <= len; k++) { verts.Add(verts[border(k)]); uvs.Add(new Vector2(drop, 0)); }
+                for (int k = 0; k < len; k++)
                 {
                     int a = border(k), b = border(k + 1), c = start + k, d = start + k + 1;
                     tris.Add(a); tris.Add(b); tris.Add(c); tris.Add(b); tris.Add(d); tris.Add(c);
                     tris.Add(a); tris.Add(c); tris.Add(b); tris.Add(b); tris.Add(c); tris.Add(d);   // both windings: skirts face any way
                 }
             }
-            Skirt(k => k);                       // south edge
-            Skirt(k => (n - 1) * n + k);         // north edge
-            Skirt(k => k * n);                   // west edge
-            Skirt(k => k * n + n - 1);           // east edge
+            Skirt(k => k, cells, 1);                       // south edge
+            Skirt(k => (n - 1) * n + k, cells, 1);         // north edge
+            Skirt(k => k * n, cells, 1);                   // west edge
+            Skirt(k => k * n + n - 1, cells, 1);           // east edge
+            // The hole's edge: where a hillside stands higher in this ring than in the finer one inside it, that one's own skirt hangs down from below the slit and hides nothing: slanting
+            // slits of sky in the Ekeberg hillside on phones (rings that do not go over to each other, 2026-12-27).
+            if (hole > 0)
+            {
+                int x0 = h0 + holeDx, x1 = h1 + holeDx, z0 = h0 + holeDz, z1 = h1 + holeDz;
+                Skirt(k => z0 * n + x0 + k, hole, 2); Skirt(k => z1 * n + x0 + k, hole, 2);
+                Skirt(k => (z0 + k) * n + x0, hole, 2); Skirt(k => (z0 + k) * n + x1, hole, 2);
+            }
             var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
             mesh.SetVertices(verts);
             mesh.SetUVs(0, uvs);

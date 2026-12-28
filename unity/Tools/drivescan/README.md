@@ -10,9 +10,12 @@ game builds them, `CarSim`, `LearnerGuide` and the RACE's driver as they are. LE
 | `build.sh TAG [TREE]` | compiles a checkout (default this one) into `$RUNS/bin/TAG` |
 | `run.sh TAG OUT [place,place]` | drives `places.txt` (38 routes) from four fixed starts each, 50 s a run |
 | `report.py OUT [NEW] [-v] [-e]` | events per km with the spread (bootstrap over the runs, 90 %), two runs side by side; per place; the places |
+| `tubes.sh TAG OUT [N]` | every road tunnel of the country: where a car at the road's height would not stand on the road |
+| `over.sh TAG OUT [N]` | junctions up on a bridge near a lower road; `OVER_CHECK=file run.sh` then measures them |
+| `SPOT=lat,lon run.sh TAG OUT` | the roads of each layer at a point and the ground round it |
 
 Drivers (`DRIVE_WHO`): `gas` (LEARNER, full gas, no steering), `touch` (LEARNER, the touch buttons along the route, never lifts), `free` (the same without LEARNER, slows for bends), `race` (an opponent). `DRIVE_FPS=60,20`.
-`DRIVE_TRACE=1` writes every frame, `DRIVE_MAP=E,N,heading` the map of where LEARNER may drive.
+`DRIVE_TRACE=1` writes every frame, `DRIVE_MAP=E,N,heading` the map of where LEARNER may drive. `DRIVE_LIST=places_traffic.txt DRIVE_TRAFFIC=1`: with the game's traffic (`hit`); `DRIVE_OWNLANE=1`: `LearnerBends.OwnLane` on.
 
 Events: `left` the car's middle off the road (`out`: at walking pace, as LEARNER allows for turning round); `stuck` / `stuckend` three seconds under 5 km/h with the gas down where the road goes on / ends; `lost` six seconds off the road; `speedlost` 40 % of the speed gone in half a second;
 `slide` over 26 degrees sideways; `yaw` a turn that begins within 0.05 s (1.2 rad/s); `shift` the car moved over 0.35 m more than its speed; `jolt` over 25 m/s2 up or down; `rail` a railing or tunnel wall touched.

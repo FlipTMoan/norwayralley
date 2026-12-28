@@ -11,13 +11,34 @@ Not published yet.
 - Where your own route crosses the border its booms stand raised; so for friends on the same route, and with FOLLOW MY GPS.
 - A road that only runs along the border has none. On Sylsjøvegen (Tydal) and a mountain road south of Narvik, which go into Sweden and come back, both ends are closed. Tests: `BorderBoomTests`.
 
+## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
+
+Not published yet.
+
+- Owner's phone, Ring 1: blue patches in the Ekeberg slope 200 to 400 m off. The ground was cut open for a tunnel as soon as the game knew of it, but the tunnel itself is drawn later, and far ones on a phone not at all.
+  Ground (and water) is left out only for tunnels that are on screen, from the frame they come. Test in `TunnelTests`.
+
+## 2026-12-27 — Unity: no slits of sky in the hillsides on phones
+
+Not published yet.
+
+- The ground is drawn in rings round the car, each twice as coarse as the one inside it. On phones the rings do not go over to each other, and where a hillside stood higher in the outer ring thin slits of sky showed between the
+  two (Ekeberg, seen from Ring 1). Each ring now hangs a curtain down round its hole as well as round its outer edge (`Clipmap.BuildGrid`): 132 more points a ring.
+
+## 2026-12-27 — Unity: no white glare from a bridge ahead
+
+Not published yet.
+
+- Now and then a large white glare with a black speck in it flashed over the road ahead (E18 by Tønsberg, 6 to 13 of 30 pictures). It came from the underside of a bridge: where the slab between two decks narrows to a
+  point its face had no direction, the shader made an invalid number of that, and the bloom spread it. In the game since before 27 December. The face has its direction now (`BridgeMesh.Buf.Quad`).
+
 ## 2026-12-27 — Unity: LEARNER stays behind the car ahead and out of the way of oncoming cars
 
 Not published yet.
 
 - With the gas held LEARNER drove head-on into oncoming cars, once at 178 km/h, and into the ones ahead. Now it stays behind a car ahead in its lane, moves to the right of the middle when one comes and nobody steers, and
   slows for one where there is no room for two. A driver who steers may still overtake.
-- In a survey with NORMAL traffic (40 drives, 40 km, gas held, no steering): hits 57 to 10, harder than 60 km/h 34 to 3. A car that pulls out close ahead is still hit, and after a hard hit the two can stand nose to nose.
+- In a survey with NORMAL traffic (40 drives, 40 km, gas held, no steering): hits 57 to 11, harder than 60 km/h 34 to 2. A car that pulls out close ahead is still hit, and after a hard hit the two can stand nose to nose.
 - Going back to its own lane also while nobody comes is built and switched off (`LearnerBends.OwnLane`), until the owner has decided.
 
 ## 2026-12-27 — Unity: the road stays the road under a bridge, at a bridge's end, at a tunnel's mouth and in a tunnel
@@ -30,6 +51,7 @@ Not published yet.
 - **Under a road at a tunnel's mouth**: a road that crosses just over the mouth was taken for the road into it: mountain across the lane, 9 m up (60.42679, 5.59230). A car on the flat of a road at its own height is on that road.
 - **Tunnels over tunnels**: with two roads of a loop below it a car in the upper tunnel stood on the mountain, 34 m up (Baneheia, Kristiansand, 58.15327, 7.99323). It keeps the floor at its own height.
 - **Where a road meets its bridge** at a small angle there was a slot across the outer part of the lane, up to 6.5 m deep at Hardangerbrua (60.47300, 6.83700). A road's end reaches 0.75 m further where no other road is.
+- Counted over the country's 1,866 km of road tunnel: places where the car would not stand on the road 461 to 65; more than 2.5 m off 353 to 7. What is left are steps in the roads' own heights, at the eight looked at.
 - **LEARNER at a notch in the road's edge**: where two carriageways run together or a slip road ends beside the road it joins, the car could still stand for seconds with 160 km/h on the clock (Hamar 60.80127, 11.13063). It
   goes on along the road read ahead.
 - **Crossings as before 27 December for now** (`RibbonMesh.KeepThrough` off): keeping the through road's height split some crossings into hundreds of thin triangles, the wheels sank 11-20 cm into small spots
@@ -120,7 +142,6 @@ Known: LEARNER can still meet oncoming cars head on; paths and squares lie over 
 - **LEARNER**: at a notch in the road's edge the car could stand still for up to 1.6 s with 70 km/h on the clock. While the road goes on it now makes the way its speed says (from 43 km/h up).
 - **LEARNER**: led round a corner of the road's edge the car no longer goes on sideways for seconds or ends up facing back: its way and the car come round together. It no longer touches cars parked by a narrow street.
 - Found by a new survey that drives the game's roads by itself, outside Unity (`unity/Tools/drivescan`).
-
 
 ## 2026-12-27 — Unity: much less memory on phones
 
@@ -371,7 +392,6 @@ Not tried on a real phone yet.
   replaces all the steep river water joined to its bed, up to 90 m away (Langfossen, Stigfossen and Kjosfossen had strips of it beside the fall).
 - Dark squares of flat river lay over the falls' ledges (Vøringsfossen): gone; the pools at the foot stay.
 
-
 ## 2026-12-26 — Unity: the snow melts earlier in the hills
 
 - On Toten (450 m) snow lay on 6 May and nobody ploughed; at Fokstumyra (950 m) it lay on 10 June. The melt came 7 days later every 100 m up. Now 4.5 days: about 25 April and 20 May.
@@ -406,7 +426,6 @@ Not tried on a real phone yet.
 - A car dragging along a bridge railing at about 1 km/h into it went from 60 to 20 km/h in 15 s with the gas down (Storseisundbrua, 63.01655, 7.35100), with and without LEARNER: the scrape was taken again every
   frame of the contact. It now goes by the square of how hard the touch is; a real hit costs as before. (Tried and taken out: keeping LEARNER 0.4 m from the edge on bridges and in tunnels. It made a step
   at the bridge's end that held the car at 7 km/h.)
-
 
 ## 2026-12-25 — Unity: nature sites: great waterfalls, sharp cliffs, lookouts and VIEW
 
@@ -515,7 +534,6 @@ Not tried on a real phone yet.
 - Hidden before, at ten coast places in June: every white-tailed eagle, and some of the eiders, puffins, gulls, gannets, cormorants, shags, kittiwakes, velvet scoters, black guillemots, oystercatchers and sandpipers, and of the tits,
   warblers and woodpeckers in trees. The running game now has the birds of a plan made with the whole map at nine of the ten; at Ålesund it has one pair or flock of common terns more.
 
-
 ## 2026-12-25 — Unity: the birds near by are heard with the engine off
 
 - Owner: "Eagle owl, great gray owl, ural owl are large owls needed in addition to tengmalms etc . Make sure they are distributed correctly", "Eagle owl should also be found rarely Inland near large valleys etc."
@@ -527,7 +545,6 @@ Not tried on a real phone yet.
 - **Faces** ("The great gray owl should have the charactistic face"): the great grey owl has its large round disc with dark rings, white crescents between small yellow eyes, a black chin and a white bow tie; the other
   owls have flat faces of their own too: Tengmalm's white and square with a dark edge, the hawk owl's black side bars, the Ural owl's plain pale one with dark eyes, orange eyes for eagle and long-eared owl.
 - The night owls sit still by day (one in four is seen) and fly in the dusk and the night. The other birds are where they were.
-
 
 ## 2026-12-26 — Unity: ordinary bridges climb evenly
 
@@ -1009,8 +1026,6 @@ memory at an iPhone's size in Oslo as before (1.05 GB); live: a phone-size start
 - Flying birds no longer go on through a roof that came up after them: every flock's path is looked at again in its turn (some never were).
 - Every species has its Norwegian and English name in one table (`BirdNames`), for a click on a bird later.
 - Tests: `BirdTests`. Plan: `tasks/plan_20261223_more_birds.md`.
-
-
 
 ## 2026-12-24 — Unity: road tunnels smooth and tube-like inside
 

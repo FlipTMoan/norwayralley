@@ -369,6 +369,7 @@ namespace Rally.Gameplay
             FrameProbe.Stop(".cw.tileworld", tc); tc = FrameProbe.Start();
             roads = new RoadGraph { Shown = k => roadsShown.Contains(k) };
             world.Roads = roads;
+            world.TubeDrawn = k => tunnelObjects.TryGetValue(k, out var tube) && tube.go.activeSelf;
             world.PathsOf = PathLinesOf;
             CreateTrains();   // GameController.Trains.cs: before any tile's roads are drawn
             if (Style != null)
@@ -1107,7 +1108,9 @@ namespace Rally.Gameplay
                 }
             foreach (var kv in ribbons) SetShown(kv.Value, roadsCarved.Contains(kv.Key));
             foreach (var kv in bridgeObjects) SetShown(kv.Value.go, roadsCarved.Contains(kv.Key));
-            foreach (var kv in tunnelObjects) SetShown(kv.Value.go, roadsCarved.Contains(kv.Key));
+            bool tubes = false;
+            foreach (var kv in tunnelObjects) { bool show = roadsCarved.Contains(kv.Key); tubes |= kv.Value.go.activeSelf != show; SetShown(kv.Value.go, show); }
+            if (tubes) world.TubesChanged();
             foreach (var kv in medianObjects) SetShown(kv.Value.go, roadsCarved.Contains(kv.Key));
         }
 
@@ -1368,6 +1371,7 @@ namespace Rally.Gameplay
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; mr.receiveShadows = true;
             tunnelObjects[key] = (go, draw, solid);
             go.SetActive(roadsCarved.Contains(key));
+            if (go.activeSelf) world.TubesChanged();
             int portals = 0, tube = 0, gallery = 0;
             foreach (var line in lines)
                 for (int i = 0; i < line.Samples.Count; i++)
@@ -1418,6 +1422,7 @@ namespace Rally.Gameplay
             if (!tunnelObjects.TryGetValue(key, out var tn)) return;
             Destroy(tn.go); Destroy(tn.draw); if (tn.solid != null) Destroy(tn.solid);
             tunnelObjects.Remove(key);
+            world?.TubesChanged();
         }
 
         void DropBridge(TileKey key)

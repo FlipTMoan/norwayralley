@@ -33,8 +33,19 @@ namespace Rally.Roads
         /// <summary>A row's road is looked for this far from its place (m).</summary>
         const double RoadM = 12;
 
+        /// <summary>
+        /// Two roads go through Sweden for a short way and come back: Sylsjøvegen in Tydal (0.5 km) and a mountain road south of Narvik (2.4 km). True: closed at both ends like every other
+        /// crossing; false: open, so one can drive through. The owner is asked (2026-12-27). This is the one line to change.
+        /// </summary>
+        public static bool CloseThroughRoads = true;
+        /// <summary>Their ways in the table, one at each end; nothing else is reached by them abroad.</summary>
+        public static readonly long[] ThroughRoads = { 740011265, 410369236, 1102902939, 1102902940 };
+
         static Row[] table;
-        public static Row[] Table => table ??= Parse(Resources.Load<TextAsset>("Border/Crossings")?.text);
+        public static Row[] Table => table ??= Closed(Parse(Resources.Load<TextAsset>("Border/Crossings")?.text), CloseThroughRoads);
+
+        /// <summary>The rows that get a boom.</summary>
+        public static Row[] Closed(Row[] rows, bool through) => through ? rows : Array.FindAll(rows, r => Array.IndexOf(ThroughRoads, r.Way) < 0);
 
         /// <summary>The table's lines (bake/make_border_crossings.py); a broken line is left out.</summary>
         public static Row[] Parse(string text)
