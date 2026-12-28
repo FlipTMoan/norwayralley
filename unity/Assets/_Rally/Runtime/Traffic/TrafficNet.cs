@@ -153,6 +153,34 @@ namespace Rally.Traffic
         }
 
         /// <summary>Build at once (tests, tools).</summary>
+        /// <summary>A link closed right across (a boom at the border, Rally.Roads.BorderBooms): nobody drives it, in either direction. Null: none.</summary>
+        public System.Func<RoadLink, bool> Shut;
+
+        /// <summary>
+        /// The links <see cref="Shut"/> names, and those that lead to nothing else, back to the last junction with another way on: no vehicle starts towards a closed boom to queue there, none comes
+        /// from it. Null when there are none.
+        /// </summary>
+        HashSet<RoadLink> ShutLinks(RoadGraph g, List<long> nodes)
+        {
+            if (Shut == null) return null;
+            HashSet<RoadLink> shut = null; var ends = new Queue<long>();
+            void Add(RoadLink l) { if (shut.Add(l)) { ends.Enqueue(l.From); ends.Enqueue(l.To); } }
+            foreach (long n in nodes)
+                foreach (var l in g.LinksFrom(n))
+                    if (l.Points != null && Shut(l)) { shut ??= new HashSet<RoadLink>(); Add(l); }
+            while (shut != null && ends.Count > 0)
+            {
+                // At a shut link's end one road is left, and it goes nowhere from here: it is shut too (a way split on the way to the border).
+                long n = ends.Dequeue(); RoadLink only = null; bool more = false;
+                var from = g.LinksFrom(n); if (from == null) continue;
+                foreach (var l in from) if (l.Points != null && !shut.Contains(l) && l.RoadClass <= 4) { if (only == null) only = l; else more = true; }
+                if (only == null || more) continue;
+                Add(only);
+                var back = g.LinksFrom(only.To); if (back != null) foreach (var l in back) if (l.Id == only.Id && l.To == n) Add(l);
+            }
+            return shut;
+        }
+
         public void Build(RoadGraph g) { var it = BuildSteps(g, null); while (it.MoveNext()) { } }
 
         /// <summary>
@@ -168,6 +196,7 @@ namespace Rally.Traffic
             var first = new Dictionary<RoadLink, int>(nodes.Count * 2);
             var byNode = new Dictionary<long, List<int>>(nodes.Count, LongKeys.Comparer);
             if (!budgetLeft()) yield return null;
+            var shut = ShutLinks(g, nodes);
             for (int k = 0; k < nodes.Count; k++)
             {
                 if ((k & 63) == 63 && !budgetLeft()) yield return null;
@@ -175,7 +204,7 @@ namespace Rally.Traffic
                 if (from == null) continue;
                 foreach (var l in from)
                 {
-                    if (!Drivable(l)) continue;
+                    if (!Drivable(l) || shut != null && shut.Contains(l)) continue;
                     var s = new float[l.Points.Count];
                     for (int i = 1; i < s.Length; i++) s[i] = s[i - 1] + (float)math.distance(l.Points[i], l.Points[i - 1]);
                     int n = LanesOf(l);

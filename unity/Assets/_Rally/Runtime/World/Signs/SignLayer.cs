@@ -65,7 +65,10 @@ namespace Rally.World
                     {
                         if (c.Faces.Count == 0)
                             foreach (var post in c.Posts)
+                            {
                                 foreach (var p in post.Plates) Acquire(p.Design, c.Faces);
+                                if (post.Valve && Atlas.Acquire(SignCatalog.Digits) is { } strip) c.Faces.Add(strip);
+                            }
                         (want ??= new List<Chunk>()).Add(c);
                     }
                 }
@@ -269,7 +272,10 @@ namespace Rally.World
                 if (d > BuildRadius * RadiusScale || t.Acquired) continue;
                 if (ChunkRadius > 0) { t.Acquired = true; continue; }   // faces per chunk (UpdateChunks)
                 foreach (var post in t.Posts)
+                {
                     foreach (var p in post.Plates) Acquire(p.Design, t.Faces);
+                    if (post.Valve && Atlas.Acquire(SignCatalog.Digits) is { } strip) t.Faces.Add(strip);
+                }
                 t.Acquired = true;
             }
             long t0 = FrameProbe.Start();

@@ -46,6 +46,8 @@ namespace Rally.Geo
     {
         public int Kmh;
         public List<Utm33> Points = new List<Utm33>();
+        /// <summary>It runs in a road tunnel (Rally.Gameplay.TubeLimits.Mark): not the limit of the street above.</summary>
+        public bool Tube;
     }
 
     public sealed class SignSet
