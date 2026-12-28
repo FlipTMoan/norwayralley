@@ -63,6 +63,7 @@ namespace Rally.Gameplay
             if (!drives) { drivingUntil = 0f; FrameTimes.Into = stepName != null ? startStep : null; return; }
             if (drivingUntil == 0f) { drivingUntil = now + TimingsS; driving.Clear(); GpuTimer.Take(); FrameTimes.Into = driving; return; }
             if (now < drivingUntil) return;
+            if (timingsLine == null) RallyLog.Info(FrameTimes.CostLine);   // once: what the timers themselves cost here
             timingsLine = FrameTimes.Line(driving, GpuTimer.Take(), GpuTimer.Why);
             RallyLog.Info(timingsLine);
             drivingUntil = now + TimingsS; driving.Clear();
