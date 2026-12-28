@@ -224,3 +224,13 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 
 | 59.95331, 10.75986 (westbound); 59.56310, 10.17840 (Hanekleivtunnelen) | Tåsentunnelen, Ring 3; E18 | The display's limit fell to the street's above (40 for 70); none for 731 m (found by us 27 Dec 2026, also in the live game) | In a tunnel the limits on the register's own tunnel line are asked first (`TubeLimits.Mark`) | `HudAssistTests.ATunnelAndTheStreetAboveKeepTheirOwnLimits` | **in progress** |
 | 60.66797, 10.36868 (`?drive=60.66709,10.36922&detail=near`, way 506005296) | Lienvegen, gravel (owner's phone, 27 Dec 2026) | "Gravel not continuous, there is grass at regular intervals" | The ground's float heights are blended by hand where the device cannot. Reproduce on a PC by hiding `OES_texture_float_linear` before the page loads, WebGL 2, phone size | `PreviewShots -previewEnds 1 -previewPointHeights [-previewByHand]`; `cover.txt` (roads covered, metre by metre) |
+
+## Steps at the borders between road regions (2026-12-28)
+
+| Lat, lon | Place | What to see | Status |
+|---|---|---|---|
+| 63.42335, 10.39424 | Trondheim, a bridge in several ways | no step on the bridge (7.5 m before) | repaired, pictures to be seen |
+| 59.92773, 11.07832 | a local bridge, phones (`&detail=near`) | no step (13.4 m before) | repaired, pictures to be seen |
+| 63.46307, 9.44045 | a cut between a tunnel's mouth and the border, phones | the road goes down evenly from the mouth | OPEN: evened out to some 15 % (53 % before); the region past the border still does not know the mouth |
+| 58.13696, 7.96156 | a trunk bridge into a tunnel, phones | 33 m down into the tunnel | OPEN: 22 %, 11 % on a PC |
+| 67.90733, 15.18260 | the approach to a large bridge, PC | no bump | OPEN: 1.4 m evened out over some 55 m; only one side knows the bridge |

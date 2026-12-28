@@ -39,6 +39,24 @@ Not published yet.
 - On phones the picture the shadows are taken from is half as wide and high once QUALITY has the shorter shadows (80 m, two cascades): 6 MB less. Trees' and houses' shadows look the same, the car's own has a slightly coarser edge.
   PCs as before. `QualityLadder.ShadowSide`.
 
+## 2026-12-28 — Unity: tunnels under the sea go as deep as they are
+
+Not published yet.
+
+- Every tunnel under the sea stopped at 40 m below it. The ones the road register has deeper than 35 m now go down to their surveyed floor: Nordkapptunnelen 212 m, Ryfylketunnelen and Eiksundtunnelen almost 290 m.
+- The first 100 m from every mouth stay as they were, nothing outside the tunnels moves. From there the floor goes to the surveyed one at 9.8 % at most, so some reach it a little later than the real ones.
+- Where two mouths are at heights that no such road joins, the tunnel between them keeps the floor it had.
+- The depth of the sea bed over the tunnels is not known to the game; the register's floor is used as it is. Source: NVDB 67 (Statens vegvesen).
+- Tests: `TunnelTests.UnderTheSea_TheSurveyedFloor_TheMouthsAsBefore`.
+
+## 2026-12-28 — Unity: bridges go on over the border between two road regions
+
+Not published yet.
+
+- The roads are worked out in squares (6 km, on phones 2 km). A bridge that is several ways in the map and crosses the edge of a square was 7.5 m higher on one side than on the other in Trondheim (63.42335, 10.39424), and 13 m at one place on phones: one side did not know that the next bridge goes on, nor what passes under it.
+- Now each side reads on as far as the bridge goes. What is still left there is evened out over 30 m on each side.
+- Tests: `TubeBorderTests.BothRegionsGiveADeckTheSameHeightAtTheBorder`, `TubeBorderTests.AStepAtTheBorder_IsEvenedOut`.
+
 ## 2026-12-28 — Unity: a smaller water program for the graphics chip
 
 Not published yet.
