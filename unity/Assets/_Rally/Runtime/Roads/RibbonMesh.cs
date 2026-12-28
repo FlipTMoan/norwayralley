@@ -355,7 +355,7 @@ namespace Rally.Roads
                 yield return null;
             }
             activeBuilds = System.Math.Max(0, activeBuilds - 1);
-            if (scratchPool.Count < KeepScratch) scratchPool.Push(mine);   // each grows to a town tile's buffers (~25 MB; iPhone 2026-12-16)
+            if (scratchPool.Count < KeepScratch) scratchPool.Push(mine);   // its walks and grid (the large blocks are given back)
             LastJunctionSurfaces = mine.Surfaces;
             var mesh = bm.Value; if (!LetGo) { done(mesh); yield break; }
             bp.Value = null; bm.Value = null; plan = null; make = null; mine = null;   // the strips and all that was planned: a finished iterator keeps its locals
@@ -376,15 +376,33 @@ namespace Rally.Roads
 
         sealed class Box<T> { public T Value; }
 
-        /// <summary>A scratch array in blocks: it grows by a block, not into an array twice as long (6 MB in one piece for a dense town tile, a third of it never
-        /// used, 2026-12-27).</summary>
-        sealed class Blocks<T> where T : struct
+        /// <summary>A scratch array in blocks outside the managed heap, given back after each build (<see cref="Free"/>). Kept from build to build in managed blocks of 200 kB they were 30 MB of central
+        /// Oslo's 190 in use, and for a block of that size the web heap grows several times over when it is in pieces (2026-12-28, tasks/plan_20261227_phone_memory.md).</summary>
+        sealed class Blocks<T> where T : unmanaged
         {
             const int Bits = 12, Size = 1 << Bits;
-            readonly List<T[]> blocks = new List<T[]>();
-            public ref T this[int i] => ref blocks[i >> Bits][i & (Size - 1)];
+            readonly List<NativeArray<T>> blocks = new List<NativeArray<T>>();
+            public ref T this[int i] => ref blocks[i >> Bits].AsSpan()[i & (Size - 1)];
             /// <summary>Room for <paramref name="n"/> values.</summary>
-            public void Room(int n) { while (blocks.Count << Bits < n) blocks.Add(new T[Size]); }
+            public void Room(int n) { while (blocks.Count << Bits < n) blocks.Add(new NativeArray<T>(Size, Allocator.Persistent, NativeArrayOptions.UninitializedMemory)); }
+            /// <summary>The first <paramref name="n"/> values, block by block: (block, where it starts, how many).</summary>
+            public IEnumerable<(NativeArray<T> block, int at, int count)> Parts(int n) { for (int b = 0, at = 0; at < n; b++, at += Size) yield return (blocks[b], at, math.min(Size, n - at)); }
+            public void Free() { foreach (var b in blocks) b.Dispose(); blocks.Clear(); }
+#if !UNITY_EDITOR
+            /// <summary>A build whose tile was dropped half-way is never finished: its blocks go when the collector finds it (the editor's own thread for this may not free them).</summary>
+            ~Blocks() => Free();
+#endif
+        }
+
+        /// <summary>The look-ups between builds that hold on to the last one: its strips with every point of the tile's roads (<see cref="stripBoxes"/>), its cells and ground heights. Each build empties them
+        /// when it needs them; the last tile's stayed for the whole drive (2026-12-28).
+        /// Only where one build runs at a time (phones): another one's would go too.</summary>
+        static void ForgetLookups()
+        {
+            // The cells' lists too: their pool never got smaller (26 475 lists from the densest tile) and each grew to the fullest cell it ever stood for: 9 MB at the end of a drive into Oslo.
+            scratchGrid.Clear(); gridPool.Clear();
+            stripBoxes.Clear(); surfCells.Clear(); latticeGround.Clear(); latticeMean.Clear(); runEnds.Clear(); armNodes.Clear();
+            if (!Application.isEditor) { LastUnionRings.Clear(); LastUnionCuts.Clear(); LastUnionWhy.Clear(); }   // the editor's surveys read them
         }
 
         /// <summary>A build's scratch: swapped in for each of its steps (<see cref="BuildSteps"/>), so builds may interleave frame by frame.</summary>
@@ -392,11 +410,11 @@ namespace Rally.Roads
         {
             public Blocks<JVert> Jv; public int JvN; public Blocks<int> Jt; public int JtN; public List<Walk> Walks; public int WalkN; public Bounds25833? Own;
             public Dictionary<long, List<(int strip, int seg)>> Grid; public Stack<List<(int strip, int seg)>> GridPool;
-            public VertexBuffer Verts; public IndexBuffer Tarmac, Gravel; public List<JunctionPatch> Surfaces; public List<Strip> WStrips; public LowRoads Low; public KerbMap Kerbs;
+            public Blocks<Vertex> Verts; public IndexBuffer Tarmac, Gravel; public List<JunctionPatch> Surfaces; public List<Strip> WStrips; public LowRoads Low; public KerbMap Kerbs;
             public static Scratch Fresh() => new Scratch
             {
                 Jv = new Blocks<JVert>(), Jt = new Blocks<int>(), Walks = new List<Walk>(), Grid = new Dictionary<long, List<(int, int)>>(LongKeys.Comparer),
-                GridPool = new Stack<List<(int, int)>>(), Verts = new VertexBuffer(), Tarmac = new IndexBuffer(), Gravel = new IndexBuffer(), Surfaces = new List<JunctionPatch>(),
+                GridPool = new Stack<List<(int, int)>>(), Verts = new Blocks<Vertex>(), Tarmac = new IndexBuffer(), Gravel = new IndexBuffer(), Surfaces = new List<JunctionPatch>(),
             };
             public static Scratch Capture() => new Scratch
             {
@@ -665,8 +683,9 @@ namespace Rally.Roads
             foreach (var jp in LastJunctionSurfaces) jp.DropOutline();
             lowRoads?.Done(); lowRoads = null; kerbMap = null;
             // Let go of by hand: a finished iterator keeps its locals for as long as somebody holds it (central Oslo on a phone: 14 MB of these lists alive after the start, 2026-12-28).
-            if (LetGo) areaGrid?.Clear();
-            if (nv == 0 || tarmac.N + gravel.N == 0) { result.Value = null; yield break; }
+            if (LetGo) { areaGrid?.Clear(); if (MaxActiveBuilds == 1) ForgetLookups(); }
+            jv.Free(); jt.Free();   // all emitted
+            if (nv == 0 || tarmac.N + gravel.N == 0) { verts.Free(); tarmac.Free(); gravel.Free(); result.Value = null; yield break; }
             if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
             // Straight into the mesh: a writable mesh data first was a second copy of the tile's ~23 MB in the wasm heap, which keeps its peak.
             var mesh = new Mesh { name = "RoadRibbon" };
@@ -678,13 +697,15 @@ namespace Rally.Roads
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 2),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float32, 2));
             const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
-            verts.Upload(mesh, nv, quiet);
+            foreach (var (block, at, count) in verts.Parts(nv)) mesh.SetVertexBufferData(block, 0, at, count, 0, quiet);
+            verts.Free();
             mesh.SetIndexBufferParams(tarmac.N + gravel.N, IndexFormat.UInt32);
             tarmac.Upload(mesh, 0, quiet);
             gravel.Upload(mesh, tarmac.N, quiet);
             mesh.subMeshCount = 2;
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, tarmac.N), quiet);
             mesh.SetSubMesh(1, new SubMeshDescriptor(tarmac.N, gravel.N), quiet);
+            tarmac.Free(); gravel.Free();
             mesh.RecalculateNormals();
             if (flat.Count > 0)
             {
@@ -705,23 +726,8 @@ namespace Rally.Roads
             result.Value = mesh;
         }
 
-        /// <summary>Vertices, indices and stations of the mesh being built, kept from build to build (Build runs on the main thread, as the Mesh API):
-        /// a town tile's are megabytes, and new ones per build fed the editor's garbage collector (half the build time, 2026-11-23).</summary>
-        static VertexBuffer scratchVerts = new VertexBuffer();
-        /// <summary>The build's vertices in blocks, kept from build to build. One array had to be found in one piece (up to 17 MB, and every step it grew by left a
-        /// smaller one behind): the web heap grew by up to 96 MB at a town tile and keeps what it grew to (2026-12-27, tasks/plan_20261227_phone_memory.md).</summary>
-        sealed class VertexBuffer
-        {
-            const int Bits = 12, Size = 1 << Bits;
-            readonly List<Vertex[]> blocks = new List<Vertex[]>();
-            public ref Vertex this[int i] => ref blocks[i >> Bits][i & (Size - 1)];
-            /// <summary>Room for <paramref name="n"/> vertices.</summary>
-            public void Room(int n) { while (blocks.Count << Bits < n) blocks.Add(new Vertex[Size]); }
-            public void Upload(Mesh mesh, int n, MeshUpdateFlags flags)
-            {
-                for (int b = 0, at = 0; at < n; b++, at += Size) mesh.SetVertexBufferData(blocks[b], 0, at, math.min(Size, n - at), 0, flags);
-            }
-        }
+        /// <summary>The vertices of the mesh being built (Build runs on the main thread, as the Mesh API).</summary>
+        static Blocks<Vertex> scratchVerts = new Blocks<Vertex>();
 
         static readonly List<Station> scratchStations = new List<Station>(256), scratchExtra = new List<Station>(64);
         static IndexBuffer scratchTarmac = new IndexBuffer(), scratchGravel = new IndexBuffer();
@@ -729,23 +735,17 @@ namespace Rally.Roads
         /// <summary>A sub-mesh's triangle indices, two triangles per quad (Clockwise seen from above: Unity's front face, mirrored from the three.js winding).</summary>
         sealed class IndexBuffer
         {
-            const int Bits = 14, Size = 1 << Bits;
-            readonly List<uint[]> blocks = new List<uint[]>();
+            readonly Blocks<uint> all = new Blocks<uint>();
             public int N;
 
             /// <summary>The quad between rows a, a + 1 of one station and b, b + 1 of the next.</summary>
             public void Quad(uint a, uint b) { Add(a); Add(a + 1); Add(b); Add(a + 1); Add(b + 1); Add(b); }
 
-            public void Add(uint i)
-            {
-                if (N >> Bits == blocks.Count) blocks.Add(new uint[Size]);
-                blocks[N >> Bits][N & (Size - 1)] = i; N++;
-            }
+            public void Add(uint i) { all.Room(N + 1); all[N++] = i; }
 
-            public void Upload(Mesh mesh, int start, MeshUpdateFlags flags)
-            {
-                for (int b = 0, at = 0; at < N; b++, at += Size) mesh.SetIndexBufferData(blocks[b], 0, start + at, math.min(Size, N - at), flags);
-            }
+            public void Upload(Mesh mesh, int start, MeshUpdateFlags flags) { foreach (var (block, at, count) in all.Parts(N)) mesh.SetIndexBufferData(block, 0, start + at, count, flags); }
+
+            public void Free() { all.Free(); N = 0; }
         }
 
         /// <summary>Per station of the run being written, how far its rows may reach on the −N and +N side before the quad to a neighbour
@@ -810,7 +810,7 @@ namespace Rally.Roads
 
         /// <summary>One station's six vertices with marking <paramref name="code"/> (UV1.x = half + 16 × code, <see cref="RoadMarkings.RibbonCode"/>).</summary>
         static void WriteStation(Strip st, Station q, int code, float half, float along, int i, float[] rowOff, float[] rowSign, float[] rowOut, float[] rowDrop, float[] rowLift, float[] rowU,
-            Utm33 origin, VertexBuffer verts, ref int nv)
+            Utm33 origin, Blocks<Vertex> verts, ref int nv)
         {
             MouthsAt(st, q.S, out float mouthNeg, out float mouthPos);
             var uv1 = new float2(half + 16 * code, q.Inside); var uv2 = new float2(mouthNeg, mouthPos);

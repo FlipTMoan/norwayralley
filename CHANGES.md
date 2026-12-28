@@ -32,6 +32,22 @@ Not published yet.
   Asphalt, gravel and lamps as before.
 - **Kerbs** a few metres ahead no longer light up as white bars in the headlights: they take the lamp light the road takes.
 
+## 2026-12-28 — Unity: memory: the builders' room lies outside the game's managed heap
+
+Not published yet. The browser part is not measured yet.
+
+- The managed heap of the web player never shrinks, and one large list in one piece can make it grow several times in one frame. The builder of road surfaces kept some 30 MB in it between builds; its blocks now
+  lie outside and are given back after each build (`RibbonMesh.Blocks`). Lamps, light pools and water are built in blocks too (`ChunkList`), and lamp colours take 4 bytes a vertex, not 16.
+- The same builder's lists of what lies in each 16 m of the tile were kept in a pool that never got smaller: 9 MB at the end of a drive into Oslo. They are let go of after each build on phones. Signs are built in blocks
+  too, not in lists kept from build to build.
+- The tunnel builder's pieces lie in small blocks, no longer in one list and one array of over a megabyte each: the heap grew by 64 to 80 MB in frames of `.ov.tunnels` that asked for 1.4 MB (drives into central Oslo).
+- The index of the junction pieces and the canvas a sign is painted on lie in blocks too (`BlockArray`): each was near 2 MB in one piece, and the heap grew by 16 to 32 MB for it.
+- A tile dropped while its houses were being built left the meshes made so far behind for the whole visit.
+- The page let the engine's type table (9.6 MB, read once at the start) hold on to the whole 36 MB data file: it is let go of (`RallyForgetTypes`; `&types=1` keeps it).
+- **Trial, off (`&farroads=1`, phones): the roads of far tiles as plain strips** (`Roads/FarRoadMesh.cs`): beyond 400 m from the car and from where it is in half a minute, and more than 1.5 km ahead on the
+  route, a tile's roads have asphalt and centre line but no kerbs, shoulders or car parks; the full surface takes their place before the car comes near. Not looked at yet.
+- Trials by link, off: `&gcroom=240` takes the managed heap in one piece at the start, `&gcint=0` keeps only what is pointed to at its start. `&memlog=native` counts the engine's own memory by section.
+
 ## 2026-12-28 — Unity: phones work out the roads' heights once, not nine times round
 
 Not published yet. Not run in a browser yet.
