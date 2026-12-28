@@ -50,6 +50,18 @@ Not published yet.
 - Phones without the 1 m ground (8 m cells): a road 1.5 to 2.5 m higher some 9 m away held a cell up, and grass lay on the lower road (Lienvegen, 60.66924, 10.37226). Such cells go down too: ground on its gravel 42 -> 14 m2 per km.
 - Tests: `CarveJobTests.ALowerRoadBesideAHigherLine_KeepsTheGroundDownOverItsBand`, `CarveJobTests.OnCoarseCells_AHigherRoadsBandGivesWayFurtherOut`, `RibbonGroundTests.NoSkirtStandsInATunnelMouth`, `RibbonGroundTests.AHigherRoadsEdgeStaysOffTheLowerRoadsLanes`.
 
+## 2026-12-28 — Unity: no grass across the road on phones that cannot blend the ground's heights
+
+Not published yet.
+
+- Owner's phone, Lienvegen by Mjøsa: "Gravel not continuous, there is grass at regular intervals". Some graphics chips cannot blend 32-bit float textures (WebGL 2 without `OES_texture_float_linear`). There the ground
+  took the height of the nearest 8 m point, stood in steps, and came up through the road at every step. Seen on the PC with that ability hidden, gone with it back. That the owner's phone is one of them is not confirmed yet:
+  the debug snapshot now says "float blend yes / no", and so does the LOG.
+- The game asks the browser for the ability (`GpuCaps.BlendsFloat`). Without it, or where it cannot be found out, the shaders blend the four height points themselves (`AtlasHeight`, `AtlasMask` in `TerrainGround.hlsl`; tree
+  placing in `Scatter.compute`). Everything that stands on the ground reads the same height. The car's wake is a half-float texture now, which every device can blend.
+- The terrain's vertex program asks for its neighbours' heights in one loop (`VertexHeight`, `TerrainClipmap.shader`): the same sums, a third of the program, compiled in half the time. With the hand-blended heights and without
+  the loop the shader compiler gave up, and the web build came out with ground missing. A web build with a shader that did not compile now fails (`BuildWeb`), and `ShaderCost.Run` measures what a change to the shared file costs.
+
 ## 2026-12-27 — Unity: emergency stations, exits and hydrants in tunnels
 
 Not published yet.
@@ -95,17 +107,6 @@ Not published yet.
 - Where your own route crosses the border its booms stand raised; so for friends on the same route, and with FOLLOW MY GPS.
 - A road that only runs along the border has none. On Sylsjøvegen (Tydal) and a mountain road south of Narvik, which go into Sweden and come back, both ends are closed. Tests: `BorderBoomTests`.
 
-## 2026-12-28 — Unity: no grass across the road on phones that cannot blend the ground's heights
-
-Not published yet.
-
-- Owner's phone, Lienvegen by Mjøsa: "Gravel not continuous, there is grass at regular intervals". Some graphics chips cannot blend 32-bit float textures (WebGL 2 without `OES_texture_float_linear`). There the ground
-  took the height of the nearest 8 m point, stood in steps, and came up through the road at every step. Seen on the PC with that ability hidden, gone with it back. That the owner's phone is one of them is not confirmed yet:
-  the debug snapshot now says "float blend yes / no", and so does the LOG.
-- The game asks the browser for the ability (`GpuCaps.BlendsFloat`). Without it, or where it cannot be found out, the shaders blend the four height points themselves (`AtlasHeight`, `AtlasMask` in `TerrainGround.hlsl`; tree
-  placing in `Scatter.compute`). Everything that stands on the ground reads the same height. The car's wake is a half-float texture now, which every device can blend.
-- The terrain's vertex program asks for its neighbours' heights in one loop (`VertexHeight`, `TerrainClipmap.shader`): the same sums, a third of the program, compiled in half the time. With the hand-blended heights and without
-  the loop the shader compiler gave up, and the web build came out with ground missing. A web build with a shader that did not compile now fails (`BuildWeb`), and `ShaderCost.Run` measures what a change to the shared file costs.
 ## 2026-12-27 — Unity: memory: signs built again use the same room
 
 Not published yet. Not measured in a browser yet.
