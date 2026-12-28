@@ -227,6 +227,8 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 
 | 59.95331, 10.75986 (westbound); 59.56310, 10.17840 (Hanekleivtunnelen) | Tåsentunnelen, Ring 3; E18 | The display's limit fell to the street's above (40 for 70); none for 731 m (found by us 27 Dec 2026, also in the live game) | In a tunnel the limits on the register's own tunnel line are asked first (`TubeLimits.Mark`) | `HudAssistTests.ATunnelAndTheStreetAboveKeepTheirOwnLimits` | **in progress** |
 | 60.66797, 10.36868 (`?drive=60.66709,10.36922&detail=near`, way 506005296) | Lienvegen, gravel (owner's phone, 27 Dec 2026) | "Gravel not continuous, there is grass at regular intervals" | The ground's float heights are blended by hand where the device cannot. Reproduce on a PC by hiding `OES_texture_float_linear` before the page loads, WebGL 2, phone size | `PreviewShots -previewEnds 1 -previewPointHeights [-previewByHand]`; `cover.txt` (roads covered, metre by metre) |
+| 59.95218, 10.76111 | Ring 3 at Maridalsveien, two crossings 9 m apart | A wall across the road; lane markings covered between the crossings | One even surface per junction, and the two merged | offline count (`RibbonMesh.LastUnions`: "cut not on the outline"), pictures j_on / f_on |
+| 58.14764, 7.98747 | Kristiansand, trunk road's bridge end above two slip roads | One surface from the trunk road down to the slip roads, 186 % | Only what lies within 2 m in height is one surface (`UnionLevel`) | `JunctionUnionTests.SlipRoadsWellBelowAJunction_AreNotMergedWithIt` |
 
 ## Steps at the borders between road regions (2026-12-28)
 
