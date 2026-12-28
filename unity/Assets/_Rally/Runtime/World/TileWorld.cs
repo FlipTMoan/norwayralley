@@ -441,6 +441,18 @@ namespace Rally.World
         public int TunnelHoleCount => math.max(0, tunnelHoleCount);
 
         /// <summary>
+        /// Is the tunnel of a coarse tile on screen (null: all)? No ground is cut for one that is not: a tile's roads and tubes come after its ground, on a phone the far ones not at all, and until
+        /// 2026-12-27 the holes for them were there from the first moment: blue patches of sky in the Ekeberg hillside, 200 to 400 m from the road (owner's phone, Ring 1). Whoever shows or drops a tunnel
+        /// says so at once (<see cref="TubesChanged"/>): a tube on screen without its cut has grass across the road.
+        /// </summary>
+        public Func<TileKey, bool> TubeDrawn;
+        /// <summary>The tile that draws a piece holds its middle (Roads.RibbonMesh.Owns).</summary>
+        bool NotDrawn(TunnelPiece p) { var m = (p.A + p.B) / 2; return !TubeDrawn(TileKey.At(TileKind.Coarse, new Utm33(m.x, m.y))); }
+
+        /// <summary>A tunnel came on screen or went: its cut in the same frame, for the camera of the last one.</summary>
+        public void TubesChanged() { tunnelHoleSegs = -1; if (tunnelHoleCam.x < float.MaxValue) UpdateTunnelHoles(tunnelHoleCam); }
+
+        /// <summary>
         /// The clipmap is one height per point, so where a road enters a mountain its surface runs down the portal and across the
         /// tube, and where the rock over a tube is thin it cuts through the tube. The terrain shader discards its pixels inside a
         /// tube's plan (to the outside of the walls) between the tunnel floor and a metre above the crown; that only matters where
@@ -457,13 +469,14 @@ namespace Rally.World
             if (inTube != camInTube) { camInTube = inTube; Shader.SetGlobalFloat(TunnelCamInsideId, inTube ? 1f : 0f); tunnelHoleSegs = -1; }
             if (segCount == tunnelHoleSegs && math.distancesq(camera, tunnelHoleCam) < 400f && now - tunnelHoleTime < 0.5f) return;
             tunnelHoleSegs = segCount; tunnelHoleCam = camera; tunnelHoleTime = now;
-            Dry.Update(Roads, camera, BaseHeightAt);   // no water in the tubes (Rally/Water)
+            Dry.Update(Roads, camera, BaseHeightAt, TubeDrawn != null ? NotDrawn : (Predicate<TunnelPiece>)null);   // no water in the tubes (Rally/Water)
             tunnelHoles.Clear();
             if (segCount > 0)
             {
                 tunnelPieces.Clear();
                 var cam = FloatingOrigin.ToUtm(camera);
                 Roads.TunnelSegmentsNear(cam, TunnelHoleRadius, tunnelPieces);
+                if (TubeDrawn != null) tunnelPieces.RemoveAll(NotDrawn);
                 tunnelPortals.Clear();
                 foreach (var piece in tunnelPieces) { if (piece.PortalA) tunnelPortals.Add(piece.A); if (piece.PortalB) tunnelPortals.Add(piece.B); }
                 bool NearPortal(double2 q) { foreach (var p in tunnelPortals) if (math.distancesq(p, q) < PortalHoleIn * PortalHoleIn) return true; return false; }
