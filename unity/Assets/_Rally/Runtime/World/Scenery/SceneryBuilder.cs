@@ -185,7 +185,7 @@ namespace Rally.World
             yield return null;
             w.Houses(new Bounds25833(origin.E - 60, origin.N - 60, origin.E + size + 60, origin.N + size + 60), s.Houses);
             var centre = new Utm33(origin.E + size / 2, origin.N + size / 2);
-            ctx.TreeLine = w.TreeLine(centre);
+            ctx.TreeLine = HeathLine.Line(w.TreeLine(centre), HeathLine.Share(centre));
             // The cemeteries reaching into the cell (their stones, and no boulders there) and the mapped paths near them.
             s.Plots.Clear(); s.Paths.Clear();
             var cellLo = new double2(origin.E, origin.N);

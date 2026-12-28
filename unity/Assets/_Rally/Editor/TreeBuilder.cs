@@ -22,7 +22,7 @@ namespace Rally.Editor
     /// normals); without a graphics device (batch mode with -nographics) it falls back to two crossed quads of LOD 2's
     /// foliage, which the renderer draws like any mesh LOD.
     /// </summary>
-    public static class TreeBuilder
+    public static partial class TreeBuilder
     {
         /// <summary>Impostor frames: 16 azimuths in a 4 × 4 atlas (was 8 in 4 × 2), the shader blends the two nearest (dithered).</summary>
         public const int Frames = 16, FrameCols = 4, FrameRows = 4, FrameW = 128, FrameH = 256, Tex = 512;
@@ -52,6 +52,9 @@ namespace Rally.Editor
             AssetDatabase.SaveAssets();
         }
 
+        /// <summary>The kinds after the first six, a file of its own in the web build.</summary>
+        public const string KindsPath = "Assets/_Rally/Settings/TreeKinds.asset";
+
         public static void Build(VegetationSetSO set, string dir, bool force)
         {
             EnsureFolder(dir);
@@ -74,76 +77,107 @@ namespace Rally.Editor
             foreach (var name in new[] { "spruce", "pine", "birch", "broadleaf" }) textures[name] = Textures(name, dir, force);
             var (shrubLeaf, shrubLeafN) = Foliage("shrub", dir, force);
             textures["shrub"] = (shrubLeaf, shrubLeafN, textures["birch"].bark, textures["birch"].barkN);
-            if (set.Prototypes == null || set.Prototypes.Length != VegetationSetSO.SpeciesCount) set.Prototypes = new VegetationSetSO.Prototype[VegetationSetSO.SpeciesCount];
-            bool canBake = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && Shader.Find("Hidden/Rally/TreeBake") != null;
-            for (int i = 0; i < specs.Length; i++)
-            {
-                var sp = specs[i];
-                var p = set.Prototypes[i] ?? (set.Prototypes[i] = new VegetationSetSO.Prototype());
-                p.Name = sp.Name; p.Height = sp.Height; p.TrunkRadius = sp.TrunkRadius; p.LodDistances = sp.Lods;
-                var tx = textures[sp.Textures];
-                p.Material = TreeMaterial($"{dir}/{sp.File}.mat", sp, tx, false, null, null);
-                p.Lods = new Mesh[3];
-                var info = new List<string>();
-                Mesh bakeMesh = null;
-                for (int l = 0; l < 3; l++)
-                {
-                    var mb = sp.Build(l);
-                    mb.CrownAo(0.4f);
-                    if (l == 0) bakeMesh = mb.ToMesh(sp.File + "_bake");   // a fresh mesh for the bake: the saved asset is updated by
-                                                                            // CopySerialized, which the GPU copy did not pick up (2026-12-10)
-                    p.Lods[l] = SaveMesh($"{dir}/{sp.File}_lod{l}.asset", mb.ToMesh(sp.File + "_lod" + l));
-                    info.Add($"LOD{l} {mb.Triangles} tris");
-                }
-                if (canBake)
-                {
-                    var (alb, nrm, w) = BakeImpostor(bakeMesh, p.Material, sp, dir);
-                    p.Billboard = SaveMesh($"{dir}/{sp.File}_impostor.asset", Quad(w, w * FrameH / FrameW, sp.File + "_impostor", bakeMesh.bounds.max.y * 1.04f));
-                    p.BillboardMaterial = TreeMaterial($"{dir}/{sp.File}_billboard.mat", sp, tx, true, alb, nrm);
-                    info.Add("impostor baked");
-                }
-                else
-                {
-                    p.Billboard = SaveMesh($"{dir}/{sp.File}_impostor.asset", CrossedQuads(sp).ToMesh(sp.File + "_impostor"));
-                    p.BillboardMaterial = p.Material;
-                    info.Add("impostor: crossed quads (no graphics device to bake)");
-                }
-                UnityEngine.Object.DestroyImmediate(bakeMesh);
-                Debug.Log($"TreeBuilder: {sp.Name}: {string.Join(", ", info)}");
-            }
+            if (set.Prototypes == null || set.Prototypes.Length != VegetationSetSO.FirstKinds) Array.Resize(ref set.Prototypes, VegetationSetSO.FirstKinds);
+            for (int i = 0; i < specs.Length; i++) MakePrototype(set, i, specs[i], textures[specs[i].Textures], dir);
+            var kinds = AssetDatabase.LoadAssetAtPath<TreeKindsSO>(KindsPath);
+            Kinds(kinds, dir);
+            SaveFar(set, kinds, dir);
+            EditorUtility.SetDirty(kinds);
             EditorUtility.SetDirty(set);
+        }
+
+        /// <summary>One species into the set: its meshes, its material and its far pictures.</summary>
+        static void MakePrototype(VegetationSetSO set, int i, Spec sp, (Texture2D leaf, Texture2D leafN, Texture2D bark, Texture2D barkN) tx, string dir)
+        {
+            var p = set.Prototypes[i] ?? (set.Prototypes[i] = new VegetationSetSO.Prototype());
+            p.Name = sp.Name; p.Height = sp.Height; p.TrunkRadius = sp.TrunkRadius; p.LodDistances = sp.Lods;
+            p.Material = TreeMaterial($"{dir}/{sp.File}.mat", sp, tx);
+            p.Lods = Meshes(i, sp, dir, p.Material, ref p.Far);
+        }
+
+        /// <summary>A species' meshes, saved, and its far pictures into the atlas (<paramref name="far"/>: their size in metres; it stays without a graphics device).</summary>
+        static Mesh[] Meshes(int i, Spec sp, string dir, Material material, ref Vector2 far)
+        {
+            var lods = new Mesh[TreeBuckets.Meshes(i)];
+            var info = new List<string>();
+            Mesh bakeMesh = null; float shade = 1f;
+            // The old broadleaved trees' lower levels were up to 46 % wider than the near tree and its far picture: a tree swelled on the way out and shrank again (2026-12-27). The pines' stay: thin crowns, they would lose cover.
+            bool fit = i == VegetationSetSO.Birch || i == VegetationSetSO.MountainBirch || i == VegetationSetSO.Broadleaf;
+            Vector2 crown = default; Texture2D leaves = null;
+            if (fit) { leaves = new Texture2D(2, 2, TextureFormat.RGBA32, false); leaves.LoadImage(File.ReadAllBytes(AssetDatabase.GetAssetPath(material.GetTexture("_BaseMap")))); }
+            for (int l = 0; l < lods.Length; l++)
+            {
+                var mb = sp.Build(l);
+                if (fit) { if (l == 0) crown = mb.Visible(leaves); else mb.Fit(crown, mb.Visible(leaves), sp.Height); }
+                mb.CrownAo(0.4f);
+                if (l == 0) shade = mb.LeafShade(1f); else mb.LeafShade(shade / mb.LeafShade(1f));   // as dark as the near tree (the spruce's third level was much lighter: a jump at 85 m, 2026-12-27)
+                if (l == 0) bakeMesh = mb.ToMesh(sp.File + "_bake");   // a fresh mesh for the bake: the saved asset is updated by
+                                                                        // CopySerialized, which the GPU copy did not pick up (2026-12-10)
+                lods[l] = SaveMesh($"{dir}/{sp.File}_lod{l}.asset", mb.ToMesh(sp.File + "_lod" + l));
+                info.Add($"LOD{l} {mb.Triangles} tris");
+            }
+            if (CanBake) { far = BakeFar(bakeMesh, material, i); info.Add("far picture baked"); }
+            UnityEngine.Object.DestroyImmediate(bakeMesh);
+            if (leaves != null) UnityEngine.Object.DestroyImmediate(leaves);
+            Debug.Log($"TreeBuilder: {sp.Name}: {string.Join(", ", info)}");
+            return lods;
         }
 
         // ---- materials and assets ---------------------------------------------------------------------------------
 
-        static Material TreeMaterial(string path, Spec sp, (Texture2D leaf, Texture2D leafN, Texture2D bark, Texture2D barkN) tx, bool billboard, Texture2D imp, Texture2D impN)
+        static Material TreeMaterial(string path, Spec sp, (Texture2D leaf, Texture2D leafN, Texture2D bark, Texture2D barkN) tx)
         {
             var shader = Shader.Find("Rally/Tree");
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (m == null) { m = new Material(shader); AssetDatabase.CreateAsset(m, path); }
             m.shader = shader;
-            m.SetTexture("_BaseMap", tx.leaf); m.SetTexture("_LeafNormal", tx.leafN);
-            m.SetTexture("_BarkMap", tx.bark); m.SetTexture("_BarkNormal", tx.barkN);
-            m.SetColor("_Color", sp.Foliage); m.SetColor("_BarkColor", sp.Bark);
-            m.SetColor("_TranslucencyColor", sp.Translucency);
-            m.SetFloat("_TreeHeight", sp.Height);
-            m.SetFloat("_Wind", sp.Height > 10 ? 0.35f : 0.12f);
-            m.SetFloat("_Flutter", sp.Name.Contains("birch") ? 0.09f : 0.04f);
-            m.SetFloat("_Cutoff", 0.4f);
-            m.SetFloat("_Billboard", billboard ? 1 : 0);
-            if (billboard)
-            {
-                m.SetTexture("_ImpostorMap", imp); m.SetTexture("_ImpostorNormal", impN);
-                m.SetVector("_ImpostorFrames", new Vector4(FrameCols, FrameRows, Frames, 0));
-                m.SetColor("_Color", Color.white);
-            }
+            Dress(m, sp, tx);
             m.enableInstancing = true;
             EditorUtility.SetDirty(m);
             return m;
         }
 
+        static void Dress(Material m, Spec sp, (Texture2D leaf, Texture2D leafN, Texture2D bark, Texture2D barkN) tx)
+        {
+            m.SetTexture("_BaseMap", tx.leaf); m.SetTexture("_LeafNormal", tx.leafN);
+            m.SetTexture("_BarkMap", tx.bark); m.SetTexture("_BarkNormal", tx.barkN);
+            m.SetColor("_Color", sp.Foliage); m.SetColor("_BarkColor", sp.Bark);
+            m.SetColor("_TranslucencyColor", sp.Translucency);
+            m.SetFloat("_TreeHeight", sp.Height);
+            m.SetFloat("_Wind", VegetationSetSO.Wind(sp.Height));
+            m.SetFloat("_Flutter", sp.Name.Contains("birch") ? 0.09f : 0.04f);
+            m.SetFloat("_Cutoff", 0.4f);
+        }
+
+        /// <summary>32 bytes a vertex instead of 64 (2026-12-27): place and texture place as they are, normal, tangent and colour (0..1) in one byte a number. The web build packs neither readable meshes nor the
+        /// kinds' own file well: 0.7 MB less there, 0.3 MB in the file everybody loads, and half the memory.</summary>
+        static void Pack(Mesh m)
+        {
+            var p = m.vertices; var n = m.normals; var t = m.tangents; var c = m.colors; var uv = m.uv; var tri = m.triangles; var bounds = m.bounds;
+            if (n.Length != p.Length || t.Length != p.Length || c.Length != p.Length || uv.Length != p.Length) return;   // the far trees' quad
+            var v = new PackedVertex[p.Length];
+            for (int i = 0; i < v.Length; i++)
+                v[i] = new PackedVertex { Pos = p[i], Normal = Signed(n[i]), Tangent = Signed(t[i]), Colour = c[i], Uv = uv[i] };
+            m.Clear();
+            m.SetVertexBufferParams(v.Length, new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.Tangent, VertexAttributeFormat.SNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2));
+            m.SetVertexBufferData(v, 0, 0, v.Length);
+            m.SetTriangles(tri, 0, false); m.bounds = bounds;
+        }
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct PackedVertex { public Vector3 Pos; public uint Normal, Tangent; public Color32 Colour; public Vector2 Uv; }
+
+        static uint Signed(Vector4 v)
+        {
+            uint B(float x) => (byte)(sbyte)Mathf.RoundToInt(Mathf.Clamp(x, -1f, 1f) * 127f);
+            return B(v.x) | B(v.y) << 8 | B(v.z) << 16 | B(v.w) << 24;
+        }
+
         static Mesh SaveMesh(string path, Mesh mesh)
         {
+            Pack(mesh);
             var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (existing != null)
             {
@@ -171,16 +205,15 @@ namespace Rally.Editor
         /// <summary>The impostor quad: x −w/2..w/2, y 0..h in <see cref="QuadRows"/> rows, uv 0..1 (the shader picks the atlas frame), cut off at
         /// <paramref name="top"/>: a frame is twice as tall as wide, a mountain birch fills the lower 43 % of it, and thousands of far quads
         /// shaded the empty rest (2026-12-23).</summary>
-        static Mesh Quad(float w, float h, string name, float top = float.MaxValue)
+        static Mesh Quad(string name)
         {
-            float share = Mathf.Min(1f, top / h);
             var mesh = new Mesh { name = name };
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var nrm = new List<Vector3>(); var tg = new List<Vector4>(); var col = new List<Color>();
             var tri = new List<int>();
             for (int row = 0; row <= QuadRows; row++)
             {
-                float t = share * row / QuadRows;
-                v.Add(new Vector3(-w / 2, h * t, 0)); v.Add(new Vector3(w / 2, h * t, 0));
+                float t = row / (float)QuadRows;
+                v.Add(new Vector3(-0.5f, t, 0)); v.Add(new Vector3(0.5f, t, 0));
                 uv.Add(new Vector2(0, t)); uv.Add(new Vector2(1, t));
                 for (int k = 0; k < 2; k++) { nrm.Add(Vector3.forward); tg.Add(new Vector4(1, 0, 0, 1)); col.Add(Color.white); }
                 if (row < QuadRows) { int a = row * 2; tri.AddRange(new[] { a, a + 3, a + 1, a, a + 2, a + 3 }); }
@@ -191,20 +224,45 @@ namespace Rally.Editor
             return mesh;
         }
 
-        /// <summary>Fallback impostor: two crossed vertical foliage cards the size of the crown.</summary>
-        static MeshBuilder CrossedQuads(Spec sp)
-        {
-            var mb = new MeshBuilder();
-            float w = sp.Height * 0.4f;
-            var c = new Vector3(0, sp.Height * 0.55f, 0);
-            foreach (var d in new[] { Vector3.right, Vector3.forward })
-                mb.Card(new Vector3(0, 0.1f * sp.Height, 0) - d * 0, Vector3.up, Vector3.Cross(Vector3.up, d), sp.Height * 0.9f, w * 2, 0, 1, new Rect(0, 0, 1, 0.5f), p => (p - c).normalized, 1f, 0.2f);
-            return mb;
-        }
-
         // ---- impostor bake ----------------------------------------------------------------------------------------
 
-        static (Texture2D albedo, Texture2D normals, float width) BakeImpostor(Mesh mesh, Material treeMat, Spec sp, string dir)
+        /// <summary>The far trees' atlas: 4 × 4 species in the order of the set, each 4 × 4 views of <see cref="FarW"/> × <see cref="FarH"/> (a 20 m tree is under 128 pixels high from 150 m on a 1080 screen).</summary>
+        const int FarW = FrameW / 2, FarH = FrameH / 2, FarSpecies = 4, AtlasW = FarW * FrameCols * FarSpecies, AtlasH = FarH * FrameRows * FarSpecies;
+        static readonly Color[] farAlbedo = new Color[AtlasW * AtlasH], farNormals = new Color[AtlasW * AtlasH];
+        static bool CanBake => SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && Shader.Find("Hidden/Rally/TreeBake") != null;
+
+        /// <summary>Writes the atlases (the first six's upper two rows for the game, all sixteen for the kinds' file), the six's material and the quad all far trees share. Without a graphics device the ones there stay.</summary>
+        static void SaveFar(VegetationSetSO set, TreeKindsSO kinds, string dir)
+        {
+            set.FarQuad = SaveMesh($"{dir}/far_quad.asset", Quad("far_quad"));
+            if (!CanBake) { Debug.LogWarning("TreeBuilder: no graphics device: the far trees' pictures were not baked"); return; }
+            for (int i = 0; i < farNormals.Length; i++) farNormals[i].a = farAlbedo[i].a;
+            ProcTex.Dilate(farAlbedo, AtlasW, AtlasH, 4);
+            ProcTex.Dilate(farNormals, AtlasW, AtlasH, 4);
+            for (int i = 0; i < farNormals.Length; i++) farNormals[i].a = 1;
+            (Texture2D, Texture2D) Save(string name, int rows)
+            {
+                int h = AtlasH / FarSpecies * rows; var a = new Color[AtlasW * h]; var n = new Color[AtlasW * h];
+                Array.Copy(farAlbedo, AtlasW * (AtlasH - h), a, 0, a.Length); Array.Copy(farNormals, AtlasW * (AtlasH - h), n, 0, n.Length);   // (row 0 is the bottom)
+                if (rows < FarSpecies)   // the cells after the six are the kinds': empty here
+                    for (int y = 0; y < h / rows; y++) for (int x = AtlasW / FarSpecies * (VegetationSetSO.FirstKinds % FarSpecies); x < AtlasW; x++) { a[y * AtlasW + x] = Color.clear; n[y * AtlasW + x] = new Color(0.5f, 0.5f, 1f, 1f); }
+                int size = Mathf.Max(AtlasW, h);
+                // Frame-space normals are data, not a tangent-space normal map: linear, uncompressed-ish, no NormalMap packing. Half the pictures' size (2026-12-27): a far tree is some 50 pixels high.
+                return (ProcTex.SavePng($"{dir}/{name}.png", a, AtlasW, h, imp => ProcTex.Colour(imp, size, cutout: true, clamp: true)),
+                        ProcTex.SavePng($"{dir}/{name}_n.png", n, AtlasW, h, imp => { ProcTex.Colour(imp, size / 2, clamp: true); imp.sRGBTexture = false; }));
+            }
+            var (six, sixN) = Save("far_six", 2); (kinds.Far, kinds.FarNormal) = Save("far_sixteen", FarSpecies);
+            var path = $"{dir}/far_trees.mat"; var shader = Shader.Find("Rally/Tree");
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(shader); AssetDatabase.CreateAsset(m, path); }
+            m.shader = shader; m.SetFloat("_Billboard", 1); m.enableInstancing = true;
+            VegetationSetSO.FarAtlas(m, six, sixN, 2);
+            EditorUtility.SetDirty(m);
+            set.FarMaterial = m;
+        }
+
+        /// <summary>One species' views into the atlas, drawn at twice the size and averaged: a far crown keeps the share of sky it has. Returns the picture's width and height in metres.</summary>
+        static Vector2 BakeFar(Mesh mesh, Material treeMat, int species)
         {
             var b = mesh.bounds;
             float radius = Mathf.Max(Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x)), Mathf.Max(Mathf.Abs(b.min.z), Mathf.Abs(b.max.z)));
@@ -216,9 +274,6 @@ namespace Rally.Editor
             bake.SetTexture("_BarkMap", treeMat.GetTexture("_BarkMap"));
             bake.SetColor("_Color", treeMat.GetColor("_Color"));
             bake.SetColor("_BarkColor", treeMat.GetColor("_BarkColor"));
-            int W = FrameW * FrameCols, H = FrameH * FrameRows;
-            var albedo = new Color[W * H];
-            var normals = new Color[W * H];
             var rt = new RenderTexture(FrameW, FrameH, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
             var read = new Texture2D(FrameW, FrameH, TextureFormat.RGBA32, false, true);
             var cmd = new CommandBuffer { name = "TreeBake" };
@@ -249,26 +304,26 @@ namespace Rally.Editor
                     read.Apply(false);
                     RenderTexture.active = prev;
                     var px = read.GetPixels();
-                    int x0 = (k % FrameCols) * FrameW, y0 = (FrameRows - 1 - k / FrameCols) * FrameH;   // frame 0 top-left
-                    var target = pass == 0 ? albedo : normals;
-                    for (int y = 0; y < FrameH; y++)
-                        for (int x = 0; x < FrameW; x++)
-                            target[(y0 + y) * W + x0 + x] = px[y * FrameW + (FrameW - 1 - x)];   // camera right = −billboard right
+                    int x0 = (species % FarSpecies * FrameCols + k % FrameCols) * FarW, y0 = ((FarSpecies - 1 - species / FarSpecies) * FrameRows + FrameRows - 1 - k / FrameCols) * FarH;   // frame 0 top left
+                    var target = pass == 0 ? farAlbedo : farNormals;
+                    for (int y = 0; y < FarH; y++)
+                        for (int x = 0; x < FarW; x++)
+                        {
+                            Vector4 sum = Vector4.zero;
+                            for (int q = 0; q < 4; q++)
+                            {
+                                var c = px[(2 * y + (q >> 1)) * FrameW + (FrameW - 1 - 2 * x - (q & 1))];   // camera right = −billboard right
+                                sum += new Vector4(c.r * c.a, c.g * c.a, c.b * c.a, c.a);
+                            }
+                            target[(y0 + y) * AtlasW + x0 + x] = sum.w > 0 ? new Color(sum.x / sum.w, sum.y / sum.w, sum.z / sum.w, sum.w / 4) : Color.clear;
+                        }
                 }
             }
             cmd.Release();
             UnityEngine.Object.DestroyImmediate(camGo);
             rt.Release();
             UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(read); UnityEngine.Object.DestroyImmediate(bake);
-            for (int i = 0; i < normals.Length; i++) normals[i].a = albedo[i].a;
-            ProcTex.Dilate(albedo, W, H, 6);
-            ProcTex.Dilate(normals, W, H, 6);
-            for (int i = 0; i < normals.Length; i++) normals[i].a = 1;
-            int size = Mathf.Max(W, H);   // 512 × 1024 for 4 × 4 frames: the importer must not halve it
-            var alb = ProcTex.SavePng($"{dir}/{sp.File}_impostor.png", albedo, W, H, imp => ProcTex.Colour(imp, size, cutout: true, clamp: true));
-            // Frame-space normals are data, not a tangent-space normal map: linear, uncompressed-ish, no NormalMap packing.
-            var nrm = ProcTex.SavePng($"{dir}/{sp.File}_impostor_n.png", normals, W, H, imp => { ProcTex.Colour(imp, size, clamp: true); imp.sRGBTexture = false; });
-            return (alb, nrm, halfW * 2);
+            return new Vector2(halfW * 2, Mathf.Min(halfH * 2, height * 1.04f));
         }
 
         // ---- textures ---------------------------------------------------------------------------------------------
@@ -287,6 +342,14 @@ namespace Rally.Editor
             }
             var (leafTex, leafNTex) = Foliage(species, dir, true);
             var bark = BarkTextures.Make(species, out var barkH);
+            var barkN = BarkNormals(barkH);
+            return (leafTex, leafNTex,
+                    ProcTex.SavePng(bp, bark, Tex, Tex, imp => { ProcTex.Colour(imp, Tex); imp.mipmapLimitGroupName = NearGroup; }),
+                    ProcTex.SavePng(bnp, barkN, Tex, Tex, imp => { ProcTex.Normal(imp, Tex); imp.mipmapLimitGroupName = NearGroup; }));
+        }
+
+        static Color[] BarkNormals(float[] barkH)
+        {
             var barkN = new Color[Tex * Tex];
             for (int half = 0; half < 2; half++)   // each half tiles on its own
             {
@@ -295,9 +358,7 @@ namespace Rally.Editor
                 var n = ProcTex.NormalsFromHeight(h, 256, Tex, 4f);
                 for (int y = 0; y < Tex; y++) for (int x = 0; x < 256; x++) barkN[y * Tex + half * 256 + x] = n[y * 256 + x];
             }
-            return (leafTex, leafNTex,
-                    ProcTex.SavePng(bp, bark, Tex, Tex, imp => { ProcTex.Colour(imp, Tex); imp.mipmapLimitGroupName = NearGroup; }),
-                    ProcTex.SavePng(bnp, barkN, Tex, Tex, imp => { ProcTex.Normal(imp, Tex); imp.mipmapLimitGroupName = NearGroup; }));
+            return barkN;
         }
 
         /// <summary>The foliage atlas and its normal map; the shrub's is the birch sprays as they were before 2026-11-20 (same seed).</summary>
@@ -354,16 +415,15 @@ namespace Rally.Editor
             Vector3 Axis(float y) => new Vector3(Mathf.Sin(y * 0.37f) * 0.05f, y, Mathf.Cos(y * 0.29f) * 0.05f);
             if (lod == 2)
             {
-                // Skirts: tiers of six hanging cards, the cone's silhouette in ~150 triangles.
-                for (float y = crownBase + 1.2f; y < H - 1.5f; y += 2.9f)
+                // Skirts of steep hanging cards, each tier over the next one's root: the cone's outline without gaps (2026-12-26: flat tiers were a coat rack with sky between).
+                for (float y = crownBase + 0.9f; y < H - 1.2f; y += Mathf.Lerp(1.9f, 1.2f, y / H))
                 {
-                    float t = (y - crownBase) / (H - crownBase), L = 0.6f + 3.4f * (1 - t);
-                    for (int k = 0; k < 6; k++)
+                    float t = (y - crownBase) / (H - crownBase), L = 0.55f + 3.3f * (1 - t);
+                    int n = t < 0.5f ? 6 : 4;
+                    for (int k = 0; k < n; k++)
                     {
-                        float az = k * Mathf.PI / 3 + y * 1.3f;
-                        var dir = (Horizontal(az) + Vector3.down * 0.45f).normalized;
-                        var side = Vector3.Cross(Vector3.up, Horizontal(az)).normalized;
-                        mb.Card(Axis(y + 0.8f), dir, side, L * 1.25f, 2.6f, 1, -0.35f, CellSpruce(k & 1), p => SpruceNormal(p, H), 0.75f, 0.5f);
+                        var h = Horizontal(k * Mathf.PI * 2 / n + y * 1.9f);
+                        mb.Card(Axis(y + 0.35f * L + 0.3f), (h * 0.95f + Vector3.down).normalized, Vector3.Cross(Vector3.up, h).normalized, L * 1.35f + 0.3f, 1.3f + L * 0.75f, 0, 0, CellSpruce(k & 1), p => SpruceNormal(p, H), 0.75f, 0.5f);
                     }
                 }
                 mb.Card(Axis(H - 2.6f), Vector3.up, Vector3.right, 2.8f, 1.4f, 0, 0, CellSpruce(0), p => SpruceNormal(p, H), 1f, 0.4f);
@@ -373,17 +433,17 @@ namespace Rally.Editor
             float spacing = lod == 0 ? 0.8f : 1.45f;
             int perWhorl = lod == 0 ? 5 : 4;
             float az0 = 0;
-            for (float y = crownBase; y < H - 1.0f; y += spacing * R(r, 0.85f, 1.15f))
+            for (float y = crownBase; y < H - 1.0f; y += spacing * R(r, 0.85f, 1.15f) * Mathf.Lerp(1.15f, lod == 0 ? 0.5f : 0.55f, y / H))   // closer whorls up the thin top, or it is a stack of discs (2026-12-26)
             {
                 float t = (y - crownBase) / (H - crownBase);
-                int n = perWhorl + (lod == 0 && r.NextDouble() < 0.4 ? 1 : 0);
+                int n = perWhorl - (t > 0.45f ? 1 : 0) + (lod == 0 && r.NextDouble() < 0.4 ? 1 : 0);
                 az0 += Golden;
                 for (int k = 0; k < n; k++)
                 {
                     if (r.NextDouble() < 0.07 && t < 0.8f) continue;                     // a missing branch: irregular silhouette
                     float az = az0 + k * Mathf.PI * 2 / n + R(r, -0.3f, 0.3f);
-                    float L = (0.45f + 3.7f * Mathf.Pow(1 - t, 0.95f)) * R(r, 0.8f, 1.2f);
-                    float elev = Mathf.Lerp(-28f, 22f, t * t) + R(r, -8, 8);
+                    float L = (0.45f + 3.7f * Mathf.Pow(1 - t, 0.95f)) * R(r, 0.8f, 1.2f + 0.2f * t);
+                    float elev = Mathf.Lerp(-28f, 22f, t * t) + R(r, -8, 8) * (1 + t);
                     var h = Horizontal(az);
                     var dir = (h * Mathf.Cos(elev * Mathf.Deg2Rad) + Vector3.up * Mathf.Sin(elev * Mathf.Deg2Rad)).normalized;
                     var side = Vector3.Cross(Vector3.up, h).normalized;
@@ -392,12 +452,12 @@ namespace Rally.Editor
                         mb.Tube(new List<Vector3> { start, start + dir * L * 0.5f, start + dir * L * 0.85f + Vector3.down * 0.05f * L }, new List<float> { 0.03f + 0.012f * L, 0.02f, 0.008f }, 3,
                             _ => 0.6f, _ => 0.45f, _ => 0.2f + 0.4f * t);
                     float bend = Mathf.Lerp(-0.22f, -0.05f, t);                               // fronds droop, more at the bottom
-                    float sizeK = lod == 0 ? 1f : 1.3f;
+                    float sizeK = lod == 0 ? 1f + 0.35f * t : 1.3f + 0.5f * t;
                     float ao = 0.5f + 0.5f * t;
                     // Flat frond (seen from above and from the side as a dark layer) and the hanging curtain under it.
-                    var flatSide = Quaternion.AngleAxis(R(r, -15, 15), dir) * side;
+                    var flatSide = Turn(R(r, -15, 15), dir) * side;
                     mb.Card(start, dir, flatSide, L * 1.05f, (0.45f * L + 0.35f) * sizeK, lod == 0 ? 2 : 1, bend, CellSpruce(r.Next(2)), p => SpruceNormal(p, H), ao, 0.85f);
-                    var hang = (Quaternion.AngleAxis(65f + R(r, -10, 10), dir) * side).normalized;
+                    var hang = (Turn(65f + R(r, -10, 10), dir) * side).normalized;
                     mb.Card(start + Vector3.down * 0.05f, dir, hang, L, (0.38f * L + 0.35f) * sizeK * (lod == 0 ? 1f : 1.25f), lod == 0 ? 2 : 1, bend * 1.2f, CellSpruce(r.Next(2)), p => SpruceNormal(p, H), ao * 0.9f, 0.85f);
                 }
             }
@@ -439,7 +499,7 @@ namespace Rally.Editor
                     var s = Axis(y);
                     mb.Tube(new List<Vector3> { s, s + (Horizontal(az) + Vector3.down * 0.2f).normalized * R(r, 0.3f, 0.7f) }, new List<float> { 0.03f, 0.01f }, 3, _ => 0.3f, _ => 0.4f, _ => 0f);
                 }
-            int branches = lod == 0 ? 11 : lod == 1 ? 8 : 5;
+            int branches = lod == 0 ? 11 : lod == 1 ? 10 : 8;   // (8 and 5 until 2026-12-26: a few tufts with sky between from 60 m on)
             float az0 = R(r, 0, 6.28f);
             for (int b = 0; b < branches; b++)
             {
@@ -460,7 +520,7 @@ namespace Rally.Editor
                 float bk = lod == 0 ? 1f : 0.6f;   // thinner branches far away: bark must not outweigh the needles in a few pixels
                 mb.Tube(path, new List<float> { (0.07f + 0.02f * L) * bk, 0.045f * bk, 0.02f * bk }, lod == 0 ? 5 : lod == 1 ? 4 : 3, _ => 0.5f, _ => 0.55f, _ => 0.4f);
                 var tips = new List<(Vector3 at, Vector3 dir)>();
-                int clumps = lod == 0 ? 7 : lod == 1 ? 4 : 2;
+                int clumps = lod == 0 ? 7 : lod == 1 ? 5 : 2;
                 for (int c = 0; c < clumps; c++)
                 {
                     float u = Mathf.Lerp(sparse ? 0.8f : 0.45f, 1f, c / (float)Mathf.Max(1, clumps - 1));
@@ -472,7 +532,7 @@ namespace Rally.Editor
                     for (int sb = 0; sb < 3; sb++)   // side branches, each with its own tufts
                     {
                         var at = Vector3.Lerp(s, p1, R(r, 0.5f, 1f));
-                        var sd = (Quaternion.AngleAxis(R(r, -70, 70), Vector3.up) * h + Vector3.up * R(r, 0.2f, 0.6f)).normalized;
+                        var sd = (Turn(R(r, -70, 70), Vector3.up) * h + Vector3.up * R(r, 0.2f, 0.6f)).normalized;
                         float sl = L * R(r, 0.35f, 0.55f);
                         var end = at + sd * sl;
                         mb.Tube(new List<Vector3> { at, end }, new List<float> { 0.03f, 0.012f }, 3, _ => 0.5f, _ => 0.6f, _ => 0.6f);
@@ -493,7 +553,7 @@ namespace Rally.Editor
             float spin = R(r, 0, 180);
             for (int c = 0; c < cards; c++)
             {
-                var side = Quaternion.AngleAxis(spin + c * 180f / cards, dir) * Perp(dir);
+                var side = Turn(spin + c * 180f / cards, dir) * Perp(dir);
                 int cell = r.Next(4);
                 mb.Card(at - dir * size * 0.15f, dir, side, size, size * 0.95f, 0, 0, new Rect((cell & 1) * 0.5f, (cell >> 1) * 0.5f, 0.5f, 0.5f), nrm, ao, 0.9f);
             }
@@ -539,7 +599,7 @@ namespace Rally.Editor
                 float len = (pendula ? R(r, 1.5f, 2.4f) : R(r, 1.05f, 1.6f)) * size * k, wid = (pendula ? R(r, 0.65f, 0.9f) : R(r, 0.8f, 1.05f)) * size * k;
                 int cell = r.Next(2);
                 mb.Card(at, hangDir, side, len, wid, lod == 2 ? 0 : 1, 0.15f, CellBirch(cell), nrm, 0.7f + 0.3f * t, 1f);
-                mb.Card(at, hangDir, (Quaternion.AngleAxis(R(r, 70, 100), hangDir) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, 0.15f, CellBirch(1 - cell), nrm, 0.65f + 0.3f * t, 1f);
+                mb.Card(at, hangDir, (Turn(R(r, 70, 100), hangDir) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, 0.15f, CellBirch(1 - cell), nrm, 0.65f + 0.3f * t, 1f);
             }
             for (int b = 0; b < branches; b++)
             {
@@ -566,7 +626,7 @@ namespace Rally.Editor
                 for (int k = 0; k < sides; k++)
                 {
                     var at = On(R(r, 0.35f, 0.75f));
-                    var sh = Quaternion.AngleAxis((k == 0 ? 1 : -1) * R(r, 30, 60), Vector3.up) * h;
+                    var sh = Turn((k == 0 ? 1 : -1) * R(r, 30, 60), Vector3.up) * h;
                     float sl = L * R(r, 0.35f, 0.5f);
                     var end = at + (sh + Vector3.down * (pendula ? R(r, 0.1f, 0.4f) : R(r, -0.3f, 0.05f))).normalized * sl;   // downy: side shoots rise
                     if (lod == 0) mb.Tube(new List<Vector3> { at, end }, new List<float> { 0.018f, 0.007f }, 3, _ => 1f, _ => 0.65f, _ => 0.6f);
@@ -614,7 +674,7 @@ namespace Rally.Editor
                 float len = R(r, 1.1f, 1.6f) * size * k, wid = R(r, 0.75f, 1.05f) * size * k;
                 int cell = r.Next(2);
                 mb.Card(at, d, side, len, wid, lod == 2 ? 0 : 1, 0.1f, CellBirch(cell), nrm, 0.6f + 0.4f * y / h, 1f);
-                if (second) mb.Card(at, d, (Quaternion.AngleAxis(R(r, 70, 100), d) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, 0.1f, CellBirch(1 - cell), nrm, 0.55f + 0.4f * y / h, 1f);
+                if (second) mb.Card(at, d, (Turn(R(r, 70, 100), d) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, 0.1f, CellBirch(1 - cell), nrm, 0.55f + 0.4f * y / h, 1f);
             }
             for (int s = 0; s < stems; s++)
             {
@@ -700,11 +760,11 @@ namespace Rally.Editor
             {
                 var d = ((at - crownC).normalized * 0.7f + o * 0.5f + RandomDir(r) * 0.3f).normalized;   // outward over the dome
                 var side = Vector3.Cross(d, Vector3.up).sqrMagnitude > 0.01f ? Vector3.Cross(d, Vector3.up).normalized : Perp(d);
-                side = (Quaternion.AngleAxis(R(r, -40, 40), d) * side).normalized;
+                side = (Turn(R(r, -40, 40), d) * side).normalized;
                 float len = R(r, 1.0f, 1.5f) * size * k, wid = R(r, 0.85f, 1.1f) * size * k;
                 int cell = r.NextDouble() < 0.7 ? 0 : 1;   // round leaves mostly, some rowan
                 mb.Card(at, d, side, len, wid, lod == 2 ? 0 : 1, -0.08f, CellBirch(cell), nrm, 0.7f + 0.3f * t, 1f);
-                mb.Card(at, d, (Quaternion.AngleAxis(R(r, 70, 100), d) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, -0.08f, CellBirch(cell), nrm, 0.65f + 0.3f * t, 1f);
+                mb.Card(at, d, (Turn(R(r, 70, 100), d) * side).normalized, len * 0.9f, wid * 0.85f, lod == 2 ? 0 : 1, -0.08f, CellBirch(cell), nrm, 0.65f + 0.3f * t, 1f);
             }
             int limbs = lod == 0 ? 8 : lod == 1 ? 6 : 5;
             int twigs = lod == 0 ? 11 : lod == 1 ? 7 : 4;
@@ -728,7 +788,7 @@ namespace Rally.Editor
                 if (lod < 2)
                 {
                     var at = On(R(r, 0.35f, 0.55f));
-                    var fh = Quaternion.AngleAxis((b % 2 == 0 ? 1 : -1) * R(r, 35, 60), Vector3.up) * h;
+                    var fh = Turn((b % 2 == 0 ? 1 : -1) * R(r, 35, 60), Vector3.up) * h;
                     var end = at + (fh + Vector3.up * R(r, 0.3f, 0.8f)).normalized * L * R(r, 0.5f, 0.7f);
                     if (lod == 0) mb.Tube(new List<Vector3> { at, end }, new List<float> { 0.035f, 0.012f }, 3, _ => 1f, _ => 0.6f, _ => 0.5f);
                     int n = lod == 0 ? 5 : 2;
@@ -836,7 +896,7 @@ namespace Rally.Editor
                     {
                         p += d * seg;
                         var axis = Vector3.Cross(d, Vector3.up);
-                        if (axis.sqrMagnitude > 1e-4f) d = Quaternion.AngleAxis(bend * Mathf.Rad2Deg, axis.normalized) * d;   // Unity: +angle about d × up lifts d
+                        if (axis.sqrMagnitude > 1e-4f) d = Turn(bend * Mathf.Rad2Deg, axis.normalized) * d;   // Unity: +angle about d × up lifts d
                     }
                 }
                 for (int i = 0; i < pieces; i++)
@@ -874,6 +934,63 @@ namespace Rally.Editor
                     float depth = Mathf.Clamp01(new Vector2(v[i].x - cx[s], v[i].z - cz[s]).magnitude / smooth[s]);
                     float low = Mathf.Lerp(0.9f, 1f, (v[i].y - y0) / (y1 - y0));
                     var c = col[i]; c.r *= Mathf.Lerp(1 - strength, 1, Mathf.Sqrt(depth)) * low; col[i] = c;
+                }
+            }
+
+            /// <summary>The leaves' built-in shade (colour r) times <paramref name="by"/>; returns its mean by area.</summary>
+            public float LeafShade(float by)
+            {
+                if (by != 1f) for (int i = 0; i < col.Count; i++) if (col[i].b > 0.5f) { var c = col[i]; c.r = Mathf.Clamp01(c.r * by); col[i] = c; }
+                float all = 0, sum = 0;
+                for (int t = 0; t < tri.Count; t += 3)
+                {
+                    int a = tri[t], b = tri[t + 1], c = tri[t + 2];
+                    if (col[a].b <= 0.5f) continue;
+                    float area = Vector3.Cross(v[b] - v[a], v[c] - v[a]).magnitude; all += area; sum += area * (col[a].r + col[b].r + col[c].r) / 3f;
+                }
+                return all > 0 ? sum / all : 1f;
+            }
+
+            /// <summary>What one sees of the crown: the radius (95 %) and the top (99.5 %) of the leaf cards' points that pass the alpha test, by area.</summary>
+            public Vector2 Visible(Texture2D leaves)
+            {
+                const int Grid = 12;
+                var px = leaves.GetPixels32(); int w = leaves.width, h = leaves.height;
+                var radius = new List<(float at, float area)>(); var height = new List<(float at, float area)>();
+                for (int t = 0; t < tri.Count; t += 3)
+                {
+                    int a = tri[t], b = tri[t + 1], c = tri[t + 2];
+                    if (col[a].b <= 0.5f) continue;
+                    float area = Vector3.Cross(v[b] - v[a], v[c] - v[a]).magnitude;
+                    for (int x = 0; x < Grid; x++)
+                        for (int y = 0; x + y < Grid; y++)
+                        {
+                            float s = (x + 1f / 3f) / Grid, r = (y + 1f / 3f) / Grid, q = 1 - s - r;
+                            var at = uv[a] * q + uv[b] * s + uv[c] * r;
+                            if (px[Mathf.Clamp((int)(at.y * h), 0, h - 1) * w + Mathf.Clamp((int)(at.x * w), 0, w - 1)].a < 102) continue;
+                            var p = v[a] * q + v[b] * s + v[c] * r;
+                            radius.Add((new Vector2(p.x, p.z).magnitude, area)); height.Add((p.y, area));
+                        }
+                }
+                return new Vector2(Share(radius, 0.95f), Share(height, 0.995f));
+
+                static float Share(List<(float at, float area)> l, float share)
+                {
+                    l.Sort((m, n) => m.at.CompareTo(n.at));
+                    float all = 0, sum = 0; foreach (var e in l) all += e.area;
+                    foreach (var e in l) if ((sum += e.area) >= all * share) return e.at;
+                    return 1f;
+                }
+            }
+
+            /// <summary>This level's crown (<paramref name="has"/>) to the size of the near tree's (<paramref name="want"/>); the foot keeps its girth.</summary>
+            public void Fit(Vector2 want, Vector2 has, float treeHeight)
+            {
+                float wide = want.x / has.x, tall = want.y / has.y;
+                for (int i = 0; i < v.Count; i++)
+                {
+                    float k = Mathf.Lerp(1f, wide, Mathf.Clamp01(v[i].y / (0.25f * treeHeight)));
+                    v[i] = new Vector3(v[i].x * k, v[i].y * tall, v[i].z * k);
                 }
             }
 

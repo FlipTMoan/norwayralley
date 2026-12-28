@@ -244,7 +244,7 @@ namespace Rally.Roads
             if (!want) { RallyObjects.Destroy(it.Solid); RallyObjects.Destroy(it.SolidMesh); it.Solid = null; it.SolidMesh = null; return; }
             var buf = new BridgeMesh.Buf(); var grey = new Color32(128, 128, 128, 255);
             foreach (var (c, h, dir) in it.Feet) buf.Box(c, dir, h.x, h.z, h.y, grey, grey);
-            it.SolidMesh = BridgeMesh.ToMesh(buf, "Bridge feet");
+            it.SolidMesh = BridgeMesh.ToSolid(buf, "Bridge feet");
             it.Solid = it.Go.AddComponent<MeshCollider>(); it.Solid.sharedMesh = it.SolidMesh;
         }
 

@@ -74,8 +74,8 @@ namespace Rally.Tests.World
 
         static List<Tri> Tris(Mesh m)
         {
-            var v = m.vertices; var t = m.triangles; var uv = m.uv;
-            var uv1 = new List<Vector2>(); m.GetUVs(1, uv1); var uv3 = new List<Vector2>(); m.GetUVs(3, uv3);
+            var v = m.vertices; var t = m.triangles; var uv = RoadVertex.UVs(m, 0);
+            var uv1 = RoadVertex.UVs(m, 1); var uv3 = RoadVertex.UVs(m, 3);
             var l = new List<Tri>(t.Length / 3);
             for (int i = 0; i < t.Length; i += 3)
                 l.Add(new Tri
@@ -196,7 +196,7 @@ namespace Rally.Tests.World
                 var b = Build(d);
                 try
                 {
-                    var v = b.Mesh.vertices; var uv0 = b.Mesh.uv; var uv3 = new List<Vector2>(); b.Mesh.GetUVs(3, uv3);
+                    var v = b.Mesh.vertices; var uv0 = RoadVertex.UVs(b.Mesh, 0); var uv3 = RoadVertex.UVs(b.Mesh, 3);
                     Assert.Greater(RibbonMesh.LastUnionCuts.Count, 0, $"case {d.Ways[0].Id}: cut runs ({Why()})");
                     foreach (var (l, r, yl, yr) in RibbonMesh.LastUnionCuts)
                         foreach (var (p, y) in new[] { (l, yl), (r, yr) })
@@ -290,8 +290,8 @@ namespace Rally.Tests.World
             var b = Build(SplitCarriageway());
             try
             {
-                var m = b.Mesh; var v = m.vertices; var uv = m.uv;
-                var uv1 = new List<Vector2>(); m.GetUVs(1, uv1); var uv3 = new List<Vector2>(); m.GetUVs(3, uv3);
+                var m = b.Mesh; var v = m.vertices; var uv = RoadVertex.UVs(m, 0);
+                var uv1 = RoadVertex.UVs(m, 1); var uv3 = RoadVertex.UVs(m, 3);
                 int matched = 0;
                 for (int i = 0; i < v.Length; i++)
                 {

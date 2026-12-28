@@ -48,6 +48,16 @@ namespace Rally.World
             new Shape { HeightVar = 0.22f, WidthVar = 0.3f, OneSided = 0.35f, Droop = 0.2f, Lean = 0.08f, Airy = 0.2f, Spread = 0.5f, Far = 0.7f },                             // mountain birch
             new Shape { HeightVar = 0.25f, WidthVar = 0.3f, OneSided = 0.2f },                                                                       // shrub
             new Shape { HeightVar = 0.15f, WidthVar = 0.3f, OneSided = 0.3f, Droop = 0.25f, Lean = 0.03f, Airy = 0.1f, AutumnRed = 0.85f, Spread = 0.2f, Far = 0.6f },          // broadleaf
+            new Shape { HeightVar = 0.14f, WidthVar = 0.22f, OneSided = 0.25f, Droop = 0.5f, Lean = 0.04f, Airy = 0.12f, Spread = 0.3f, Far = 0.6f },                           // silver birch
+            new Shape { HeightVar = 0.14f, WidthVar = 0.2f, OneSided = 0.2f, Lean = 0.03f, Airy = 0.1f, AutumnRed = 0.35f, Spread = 0.25f, Far = 0.6f },                        // aspen
+            new Shape { HeightVar = 0.2f, WidthVar = 0.28f, OneSided = 0.35f, Droop = 0.15f, Lean = 0.06f, Airy = 0.1f, AutumnRed = 0.6f, Spread = 0.3f, Far = 0.5f },          // rowan
+            new Shape { HeightVar = 0.22f, WidthVar = 0.3f, OneSided = 0.4f, Lean = 0.06f, Airy = 0.12f, Spread = 0.3f, Far = 0.5f },                                           // goat willow
+            new Shape { HeightVar = 0.16f, WidthVar = 0.25f, OneSided = 0.25f, Lean = 0.05f, Airy = 0.05f, Spread = 0.35f, Far = 0.6f },                                        // grey alder
+            new Shape { HeightVar = 0.12f, WidthVar = 0.25f, OneSided = 0.35f, Lean = 0.02f, Airy = 0.05f, Spread = 0.15f, Far = 0.3f },                                        // oak
+            new Shape { HeightVar = 0.14f, WidthVar = 0.2f, OneSided = 0.3f, Lean = 0.02f, Airy = 0.25f, Spread = 0.25f, Far = 0.5f },                                          // ash
+            new Shape { HeightVar = 0.14f, WidthVar = 0.22f, OneSided = 0.2f, Lean = 0.02f, Airy = 0.05f, AutumnRed = 0.3f, Spread = 0.2f, Far = 0.4f },                        // maple
+            new Shape { HeightVar = 0.2f, WidthVar = 0.25f, OneSided = 0.2f, Droop = 0.15f, Lean = 0.02f, Spread = 0.3f, Far = 0.7f },                                          // mountain spruce
+            new Shape { HeightVar = 0.25f, WidthVar = 0.3f, OneSided = 0.3f, Lean = 0.12f, Spread = 0.2f, Far = 0.4f },                                                         // twisted pine
         };
 
         /// <summary>Tallest a tree of a prototype gets over its mesh height × scale (the cull boxes must hold it).</summary>
@@ -71,52 +81,7 @@ namespace Rally.World
         /// <summary>A tree's age for the pine form: −0.4 (young: a lower, taller crown) … 1 (old: the bare stem and flat top).</summary>
         public static float Age(float hash) => math.lerp(-0.4f, 1f, hash);
 
-        /// <summary>
-        /// Share of deciduous stands that are broadleaf (aspen, grey alder, rowan) rather than birch, by bioclimatic zone:
-        /// boreonemoral 45 %, south boreal 35 %, middle boreal 22 %, north boreal 10 %, none above the forest (low alpine and up,
-        /// where birch is the only tree). Not mapped (sea, Sweden): from the latitude, as the zones run.
-        /// </summary>
-        public static float BroadleafShare(BioZone zone, double latitude)
-        {
-            switch (zone)
-            {
-                case BioZone.BN: return 0.45f;
-                case BioZone.SB: return 0.35f;
-                case BioZone.MB: return 0.22f;
-                case BioZone.NB: return 0.10f;
-                case BioZone.LA: case BioZone.MA: case BioZone.HA: return 0f;
-                default: return math.clamp(0.45f - 0.04f * (float)(latitude - 59.0), 0.05f, 0.45f);
-            }
-        }
-
-        /// <summary>The tile's broadleaf share at its centre (TileWorld.SetClimate).</summary>
-        public static float BroadleafShareAt(Utm33 p, double latitude)
-        {
-            Bioclimate.At(p, out var zone, out _);
-            return BroadleafShare(zone, latitude);
-        }
-
-        /// <summary>Garden trees in residential land: broadleaf at least this share of the deciduous ones (maple, lime, rowan, cherry).</summary>
-        public const float ResidentialBroadleaf = 0.7f;
-        /// <summary>Rowan under conifers: this × the tile's share of the conifers become a broadleaf (rowan) tree.</summary>
-        public const float Understorey = 0.12f;
         /// <summary>Birches gather toward a clump centre in their 16 m cell by this share of the way (groups of 2–4), less under a closed crown (× 1 − 0.6 crown: a dense wood has no gaps between its groups).</summary>
         public const float BirchClump = 0.7f;
-
-        /// <summary>
-        /// The broadleaf rule after <see cref="ScatterJob.Prototype"/> (Scatter.compute has the same lines): a birch in a deciduous
-        /// or mixed stand becomes broadleaf with the tile's <paramref name="share"/> (residential: at least
-        /// <see cref="ResidentialBroadleaf"/>), a spruce or pine with <see cref="Understorey"/> × share. Mountain birch, shrubs and
-        /// bog pines stay. <paramref name="r"/> is the tree's own 0..1 draw.
-        /// </summary>
-        public static int Broadleaf(int proto, uint cls, float share, float r)
-        {
-            if (share <= 0f) return proto;
-            if (proto == VegetationSetSO.Birch)
-                return r < (cls == LandcoverSplat.Residential ? math.max(share, ResidentialBroadleaf) : share) ? VegetationSetSO.Broadleaf : proto;
-            if ((proto == VegetationSetSO.Spruce || proto == VegetationSetSO.Pine) && cls != LandcoverSplat.Wetland)
-                return r < share * Understorey ? VegetationSetSO.Broadleaf : proto;
-            return proto;
-        }
     }
 }

@@ -313,6 +313,17 @@ namespace Rally.Gameplay
             return n;
         }
 
+        float nextHouseCheck;
+        /// <summary><c>&amp;memlog</c>: every 10 s whether the houses stand on the ground (TileWorld.CheckHouses).</summary>
+        void HouseCheckTick()
+        {
+            if (!memLog || world == null || Time.unscaledTime < nextHouseCheck) return;
+            nextHouseCheck = Time.unscaledTime + 10f;
+            var c = world.CheckHouses();
+            if (c.Houses == 0) return;
+            if (c.Hanging > 0 || c.MovedTiles > 0) RallyLog.Warn($"houses check: FAULT {c}"); else RallyLog.Info($"houses check: ok, {c}");
+        }
+
         void MemLogTick()
         {
             if (memLog && BrowserDom.UrlParams().Contains("memlog=gc")) { GcTick(); return; }

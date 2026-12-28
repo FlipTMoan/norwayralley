@@ -91,7 +91,8 @@ namespace Rally.Gameplay
                     }
                 }
             }
-            if (all.Count == 1) yield break;
+            var decks = new List<RoadWay>(); for (var steps = DeckSteps(decks, r, work.Data, regions, wait); steps.MoveNext();) yield return steps.Current;
+            if (all.Count == 1) { if (decks.Count > 0) work.Context = decks; yield break; }
             // What they agree on: one calculation for all the regions of it.
             var known = string.Join(" ", all.Keys);
             if (!groups.TryGetValue(known, out var g))
@@ -115,9 +116,57 @@ namespace Rally.Gameplay
                     }
             }
             for (int i = 0; i < work.Data.Ways.Count; i++) if (work.Data.Ways[i] != null) roads.Remove(work.Data.Ways[i].Id);
-            context.AddRange(roads.Values);
+            context.AddRange(roads.Values); foreach (var w in decks) if (!context.Contains(w)) context.Add(w);
             work.Context = context; work.Shared = g.Tubes;
         }
+
+        /// <summary>
+        /// A bridge that ends past the region's border may go on there as another way: without it the region took the deck's end for an abutment, down on the ground, and the two regions drew it at two heights (Trondheim, 63.42335,
+        /// 10.39424: 7.5 m). <paramref name="into"/> gets the ways that go on and all at the nodes between, as far as the deck goes, and the roads under them (a deck keeps its headroom over those).
+        /// </summary>
+        IEnumerator DeckSteps(List<RoadWay> into, RegionKey r, RoadGraphData data, RoadRegions regions, object wait)
+        {
+            static bool Deck(RoadWay w) => w?.Nodes != null && w.Nodes.Count > 1 && Bridges.IsBridgeTag(w.Tags) && Tunnels.KindOf(w.Tags) != TunnelKind.Tube && ProfileGrader.LaneSpecFor(w.Tags) != null;
+            static double2 P(Utm33 p) => new double2(p.E, p.N);
+            var own = new HashSet<long>(); var ask = new Queue<Utm33>(); var asked = new HashSet<long>(); var read = new Dictionary<RegionKey, RoadGraphData>(); var added = new HashSet<long>(); var on = new List<RoadWay>();
+            foreach (var w in data.Ways) if (w != null) own.Add(w.Id);
+            void Ends(RoadWay w) { foreach (var p in new[] { w.Nodes[0], w.Nodes[w.Nodes.Count - 1] }) if (!r.Contains(P(p)) && asked.Add(RoadGraph.NodeKey(p))) ask.Enqueue(p); }
+            // A deck over the border: the regions it reaches (the roads under its other part lift it too), and where it goes on.
+            var reach = new HashSet<RegionKey>(); foreach (var w in data.Ways) if (Deck(w)) { var its = new HashSet<RegionKey>(); SharedTubes.RegionsOf(w, its); if (its.Count < 2) continue; on.Add(w); reach.UnionWith(its); Ends(w); }
+            reach.Remove(r); var order = new List<RegionKey>(reach); order.Sort();
+            foreach (var m in order)
+            {
+                this.read = true; var other = regions.Region(new RoadRegions.Key(m.I, m.J), CancellationToken.None); while (!other.IsCompleted) yield return wait;
+                read[m] = other.Status == TaskStatus.RanToCompletion ? other.Result : null; if (Pause()) yield return null;
+            }
+            while (ask.Count > 0 && asked.Count <= DeckNodes)
+            {
+                var p = ask.Dequeue(); var m = RegionKey.Of(P(p)); long k = RoadGraph.NodeKey(p);
+                if (!read.TryGetValue(m, out var d))
+                {
+                    this.read = true; var other = regions.Region(new RoadRegions.Key(m.I, m.J), CancellationToken.None); while (!other.IsCompleted) yield return wait;
+                    read[m] = d = other.Status == TaskStatus.RanToCompletion ? other.Result : null; if (Pause()) yield return null;
+                }
+                if (d == null) continue; var at = new List<RoadWay>(); foreach (var w in d.Ways) if (w?.Nodes != null && w.Nodes.Count > 1 && w.Nodes.Exists(q => RoadGraph.NodeKey(q) == k)) at.Add(w);
+                if (!at.Exists(w => Deck(w) && !own.Contains(w.Id))) continue;   // the deck ends there
+                foreach (var w in at) if (!own.Contains(w.Id) && added.Add(w.Id)) { into.Add(w); if (Deck(w)) { on.Add(w); Ends(w); } }
+                if (Pause()) yield return null;
+            }
+            // What passes under them.
+            foreach (var deck in on)
+            {
+                double2 lo = P(deck.Nodes[0]), hi = lo; foreach (var p in deck.Nodes) { lo = math.min(lo, P(p)); hi = math.max(hi, P(p)); }
+                foreach (var d in read.Values)
+                    if (d != null) foreach (var w in d.Ways)
+                    {
+                        if (w?.Nodes == null || w.Nodes.Count < 2 || own.Contains(w.Id) || added.Contains(w.Id)) continue; double2 a = P(w.Nodes[0]), b = a; foreach (var p in w.Nodes) { a = math.min(a, P(p)); b = math.max(b, P(p)); }
+                        if (math.all(a <= hi + 20) && math.all(b >= lo - 20) && RoadNetwork.PassesUnder(w, deck)) { added.Add(w.Id); into.Add(w); }
+                    }
+                if (Pause()) yield return null;
+            }
+        }
+        /// <summary>A deck is followed over at most so many way ends outside the region.</summary>
+        const int DeckNodes = 24;
 
         IEnumerator GroupSteps(SharedTubes tubes, SortedDictionary<RegionKey, RoadGraphData> all, RoadGround ground, object wait)
         {

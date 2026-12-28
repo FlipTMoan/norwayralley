@@ -250,13 +250,13 @@ namespace Rally.World
         }
 
         /// <summary>The water objects of a tile's <see cref="TileView.Water"/> (the old ones destroyed: the forest and the map features land on their own).</summary>
-        void ShowWater(TerrainTile tile, TileView view, float3 worldOrigin)
+        void ShowWater(TerrainTile tile, TileView view)
         {
             DestroyWater(view);
             if (view.Water.Count > 0 && Style != null)
             {
                 Water.BuildMeshes(view.Water, p => tile.SampleBase(p), out var lakes, out var rivers);
-                view.WaterObject = Water.CreateTileObject(view.Water, lakes, rivers, Style.LakeMaterial, Style.RiverMaterial, view.Root.transform, worldOrigin);
+                view.WaterObject = Water.CreateTileObject(view.Water, lakes, rivers, Style.LakeMaterial, Style.RiverMaterial, view.Root.transform, FloatingOrigin.ToWorld(tile.Key.Origin, 0));
             }
         }
 
@@ -279,7 +279,7 @@ namespace Rally.World
                 if (Water.SameRivers(water, view.Water) && Water.SameLakes(water, view.Water)) continue;
                 bool lakesMoved = !Water.SameLakes(water, view.Water);
                 view.Water = water;
-                ShowWater(tile, view, FloatingOrigin.ToWorld(key.Origin, 0));
+                ShowWater(tile, view);
                 if (lakesMoved) { LowerLakeBeds(tile); CarveSoon(tile); }   // the bed under a lowered lake goes down with it
             }
         }
@@ -721,12 +721,22 @@ namespace Rally.World
             Shown(tile);
         }
 
+        /// <summary>HeathLine at a tile's corners (SW, SE, NW, NE): neighbours share theirs, so the ground has no step between tiles.</summary>
+        static float4 HeathCorners(TileKey key)
+        {
+            var o = key.Origin; double m = key.SizeM;
+            return new float4(HeathLine.Share(o), HeathLine.Share(o + new double2(m, 0)), HeathLine.Share(o + new double2(0, m)), HeathLine.Share(o + new double2(m, m)));
+        }
+
         void SetClimate(TerrainTile tile, double latitude)
         {
             tile.Latitude = latitude;
             tile.TreeLine = LandcoverSplat.TreeLine(latitude) + (Style != null ? Style.TreeLineOffset : 0);
             tile.SnowLine = LandcoverSplat.SnowLine(latitude) + (Style != null ? Style.SnowLineOffset : 0);
-            tile.Broadleaf = TreeVariety.BroadleafShareAt(tile.Key.Origin + new double2(tile.Key.SizeM / 2, tile.Key.SizeM / 2), latitude);
+            var centre = tile.Key.Origin + new double2(tile.Key.SizeM / 2, tile.Key.SizeM / 2);
+            Bioclimate.At(centre, out var zone, out var section);
+            tile.PlantLine = HeathLine.Line(tile.TreeLine, HeathLine.Share(centre));
+            tile.Kinds = TreeKinds.Shared(zone, section, latitude, centre.E, tile.PlantLine);
         }
 
         /// <summary>The tile's ground is in (built or restored): ready for the scheduler, in the clipmap tables from this frame on.</summary>
@@ -774,10 +784,9 @@ namespace Rally.World
         System.Collections.IEnumerator BuildFeatures(TerrainTile tile, TileView view, CoverRaster cover, Features features)
         {
             var key = tile.Key;
-            var worldOrigin = FloatingOrigin.ToWorld(key.Origin, 0);
             view.Features = features; view.Cover = cover;
             long t0 = FrameProbe.Start();
-            LandcoverSplat.Build(cover, features, tile.Grid, tile.Latitude, SplatRes, splatScratch, splat2Scratch, coverScratch);
+            LandcoverSplat.Build(cover, features, tile.Grid, tile.Latitude, SplatRes, splatScratch, splat2Scratch, coverScratch, HeathCorners(key));
             if (KeepBakeData) { view.Splat = splatScratch.ToArray(); view.Splat2 = splat2Scratch.ToArray(); }
             FrameProbe.Stop(".ov.splat", t0);
             yield return null;   // the splat and the tree budget in two steps (one 170–280 ms step in the 2026-11-28 surveys)
@@ -788,7 +797,7 @@ namespace Rally.World
             yield return null;
             t0 = FrameProbe.Start();
             view.Water = Water.Build(features, key, p => tile.SampleBase(p), lakeLevels, Roads);
-            ShowWater(tile, view, worldOrigin);
+            ShowWater(tile, view);
             if (view.Water.Lakes.Count > 0) LowerLakeBeds(tile);   // this tile is carved at the end of its features
             FrameProbe.Stop(".ov.water", t0);
             yield return null;
@@ -813,7 +822,8 @@ namespace Rally.World
             t0 = FrameProbe.Start();
             long th = System.Diagnostics.Stopwatch.GetTimestamp();
             RallyObjects.Destroy(view.BuildingsObject);
-            view.BuildingsObject = Style != null ? Buildings.CreateTileObject(view.Buildings, HouseMaterial, view.Root.transform, worldOrigin, colliders: false) : null;
+            // The place now, not from the first step: the origin moves with the car while they are built, and whole blocks hung over another district (2026-12-28).
+            view.BuildingsObject = Style != null ? Buildings.CreateTileObject(view.Buildings, HouseMaterial, view.Root.transform, FloatingOrigin.ToWorld(key.Origin, 0), colliders: false) : null;
             FrameProbe.Stop(".ov.collider", t0);
             // The MeshColliders bake as they are added, a few squares a frame (one town tile's collider was 50–80 ms in one frame).
             double colliderMs = (System.Diagnostics.Stopwatch.GetTimestamp() - th) * 1000.0 / System.Diagnostics.Stopwatch.Frequency, worstMs = colliderMs;
@@ -892,9 +902,9 @@ namespace Rally.World
             var key = tile.Key;
             var road = LandcoverSplat.RoadDistance((i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 48));
             float cell = tile.Key.SizeM / SplatRes;
-            float scale = LandcoverSplat.Budget(cover, SplatRes, road, k => tile.TreeLine - tile.Grid.SampleCells((k % SplatRes + 0.5f) * cell / tile.Grid.CellM, (k / SplatRes + 0.5f) * cell / tile.Grid.CellM),
+            float scale = LandcoverSplat.Budget(cover, SplatRes, road, k => tile.PlantLine - tile.Grid.SampleCells((k % SplatRes + 0.5f) * cell / tile.Grid.CellM, (k / SplatRes + 0.5f) * cell / tile.Grid.CellM),
                 Vegetation?.Budget ?? VegetationQuality.ForestBudget(VegetationQuality.Current, false), Vegetation != null ? Vegetation.Density : 1f,
-                Vegetation?.Capacity ?? VegetationQuality.Room(false), ShrubBeltCells(tile), out float beltScale);
+                Vegetation?.Capacity ?? VegetationQuality.Room(false), ShrubBeltCells(tile), out float beltScale, tile.Kinds);
             tile.BeltScale = beltScale;
             if (beltScale < 1f) RallyLog.Info($"overlay: {key} shrub belt thinned to {beltScale:P0} (the room the forest leaves in the store)");
             return scale;
@@ -910,7 +920,7 @@ namespace Rally.World
             if (share <= 0f || !tile.HasHeights) return null;
             float cell = tile.Key.SizeM / SplatRes, perCell = ShrubBelt.PerCell(cell) * share;
             return k => perCell * ShrubBelt.Weight(tile.Grid.SampleCells((k % SplatRes + 0.5f) * cell / tile.Grid.CellM, (k / SplatRes + 0.5f) * cell / tile.Grid.CellM),
-                                                   tile.TreeLine, tile.SnowLine);
+                                                   tile.PlantLine, tile.SnowLine);
         }
 
         /// <summary>

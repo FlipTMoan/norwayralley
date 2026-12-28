@@ -37,6 +37,8 @@ namespace Rally.Gameplay
         public ComputeShader CarveShader;
         [Tooltip("Prefab with CarController (+ CarEffects, CarDamageVisual, CarAudio). Its Kind field picks the garage car. Used when CarPrefabs is empty.")]
         public GameObject CarPrefab;
+        [Tooltip("The kinds of trees after the first six (editor; the web build fetches them as a file, CarFiles.Trees)")]
+        public TreeKindsSO TreeKinds;
         [Tooltip("The cars on the start-screen chooser, in order (each prefab's CarController.Kind says which car it is). The choice is kept in localStorage rally.car.")]
         public GameObject[] CarPrefabs;
         [Tooltip("Road ribbon materials: sub-mesh 0 tarmac, 1 gravel (RibbonMesh).")]
@@ -379,7 +381,7 @@ namespace Rally.Gameplay
                 if (Style.TerrainMaterial != null) world.Clipmap = new Clipmap(Style.TerrainMaterial, Style.ClipmapLevels);
                 if (bundle != null && world.Clipmap != null && !FarView.OffByQuery(BrowserDom.UrlParams()))   // the mountains past 4 km (bundle far/)
                     world.Far = new FarTerrain(bundle.FarHeights, bundle.FarIce, bundle.HasFar(), world.Clipmap, Style.TerrainMaterial, Style.TreeLineOffset) { used = GtdmCell.Give };
-                if (Style.Vegetation != null) world.Vegetation = new VegetationRenderer(Style.Vegetation, Style.ScatterShader, world.CoarseAtlas, world.Trees, nearDetail);
+                if (Style.Vegetation != null) world.Vegetation = new VegetationRenderer(Forest(), Style.ScatterShader, world.CoarseAtlas, world.Trees, nearDetail);
             }
             FrameProbe.Next(".cw.clipveg", ref tc);
             world.TreeColliders = new TreeColliderPool(world.Trees);
@@ -2006,6 +2008,7 @@ namespace Rally.Gameplay
             PhoneRingTick();         // GameController.PhoneBudget.cs
             FarRoadsTick();
             MemLogTick();            // GameController.MemLog.cs: &memlog, the heap and live objects every 10 s
+            HouseCheckTick();
             WebHeap.Tell();
             UpdateTeam();            // GameController.Team.cs: the TEAM button's count, the popup and overlay rows
             frames.Record(Time.unscaledDeltaTime);
@@ -3258,6 +3261,8 @@ namespace Rally.Gameplay
             // after that, or both worlds' texture arrays (~140 MB of CPU copies in WebGL) were alive at once and every stage
             // load grew the wasm heap (WebGL OOM, 2026-11-23).
             await Task.Yield();
+            if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
+            await TreeKindsHere(gen);              // GameController.TreeKinds.cs: a PC's ten kinds of trees more
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             link = ShareLinks.Parse(query) ?? new ShareLinks.Link(ShareLinks.Kind.Free, DefaultStart, default, "driving", 0);
             anchor = Proj.ToUtm(link.A);

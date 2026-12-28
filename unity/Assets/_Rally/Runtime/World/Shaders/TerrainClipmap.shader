@@ -28,6 +28,7 @@ Shader "Rally/TerrainClipmap"
         #include "DrawnGround.hlsl"
         #include "SnowSeason.hlsl"
         #include "LeafSeason.hlsl"
+        #include "HeathMosaic.hlsl"
 
         float4 _Level;        // (originX, originZ, cell, skirtDrop) per clipmap level
 
@@ -314,6 +315,14 @@ Shader "Rally/TerrainClipmap"
                 w[5] = s1.r; w[6] = s1.g; w[8] = s1.a;
                 float2 sq = wxz + _VergeOrigin.xy;
                 sq -= floor(sq / VERGE_PERIOD) * VERGE_PERIOD;
+                // The heath by the sea in the north: bare rock and stones in it, gravel near the shore, from the layers there are.
+                float heathShare = RallyHeathShare(wxz);
+                UNITY_BRANCH if (heathShare > 0.01)
+                {
+                    float open = heathShare * (1 - mask) * saturate(1 - 1.5 * (w[1] + w[2] + w[3] + w[6] + w[8]));
+                    float2 stones = RallyHeathStones(sq, i.positionWS.y) * open;
+                    w[4] = saturate(w[4] + stones.x); w[8] = saturate(w[8] + stones.y);
+                }
                 // Snow: baked (glaciers, ground above the summer snow line) and above the season's snow line (SnowSeason.hlsl,
                 // Core/SnowLine) with a ragged edge in UTM-anchored noise.
                 float lineSnow = RallyLineSnow(i.positionWS.y, 0.6 * VergeNoise(sq, 97) + 0.4 * VergeNoise(sq, 23), slope);
@@ -331,7 +340,7 @@ Shader "Rally/TerrainClipmap"
                 [unroll] for (int Ls = 1; Ls < 9; Ls++) w[Ls] = Ls == 7 ? max(w[7], seasonSnow) : w[Ls] * (1 - seasonSnow);
                 float others = w[1] + w[2] + w[3] + w[4] + w[5] + w[6] + w[7] + w[8];
                 w[0] = saturate(1 - others);
-                float alpine = w[0] * RallyAlpine(i.positionWS.y, _FarLines.x, VergeNoise(sq + 57.1, 64)) * (1 - mask);
+                float alpine = w[0] * RallyAlpine(i.positionWS.y, _FarLines.x, heathShare, VergeNoise(sq + 57.1, 64)) * (1 - mask);
 
                 // Height blend: each layer's albedo alpha is its height (stones stand out of the moss, grass out of the
                 // soil), so transitions follow the texture instead of a soft cross-fade.
@@ -387,6 +396,13 @@ Shader "Rally/TerrainClipmap"
                 albedo = lerp(albedo, dot(albedo, float3(0.3, 0.59, 0.11)) * float3(0.98, 1.06, 0.66), alpine * (1 - dormant));
                 albedo *= lerp(1, lerp(float3(1, 1, 1), float3(1.08, 1.0, 0.92), late) * RallyFreshGrass(i.positionWS.y), saturate(w[0] - alpine + w[3]) * (1 - dormant));
                 albedo = lerp(albedo, dot(albedo, float3(0.3, 0.59, 0.11)) * RALLY_HEATH_AUTUMN, RallyHeathAutumn(i.positionWS.y) * (1 - dormant) * saturate(alpine + w[5] + w[6]));
+                UNITY_BRANCH if (heathShare > 0.01)
+                {
+                    // Its patches' colours with the texture's light and dark; the texture's pale lichen (white scraps on this coast) not lighter than the rest. Rock and gravel keep theirs.
+                    float hard = ((b[4] > 0 ? max(b[4] - bMax + 0.25, 0) : 0) + (b[8] > 0 ? max(b[8] - bMax + 0.25, 0) : 0)) / max(bSum, 1e-4);
+                    float detail = clamp(dot(albedo, float3(0.3, 0.59, 0.11)) / 0.085, 0.65, 1.1);
+                    albedo = lerp(albedo, RallyHeathMosaic(sq, i.positionWS.y, 1 - smoothstep(250, 900, dist)) * detail, heathShare * saturate(alpine / 0.9 + w[5]) * (1 - saturate(hard)) * (1 - seasonSnow));
+                }
                 // Thaw (2026-12-12): ground beside the melting snow is wet and dark; on flat grass and fields small meltwater
                 // puddles (2.7 m / 0.9 m noise, close range) that mirror the sky (in the lighting below).
                 float thaw = snowWet * (1 - seasonSnow);

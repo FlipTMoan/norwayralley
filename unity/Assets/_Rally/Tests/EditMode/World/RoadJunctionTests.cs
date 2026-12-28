@@ -45,7 +45,7 @@ namespace Rally.Tests.World
 
         /// <summary>A side road from the north at <paramref name="deg"/>° to the main road, its end at (500, 500) on a secondary road west–east
         /// (one way through the node, or two ways ending there).</summary>
-        static RoadGraphData Tee(bool splitMain, double deg)
+        internal static RoadGraphData Tee(bool splitMain, double deg)
         {
             var d = new double2(math.cos(math.radians(deg)), math.sin(math.radians(deg)));
             var far = new double2(500, 500) + d * 100; var mid = new double2(500, 500) + d * 50;
@@ -345,13 +345,9 @@ namespace Rally.Tests.World
             {
                 Assert.Greater(big.vertexCount, 4 * first.vertexCount, "the second build is the bigger one");
                 CollectionAssert.AreEqual(first.vertices, again.vertices);
-                CollectionAssert.AreEqual(first.normals, again.normals);
+                CollectionAssert.AreEqual(RoadVertex.Normals(first), RoadVertex.Normals(again));
                 for (int ch = 0; ch < 3; ch++)
-                {
-                    List<Vector2> a = new List<Vector2>(), b = new List<Vector2>();
-                    first.GetUVs(ch, a); again.GetUVs(ch, b);
-                    CollectionAssert.AreEqual(a, b, $"UV{ch}");
-                }
+                    CollectionAssert.AreEqual(RoadVertex.UVs(first, ch), RoadVertex.UVs(again, ch), $"UV{ch}");
                 for (int sm = 0; sm < 2; sm++) CollectionAssert.AreEqual(first.GetIndices(sm), again.GetIndices(sm), $"sub-mesh {sm}");
             }
             finally { Object.DestroyImmediate(first); Object.DestroyImmediate(big); Object.DestroyImmediate(again); }
