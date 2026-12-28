@@ -686,18 +686,20 @@ namespace Rally.Roads
             if (LetGo) { areaGrid?.Clear(); if (MaxActiveBuilds == 1) ForgetLookups(); }
             jv.Free(); jt.Free();   // all emitted
             if (nv == 0 || tarmac.N + gravel.N == 0) { verts.Free(); tarmac.Free(); gravel.Free(); result.Value = null; yield break; }
+            // The normals from the triangles' areas, here and not by Mesh.RecalculateNormals: the packed vertex (RoadVertex) has no normal Unity knows.
+            // A merged surface's heights blend several roads: its own normals would ripple (a mottled shading the ribbon next to it does
+            // not have). Up, as the ribbon's are on its gentle grades. In small pieces with the packing: a dense town tile has some 250 000 vertices.
+            foreach (var (block, _, count) in verts.Parts(nv)) { ClearNormals(block, count); if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; } }
+            foreach (var part in new[] { tarmac, gravel })
+                for (int k = 0; k < part.N; k += IndexBuffer.Step) { part.AddNormals(verts, k); if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; } }
+            foreach (var (a, b) in flat) for (int i = a; i < b; i++) verts[i].Normal = new float3(0, 1, 0);
+            foreach (var (block, _, count) in verts.Parts(nv)) { Pack(block, count); if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; } }
             if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
             // Straight into the mesh: a writable mesh data first was a second copy of the tile's ~23 MB in the wasm heap, which keeps its peak.
             var mesh = new Mesh { name = "RoadRibbon" };
-            mesh.SetVertexBufferParams(nv,
-                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 2),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float32, 2));
+            mesh.SetVertexBufferParams(nv, RoadVertex.Layout);
             const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
-            foreach (var (block, at, count) in verts.Parts(nv)) mesh.SetVertexBufferData(block, 0, at, count, 0, quiet);
+            foreach (var (block, at, count) in verts.Parts(nv)) mesh.SetVertexBufferData(Packed(block), 0, at, count, 0, quiet);
             verts.Free();
             mesh.SetIndexBufferParams(tarmac.N + gravel.N, IndexFormat.UInt32);
             tarmac.Upload(mesh, 0, quiet);
@@ -706,28 +708,32 @@ namespace Rally.Roads
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, tarmac.N), quiet);
             mesh.SetSubMesh(1, new SubMeshDescriptor(tarmac.N, gravel.N), quiet);
             tarmac.Free(); gravel.Free();
-            mesh.RecalculateNormals();
-            if (flat.Count > 0)
-            {
-                // A merged surface's heights blend several roads: its recalculated normals would ripple (a mottled shading the ribbon next to
-                // it does not have). Up, as the ribbon's are on its gentle grades. Read and written as native data: `mesh.normals` made a
-                // managed array of every vertex of the tile, and such a large array in a fragmented managed heap grew the wasm heap by
-                // ~0.1 GB at a time, for good (Oslo, with car parks and paths as flat parts too: tasks/road_types_20261211.md).
-                var normals = new NativeArray<Vector3>(nv, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-                using (var ro = Mesh.AcquireReadOnlyMeshData(mesh)) ro[0].GetNormals(normals);
-                foreach (var (a, b) in flat) for (int i = a; i < b; i++) normals[i] = Vector3.up;
-                mesh.SetNormals(normals);
-                normals.Dispose();
-            }
             mesh.RecalculateBounds();
-            // The player never reads a ribbon back (a change builds a new one): no CPU copy of its 56-byte vertices (a town tile's
-            // ribbons were ~2.7 M vertices, ~150 MB of wasm heap; iPhone 2026-12-16). The editor's surveys and tests read them.
+            // The player never reads a ribbon back (a change builds a new one): no CPU copy of its vertices (a town tile's
+            // ribbons were ~2.7 M vertices, ~150 MB of wasm heap at 56 bytes; iPhone 2026-12-16). The editor's surveys and tests read them.
             if (!Application.isEditor) mesh.UploadMeshData(true);
             result.Value = mesh;
         }
 
         /// <summary>The vertices of the mesh being built (Build runs on the main thread, as the Mesh API).</summary>
         static Blocks<Vertex> scratchVerts = new Blocks<Vertex>();
+
+        /// <summary>A block of vertices as the packed ones (<see cref="RoadVertex"/>) that <see cref="Pack"/> writes over them.</summary>
+        static NativeArray<RoadVertex> Packed(NativeArray<Vertex> block) => block.Reinterpret<RoadVertex>(Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf<Vertex>());
+
+        /// <summary>A block's vertices as the mesh takes them, written over the plain ones (the packed ones are smaller: none is overwritten before it is
+        /// read), so it needs no memory of its own. Their normals are the summed ones, normalised here.</summary>
+        static void Pack(NativeArray<Vertex> block, int count)
+        {
+            var from = block.AsSpan(); var to = Packed(block).AsSpan();
+            for (int i = 0; i < count; i++)
+            {
+                var v = from[i];
+                to[i] = RoadVertex.Pack(v.Pos, math.normalizesafe(v.Normal, new float3(0, 1, 0)), v.UV, v.UV1, v.UV2, v.UV3);
+            }
+        }
+
+        static void ClearNormals(NativeArray<Vertex> block, int count) { var v = block.AsSpan(); for (int i = 0; i < count; i++) v[i].Normal = float3.zero; }
 
         static readonly List<Station> scratchStations = new List<Station>(256), scratchExtra = new List<Station>(64);
         static IndexBuffer scratchTarmac = new IndexBuffer(), scratchGravel = new IndexBuffer();
@@ -742,6 +748,19 @@ namespace Rally.Roads
             public void Quad(uint a, uint b) { Add(a); Add(a + 1); Add(b); Add(a + 1); Add(b + 1); Add(b); }
 
             public void Add(uint i) { all.Room(N + 1); all[N++] = i; }
+
+            /// <summary>Indices in a step of <see cref="AddNormals"/>.</summary>
+            public const int Step = 3 * 4096;
+            /// <summary>Adds each triangle's normal, as long as twice its area, to its corners: the triangles from index <paramref name="from"/>, a step of them.</summary>
+            public void AddNormals(Blocks<Vertex> verts, int from)
+            {
+                for (int k = from, end = math.min(N, from + Step); k < end; k += 3)
+                {
+                    ref var a = ref verts[(int)all[k]]; ref var b = ref verts[(int)all[k + 1]]; ref var c = ref verts[(int)all[k + 2]];
+                    var n = math.cross(b.Pos - a.Pos, c.Pos - a.Pos);
+                    a.Normal += n; b.Normal += n; c.Normal += n;
+                }
+            }
 
             public void Upload(Mesh mesh, int start, MeshUpdateFlags flags) { foreach (var (block, at, count) in all.Parts(N)) mesh.SetIndexBufferData(block, 0, start + at, count, flags); }
 

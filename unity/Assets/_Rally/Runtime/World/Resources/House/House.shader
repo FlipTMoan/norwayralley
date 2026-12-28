@@ -24,24 +24,33 @@
 //      metres in mortar of the trim colour; UV2.x under 0.05: worn plaster, brick of the trim colour where it has come off;
 //      UV2.w = −spacing (under −1.5): one row of windows on a plain wall, UV1.z high and UV1.w wide (below 0: round arches), v from
 //      their sills, a surround in the trim colour.
+// UV1 and UV2 are the same at every corner of a face: they lie in the _Faces table, not in the vertex (World/HouseFaces, 2026-12-28).
 // Detail fades into the flat colours with distance, so nothing shimmers far away.
 Shader "Rally/House"
 {
-    Properties { }
+    Properties { [NoScaleOffset] _Faces ("The faces' UV1 and UV2, two texels a row (World/HouseFaces)", 2D) = "black" {} }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "../../Shaders/TerrainGround.hlsl"   // RallyEdgeShift: follows the ground's blend into the far terrain at the edge of the streamed world
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; float4 uv1 : TEXCOORD1; float4 uv2 : TEXCOORD2; };
+    TEXTURE2D_FLOAT(_Faces);
+    struct Attributes { float4 positionOS : POSITION; float4 normalOS : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
     struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float4 color : COLOR; float2 uv : TEXCOORD2; float4 p1 : TEXCOORD3; float4 p2 : TEXCOORD4; };
+    // UV1 and UV2 of the vertex' face: its row's number is in the normal's and the colour's fourth bytes (HouseFaces.Low / High).
+    void FaceRow(Attributes v, out float4 uv1, out float4 uv2)
+    {
+        uint row = (uint)(round(v.normalOS.w * 127) + 127 + 255 * round(v.color.a * 255));
+        uint2 at = uint2(row % 256 * 2, row / 256);
+        uv1 = LOAD_TEXTURE2D(_Faces, at); uv2 = LOAD_TEXTURE2D(_Faces, at + uint2(1, 0));
+    }
     Varyings Vert(Attributes v)
     {
         Varyings o;
         o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
         o.positionWS.y += RallyEdgeShift(o.positionWS.xz);
         o.positionCS = TransformWorldToHClip(o.positionWS);
-        o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-        o.color = v.color; o.uv = v.uv; o.p1 = v.uv1; o.p2 = v.uv2;
+        o.normalWS = TransformObjectToWorldNormal(v.normalOS.xyz);
+        o.color = float4(v.color.rgb, 1); o.uv = v.uv; FaceRow(v, o.p1, o.p2);
         return o;
     }
     float3 _LightDirection;

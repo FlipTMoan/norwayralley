@@ -20,6 +20,8 @@ namespace Rally.World
     public sealed class BuildingSet
     {
         public Mesh Mesh;
+        /// <summary>The faces' parameters for <see cref="Mesh"/> (Rally/House).</summary>
+        public HouseFaces Faces;
         /// <summary>
         /// The MeshColliders' meshes, one per <see cref="Buildings.ColliderCellM"/> square of the tile: positions and triangles of the
         /// houses within <see cref="Buildings.ColliderNearRoadM"/> of a road (every house when no roads were given). The others stay solid
@@ -62,16 +64,23 @@ namespace Rally.World
             ColliderMeshes.Clear();
             if (Mesh != null) RallyObjects.Destroy(Mesh);
             Mesh = null;
+            Faces?.Destroy(); Faces = null;
             if (SpruceMesh != null) RallyObjects.Destroy(SpruceMesh);
             SpruceMesh = null;
             if (PoleMesh != null) RallyObjects.Destroy(PoleMesh);
             if (PoleCollider != null) RallyObjects.Destroy(PoleCollider);
             PoleMesh = PoleCollider = null;
             foreach (var sc in StaveChurches)
+            {
+                sc.DestroyFaces();
                 for (int i = 0; i < sc.Lods.Length; i++) { if (sc.Lods[i] != null) RallyObjects.Destroy(sc.Lods[i]); sc.Lods[i] = null; }
+            }
             StaveChurches.Clear();
             foreach (var lm in Landmarks)
+            {
+                lm.DestroyFaces();
                 for (int i = 0; i < lm.Lods.Length; i++) { if (lm.Lods[i] != null) RallyObjects.Destroy(lm.Lods[i]); lm.Lods[i] = null; }
+            }
             Landmarks.Clear();
         }
     }
@@ -149,11 +158,12 @@ namespace Rally.World
         }
 
         /// <summary>
-        /// The mesh's vertex, 48 B instead of 60: the normal as SNorm8 × 4 and UV0 (metres on the face, ≤ 90 m: 6 cm steps at worst)
-        /// as half2. A town tile holds up to ~180 000 house vertices (plan_20261209_houses_trees H1).
+        /// The mesh's vertex, 24 B: the normal as SNorm8 and UV0 (metres on the face, ≤ 90 m: 6 cm steps at worst) as half2; what is the
+        /// same over a face is in a table (<see cref="HouseFaces"/>), its row's number in the normal's and the colour's fourth bytes.
+        /// A town tile holds up to ~180 000 house vertices (plan_20261209_houses_trees H1).
         /// </summary>
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        struct Vertex { public float3 Pos; public uint Normal; public Color32 Color; public half2 Uv; public float4 P1; public half4 P2; }
+        struct Vertex { public float3 Pos; public uint Normal; public Color32 Color; public half2 Uv; }
 
         static uint Snorm8(float3 n)
         {
@@ -167,6 +177,17 @@ namespace Rally.World
             public readonly ChunkList<int> Idx = new ChunkList<int>();
             /// <summary>Rally/House's per-face parameters (UV1, UV2; see House.shader) for the next faces.</summary>
             public float4 P1; public half4 P2;
+            /// <summary>The table of <see cref="P1"/> and <see cref="P2"/> (<see cref="HouseFaces"/>), two texels a row.</summary>
+            public readonly ChunkList<float4> Rows = new ChunkList<float4>();
+            /// <summary>The row of the parameters set now: one of the last few (a house's opposite walls are alike), or a new one.</summary>
+            int Row()
+            {
+                float4 p2 = P2; int n = Rows.Count / 2;
+                for (int r = n - 1; r >= math.max(0, n - 12); r--) if (math.all(Rows[2 * r] == P1) && math.all(Rows[2 * r + 1] == p2)) return r;
+                if (n == HouseFaces.Most) return n - 1;   // more than any tile has (MaxPerTile houses have some 20 000)
+                Rows.Add(P1); Rows.Add(p2);
+                return n;
+            }
             /// <summary>
             /// Vertices drawn somewhere else than the collider has them: the roof corners moved out to the overhang keep their wall-line
             /// position in <see cref="ColliderOf"/> (the car's solid stays the footprint). Vertex index and collider position.
@@ -188,8 +209,8 @@ namespace Rally.World
                 foreach (var p in ring) scratch2.Add(drop == 1 ? p.xz : drop == 0 ? p.yz : p.xy);
                 Geometry2D.EarClip(scratch2, scratchTris);
                 int b = Verts.Count;
-                uint pn = Snorm8(n);
-                for (int k = 0; k < ring.Count; k++) Verts.Add(new Vertex { Pos = ring[k], Normal = pn, Color = color, Uv = new half2(uv[k]), P1 = P1, P2 = P2 });
+                int row = Row(); uint pn = Snorm8(n) | HouseFaces.Low(row) << 24; color.a = HouseFaces.High(row);
+                for (int k = 0; k < ring.Count; k++) Verts.Add(new Vertex { Pos = ring[k], Normal = pn, Color = color, Uv = new half2(uv[k]) });
                 for (int t = 0; t < scratchTris.Count; t += 3)
                 {
                     int i0 = b + scratchTris[t], i1 = b + scratchTris[t + 1], i2 = b + scratchTris[t + 2];
@@ -532,7 +553,7 @@ namespace Rally.World
             {
                 // The mesh and the collider squares in steps of their own (a town tile's mesh is ~180 000 vertices).
                 if (watch.Elapsed.TotalMilliseconds > stepMs * 0.5) { yield return null; watch.Restart(); }
-                set.Mesh = ToMesh(b);
+                set.Mesh = ToMesh(b, out set.Faces);
                 foreach (var houses in solid)
                 {
                     if (houses == null) continue;
@@ -540,7 +561,7 @@ namespace Rally.World
                     set.ColliderMeshes.Add(ColliderOf(b, houses));
                 }
             }
-            b.Verts.Free(); b.Idx.Free(); b.SolidPos.Free();
+            b.Verts.Free(); b.Idx.Free(); b.Rows.Free(); b.SolidPos.Free();
             done(set);
         }
 
@@ -800,22 +821,22 @@ namespace Rally.World
 
         static Color32 Hex(uint rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
 
-        static Mesh ToMesh(Builder b)
+        static Mesh ToMesh(Builder b, out HouseFaces faces)
         {
+            faces = new HouseFaces(b.Rows); b.Rows.Free();
             var data = Mesh.AllocateWritableMeshData(1);
             var md = data[0];
             md.SetVertexBufferParams(b.Verts.Count,
                 new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
                 new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
                 new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 2),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4));
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 2));
             var vb = md.GetVertexData<Vertex>();
             b.Verts.CopyTo(vb);
-            md.SetIndexBufferParams(b.Idx.Count, IndexFormat.UInt32);
-            var ib = md.GetIndexData<uint>();
-            for (int i = 0; i < b.Idx.Count; i++) ib[i] = (uint)b.Idx[i];
+            bool small = b.Verts.Count < 65536;
+            md.SetIndexBufferParams(b.Idx.Count, small ? IndexFormat.UInt16 : IndexFormat.UInt32);
+            if (small) { var ib = md.GetIndexData<ushort>(); for (int i = 0; i < ib.Length; i++) ib[i] = (ushort)b.Idx[i]; }
+            else { var ib = md.GetIndexData<uint>(); for (int i = 0; i < ib.Length; i++) ib[i] = (uint)b.Idx[i]; }
             md.subMeshCount = 1;
             md.SetSubMesh(0, new SubMeshDescriptor(0, b.Idx.Count), MeshUpdateFlags.DontRecalculateBounds);
             var mesh = new Mesh { name = "Buildings" };
@@ -916,7 +937,7 @@ namespace Rally.World
             {
                 go.AddComponent<MeshFilter>().sharedMesh = set.Mesh;
                 var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = material; mr.shadowCastingMode = ShadowCastingMode.On; mr.receiveShadows = true;
+                mr.sharedMaterial = set.Faces.With(material); mr.shadowCastingMode = ShadowCastingMode.On; mr.receiveShadows = true;
                 set.Mesh.UploadMeshData(true);
             }
             foreach (var piece in set.StaveChurches) CreateStaveChurchObject(piece, material, go.transform);

@@ -64,7 +64,7 @@ namespace Rally.Tests.World
             double3 Bend(double s) => new double3(500 + 120 * math.cos(s / 120), 0, 500 + 120 * math.sin(s / 120));
             With(new List<RoadPolyline> { Line(1, Bend, 60) }, (draw, shut) =>
             {
-                var v = draw.vertices; var n = draw.normals; var colours = new List<Color32>(); draw.GetColors(colours);
+                var v = draw.vertices; var n = System.Array.ConvertAll(draw.normals, q => q.normalized); var colours = new List<Color32>(); draw.GetColors(colours);   // eight bits an axis are not quite of length 1: the shader normalises
                 var at = new Dictionary<int3, float3>(); int shared = 0;
                 for (int i = 0; i < v.Length; i++)
                 {
