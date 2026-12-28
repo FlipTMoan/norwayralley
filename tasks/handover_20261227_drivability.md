@@ -48,6 +48,17 @@ Against the released bends (LEARNER, 38 places, 151 drives, about 205 km a line,
 7. **The white glare**: fixed in `BridgeMesh.Buf.Quad` (a face whose first triangle is a point had the normal 0). Not built and not run in Unity yet; no test of its own yet: two decks whose gap closes, no drawn normal 0. The same
    `normalizesafe(cross(b - a, c - a))` stands in TunnelMesh, SightMesh, FarmMesh, ShipMesh and BoatMesh: look whether they can get such a face. The browser tools: /media/pc/SSD2/rally-build/drive1-runs/gl.sh, gl_nan.sh, glare.py.
 
+## Tomorrow from 06:00 UTC, base cand6 894f5cb4 (the coordinator's order)
+
+1. A face without a normal must be impossible in every mesh maker (tunnels, sights, farms, ships, boats, bridges): one test that walks through them all.
+2. The nine junctions 2 to 2.3 m over a road (`ovcheck3.txt` in drive1-runs/out).
+3. Nose to nose: the other car gives way. Also a light touch counts: in Kristiansand the car touched a waiting car at 7 km/h by the traffic light at the tunnel's end and stood beside it for the last 50 s with the gas held, because
+   a touched car never drives again (web/41e9/krs2.png).
+4. Standing at a road's end. In Kristiansand, on a route from 58.14600, 7.99500, LEARNER with nobody steering went past the route's left turn, straight on to the harbour, over the road's end at 5 km/h and stood in the reeds
+   (web/41e9/kristiansand.png).
+
+Browser drives of 41e96d29, one each, gas held: Fetsund and E18 every wheel on the road and no hit; Kristiansand's loop of tunnels passed without a lift; the mountain road was cut off by the time limit while it loaded or drove, no result.
+
 ## Traps
 
 - `flock` is not first come first served; the suite takes 40 to 50 minutes on a busy machine.
