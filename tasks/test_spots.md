@@ -231,6 +231,6 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 |---|---|---|---|
 | 63.42335, 10.39424 | Trondheim, a bridge in several ways | no step on the bridge (7.5 m before) | repaired, pictures to be seen |
 | 59.92773, 11.07832 | a local bridge, phones (`&detail=near`) | no step (13.4 m before) | repaired, pictures to be seen |
-| 63.46307, 9.44045 | a cut between a tunnel's mouth and the border, phones | the road goes down evenly from the mouth | OPEN: evened out (53 % before), the region past the border still does not know the mouth |
-| 58.13696, 7.96156 | a trunk bridge into a tunnel, phones | 33 m down into the tunnel | OPEN: some 18 to 22 %, 11 % on a PC |
+| 63.46307, 9.44045 | a cut between a tunnel's mouth and the border, phones | the road goes down evenly from the mouth | OPEN: evened out to some 15 % (53 % before); the region past the border still does not know the mouth |
+| 58.13696, 7.96156 | a trunk bridge into a tunnel, phones | 33 m down into the tunnel | OPEN: 22 %, 11 % on a PC |
 | 67.90733, 15.18260 | the approach to a large bridge, PC | no bump | OPEN: 1.4 m evened out over some 55 m; only one side knows the bridge |
