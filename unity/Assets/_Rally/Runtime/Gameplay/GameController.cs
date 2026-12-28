@@ -1970,6 +1970,9 @@ namespace Rally.Gameplay
         void Update()
         {
             FrameProbe.EndFrame(Time.unscaledDeltaTime);
+            // Before anything asks where things are. The car moved the origin at the end of its own step, after this method: that frame was drawn with the ground looked up 2 km off
+            // (no ground by the road, the road ahead on end; one frame every 2,048 m, 2026-12-28).
+            if (car != null) FloatingOrigin.MaybeRebase(car.State.Pos);
             TimingsTick();           // GameController.Timings.cs
             if (FrameProbe.Enabled) { for (; probeLogged < FrameProbe.Spikes.Count; probeLogged++) RallyLog.Info("probe: " + FrameProbe.Spikes[probeLogged]); }
             long tUi = FrameProbe.Start();
