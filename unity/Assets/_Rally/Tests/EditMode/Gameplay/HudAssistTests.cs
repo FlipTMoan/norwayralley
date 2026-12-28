@@ -191,5 +191,13 @@ namespace Rally.Tests.Edit.Gameplay
             StringAssert.DoesNotContain("arrows", tilt);
             Assert.AreEqual(WelcomeCard.Controls(InputKind.Keyboard), WelcomeCard.Controls(InputKind.Keyboard, true), "tilt only changes the touch card");
         }
+
+        /// <summary>28 Dec 2026: LEARNER with the gas held stood at a road's end for good. Three seconds there and it is turned round; not one who steers, brakes, drives or waits where the road goes on.</summary>
+        [Test]
+        public void LearnerIsTurnedRoundAtARoadsEnd()
+        {
+            int Turns(bool learner = true, float speed = 0.3f, float gas = 1f, float brake = 0f, bool steered = false, bool on = false) { var d = new Rally.Gameplay.DeadEnd(); int n = 0; for (float t = 0f; t < 4f; t += 0.05f) if (d.Update(0.05f, learner, speed, gas, brake, steered, () => on)) n++; return n; }
+            Assert.AreEqual(1, Turns()); Assert.AreEqual(0, Turns(learner: false)); Assert.AreEqual(0, Turns(speed: 1.4f), "creeping off the road is allowed"); Assert.AreEqual(0, Turns(gas: 0f)); Assert.AreEqual(0, Turns(brake: 1f)); Assert.AreEqual(0, Turns(steered: true)); Assert.AreEqual(0, Turns(on: true));
+        }
     }
 }

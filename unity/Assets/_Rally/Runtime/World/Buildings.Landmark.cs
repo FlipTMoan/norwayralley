@@ -312,7 +312,7 @@ namespace Rally.World
             void RoofFace(List<float3> pts, uint rgb, byte mat, bool flat)
             {
                 // UV: metres in the plane (flat), or along the first edge and up the slope.
-                var n = math.normalizesafe(math.cross(pts[1] - pts[0], pts[2] - pts[0]));
+                var n = math.normalizesafe(math.cross(pts[1] - pts[0], pts[2] - pts[0]), new float3(0, 1, 0));
                 if (n.y < 0) n = -n;
                 var e = math.normalizesafe(pts[1] - pts[0]);
                 var up = math.normalizesafe(math.cross(n, e));
@@ -790,7 +790,7 @@ namespace Rally.World
                         face.Clear(); face.Add(Pt(t0, s0)); face.Add(Pt(t1, s0)); face.Add(Pt(t1, s1)); face.Add(Pt(t0, s1));
                         if (math.distancesq(face[0], face[3]) < 1e-4f) face.RemoveAt(3);
                         else if (math.distancesq(face[1], face[2]) < 1e-4f) face.RemoveAt(2);
-                        float3 nrm = math.normalizesafe(math.cross(face[1] - face[0], face[2] - face[0])); if (nrm.y < 0) nrm = -nrm;
+                        float3 nrm = math.normalizesafe(math.cross(face[1] - face[0], face[2] - face[0]), new float3(0, 1, 0)); if (nrm.y < 0) nrm = -nrm;
                         fuv.Clear();
                         foreach (var q in face) fuv.Add(new float2(math.dot(q.xz - a, ac), math.dot(q.xz - a, ax)));
                         B.P1 = new float4(1 + 128 * s.Cover + 16384 + 262144 * 2, trim, 0, 0);

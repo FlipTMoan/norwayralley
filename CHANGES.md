@@ -13,6 +13,19 @@ Not published yet.
 - Counted within 300 m, ground over the lanes up to 64 m from the camera: Ring 1 338 -> 14 m2, Tåsen 356 -> 0, Bergen 120 -> 2, Trollstigen 68 -> 0, Geiranger 120 -> 6. From 128 m on much is still left: the triangles there are wider than the gap
   between the roads.
 - Test: `CarveJobTests.ALowerRoadBesideAHigherLine_KeepsTheGroundDownOverItsBand`.
+## 2026-12-28 — Unity: a small sun, cars that give way, LEARNER turns at a road's end
+
+Not published yet.
+
+- Owner: "There are some bright flashes when sun shines on windows and when meeting cars." Two causes near his place on the E6 at Lillehammer. **The bridge glare** of the next entry flashed there too: 64 and 14 frames in two
+  drives of the live version, none in two drives with the fix. **The sun** was a flat white disc 14 degrees across, 27 times the real one, since the first Unity version; now 1 degree, with a glare round it that fades
+  within about 6 degrees. No flash from a window or a lamp was found, with the glare fixed.
+- As a precaution no mesh maker gives a face without a normal (`MeshNormalTests`), and the house and traffic shaders make no invalid number of one.
+- **Traffic**: a car you hit or touched stood where it was for good. After three seconds it backs off, not into anybody behind it, and drives on when you are by. LEARNER goes by one that stands facing it, at a crawl.
+  In 40 test drives with traffic: stuck for 15 s twice before, never now; hits 8 before, 10 now. Touches from behind under 5 km/h no longer count as hits: the cars are pushed apart, without a bump or a stop.
+- **LEARNER at a road's end**: with the gas held and nobody steering the car is turned round after three seconds (on a route: put back on it) instead of standing in the reeds.
+- A junction more than 1.2 m above the car is no longer its ground (2 m).
+
 ## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
 
 Not published yet.

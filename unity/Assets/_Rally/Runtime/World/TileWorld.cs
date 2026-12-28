@@ -1469,7 +1469,7 @@ namespace Rally.World
         /// Junction and area polygons higher than this (<see cref="OverHead"/> m over it) pass over the asker (<see cref="ReferenceY"/>; none without a level). One up on a bridge was the ground of the road under it too: the car on the main road at
         /// 59.92262, 10.80753 (Oslo) was lifted 7.3 m in one frame, onto the bridge (27 Dec 2026, Tools/drivescan).
         /// </summary>
-        const float OverHead = 2f;
+        const float OverHead = 1.2f;   // (2 m left nine places in the country where a junction 2 to 2.3 m up still lifted the car; 28 Dec 2026)
         float Over => float.IsNaN(ReferenceY) ? float.PositiveInfinity : ReferenceY + OverHead;
 
         float lakeIceFrom = float.PositiveInfinity;

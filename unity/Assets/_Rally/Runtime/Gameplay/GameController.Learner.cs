@@ -170,7 +170,7 @@ namespace Rally.Gameplay
                 var at = FloatingOrigin.ToWorldXZ(new Utm33(p.x, p.y)); float far = math.distance(at, s.Pos.xz);
                 if (far > 300f || math.abs(y - s.Pos.y) > 4f + LearnerClimb * far) continue;   // under or over it
                 var type = Rally.Traffic.VehicleSheet.All[trafficSim.Cars[i].Type];
-                cap = math.min(cap, roadAhead.Behind(me, at, (float2)way * trafficSim.Cars[i].V, type.Length * 0.5f, type.Width * 0.5f, car.Spec.BodyZ + car.Spec.BodySize.z * 0.5f, car.Spec.BodySize.x * 0.5f, plan, steered));
+                cap = math.min(cap, roadAhead.Behind(me, at, (float2)way * trafficSim.Cars[i].V, type.Length * 0.5f, type.Width * 0.5f, car.Spec.BodyZ + car.Spec.BodySize.z * 0.5f, car.Spec.BodySize.x * 0.5f, plan, steered, math.dot((float2)way, CarSim.Forward(s.Yaw)) < -0.5f));
             }
             return cap;
         }
