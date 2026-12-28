@@ -466,12 +466,12 @@ namespace Rally.World
 
         /// <summary>
         /// How high a wall from <paramref name="foot"/> to <paramref name="top"/> may be at <paramref name="at"/> for the roads and paths there (in their width and shoulder): up to just under the surface of
-        /// one that runs higher, whose ground it holds up; NaN where it would stand on one, or less than 4.5 m over it.
+        /// one that runs higher, whose ground it holds up; NaN where it would stand on one, or less than 4.5 m over it, unless the ground itself stands there.
         /// </summary>
         public float OnRoad(float2 at, float foot, float top)
         {
             var p = FloatingOrigin.ToUtm(at);
-            void Road(float y) { if (float.IsNaN(top) || foot >= y + 4.5f || top <= y) return; top = y > foot + 1f ? math.min(top, y) : float.NaN; }
+            void Road(float y) { if (float.IsNaN(top) || foot >= y + 4.5f || top <= y) return; top = y > foot + 1f ? math.min(top, y) : top - y > 1f ? top : float.NaN; }   // (a bank over a metre high stands on that surface already: the wall only holds it)
             if (Roads != null && Roads.Nearest(p, 12, RoadLayer.Ground, out var r) && r.Distance < RoadConstants.FlatHalf(r.Half)) Road(r.RoadY + RoadConstants.RoadLift);
             if (Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out float jy, out _)) Road(jy - 0.05f);
             return top;
@@ -582,7 +582,7 @@ namespace Rally.World
                     {
                         float2 a = FloatingOrigin.ToWorldXZ(new Utm33(run.A.x, run.A.y)), b = FloatingOrigin.ToWorldXZ(new Utm33(run.B.x, run.B.y));
                         float lift = RoadConstants.RoadLift - UnderFloor, half = run.Half - DryTubes.Rock + RoadConstants.TunnelWallThick, up = run.Top - DryTubes.Rock + (kind == 0 ? 1f : RoadConstants.TunnelRoofThick(new TubeShape(1f, 5f))) + UnderFloor;
-                        tunnelHoles.Add((math.sqrt(Geometry2D.PolylineDist2(camera.xz, new List<float2> { a, b })), new Vector4(a.x, a.y, b.x, b.y), new Vector4(run.Ya + lift, run.Yb + lift, half, up)));
+                        tunnelHoles.Add((math.sqrt(Geometry2D.PolylineDist2(camera.xz, new List<float2> { a, b })), new Vector4(a.x, a.y, b.x, b.y), new Vector4(run.Ya + lift, run.Yb + lift, half, WholeTubes && kind == 0 ? -up : up)));   // (an arch is cut as an arch, the shader's negative top: over the shoulders of a box one looked into the hill)
                     }
                 }
                 tunnelHoles.Sort((x, y) => x.d.CompareTo(y.d));
