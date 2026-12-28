@@ -26,18 +26,29 @@ namespace Rally.World
         /// water 0.125 (together they add up); residential land 0.155; built-up land 0.09. Open ground with nothing near measured 0.045 along roads, but
         /// many fields have no polygon in OSM (Jæren), so it gets 0.02. Nothing within 100 m under the tree line (Venabu: the
         /// map has no wood on the open ground there and the surface model not one tree, houses or not), all of it from 250 m (Karasjok, 300 m under, has it).
+        /// On the heath by the sea in the north (<paramref name="heath"/>, HeathLine) that leaves none: only a few low birches by the houses (<see cref="ArcticGarden"/>). It was a row of 10 m spruces
+        /// on the shore at Gamvik, where the forest map has no wood within 3 km (owner's picture, 2026-12-26).
         /// </summary>
-        public static float OutsideCover(byte cls, byte by, float belowTreeLine)
+        public static float OutsideCover(byte cls, byte by, float belowTreeLine, float heath = 0f)
         {
             float t = cls == Open ? 0.02f + ((by & ByForest) != 0 ? 0.125f : 0f) + ((by & ByHouse) != 0 ? 0.125f : 0f) + ((by & ByWater) != 0 ? 0.105f : 0f)
                     : cls == Residential ? 0.155f : cls == Built ? 0.09f : 0f;
-            return t * math.saturate((belowTreeLine - 100f) / 150f);
+            t *= math.saturate((belowTreeLine - 100f) / 150f);
+            return cls == Residential || cls == Open && (by & ByHouse) != 0 ? math.max(t, ArcticGarden * heath) : t;
         }
 
+        /// <summary>The share of a garden under trees where the heath comes down to the shore (an estimate: one low birch in a few gardens).</summary>
+        public const float ArcticGarden = 0.015f;
+        /// <summary>North of this (Saltfjellet) no spruce grows by itself, so none is made up outside the mapped wood; where the map has planted ones they stand.</summary>
+        public const double SpruceNorth = 66.7;
+        /// <summary>The kind of an unmapped cell's trees for a draw 0..1: three in four broadleaved, 15 % spruce, 10 % pine; in the north no spruce, and pine only beside a wood.</summary>
+        public static int OutsideSpecies(float g, double latitude, byte by)
+            => g < 0.75f ? SpeciesDeciduous : latitude < SpruceNorth ? g < 0.9f ? SpeciesSpruce : SpeciesPine : g >= 0.9f && (by & ByForest) != 0 ? SpeciesPine : SpeciesDeciduous;
+
         /// <summary>The crown of an unmapped cell: <see cref="OutsideCrown"/> in the share of the cells that gives <see cref="OutsideCover"/>, by a noise over the map's cells (<paramref name="ci"/>, <paramref name="cj"/>: UTM / 16 m).</summary>
-        public static float OutsideTrees(byte cls, byte by, float belowTreeLine, int ci, int cj)
+        public static float OutsideTrees(byte cls, byte by, float belowTreeLine, int ci, int cj, float heath = 0f)
         {
-            float share = OutsideCover(cls, by, belowTreeLine) / ForestCover.Cover(OutsideCrown);
+            float share = OutsideCover(cls, by, belowTreeLine, heath) / ForestCover.Cover(OutsideCrown);
             if (share <= 0f) return 0f;
             // Groups: 48 m patches, each cell with a will of its own; the mean of two uniform draws, so its share under u is known.
             float a = 0.5f * (Hash((int)math.floor((ci + 0.5f * (cj & 1)) / 3f), (int)math.floor(cj / 3f), 71) + Hash(ci, cj, 72));

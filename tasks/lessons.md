@@ -2646,6 +2646,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - A change that takes away one fault can make another: lowering the roads under bridges took away 600 sudden breaks but left 570 more decks a few decimetres too low, since the road's own body (0.3-0.5 m) was not
   counted in the headroom. Only the count of every law side by side showed it.
 
+## 2026-12-26 — tree kinds: shader code nobody had compiled
+- `Scatter.compute` used `_MaxVisible` above the line that declares it: C# compiled, the tests were green and every picture looked right, because pictures and tests use the processor's path (WebGL 2).
+  Rule: a changed `.compute` or `.shader` is compiled on every path before it is committed. Without Unity: `libdxcompiler.so` in the editor's `Data/Tools` compiles kernels and URP passes from a script.
+- Black tree stems had been taken for a colour or shadow matter for weeks: the mesh was wound inwards and `SV_IsFrontFace` flipped the normal. Rule: a surface dark on its sunny side: check winding and
+  normals (cross product against the vertex normal) before touching colours.
+
 ## 2026-12-27 — lines that were edged because of how the map bundle rounds
 
 - `bake_osm.py` keeps places to `Q = 4e-6` degrees: 0.44 m north, 0.22 m east at 60 degrees north. Where OSM has a point every metre or two, that alone turns a line by 20 degrees and more (tram rails in Storgata,
@@ -2694,6 +2700,15 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Rule: a list by type says how much, not who. Add up by owner on real data before promising a number.
 - Rule: "keep fewer" gets a count of what is then made twice, on simulated drives (straight, winding, town blocks, to and fro over a border), before the number is chosen. 16 ground tiles looked fine and fetched the same ground
   twice on a straight road: the networks round one tile read 5 x 5.
+
+## 2026-12-27 — a black picture in the preview tool is not a black moment in the game
+- A preview picture came out all black at the same view in two runs, just after new ground colours went in, so the new shader was the suspect. Every shader painting its own invalid pixels in a signal colour (a throwaway copy
+  of the project) showed none; the same view was right four times and black only on the first picture after the tool jumped the date. 21 of the pictures from before are black too, nearly all at such poses.
+- In the web build (c5, WebGL 2) the date was changed seven times while driving, at two places: 1 107 frames after the changes, none black. WebGPU not judged: hidden Chrome shows it black from the start. Why the tool's first
+  picture is black is not known.
+- Rule: before blaming the last change, look for the same fault in the pictures from before it, and check in the web build, frame by frame, what a player would see.
+- "Trees" that stood by a house in the far north were taken for garden spruces and their rule was changed first; they were roadside junipers. Rule: find which layer draws a thing (compare the same crop between two runs) before
+  changing a rule.
 
 ## 2026-12-27 — signs in tunnels: placed, painted, built, and behind the wall
 
@@ -2746,6 +2761,19 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   looked right for another reason).
 - **Rule:** an "it frees X" fix is measured (the start files' fix of 26 Dec gave back a copy, not the original).
 
+## 2026-12-27 — sizes promised from estimates, and other lessons of the tree job
+- "Site +2.4 MB" was an estimate from raw sizes. The first build said +3.7 MB: the web build packs an asset file in LZ4, not LZMA. Rule: open the built file (`bundle.py`) and measure before promising; say "estimate" until then.
+- Two builds were compared by driving: LEARNER had changed between them, one car stood behind traffic after 1.3 km, the other drove on. Rule: compare memory standing at fixed places, or on one road for all (FOLLOW MY GPS
+  fed with a line), several rounds in turn, and give both.
+- A test class that reads files a branch removed (`TreeCrownTests`) was not in my list of tests and failed a day later. Rule: after removing an asset, search the tests for its name.
+- Trees "popped" because each mesh level was judged alone. Rule: photograph one tree from 150 to 12 m with the picture angle narrowed so that it keeps its size.
+
+## 2026-12-27 — "only timing" was wrong: the heap's steps have a cause
+- Four drives of four had a higher memory peak with the new trees; the logs showed equal use, and I called the difference chance. Three starts each said otherwise: the web heap at the engine's start 526, 489 and 537 MB against 448, 452 and 447.
+- How it was found: `&memlog=gc` (which section allocated how much in every frame the heap grew), a hook on `WebAssembly.Memory.prototype.grow` with the call chain (plantkinds-runs/pagemem_grow.py), and a build with function names
+  (`BuildWeb.BuildDevReleaseLike`). The steps come from `List.AddWithResize` in `RoadGraph.CollectCarveSegments`: a list of 65 000 road segments doubling in one frame, 6 MB in pieces, once for carving a tile and once for planting it.
+- Rule: a difference that has the same sign every time is not chance; count starts before saying so. Used memory is not the web heap: large arrays in one frame decide its steps, and small long-lived ones fill the holes.
+
 ## 2026-12-27 — booms at the border: a second way of asking found what the first one's own count could not
 - The maker counted "crossings without a boom: 0" by its own rules. A separate walk over the road graph (can a car get 150 m abroad without passing a boom?) found Rotnemovegen open: a piece of Norway between two crossings had
   been called "reached from abroad only", although a road along the border led to it. Rule: check a rule-made table with a question that knows nothing of the rules.
@@ -2759,6 +2787,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Rule: `math.normalizesafe` hides a face without a normal: 0 goes to the shader, and `normalize(0)` there is NaN. Mesh code gives such a face a direction.
 - 2026-12-28, the third of the same kind: `SceneryLayer.powerRoads` took all road segments of a tile for the few at the poles, just after the engine's start. When a fault is a pattern (a list of `CarveSegment` for a whole tile), search
   for every place that has it at once, not one a day.
+
+
 
 ## 2026-12-27 — A line in the register is not where a tube is (tunnel equipment)
 - **Mistake pattern:** stations were matched to tunnels by distance to the tunnel's line. Twin tubes often share one line in the middle, 12 to 15 m from either: hundreds of real stations fell out, and 26 long tunnels that

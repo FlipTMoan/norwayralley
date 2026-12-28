@@ -5,6 +5,7 @@ using System.Reflection;
 using Rally.Core;
 using Rally.Gameplay;
 using Rally.Presentation;
+using Rally.Roads;
 using Rally.World;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -45,7 +46,7 @@ namespace Rally.Editor
         static bool raceSurvey;
         static double nextTrace, exhaustT0;
         static bool exhaust, mud, treeShots, damageShots; static bool houseShots;
-        static string lookSpots, poseSpec, carAtSpec; static bool natureShots, trainShots;
+        static string lookSpots, poseSpec, carAtSpec, treeSheetSpec; static bool natureShots, trainShots;
         static string[] blockedMirrors;
         static double blockUntil;
         static readonly Queue<string> mudRuns = new Queue<string>();
@@ -79,6 +80,7 @@ namespace Rally.Editor
             SignalCycle.FlashAllDark = Array.IndexOf(args, "-previewSignalFlash") >= 0;
             lookSpots = Arg(args, "-previewLook");
             poseSpec = Arg(args, "-previewPoses");
+            treeSheetSpec = Arg(args, "-previewTreeSheet");   // PreviewTreeSheet.cs: every tree for the owner's review sheet
             if (Arg(args, "-previewSize") is string size) { var wh = size.Split('x'); W = int.Parse(wh[0]); H = int.Parse(wh[1]); }
             natureShots = Array.IndexOf(args, "-previewViews") >= 0 || Array.IndexOf(args, "-previewSnaps") >= 0;   // Editor/PreviewNature.cs
             trainShots = Array.IndexOf(args, "-previewTrains") >= 0 || Array.IndexOf(args, "-previewTrainSurvey") >= 0;   // PreviewTrains.cs
@@ -545,6 +547,7 @@ namespace Rally.Editor
             if (signalSurvey) { SignalAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // PreviewSignals.cs
             if (pairSurvey) { PairReport(); if (!profileSurvey && poseSpec == null) { Finish(0); return; } }   // PreviewPairs.cs
             if (tramRadius > 0) { TramAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { if (tramCrossSpec == null) Finish(0); return; } }   // PreviewTrams.cs
+            if (treeSheetSpec != null) { TreeSheetShots(UnityEngine.Object.FindAnyObjectByType<CameraRig>(), treeSheetSpec); return; }   // PreviewTreeSheet.cs
             if (lookSpots != null || poseSpec != null || carAtSpec != null || ringSpec != null || natureShots || trainShots || mouthShots.Count > 0) { foreach (var m in mouthShots) shots.Enqueue(m); if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); RingShots(rig); NatureShots(rig); TrainShots(rig); return; }
             if (seams) { SeamReport(); return; }
             if (continuity) { ContinuityReport(); return; }
@@ -662,12 +665,11 @@ namespace Rally.Editor
                 foreach (var mf in ribbons)
                 {
                     var mesh = mf.sharedMesh; var v = mesh.vertices; var o = mf.transform.position;
-                    var uv = new List<Vector2>(); var uv1 = new List<Vector2>(); var uv2 = new List<Vector2>(); var uv3 = new List<Vector2>();
-                    mesh.GetUVs(0, uv); mesh.GetUVs(1, uv1); mesh.GetUVs(2, uv2); mesh.GetUVs(3, uv3);
+                    var uv = RoadVertex.UVs(mesh, 0); var uv1 = RoadVertex.UVs(mesh, 1); var uv2 = RoadVertex.UVs(mesh, 2); var uv3 = RoadVertex.UVs(mesh, 3);
                     for (int i = 0; i < v.Length; i++)
                     {
                         var u = FloatingOrigin.ToUtm(new float2(v[i].x + o.x, v[i].z + o.z));
-                        md.Append(FormattableString.Invariant($"v {u.E:R} {u.N:R} {v[i].y + o.y:R} {uv[i].x:R} {uv[i].y:R} {uv1[i].x:R} {uv1[i].y:R} {(uv2.Count > i ? uv2[i].x : 0):R} {(uv2.Count > i ? uv2[i].y : 0):R} {(uv3.Count > i ? uv3[i].x : 0):R} {(uv3.Count > i ? uv3[i].y : 0):R}\n"));
+                        md.Append(FormattableString.Invariant($"v {u.E:R} {u.N:R} {v[i].y + o.y:R} {uv[i].x:R} {uv[i].y:R} {uv1[i].x:R} {uv1[i].y:R} {(uv2.Length > i ? uv2[i].x : 0):R} {(uv2.Length > i ? uv2[i].y : 0):R} {(uv3.Length > i ? uv3[i].x : 0):R} {(uv3.Length > i ? uv3[i].y : 0):R}\n"));
                     }
                     for (int sm = 0; sm < mesh.subMeshCount; sm++)
                     {
@@ -1012,6 +1014,8 @@ namespace Rally.Editor
                         }
                         Debug.Log(sb.ToString());
                     }));
+                    var pick = System.Environment.GetEnvironmentVariable("PREVIEW_PICK");
+                    if (!string.IsNullOrEmpty(pick)) shots.Enqueue(($"skip_pick_{pname}", () => Pick(pname, pick)));
                 }
             if (carAtSpec != null)
                 foreach (var spec in carAtSpec.Split(';'))
@@ -1025,6 +1029,34 @@ namespace Rally.Editor
                     shots.Enqueue(($"19_{part[0]}_settle", () => { if (rig != null) rig.enabled = true; car.ResetTo(at, yaw); }));
                     shots.Enqueue(($"19_{part[0]}", () => { }));
                 }
+        }
+
+        /// <summary>PREVIEW_PICK="x,y;x,y" (0..1 from the left and the top): after each pose the log names the meshes drawn at those pixels, nearest first, with where they are hit.</summary>
+        static void Pick(string pose, string at)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture; 
+            foreach (var one in at.Split(';'))
+            {
+                var v = one.Split(','); var ray = cam.ViewportPointToRay(new Vector3(float.Parse(v[0], inv), 1 - float.Parse(v[1], inv), 0)); var hits = new List<(float d, string what)>();
+                foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                {
+                    if (!r.enabled || !r.bounds.IntersectRay(ray)) continue; var mf = r.GetComponent<MeshFilter>(); if (mf == null || mf.sharedMesh == null) continue;
+                    var m = mf.sharedMesh; using var data = UnityEditor.MeshUtility.AcquireReadOnlyMeshData(m); var md = data[0]; var ps = new Unity.Collections.NativeArray<Vector3>(md.vertexCount, Unity.Collections.Allocator.Temp); md.GetVertices(ps);
+                    var o = r.transform.InverseTransformPoint(ray.origin); var dir = r.transform.InverseTransformVector(ray.direction);
+                    for (int s = 0; s < md.subMeshCount; s++)
+                    {
+                        var sub = md.GetSubMesh(s); if (sub.topology != MeshTopology.Triangles) continue; var ix = new Unity.Collections.NativeArray<int>(sub.indexCount, Unity.Collections.Allocator.Temp); md.GetIndices(ix, s);
+                        for (int t = 0; t + 2 < ix.Length; t += 3)
+                        {
+                            Vector3 a = ps[ix[t]], b = ps[ix[t + 1]] - a, c = ps[ix[t + 2]] - a, n = Vector3.Cross(b, c); float det = -Vector3.Dot(dir, n); if (Mathf.Abs(det) < 1e-9f) continue;
+                            Vector3 ao = o - a, dao = Vector3.Cross(ao, dir); float u = Vector3.Dot(c, dao) / det, w = -Vector3.Dot(b, dao) / det, d = Vector3.Dot(ao, n) / det; if (u < 0 || w < 0 || u + w > 1 || d < 0.05f) continue;
+                            var h = ray.origin + ray.direction * d; var q = FloatingOrigin.ToUtm(new float2(h.x, h.z)); var nn = r.transform.TransformDirection(n).normalized;
+                            hits.Add((d, FormattableString.Invariant($"{d:0.0} m {r.name} / {(s < r.sharedMaterials.Length && r.sharedMaterials[s] != null ? r.sharedMaterials[s].name : "-")} {(det > 0 ? "front" : "back")} E{q.E:0.0} N{q.N:0.0} y {h.y:0.00} normal {nn.x:0.0},{nn.y:0.0},{nn.z:0.0}")));
+                        }
+                    }
+                }
+                hits.Sort((p, q) => p.d.CompareTo(q.d)); var c0 = FloatingOrigin.ToUtm(new float2(ray.origin.x, ray.origin.z)); Debug.Log(FormattableString.Invariant($"PICK {pose} {one} camera E{c0.E:0.0} N{c0.N:0.0} y {ray.origin.y:0.00}: ") + string.Join(" | ", hits.ConvertAll(h => h.what).GetRange(0, math.min(5, hits.Count))));
+            }
         }
 
         /// <summary>
@@ -1125,6 +1157,9 @@ namespace Rally.Editor
             lineup.Clear();
         }
 
+        /// <summary>A far tree's picture outside the forest's draw: which species.</summary>
+        static void FarKind(MeshRenderer r, int species) { var p = new MaterialPropertyBlock(); p.SetFloat("_FarKind", species); p.SetVector("_LodFade", new Vector4(-1, 1e6f, 0, 0)); r.SetPropertyBlock(p); }
+
         /// <summary>Species side by side on a grass plane 3 km below the world, so nothing else is in the frame.</summary>
         static void Lineup(VegetationSetSO set, int lod)
         {
@@ -1140,14 +1175,15 @@ namespace Rally.Editor
             for (int s = 0; s < set.Prototypes.Length; s++)
             {
                 var p = set.Prototypes[s];
-                var mesh = lod < 3 ? (p.Lods != null && p.Lods.Length > 0 ? p.Lods[math.min(lod, p.Lods.Length - 1)] : null) : p.Billboard;
-                var mat = lod < 3 ? p.Material : p.BillboardMaterial;
+                var mesh = lod < 3 ? (p.Lods != null && p.Lods.Length > 0 ? p.Lods[math.min(lod, p.Lods.Length - 1)] : null) : set.FarQuad;
+                var mat = lod < 3 ? p.Material : set.FarMaterial;
                 var go = new GameObject("lineup " + p.Name);
                 go.transform.position = origin + new Vector3(x, 0, 0);
                 go.transform.rotation = Quaternion.Euler(0, 30 * s, 0);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = mat;
+                if (lod == 3) FarKind(mr, s);
                 lineup.Add(go);
                 x += gap[math.min(s, gap.Length - 1)] + (s + 1 < gap.Length ? gap[s + 1] : 0) * 0.5f;   // (more species than gaps: the last gap again)
             }
@@ -1194,8 +1230,9 @@ namespace Rally.Editor
                 int lod = dist < lods.x ? 0 : dist < lods.y ? 1 : dist < lods.z ? 2 : 3;
                 var go = new GameObject("studio " + p.Name);
                 go.transform.position = origin + new Vector3(s == 2 ? -spread : spread, 0, 0);
-                go.AddComponent<MeshFilter>().sharedMesh = lod < 3 ? p.Lods[lod] : p.Billboard;
-                go.AddComponent<MeshRenderer>().sharedMaterial = lod < 3 ? p.Material : p.BillboardMaterial;
+                go.AddComponent<MeshFilter>().sharedMesh = lod < 3 ? p.Lods[lod] : set.FarQuad;
+                var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = lod < 3 ? p.Material : set.FarMaterial;
+                if (lod == 3) FarKind(mr, s);
                 lineup.Add(go);
             }
             cam.transform.position = origin + new Vector3(0, 1.7f, -dist);

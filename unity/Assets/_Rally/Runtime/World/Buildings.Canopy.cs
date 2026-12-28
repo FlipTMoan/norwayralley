@@ -84,7 +84,7 @@ namespace Rally.World
                 posts++;
             }
             var piece = new StaveChurchPiece { Id = poly.Id, Name = "Canopy " + poly.Id, Top = y1 };
-            var mesh = ToMesh(b);
+            var mesh = ToMesh(b, out piece.Faces[0]);
             for (int i = 0; i < piece.Lods.Length; i++) piece.Lods[i] = mesh;   // one mesh for every LOD (small)
             set.Landmarks.Add(piece);
             if (posts > 0)

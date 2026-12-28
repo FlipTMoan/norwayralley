@@ -21,7 +21,7 @@ namespace Rally.Roads
         /// <summary>The strips of <paramref name="lines"/> this tile owns, relative to <paramref name="origin"/>; null: no road.</summary>
         public static IEnumerator BuildSteps(List<RoadPolyline> lines, Utm33 origin, Bounds25833 own, System.Action<Mesh> done)
         {
-            var v = new ChunkList<Vertex>(); var tarmac = new ChunkList<int>(); var gravel = new ChunkList<int>(); var keep = new List<int>();
+            var v = new ChunkList<RoadVertex>(); var tarmac = new ChunkList<int>(); var gravel = new ChunkList<int>(); var keep = new List<int>();
             int run = 0;
             foreach (var line in lines)
             {
@@ -47,7 +47,7 @@ namespace Rally.Roads
                     for (int side = -1; side <= 1; side += 2)
                     {
                         var p = s[i].P + n * side - new double2(origin.E, origin.N);
-                        v.Add(new Vertex { Pos = new float3((float)p.x, y, (float)p.y), Normal = new float3(0, 1, 0), Uv = new float2(side < 0 ? 0 : 1, s[i].S * along), Uv1 = new float2(code, 0), Uv2 = RibbonMesh.NoMouth });
+                        v.Add(RoadVertex.Pack(new float3((float)p.x, y, (float)p.y), new float3(0, 1, 0), new float2(side < 0 ? 0 : 1, s[i].S * along), new float2(code, 0), RibbonMesh.NoMouth, 0));
                     }
                     return at;
                 }
@@ -55,10 +55,7 @@ namespace Rally.Roads
             if (v.Count == 0) { done(null); yield break; }
             yield return null;
             var mesh = new Mesh { name = "FarRoadMesh", indexFormat = v.Count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            mesh.SetVertexBufferParams(v.Count,
-                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 2), new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float32, 2));
+            mesh.SetVertexBufferParams(v.Count, RoadVertex.Layout);
             using (var a = v.ToNative()) mesh.SetVertexBufferData(a, 0, 0, a.Length);
             mesh.subMeshCount = 2;
             using (var a = tarmac.ToNative()) mesh.SetIndices(a, MeshTopology.Triangles, 0, false);
@@ -68,9 +65,6 @@ namespace Rally.Roads
             if (!Application.isEditor) mesh.UploadMeshData(true);
             done(mesh);
         }
-
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        struct Vertex { public float3 Pos, Normal; public float2 Uv, Uv1, Uv2, Uv3; }
 
         /// <summary>The points of a run its strip needs: its ends, where it starts and stops being drawn, on a bridge every one, and else so that the line between two leaves the road by little.</summary>
         public static void Points(List<RoadSample> s, List<int> keep)

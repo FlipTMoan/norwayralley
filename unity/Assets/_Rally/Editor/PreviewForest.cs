@@ -16,7 +16,7 @@ namespace Rally.Editor
     /// <c>-previewForest</c> (tasks/plan_20261223_scenery_refresh.md; editor only, measuring; run with <c>-previewNoCompute</c>, the CPU
     /// scatter): once the world has settled, the coarse tiles within one of the car's are scattered again with ScatterJob as the game
     /// does, and written to DIR/forest_I_J.bin for bake/forest_survey.py, which compares the drawn crowns with the forest map and with
-    /// Kartverket's surface model. Little endian: int32 I, J, N, Res, Count; float32 CellM, TreeLine, SnowLine, Broadleaf, 0, 1,
+    /// Kartverket's surface model. Little endian: int32 I, J, N, Res, Count; float32 CellM, TreeLine, SnowLine, 0, 0, 1,
     /// BeltScale, Density, Scale; uint32 Seed; heights N×N float32; mask N×N byte; cover Res×Res RGBA; Count TreeInstances
     /// (32 bytes); buildings and streams per cell, Res×Res byte each. DIR/forest.txt: a line per tile, and each prototype's crown area seen from above, width and triangles per LOD.
     /// </summary>
@@ -50,7 +50,7 @@ namespace Rally.Editor
             {
                 var p = set.Prototypes[s];
                 for (int l = 0; l < p.Lods.Length; l++) sb.AppendLine(FormattableString.Invariant($"proto {p.Name} lod {l}: {CrownFromAbove(p.Lods[l], out float width):0.0} m² from above, {width:0.0} m wide, {p.Lods[l].bounds.max.y:0.0} m tall, {p.Lods[l].GetIndexCount(0) / 3} triangles"));
-                sb.AppendLine(FormattableString.Invariant($"proto {p.Name} impostor: {p.Billboard.bounds.size.x:0.0} m wide, {p.Billboard.bounds.max.y:0.0} m tall, {p.Billboard.GetIndexCount(0) / 3} triangles"));
+                sb.AppendLine(FormattableString.Invariant($"proto {p.Name} far picture: {p.Far.x:0.0} × {p.Far.y:0.0} m"));
             }
             var car = UnityEngine.Object.FindAnyObjectByType<Rally.Vehicle.CarController>();
             var focus = FloatingOrigin.ToUtm(car != null ? (float3)car.transform.position : float3.zero);
@@ -63,18 +63,19 @@ namespace Rally.Editor
                 int res = t.Atlas.SplatRes, cap = veg.Capacity;
                 uint seed = ScatterJob.Hash3(new uint3((uint)k.I, (uint)k.J, 7u));
                 var o = new NativeArray<TreeInstance>(cap, Allocator.TempJob); var c = new NativeArray<int>(1, Allocator.TempJob); var extra = new NativeArray<float4>(1, Allocator.TempJob);
+                var kinds = new NativeArray<float>(t.Kinds, Allocator.TempJob);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 new ScatterJob
                 {
-                    Res = res, N = t.Atlas.N, Capacity = cap, CellM = k.CellM, CoverCell = k.SizeM / res, Density = veg.Density, TreeLine = t.TreeLine, SnowLine = t.SnowLine,
-                    Scale = veg.Scale, Seed = seed, Broadleaf = t.Broadleaf, Belt = ShrubBelt.Share(VegetationQuality.Current) * t.BeltScale,
+                    Res = res, N = t.Atlas.N, Capacity = cap, CellM = k.CellM, CoverCell = k.SizeM / res, Density = veg.Density, TreeLine = t.PlantLine, SnowLine = t.SnowLine,
+                    Scale = veg.Scale, Seed = seed, Kinds = kinds, Belt = ShrubBelt.Share(VegetationQuality.Current) * t.BeltScale,
                     Cover = t.Cover, Heights = t.Grid.Heights, Mask = t.Mask, Out = o, Count = c, Extra = extra, ExtraCount = 0,
                 }.Execute();
-                sb.AppendLine(FormattableString.Invariant($"tile {k}: {c[0]} trees ({VegetationRenderer.SpeciesCounts(o, c[0])}), tree line {t.TreeLine:0}, belt {t.BeltScale:0.00}, {sw.Elapsed.TotalMilliseconds:0.0} ms"));
+                sb.AppendLine(FormattableString.Invariant($"tile {k}: {c[0]} trees ({VegetationRenderer.SpeciesCounts(o, c[0])}), tree line {t.PlantLine:0}, belt {t.BeltScale:0.00}, {sw.Elapsed.TotalMilliseconds:0.0} ms"));
                 using (var w = new BinaryWriter(File.Create(Path.Combine(outDir, $"forest_{k.I}_{k.J}.bin"))))
                 {
                     w.Write(k.I); w.Write(k.J); w.Write(t.Atlas.N); w.Write(res); w.Write(c[0]);
-                    w.Write(k.CellM); w.Write(t.TreeLine); w.Write(t.SnowLine); w.Write(t.Broadleaf); w.Write(0f); w.Write(1f); w.Write(t.BeltScale); w.Write(veg.Density); w.Write(veg.Scale);
+                    w.Write(k.CellM); w.Write(t.PlantLine); w.Write(t.SnowLine); w.Write(0f); w.Write(0f); w.Write(1f); w.Write(t.BeltScale); w.Write(veg.Density); w.Write(veg.Scale);
                     w.Write(seed);
                     w.Write(t.Grid.Heights.Reinterpret<byte>(4).ToArray()); w.Write(t.Mask.ToArray()); w.Write(t.Cover.Reinterpret<byte>(4).ToArray());
                     w.Write(o.GetSubArray(0, c[0]).Reinterpret<byte>(TreeInstance.Stride).ToArray());
@@ -95,7 +96,7 @@ namespace Rally.Editor
                     }
                     w.Write(houses); w.Write(streams);
                 }
-                o.Dispose(); c.Dispose(); extra.Dispose();
+                o.Dispose(); c.Dispose(); extra.Dispose(); kinds.Dispose();
             }
             File.WriteAllText(Path.Combine(outDir, "forest.txt"), sb.ToString());
             Debug.Log("PreviewShots forest:\n" + sb);

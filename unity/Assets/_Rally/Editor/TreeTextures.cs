@@ -45,7 +45,7 @@ namespace Rally.Editor
                     var q = new Vector2(x + 0.5f, y + 0.5f) - b;
                     float s = Vector2.Dot(q, dir) / length, t = Vector2.Dot(q, side);
                     if (s < 0 || s > 1) continue;
-                    float half = width * 0.5f * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Pow(s, 0.8f)), 0.75f) * (1 - 0.25f * s);
+                    float half = width * 0.5f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.PI * Mathf.Pow(s, 0.8f))), 0.75f) * (1 - 0.25f * s);
                     float cov = Mathf.Clamp01(half - Mathf.Abs(t) + 0.5f);
                     if (cov <= 0) continue;
                     float dome = 1 - Mathf.Abs(t) / Mathf.Max(half, 0.5f);

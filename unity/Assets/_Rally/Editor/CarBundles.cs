@@ -34,7 +34,8 @@ namespace Rally.Editor
             var common = cars.SelectMany(c => AssetDatabase.GetDependencies(c.path, true)).GroupBy(p => p).Where(g => g.Count() > 1).Select(g => g.Key)
                 .Where(p => !p.EndsWith(".cs") && !p.EndsWith(".hlsl")).ToArray();
             var builds = cars.Select(c => new AssetBundleBuild { assetBundleName = c.id, assetNames = new[] { c.path } })
-                .Append(new AssetBundleBuild { assetBundleName = "shared", assetNames = common }).ToArray();
+                .Append(new AssetBundleBuild { assetBundleName = "shared", assetNames = common })
+                .Append(new AssetBundleBuild { assetBundleName = CarFiles.TreesId, assetNames = new[] { TreeBuilder.KindsPath } }).ToArray();   // the tree kinds phones do not draw (TreeKindsSO)
             Directory.CreateDirectory(Dir);
             if (BuildPipeline.BuildAssetBundles(Dir, builds, BuildAssetBundleOptions.StrictMode, BuildTarget.WebGL) == null) throw new Exception("the car files were not built");
             made.Clear();
@@ -73,7 +74,7 @@ namespace Rally.Editor
             if (!building || report == null) return;
             foreach (var root in scene.GetRootGameObjects())
             {
-                foreach (var g in root.GetComponentsInChildren<GameController>(true)) { g.CarPrefab = null; g.CarPrefabs = new GameObject[0]; }
+                foreach (var g in root.GetComponentsInChildren<GameController>(true)) { g.CarPrefab = null; g.CarPrefabs = new GameObject[0]; g.TreeKinds = null; }
                 foreach (var v in root.GetComponentsInChildren<GhostCarView>(true)) v.Prefabs = new GhostCarView.KindPrefab[0];
             }
         }

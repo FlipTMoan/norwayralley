@@ -49,9 +49,13 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Berries: 0
     - _Billboard: 0
+    - _BySpecies: 0
     - _Cutoff: 0.4
     - _Deciduous: 0
+    - _Early: 0
+    - _FarKind: -1
     - _Flutter: 0.04
     - _TintVariation: 0.15
     - _Translucency: 0.6
@@ -63,6 +67,8 @@ Material:
     - _BarkColor: {r: 1, g: 1, b: 1, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _ImpostorFrames: {r: 4, g: 2, b: 8, a: 0}
+    - _LeafCells: {r: 1, g: 2, b: 0, a: 0}
+    - _LeafGain: {r: 1, g: 1, b: 1, a: 0}
     - _SnowColor: {r: 0.92, g: 0.94, b: 0.96999997, a: 1}
     - _TranslucencyColor: {r: 0.45, g: 0.55, b: 0.2, a: 1}
     - _TreeShape: {r: 0, g: 0, b: 0, a: 0}

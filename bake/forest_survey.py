@@ -11,9 +11,9 @@ import collections, glob, gzip, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-AREA = {0: 21.0, 1: 21.0, 2: 21.0, 3: 12.0, 4: 1.8, 5: 30.0}          # crown seen from above at scale 1 (m²): DIR/forest.txt replaces it
-HEIGHT = [22, 19, 15, 6, 1.4, 12]
-NAMES = ['spruce', 'pine', 'birch', 'mountain birch', 'shrub', 'broadleaf']
+AREA = {0: 21.0, 1: 21.0, 2: 21.0, 3: 12.0, 4: 1.8, 5: 30.0, 6: 29.9, 7: 29.7, 8: 19.1, 9: 28.4, 10: 24.1, 11: 150.8, 12: 63.2, 13: 93.6, 14: 8.3, 15: 13.4}          # crown seen from above at scale 1 (m²): DIR/forest.txt replaces it
+HEIGHT = [22, 19, 15, 6, 1.4, 12, 18, 17, 9, 7, 12, 16, 20, 17, 14, 6]
+NAMES = ['spruce', 'pine', 'birch', 'mountain birch', 'shrub', 'broadleaf', 'silver birch', 'aspen', 'rowan', 'goat willow', 'grey alder', 'oak', 'ash', 'maple', 'mountain spruce', 'twisted pine']   # VegetationRenderer.SpeciesNames
 
 
 def load(path):
@@ -41,13 +41,13 @@ def areas(folder):
 
 
 # Rally/Tree's low-wide shape: a small tree of these species is wider than its height says (TreeVariety.Spread; 0 = none)
-SPREAD = collections.defaultdict(float, dict(enumerate((.35, .2, .3, .5, 0, .2))) if 'old' not in sys.argv else {})
+SPREAD = collections.defaultdict(float, dict(enumerate((.35, .2, .3, .5, 0, .2, .3, .25, .3, .3, .35, .15, .25, .2, .3, .2))) if 'old' not in sys.argv else {})
 
 
 def crowns(t, area, size=2048, tall=2.5):
     """1 m raster (row = north) of the ground under crowns of trees over `tall` metres, and under any."""
     out = np.zeros((size, size), bool); low = np.zeros((size, size), bool)
-    for k in range(6):
+    for k in range(len(NAMES)):
         q = t[t['k'] == k]
         w = np.clip(q['s'], .05, None) ** -SPREAD[k] if SPREAD[k] else 1.0
         r = np.sqrt(area[k] / np.pi) * q['s'] * np.clip(w, 1, 2.2)

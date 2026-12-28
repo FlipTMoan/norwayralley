@@ -197,6 +197,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Rally.Gameplay::Rally.Gameplay.GameController
   Style: {fileID: 11400000, guid: b5de7d7d47dad74efb22c7b61bd85dff, type: 2}
   CarveShader: {fileID: 7200000, guid: 3f7e2e05fb2ffebaea8b1c730d5ae49c, type: 3}
+  TreeKinds: {fileID: 11400000, guid: e79c3f2ec2e247cb8518a456f9fc8969, type: 2}
   CarPrefab: {fileID: 6897086039889128246, guid: 765a3691cd384ee2db131f7fbeebaf45, type: 3}
   CarPrefabs:
   - {fileID: 6897086039889128246, guid: 765a3691cd384ee2db131f7fbeebaf45, type: 3}

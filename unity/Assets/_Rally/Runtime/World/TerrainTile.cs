@@ -24,8 +24,10 @@ namespace Rally.World
         public NativeArray<Color32> Cover;       // coarse tiles: CPU copy of the cover texture (species/crown/class): CPU scatter, verge plants
         public double Latitude;                  // for the tree line / snow line
         public float TreeLine, SnowLine;
-        /// <summary>Share of deciduous stands that are broadleaf (aspen, grey alder, rowan) here: TreeVariety.BroadleafShare of the tile's bioclimatic zone.</summary>
-        public float Broadleaf;
+        /// <summary>The line the wood and the heath go by: <see cref="TreeLine"/>, down to under the sea on the outer coast of the north (HeathLine). Farms, houses, birds and snow poles go by TreeLine.</summary>
+        public float PlantLine;
+        /// <summary>The shares of the tree kinds here (TreeKinds.Table).</summary>
+        public float[] Kinds;
         /// <summary>The mountain shrub belt's scale (LandcoverSplat.Budget: what the forest leaves of the store; 1 = full).</summary>
         public float BeltScale = 1f;
         public bool HasHeights, CpuInSync = true;

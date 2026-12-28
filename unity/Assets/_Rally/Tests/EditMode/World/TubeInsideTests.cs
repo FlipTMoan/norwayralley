@@ -64,7 +64,7 @@ namespace Rally.Tests.World
             double3 Bend(double s) => new double3(500 + 120 * math.cos(s / 120), 0, 500 + 120 * math.sin(s / 120));
             With(new List<RoadPolyline> { Line(1, Bend, 60) }, (draw, shut) =>
             {
-                var v = draw.vertices; var n = draw.normals; var colours = new List<Color32>(); draw.GetColors(colours);
+                var v = draw.vertices; var n = System.Array.ConvertAll(draw.normals, q => q.normalized); var colours = new List<Color32>(); draw.GetColors(colours);   // eight bits an axis are not quite of length 1: the shader normalises
                 var at = new Dictionary<int3, float3>(); int shared = 0;
                 for (int i = 0; i < v.Length; i++)
                 {
@@ -253,7 +253,7 @@ namespace Rally.Tests.World
             (double main, double ramp, double plain) At(double s)
             {
                 var pr = Tunnels.NetworkProfiles(ways, Open, Ground, -500, new HashSet<long>());
-                bool was = Tunnels.LevelSplits; Tunnels.LevelSplits = false; var old = Tunnels.NetworkProfiles(ways, Open, Ground, -500, new HashSet<long>()); Tunnels.LevelSplits = was;
+                bool was = Tunnels.LevelSplits, twin = Tunnels.TwinFloors; Tunnels.LevelSplits = Tunnels.TwinFloors = false; var old = Tunnels.NetworkProfiles(ways, Open, Ground, -500, new HashSet<long>()); Tunnels.LevelSplits = was; Tunnels.TwinFloors = twin;
                 double H((double[] st, double[] h, double[] depth) p) { int i = 0; while (i + 2 < p.st.Length && p.st[i + 1] < s) i++; return math.lerp(p.h[i], p.h[i + 1], math.saturate((s - p.st[i]) / (p.st[i + 1] - p.st[i]))); }
                 return (H(pr[2]), H(pr[3]), H(old[3]));
             }

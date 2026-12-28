@@ -768,12 +768,22 @@ namespace Rally.World
             Shown(tile);
         }
 
+        /// <summary>HeathLine at a tile's corners (SW, SE, NW, NE): neighbours share theirs, so the ground has no step between tiles.</summary>
+        static float4 HeathCorners(TileKey key)
+        {
+            var o = key.Origin; double m = key.SizeM;
+            return new float4(HeathLine.Share(o), HeathLine.Share(o + new double2(m, 0)), HeathLine.Share(o + new double2(0, m)), HeathLine.Share(o + new double2(m, m)));
+        }
+
         void SetClimate(TerrainTile tile, double latitude)
         {
             tile.Latitude = latitude;
             tile.TreeLine = LandcoverSplat.TreeLine(latitude) + (Style != null ? Style.TreeLineOffset : 0);
             tile.SnowLine = LandcoverSplat.SnowLine(latitude) + (Style != null ? Style.SnowLineOffset : 0);
-            tile.Broadleaf = TreeVariety.BroadleafShareAt(tile.Key.Origin + new double2(tile.Key.SizeM / 2, tile.Key.SizeM / 2), latitude);
+            var centre = tile.Key.Origin + new double2(tile.Key.SizeM / 2, tile.Key.SizeM / 2);
+            Bioclimate.At(centre, out var zone, out var section);
+            tile.PlantLine = HeathLine.Line(tile.TreeLine, HeathLine.Share(centre));
+            tile.Kinds = TreeKinds.Shared(zone, section, latitude, centre.E, tile.PlantLine);
         }
 
         /// <summary>The tile's ground is in (built or restored): ready for the scheduler, in the clipmap tables from this frame on.</summary>
@@ -823,7 +833,7 @@ namespace Rally.World
             var key = tile.Key;
             view.Features = features; view.Cover = cover;
             long t0 = FrameProbe.Start();
-            LandcoverSplat.Build(cover, features, tile.Grid, tile.Latitude, SplatRes, splatScratch, splat2Scratch, coverScratch);
+            LandcoverSplat.Build(cover, features, tile.Grid, tile.Latitude, SplatRes, splatScratch, splat2Scratch, coverScratch, HeathCorners(key));
             if (KeepBakeData) { view.Splat = splatScratch.ToArray(); view.Splat2 = splat2Scratch.ToArray(); }
             FrameProbe.Stop(".ov.splat", t0);
             yield return null;   // the splat and the tree budget in two steps (one 170–280 ms step in the 2026-11-28 surveys)
@@ -939,9 +949,9 @@ namespace Rally.World
             var key = tile.Key;
             var road = LandcoverSplat.RoadDistance((i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 48));
             float cell = tile.Key.SizeM / SplatRes;
-            float scale = LandcoverSplat.Budget(cover, SplatRes, road, k => tile.TreeLine - tile.Grid.SampleCells((k % SplatRes + 0.5f) * cell / tile.Grid.CellM, (k / SplatRes + 0.5f) * cell / tile.Grid.CellM),
+            float scale = LandcoverSplat.Budget(cover, SplatRes, road, k => tile.PlantLine - tile.Grid.SampleCells((k % SplatRes + 0.5f) * cell / tile.Grid.CellM, (k / SplatRes + 0.5f) * cell / tile.Grid.CellM),
                 Vegetation?.Budget ?? VegetationQuality.ForestBudget(VegetationQuality.Current, false), Vegetation != null ? Vegetation.Density : 1f,
-                Vegetation?.Capacity ?? VegetationQuality.Room(false), ShrubBeltCells(tile), out float beltScale);
+                Vegetation?.Capacity ?? VegetationQuality.Room(false), ShrubBeltCells(tile), out float beltScale, tile.Kinds);
             tile.BeltScale = beltScale;
             if (beltScale < 1f) RallyLog.Info($"overlay: {key} shrub belt thinned to {beltScale:P0} (the room the forest leaves in the store)");
             return scale;
@@ -957,7 +967,7 @@ namespace Rally.World
             if (share <= 0f || !tile.HasHeights) return null;
             float cell = tile.Key.SizeM / SplatRes, perCell = ShrubBelt.PerCell(cell) * share;
             return k => perCell * ShrubBelt.Weight(tile.Grid.SampleCells((k % SplatRes + 0.5f) * cell / tile.Grid.CellM, (k / SplatRes + 0.5f) * cell / tile.Grid.CellM),
-                                                   tile.TreeLine, tile.SnowLine);
+                                                   tile.PlantLine, tile.SnowLine);
         }
 
         /// <summary>

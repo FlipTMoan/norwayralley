@@ -302,7 +302,7 @@ namespace Rally.Roads
             }
             collider = null;
             if (draw.V.Count == 0) return null;
-            collider = BridgeMesh.ToMesh(solid, "MedianSolid");
+            collider = BridgeMesh.ToSolid(solid, "MedianSolid");
             return BridgeMesh.ToMesh(draw, "Median");
         }
     }

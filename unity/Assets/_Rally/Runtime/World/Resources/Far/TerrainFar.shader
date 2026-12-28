@@ -96,6 +96,7 @@ Shader "Rally/TerrainFar"
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../../Shaders/LeafSeason.hlsl"
+            #include "../../Shaders/HeathMosaic.hlsl"
 
             float Hash12(float2 p) { float3 p3 = frac(p.xyx * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return frac((p3.x + p3.y) * p3.z); }
             float VNoise(float2 p)
@@ -116,7 +117,7 @@ Shader "Rally/TerrainFar"
                 float3 n = normalize(float3(hx0 - hx1, 2 * s, hz0 - hz1));
                 float slope = 1 - n.y;
                 float n1 = VNoise(wxz / 900), n2 = VNoise(wxz / 230 + 7.3), n3 = VNoise(wxz / 2100 + 3.1);
-                float tree = _FarLines.x;
+                float heathShare = RallyHeathShare(wxz), tree = lerp(_FarLines.x, -150, heathShare);   // (World/HeathLine)
 
                 // Below the tree line the forest canopy as the near terrain draws it past its trees (TerrainClipmap crownFar):
                 // spruce / pine dark blue-green, the birch belt lighter towards the line; above it olive heath with pale lichen,
@@ -128,6 +129,7 @@ Shader "Rally/TerrainFar"
                 float open = smoothstep(tree - 40, tree + 80, y + (n1 - 0.5) * 180);
                 float3 heath = lerp(float3(0.090, 0.098, 0.056), float3(0.132, 0.138, 0.099), n2) * (0.9 + 0.2 * n3);
                 heath = lerp(heath, dot(heath, float3(0.3, 0.59, 0.11)) * RALLY_HEATH_AUTUMN, RallyHeathAutumn(y));
+                heath = lerp(heath, RallyHeathMosaic(wxz, y, 0) * (0.85 + 0.3 * n2), heathShare);
                 float3 rock = float3(0.134, 0.130, 0.109) * (0.8 + 0.4 * n1);   // heath and rock: Sentinel-2 calibrated 2026-12-14 (were 0.15..0.22 / 0.19)
                 float3 albedo = lerp(forest, heath, open);
                 float rockW = saturate(saturate((slope - 0.22) * 4) + open * saturate((y - tree - 450 + (n3 - 0.5) * 300) / 500) * 0.7);

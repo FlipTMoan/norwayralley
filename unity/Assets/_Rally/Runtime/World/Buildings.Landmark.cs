@@ -23,7 +23,7 @@ namespace Rally.World
             {
                 var c = new LmCtx(spec, anchor, ground, footprint, lod);
                 c.Emit();
-                piece.Lods[lod] = ToMesh(c.B);
+                piece.Lods[lod] = ToMesh(c.B, out piece.Faces[lod]);
                 piece.Lods[lod].name = "Landmark" + lod;
                 piece.Triangles[lod] = c.B.Idx.Count / 3;
                 piece.Top = math.max(piece.Top, c.Top);
@@ -45,7 +45,7 @@ namespace Rally.World
                 go.transform.SetParent(root.transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = p.Lods[i];
                 var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = material; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; mr.receiveShadows = true;
+                mr.sharedMaterial = (p.Faces[i] ?? p.Faces[0]).With(material); mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; mr.receiveShadows = true;
                 p.Lods[i].UploadMeshData(true);
                 lods[i] = new LOD(LandmarkLodHeights[i], new Renderer[] { mr });
             }

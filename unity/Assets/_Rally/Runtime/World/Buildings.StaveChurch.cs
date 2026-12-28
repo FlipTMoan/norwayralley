@@ -12,6 +12,9 @@ namespace Rally.World
         public string Name;
         public bool FromTable;
         public readonly Mesh[] Lods = new Mesh[3];
+        /// <summary>The faces' parameters per LOD where it is drawn with Rally/House.</summary>
+        public readonly HouseFaces[] Faces = new HouseFaces[3];
+        public void DestroyFaces() { for (int i = 0; i < Faces.Length; i++) { Faces[i]?.Destroy(); Faces[i] = null; } }
         public readonly int[] Triangles = new int[3];
         public float Top;
         /// <summary>The Vigeland park's instances and stats (World/VigelandPark: Lods[0] its forms, Lods[1] its paths); null otherwise.</summary>
@@ -39,7 +42,7 @@ namespace Rally.World
             {
                 var c = new StaveCtx(spec, centre, axis, scale, ground, sink, lod);
                 c.Emit();
-                piece.Lods[lod] = ToMesh(c.B);
+                piece.Lods[lod] = ToMesh(c.B, out piece.Faces[lod]);
                 piece.Lods[lod].name = "StaveChurch" + lod;
                 piece.Triangles[lod] = c.B.Idx.Count / 3;
                 piece.Top = math.max(piece.Top, c.Top);
@@ -89,7 +92,7 @@ namespace Rally.World
                 go.transform.SetParent(root.transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = p.Lods[i];
                 var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = material; mr.shadowCastingMode = ShadowCastingMode.On; mr.receiveShadows = true;
+                mr.sharedMaterial = p.Faces[i].With(material); mr.shadowCastingMode = ShadowCastingMode.On; mr.receiveShadows = true;
                 p.Lods[i].UploadMeshData(true);
                 lods[i] = new LOD(StaveLodHeights[i], new Renderer[] { mr });
             }

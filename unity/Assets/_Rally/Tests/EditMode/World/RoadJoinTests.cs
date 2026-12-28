@@ -56,10 +56,10 @@ namespace Rally.Tests.World
         /// </summary>
         internal static List<Surface> At(Mesh m, Utm33 origin, double2 p)
         {
-            var v = m.vertices; var t = m.triangles; var uv = m.uv;
-            var uv2 = new List<Vector2>(); m.GetUVs(2, uv2);
-            var uv1 = new List<Vector2>(); m.GetUVs(1, uv1);
-            var uv3 = new List<Vector2>(); m.GetUVs(3, uv3);
+            var v = m.vertices; var t = m.triangles; var uv = RoadVertex.UVs(m, 0);
+            var uv2 = RoadVertex.UVs(m, 2);
+            var uv1 = RoadVertex.UVs(m, 1);
+            var uv3 = RoadVertex.UVs(m, 3);
             var list = new List<Surface>();
             for (int i = 0; i < t.Length; i += 3)
             {
@@ -74,8 +74,8 @@ namespace Rally.Tests.World
                 float half = x1 - 16 * code;
                 bool jn = uv1[t[i]].y < 0;
                 float u = uv[t[i]].x * f0 + uv[t[i + 1]].x * f1 + uv[t[i + 2]].x * f2;
-                float m2x = uv2.Count > 0 ? uv2[t[i]].x * f0 + uv2[t[i + 1]].x * f1 + uv2[t[i + 2]].x * f2 : RibbonMesh.NoMouth;
-                float m2y = uv2.Count > 0 ? uv2[t[i]].y * f0 + uv2[t[i + 1]].y * f1 + uv2[t[i + 2]].y * f2 : RibbonMesh.NoMouth;
+                float m2x = uv2.Length > 0 ? uv2[t[i]].x * f0 + uv2[t[i + 1]].x * f1 + uv2[t[i + 2]].x * f2 : RibbonMesh.NoMouth;
+                float m2y = uv2.Length > 0 ? uv2[t[i]].y * f0 + uv2[t[i + 1]].y * f1 + uv2[t[i + 2]].y * f2 : RibbonMesh.NoMouth;
                 var s = new Surface
                 {
                     Y = v[t[i]].y * f0 + v[t[i + 1]].y * f1 + v[t[i + 2]].y * f2,
@@ -83,9 +83,9 @@ namespace Rally.Tests.World
                     V = uv[t[i]].y * f0 + uv[t[i + 1]].y * f1 + uv[t[i + 2]].y * f2,
                     Half = half, Code = code, Junction = jn, Kerb = jn ? u : half - math.abs((u - 0.5f) * 2 * half),
                     G = jn ? m2x : 0, X = jn ? m2y : 0,
-                    Layer = uv3.Count > 0 ? uv3[t[i]].x * f0 + uv3[t[i + 1]].x * f1 + uv3[t[i + 2]].x * f2 : 0,
+                    Layer = uv3.Length > 0 ? uv3[t[i]].x * f0 + uv3[t[i + 1]].x * f1 + uv3[t[i + 2]].x * f2 : 0,
                 };
-                float cover = uv3.Count > 0 ? uv3[t[i]].y * f0 + uv3[t[i + 1]].y * f1 + uv3[t[i + 2]].y * f2 : 0;
+                float cover = uv3.Length > 0 ? uv3[t[i]].y * f0 + uv3[t[i + 1]].y * f1 + uv3[t[i + 2]].y * f2 : 0;
                 int mn = 0, mp = 0;
                 s.MouthNeg = jn ? RibbonMesh.NoMouth : MouthOf(m2x, out mn); s.MouthPos = jn ? RibbonMesh.NoMouth : MouthOf(m2y, out mp);
                 // Mode 3 and up (RibbonMesh.EdgeOnlyMode): only the edge line takes the mouth, the shoulder stays.

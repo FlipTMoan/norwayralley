@@ -40,7 +40,9 @@ namespace Rally.Gameplay
                 var f = t.graphicsFormat; int depth = t is RenderTexture r ? r.volumeDepth : t is Texture2DArray a ? a.depth : t is Texture3D v ? v.depth : t is Cubemap ? 6 : 1;
                 if (f == UnityEngine.Experimental.Rendering.GraphicsFormat.None) { if (t is RenderTexture z) bytes += (double)z.width * z.height * depth * Math.Max(1, z.antiAliasing) * 4; continue; }
                 bool packed = UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsCompressedFormat(f), reads = !packed || SystemInfo.IsFormatSupported(f, UnityEngine.Experimental.Rendering.GraphicsFormatUsage.Sample);
-                double one = reads ? UnityEngine.Experimental.Rendering.GraphicsFormatUtility.ComputeMipmapSize(t.width, t.height, f) : 4.0 * t.width * t.height;
+                // Bark, leaves and the car's skins are loaded without their largest step on phones, but still say their full size (28 Dec 2026: 219 MB said, 159 asked of WebGL).
+                int cut = t is Texture2D d ? d.activeMipmapLimit : 0, w = Math.Max(1, t.width >> cut), h = Math.Max(1, t.height >> cut);
+                double one = reads ? UnityEngine.Experimental.Rendering.GraphicsFormatUtility.ComputeMipmapSize(w, h, f) : 4.0 * w * h;
                 bytes += one * depth * (t.mipmapCount > 1 ? 4.0 / 3 : 1) * (t is RenderTexture q ? Math.Max(1, q.antiAliasing) : 1);
             }
             return FormattableString.Invariant($"{textureKinds} · about {bytes / 1e6:0} MB of textures{(signs?.Atlas != null ? ", sign pages " + signs.Atlas.PageCount + " x " + signs.Atlas.PagesText : "")}");

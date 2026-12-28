@@ -405,6 +405,34 @@ namespace Rally.Roads
         /// Counted on four tiles of central Oslo (2026-12-28, 8,622 samples in the 60 m outside them): with 500 m the heights are the whole network's, with 400 m up to 2 cm off, with 250 m 7 cm;
         /// 15 to 18 % of the work. Seven tiles there and three at Fetsund: every sample inside the tiles the same to the bit.</summary>
         public const double StripM = 500, StripTopologyM = 300;
+        /// <summary>A strip's decks go on as whole decks: the bridge ways joined to one that is in it, however far, and what passes under them (it lifts them). A deck cut off there ended on the ground.</summary>
+        static void AddDecksOn(List<RoadWay> ways, List<RoadWay> some)
+        {
+            static bool Deck(RoadWay w) => w.Nodes != null && w.Nodes.Count > 1 && Bridges.IsBridgeTag(w.Tags); var ends = new HashSet<long>(LongKeys.Comparer); var have = new HashSet<RoadWay>(some); var added = new List<RoadWay>();
+            void Ends(RoadWay w) { ends.Add(RoadGraph.NodeKey(w.Nodes[0])); ends.Add(RoadGraph.NodeKey(w.Nodes[w.Nodes.Count - 1])); }
+            foreach (var w in some) if (Deck(w)) Ends(w);
+            if (ends.Count == 0) return;
+            for (bool grew = true; grew;)
+            {
+                grew = false;
+                foreach (var w in ways)
+                {
+                    if (!Deck(w) || have.Contains(w) || !ends.Contains(RoadGraph.NodeKey(w.Nodes[0])) && !ends.Contains(RoadGraph.NodeKey(w.Nodes[w.Nodes.Count - 1]))) continue;
+                    have.Add(w); some.Add(w); Ends(w); grew = true; added.Add(w);
+                }
+            }
+            foreach (var deck in added) foreach (var w in ways) if (w.Nodes != null && !have.Contains(w) && PassesUnder(w, deck)) { have.Add(w); some.Add(w); }
+        }
+        /// <summary>Whether a way comes within some 20 m of a bridge's line (by the boxes of their segments).</summary>
+        public static bool PassesUnder(RoadWay w, RoadWay deck)
+        {
+            for (int i = 0; i + 1 < deck.Nodes.Count; i++)
+            {
+                Utm33 a = deck.Nodes[i], b = deck.Nodes[i + 1]; double e0 = math.min(a.E, b.E) - 20, e1 = math.max(a.E, b.E) + 20, n0 = math.min(a.N, b.N) - 20, n1 = math.max(a.N, b.N) + 20;
+                for (int k = 0; k + 1 < w.Nodes.Count; k++) { Utm33 p = w.Nodes[k], q = w.Nodes[k + 1]; if (math.max(p.E, q.E) >= e0 && math.min(p.E, q.E) <= e1 && math.max(p.N, q.N) >= n0 && math.min(p.N, q.N) <= n1) return true; }
+            }
+            return false;
+        }
         static bool Reaches(List<Utm33> raw, Bounds25833 b)
         {
             double lo0 = double.MaxValue, lo1 = lo0, hi0 = double.MinValue, hi1 = hi0;
@@ -450,7 +478,7 @@ namespace Rally.Roads
             if (near is Bounds25833 nw)
             {
                 double t = StripTopologyM; var wide = new Bounds25833(nw.MinE - t, nw.MinN - t, nw.MaxE + t, nw.MaxN + t); var some = new List<RoadWay>();
-                foreach (var w in ways) if (w.Nodes != null && Reaches(w.Nodes, wide)) some.Add(w);
+                foreach (var w in ways) if (w.Nodes != null && Reaches(w.Nodes, wide)) some.Add(w); AddDecksOn(ways, some);
                 ways = some;
             }
             // Topology from the whole answer: complete for every node inside the region.
@@ -545,6 +573,18 @@ namespace Rally.Roads
                         if (!deckEnds.TryGetValue(k, out var l)) deckEnds[k] = l = new List<RoadWay>(2);
                         if (!l.Contains(w)) l.Add(w);
                     }
+            // … and the decks theirs go on into past the region's border (NeighbourTubes.DeckSteps), with the roads there: at their own nodes and under them.
+            if (tubeContext != null)
+            {
+                var own = new HashSet<long>(LongKeys.Comparer); foreach (var w in ways) if (w != null) own.Add(w.Id);
+                foreach (var w in tubeContext)
+                {
+                    if (w?.Nodes == null || w.Nodes.Count < 2 || ProfileGrader.LaneSpecFor(w.Tags) == null || Tunnels.KindOf(w.Tags) == TunnelKind.Tube || !own.Add(w.Id)) continue;
+                    foreach (var p in w.Nodes) { var k = RoadGraph.NodeKey(p); nodeCount[k] = nodeCount.TryGetValue(k, out var c) ? c + 1 : 1; }
+                    if (!Bridges.IsBridgeTag(w.Tags)) { if (underGrid != null) IntoGrid(underGrid, w); continue; }
+                    foreach (var k in new[] { RoadGraph.NodeKey(w.Nodes[0]), RoadGraph.NodeKey(w.Nodes[w.Nodes.Count - 1]) }) { if (!deckEnds.TryGetValue(k, out var l)) deckEnds[k] = l = new List<RoadWay>(2); if (!l.Contains(w)) l.Add(w); }
+                }
+            }
             var tubeJoints = new HashSet<long>(LongKeys.Comparer);
             // Roads crossing over a tube without a shared node at its ends (an underpass): Tunnels.NetworkProfiles keeps the roof under them.
             Dictionary<long, List<(double s, double ground, double reach)>> overTubes = null;

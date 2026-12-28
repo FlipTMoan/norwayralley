@@ -50,7 +50,7 @@ namespace Rally.Tests.World
                 Assert.That(over, Is.InRange(0.4f, 0.65f), "a detached house's eaves stand out 0.4–0.65 m");
                 var (rise, tan) = Roof(st);
                 float eavesY = Ground + HouseStyles.EavesFor(st);
-                var m = set.Mesh; var pos = m.vertices; var uv1 = new List<Vector4>(); m.GetUVs(1, uv1);
+                var m = set.Mesh; var pos = m.vertices; var uv1 = new List<Vector4>(); set.Faces.Read(m, uv1, null);
                 float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue, low = float.MaxValue;
                 for (int i = 0; i < pos.Length; i++)
                 {
@@ -70,7 +70,7 @@ namespace Rally.Tests.World
         public void TheOverhangsUndersideFacesDown()
         {
             var set = Build(5);
-            var m = set.Mesh; var pos = m.vertices; var tris = m.triangles; var uv1 = new List<Vector4>(); m.GetUVs(1, uv1);
+            var m = set.Mesh; var pos = m.vertices; var tris = m.triangles; var uv1 = new List<Vector4>(); set.Faces.Read(m, uv1, null);
             int up = 0, down = 0;
             for (int t = 0; t < tris.Length; t += 3)
             {
@@ -139,7 +139,7 @@ namespace Rally.Tests.World
             {
                 var set = Build(id);
                 var st = set.Styles[0];
-                var uv1 = new List<Vector4>(); set.Mesh.GetUVs(1, uv1);
+                var uv1 = new List<Vector4>(); set.Faces.Read(set.Mesh, uv1, null);
                 int walls = 0;
                 foreach (var p in uv1)
                 {

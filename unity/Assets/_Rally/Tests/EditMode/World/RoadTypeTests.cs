@@ -54,7 +54,7 @@ namespace Rally.Tests.World
             var tris = new List<(Vector3, Vector3, Vector3, float, float)>();
             if (mesh != null)
             {
-                var v = mesh.vertices; var t = mesh.triangles; var uv3 = new List<Vector2>(); mesh.GetUVs(3, uv3);
+                var v = mesh.vertices; var t = mesh.triangles; var uv3 = RoadVertex.UVs(mesh, 3);
                 var off = new Vector3((float)(key.Origin.E - Key.Origin.E), 0, (float)(key.Origin.N - Key.Origin.N));   // all in Key's frame
                 for (int i = 0; i < t.Length; i += 3) tris.Add((v[t[i]] + off, v[t[i + 1]] + off, v[t[i + 2]] + off, uv3[t[i]].x, uv3[t[i]].y));
             }
@@ -238,7 +238,7 @@ namespace Rally.Tests.World
                 NoDefect(Continuity(b, new double2(502.5, 498), new double2(502.5, 560)), "along its right half");
                 NoDefect(Continuity(b, new double2(470, 500), new double2(530, 500)), "along the street past it");
                 // The pedestrian ribbon carries the plain style (no lines), the street's does not.
-                var uv1 = new List<Vector2>(); b.Mesh.GetUVs(1, uv1); var v = b.Mesh.vertices;
+                var uv1 = RoadVertex.UVs(b.Mesh, 1); var v = b.Mesh.vertices;
                 bool plainPed = false, plainStreet = false;
                 for (int i = 0; i < v.Length; i++)
                 {
@@ -280,10 +280,10 @@ namespace Rally.Tests.World
                 float tag; Top(b, new double2(480, 530), out tag);
                 Assert.AreEqual(RibbonMesh.AreaTag, tag, 1e-3);
                 // A flat part's normals are straight up on the sloped car park too (set as native data, not through mesh.normals).
-                var uv3 = new List<Vector2>(); b.Mesh.GetUVs(3, uv3);
-                var normals = b.Mesh.normals;
+                var uv3 = RoadVertex.UVs(b.Mesh, 3);
+                var normals = RoadVertex.Normals(b.Mesh);
                 int up = 0;
-                for (int i = 0; i < uv3.Count; i++) if (Mathf.Abs(uv3[i].y - RibbonMesh.AreaTag) < 1e-3f) { Assert.AreEqual(Vector3.up, normals[i], $"area vertex {i}"); up++; }
+                for (int i = 0; i < uv3.Length; i++) if (Mathf.Abs(uv3[i].y - RibbonMesh.AreaTag) < 1e-3f) { Assert.AreEqual(Vector3.up, normals[i], $"area vertex {i}"); up++; }
                 Assert.Greater(up, 0);
             }
             finally { Destroy(b); }
