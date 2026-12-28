@@ -213,7 +213,7 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 |---|---|---|---|
 | 59.0967, 11.2511 | E6 Svinesund, before the new bridge | a boom on each carriageway, on the ground before the bridge | seen 2026-12-28, 80 and 20 m |
 | 59.0990, 11.2696 | the old Svinesund bridge | one boom before the bridge | not seen yet |
-| 59.4872, 11.7490 | E18 Ørje, the customs yard | five roads side by side: the hardest place for posts | seen 2026-12-28: every lane in view has its boom |
+| 59.4872, 11.7490 | E18 Ørje, the customs yard | five roads side by side: the hardest place for posts | seen 2026-12-28: every lane in view has its boom; the post of one stands beyond the next lane (no room by its own) |
 | 59.9309, 12.2405 | Rv 2 Magnor | one boom | seen 2026-12-28, by night, on a phone, driven against at 134 km/h, with LEARNER, and through it on a route |
 | 63.3363, 12.0592 | E14 Storlien | one boom, a side road beside it has its own | seen 2026-12-28, and in winter |
 | 69.1119, 20.7495 | E8 at the Finnish border | one boom | seen 2026-12-28 |

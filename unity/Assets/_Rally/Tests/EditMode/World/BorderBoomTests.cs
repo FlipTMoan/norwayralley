@@ -54,6 +54,37 @@ namespace Rally.Tests.World
             Assert.Less(left.Length, 2 * (3f + RoadConstants.ShoulderOf(3f) + BorderBooms.Beside)); Assert.Greater(left.Length, 2 * 3f + RoadConstants.ShoulderOf(3f), "over the whole carriageway");
         }
 
+        /// <summary>E18 at Ørje: two lanes 5 m apart, closed both, and the wide road on the other side: no room for a post by its own road.</summary>
+        [Test]
+        public void InAYardOfLanesThePostStandsBeyondTheNextLane()
+        {
+            var g = Graph(Way(7, "service", 0, -200, 0, 300), Way(2, "service", 4, -200, 4, 300), Way(3, "secondary", -7, -200, -7, 300));
+            var b = BorderBooms.Placed(g, BorderBooms.Parse(Line)[0]); Assert.IsTrue(b.PostStands);
+            foreach (var p in b.RestStands ? new[] { b.Post, b.Rest } : new[] { b.Post }) Assert.IsTrue(BorderBooms.Free(g, p), "on no road and no shoulder");
+            Assert.Greater(b.Post.x, O.x + 5.5, "beyond the next lane"); Assert.Greater(b.Length, math.distance(b.Post, b.At) + b.Half, "over its own lane");
+            // a wide road whose middle is farther off than a narrow one's still counts
+            var h = Graph(Way(2, "track", 0, -200, 0, 300), Way(3, "motorway", 9, -200, 9, 300)); Assert.IsFalse(BorderBooms.Free(h, O + new double2(4.2, 0)));
+        }
+
+        /// <summary>
+        /// Both posts of all 176 booms against the drawn width of every road near (live map data and NVDB's measured widths, built as the game builds them; counted outside Unity on 2026-12-28): none on a
+        /// carriageway or shoulder. Here the rule behind that count: whatever lies about, a post that is drawn stands free.
+        /// </summary>
+        [Test]
+        public void NoPostEverStandsOnARoadOrShoulder()
+        {
+            var row = BorderBooms.Parse(Line)[0]; var r = new RallyRandom(28122026UL); int posts = 0;
+            for (int n = 0; n < 60; n++)
+            {
+                var ways = new List<RoadWay> { Way(7, "secondary", 0, -200, 0, 300) }; int more = r.Range(0, 5);
+                for (int k = 0; k < more; k++) { double e = r.Range(-14f, 14f), f = e + r.Range(-6f, 6f); ways.Add(Way(20 + k, new[] { "service", "track", "unclassified", "trunk" }[r.Range(0, 4)], e, -200, f, 300)); }
+                var g = Graph(ways.ToArray()); var b = BorderBooms.Placed(g, row); if (b == null) continue;
+                if (b.PostStands) { posts++; Assert.IsTrue(BorderBooms.Free(g, b.Post), "post, case " + n); }
+                if (b.RestStands) { posts++; Assert.IsTrue(BorderBooms.Free(g, b.Rest), "rest, case " + n); }
+            }
+            Assert.Greater(posts, 60);
+        }
+
         [Test]
         public void LearnerStopsBeforeItFromBothSides()
         {

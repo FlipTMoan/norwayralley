@@ -20,7 +20,7 @@ namespace Rally.Roads
 
         public sealed class Boom
         {
-            public Row Row; public double2 At, Out, Post, Rest; public float Half, Length; public bool RestStands;
+            public Row Row; public double2 At, Out, Post, Rest; public float Half, Length; public bool PostStands, RestStands;
             /// <summary>Where a car stops: on the way out, on the way in.</summary>
             public readonly List<StopLine> Lines = new List<StopLine>(2);
             /// <summary>0 closed, 1 raised; what it is on its way to.</summary>
@@ -67,13 +67,19 @@ namespace Rally.Roads
         /// a post stand there (no other road's lane or shoulder)? The post stands right of the traffic out of Norway, or left when only that side is free; without room for the rest on the other
         /// side the boom ends at the shoulder's edge. Pure.
         /// </summary>
-        public static Boom Plan(in Row row, double2 on, double2 road, float half, Func<double2, bool> free)
+        /// <param name="reach">the post may stand this much farther out (m), the boom over what lies between</param>
+        public static Boom Plan(in Row row, double2 on, double2 road, float half, Func<double2, bool> free, float reach = 0f)
         {
             double2 dir = math.dot(road, row.Out) < 0 ? -road : road, right = new double2(dir.y, -dir.x);
             float edge = half + RoadConstants.ShoulderOf(half) + Beside;
-            if (!free(on + right * edge) && free(on - right * edge)) right = -right;
-            var b = new Boom { Row = row, At = on, Out = dir, Half = half, Post = on + right * edge, Rest = on - right * edge, Length = 2 * edge };
-            b.RestStands = free(b.Rest); if (!b.RestStands) b.Length -= Beside;
+            float post = edge;
+            for (float more = 0f; more <= reach; more += 0.5f)
+            {
+                bool there = free(on + right * (edge + more)); if (!there && !free(on - right * (edge + more))) continue;
+                if (!there) right = -right; post = edge + more; break;
+            }
+            var b = new Boom { Row = row, At = on, Out = dir, Half = half, Post = on + right * post, Rest = on - right * edge, Length = post + edge };
+            b.PostStands = free(b.Post); b.RestStands = free(b.Rest); if (!b.RestStands) b.Length -= Beside;
             float room = half + RoadConstants.ShoulderOf(half);
             b.Lines.Add(new StopLine { Point = on - dir * 1.5, Dir = dir, Half = room }); b.Lines.Add(new StopLine { Point = on + dir * 1.5, Dir = -dir, Half = room });
             return b;
@@ -148,10 +154,10 @@ namespace Rally.Roads
             if (ask) foreach (int i in near)
             {
                 if (booms.ContainsKey(i) || math.distancesq(rows[i].At, at) > (double)draw * draw) continue;
-                var b = Placed(rows[i]); if (b == null) continue;   // its road is not loaded yet
+                var b = Placed(roads, rows[i]); if (b == null) continue;   // its road is not loaded yet
                 b.Raise = raise != null && raise(b.At, b.Out); b.Open = b.Raise ? 1f : 0f;
                 booms[i] = b; Make(b);
-                if (told.Add(i)) RallyLog.Info(FormattableString.Invariant($"border: a boom on way {b.Row.Way} {b.Row.Name}, road {2 * b.Half:0.0} m, boom {b.Length:0.0} m, post {(Free(b.Post) ? "clear" : "ON A ROAD")}, rest {(b.RestStands ? "clear" : "none")}{(b.Raise ? ", raised: the route goes through" : "")}"));
+                if (told.Add(i)) RallyLog.Info(FormattableString.Invariant($"border: a boom on way {b.Row.Way} {b.Row.Name}, road {2 * b.Half:0.0} m, boom {b.Length:0.0} m, post {(b.PostStands ? "clear" : "none")}, rest {(b.RestStands ? "clear" : "none")}{(b.Raise ? ", raised: the route goes through" : "")}"));
             }
             gone.Clear();
             foreach (var kv in booms)
@@ -166,19 +172,37 @@ namespace Rally.Roads
             foreach (int i in gone) { Drop(booms[i]); booms.Remove(i); }
         }
 
-        /// <summary>The boom of a row on the roads as they are; null while its road is not there.</summary>
-        public Boom Placed(in Row row)
+        /// <summary>
+        /// The boom of a row on the roads as they are drawn; null while its road is not there. Where its post would stand on another road's carriageway or shoulder on both sides (the customs yard
+        /// at Ørje) it stands farther back in Norway on the same way, up to <see cref="BackM"/>, else beyond the next lane, up to <see cref="ReachM"/>.
+        /// </summary>
+        public static Boom Placed(RoadGraph roads, in Row row)
         {
             var p = new Utm33(row.At.x, row.At.y);
             if (!roads.Nearest(p, RoadM, RoadLayer.Ground, 0, id => true, out var hit)) return null;
             // the way of the table when it is there: a parallel road or path may be nearer
             long way = row.Way; if (hit.Id != way && roads.Nearest(p, RoadM, RoadLayer.Ground, 0, id => id == way, out var own)) hit = own;
             if (hit.Bridge || hit.Tunnel || math.abs(math.dot(hit.Tangent, row.Out)) < 0.5) return null;
-            return Plan(row, hit.Point, hit.Tangent, hit.Half, Free);
+            bool Clear(double2 q) => Free(roads, q);
+            Boom first = null; long on = hit.Id; var at = hit; var dir = row.Out;
+            for (double back = 0; back <= BackM; back += 2)
+            {
+                var b = Plan(row, at.Point, at.Tangent, at.Half, Clear); if (b.PostStands) return b;
+                first ??= b; dir = b.Out; var next = at.Point - dir * 2;
+                if (!roads.Nearest(new Utm33(next.x, next.y), 3, RoadLayer.Ground, 0, id => id == on, out at) || at.Bridge || at.Tunnel) break;
+            }
+            // A yard of lanes side by side, each closed by its own boom: the post stands beyond the next lane, and the boom reaches over it.
+            return first.PostStands ? first : Plan(row, first.At, row.Out, first.Half, Clear, ReachM);
         }
+        public const double BackM = 40; public const float ReachM = 12f;
 
-        /// <summary>No road's carriageway or shoulder there.</summary>
-        bool Free(double2 p) => !roads.Nearest(new Utm33(p.x, p.y), 25, RoadLayer.Ground, out var h) || h.Distance >= h.Flat + 0.1;
+        /// <summary>No road's carriageway or shoulder there, by the widths as drawn: every road near is asked, not only the one whose middle is nearest.</summary>
+        public static bool Free(RoadGraph roads, double2 p)
+        {
+            var seen = new HashSet<long>(); var u = new Utm33(p.x, p.y);
+            while (roads.Nearest(u, 25, RoadLayer.Ground, 0, id => !seen.Contains(id), out var h)) { if (h.Distance < h.Flat + 0.1) return false; seen.Add(h.Id); }
+            return true;
+        }
 
         /// <summary>The ground or the roads changed: what stands there is placed again.</summary>
         public void GroundChanged(Bounds25833 b)
@@ -198,12 +222,12 @@ namespace Rally.Roads
         static readonly Color Red = new Color(0.75f, 0.11f, 0.11f, 0f), White = new Color(0.91f, 0.91f, 0.89f, 0f), Grey = new Color(0.48f, 0.49f, 0.50f, 0f), Dark = new Color(0.23f, 0.25f, 0.26f, 0f);
 
         /// <summary>The boom along +z from its axle: red and white fields of about 0.6 m, red at both ends, its counterweight behind, the plate and two red lamps on both faces.</summary>
-        public static void ArmInto(ShopMesh m, float length, SignAtlas.Face plate, SignAtlas.Face lamp)
+        public static void ArmInto(ShopMesh m, float length, SignAtlas.Face plate, SignAtlas.Face lamp, float mid = 0f)
         {
             float3 x = new float3(1, 0, 0), z = new float3(0, 0, 1); int n = (int)math.round(length / 0.6f) | 1; float f = length / n;
             for (int i = 0; i < n; i++) m.Box(new float3(0, -0.07f, (i + 0.5f) * f), new float3(0.08f, 0.14f, f), x, z, (i & 1) == 0 ? Red : White, true);
             m.Box(new float3(0, -0.07f, -0.35f), new float3(0.1f, 0.14f, 0.7f), x, z, Grey, true); m.Box(new float3(0, -0.2f, -0.85f), new float3(0.26f, 0.4f, 0.36f), x, z, Dark, true);
-            var size = PlateOf(length); float mid = length / 2;
+            if (mid <= 0f) mid = length / 2; var size = PlateOf(2 * math.min(mid, length - mid));   // the plate over the road's middle
             m.Box(new float3(0, -size.y / 2, mid), new float3(0.1f, size.y, size.x), x, z, White, true);
             foreach (float s in new[] { -1f, 1f })
             {
@@ -216,24 +240,25 @@ namespace Rally.Roads
         {
             if (plain == null) return;
             SignAtlas.Face Of(SignDesign d) { var f = atlas?.Acquire(d); if (f != null) b.Faces.Add(f); return f; }
-            var pages = new List<int>(); var m = new ShopMesh(); ArmInto(m, b.Length, Of(Plate()), Of(Lamp())); b.ArmMesh = m.Finish("Border boom", pages);
+            var pages = new List<int>(); var m = new ShopMesh(); ArmInto(m, b.Length, Of(Plate()), Of(Lamp()), (float)math.distance(b.Post, b.At)); b.ArmMesh = m.Finish("Border boom", pages);
             var u = new Utm33(b.Post.x, b.Post.y); float y = ground(u), over = (roads.Nearest(new Utm33(b.At.x, b.At.y), 5, RoadLayer.Ground, out var hit) ? hit.RoadY + RoadConstants.RoadLift : y) - y;
             float rise = math.clamp(over, -0.6f, 0.6f);   // the boom lies level over the road, whatever the verge does
             double2 across = math.normalizesafe(b.At - b.Post);
             b.Go = new GameObject("Border boom " + b.Row.Way) { layer = RallyLayers.Props }; b.Go.transform.SetParent(root, false);
             b.Go.transform.SetPositionAndRotation(FloatingOrigin.ToWorld(u, y), Quaternion.LookRotation(new Vector3((float)across.x, 0, (float)across.y)));
             float3 x = new float3(1, 0, 0), z = new float3(0, 0, 1);
-            var s = new ShopMesh(); s.Box(new float3(-0.2f, -0.5f, 0), new float3(0.28f, 0.5f + rise + BoomY + 0.18f, 0.3f), x, z, Grey);
+            var s = new ShopMesh(); if (b.PostStands) s.Box(new float3(-0.2f, -0.5f, 0), new float3(0.28f, 0.5f + rise + BoomY + 0.18f, 0.3f), x, z, Grey);
             if (b.RestStands)
             {
                 var r = new Utm33(b.Rest.x, b.Rest.y); float low = ground(r) - y - 0.4f, top = rise + BoomY - 0.08f;
                 s.Box(new float3(0, low, b.Length - 0.12f), new float3(0.12f, top - low, 0.12f), x, z, Grey); s.Box(new float3(0, top - 0.05f, b.Length - 0.12f), new float3(0.3f, 0.05f, 0.12f), x, z, Dark, true);
             }
             var pages0 = new List<int>(); b.Mesh = s.Finish("Border post", pages0);
-            Part("Post", b.Mesh, pages0, b.Go.transform);
+            if (b.Mesh != null) Part("Post", b.Mesh, pages0, b.Go.transform);
             b.Arm = Part("Boom", b.ArmMesh, pages, b.Go.transform); b.Arm.localPosition = new Vector3(0, rise + BoomY, 0); b.Shown = -1;
             // solid: the boom moves with its arm; low enough that no car goes under it
             var solid = b.Arm.gameObject.AddComponent<BoxCollider>(); solid.center = new Vector3(0, -0.35f, b.Length / 2); solid.size = new Vector3(0.3f, 1.1f, b.Length);
+            if (!b.PostStands) return;
             var post = b.Go.AddComponent<BoxCollider>(); post.center = new Vector3(-0.2f, 0.6f, 0); post.size = new Vector3(0.3f, 1.6f, 0.3f);
         }
 
