@@ -103,6 +103,18 @@ namespace Rally.Tests.Edit.Core
             Assert.IsNull(QualityLadder.Parse("ultra"));
         }
 
+        [Test]
+        public void OnlyPhonesHalveTheShadowPictureAndOnlyAtTwoCascades()
+        {
+            bool was = QualityLadder.Phone;
+            try
+            {
+                QualityLadder.Phone = false; Assert.AreEqual(2048, QualityLadder.ShadowSide(2048, 2));
+                QualityLadder.Phone = true; Assert.AreEqual(1024, QualityLadder.ShadowSide(2048, 2)); Assert.AreEqual(2048, QualityLadder.ShadowSide(2048, 4));
+            }
+            finally { QualityLadder.Phone = was; }
+        }
+
         // 2026-12-21: the owner's order, first off to last (traffic, birds and the opponents' physics slots joined the ladder).
         [Test]
         public void TheLadderIsTheOwnersOrderAndTheFixedLevelsMapOntoIt()

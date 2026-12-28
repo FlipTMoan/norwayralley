@@ -152,6 +152,7 @@ namespace Rally.World
             var asset = UniversalRenderPipeline.asset;
             if (asset == null) return;
             asset.shadowCascadeCount = Rally.Core.QualityLadder.ShadowCascades(ShadowCascades);   // shorter once QUALITY turns far shadows off
+            asset.mainLightShadowmapResolution = Rally.Core.QualityLadder.ShadowSide(2048, asset.shadowCascadeCount);
             asset.shadowDistance = Rally.Core.QualityLadder.ShadowDistance(ShadowDistance);
         }
     }
