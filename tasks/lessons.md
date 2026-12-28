@@ -2742,3 +2742,5 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   that replaces NaN and infinite colours, a colour per shader, in half of the shaders at a time (six runs of two minutes), then the one line of the guilty shader that cures it.
 - Rule: before naming a shader, look up the material the object is drawn with (the `.mat` file's guid). A cause is a cause when switching it off alone takes the fault away.
 - Rule: `math.normalizesafe` hides a face without a normal: 0 goes to the shader, and `normalize(0)` there is NaN. Mesh code gives such a face a direction.
+- 2026-12-28, the third of the same kind: `SceneryLayer.powerRoads` took all road segments of a tile for the few at the poles, just after the engine's start. When a fault is a pattern (a list of `CarveSegment` for a whole tile), search
+  for every place that has it at once, not one a day.
