@@ -90,7 +90,9 @@ namespace Rally.World
         NativeArray<TreeInstance> cpuInstances;
         NativeArray<TreeBlock> cpuBlocks;
         NativeArray<int> cpuCounts, jobCount;
-        NativeArray<Matrix4x4> matrices;   // Buckets × MaxVisible, binned once per frame by TreeCullJob
+        NativeArray<Matrix4x4> matrices;   // what is drawn this frame, bucket after bucket (TreeCullJob); doubles when a frame wants more
+        NativeArray<int> starts; NativeArray<uint> found;
+        const int FirstRoom = 8192;
         NativeArray<int> bucketCounts, cullTiles;
         NativeArray<float4> cullPlanes, cullLod;
         static readonly int OffsetId = Shader.PropertyToID("_InstanceOffset"), BillboardId = Shader.PropertyToID("_Billboard"), SnowLineId = Shader.PropertyToID("_TreeSnowLine"),
@@ -170,7 +172,8 @@ namespace Rally.World
                 cpuBlocks = new NativeArray<TreeBlock>(slots * TreeBlock.PerTile, Allocator.Persistent);
                 cpuCounts = new NativeArray<int>(slots, Allocator.Persistent);
                 jobCount = new NativeArray<int>(1, Allocator.Persistent);
-                matrices = new NativeArray<Matrix4x4>(Buckets * MaxVisible, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);   // 12.6 MB: the browser gives only the pages trees have been written to
+                matrices = new NativeArray<Matrix4x4>(FirstRoom, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                starts = new NativeArray<int>(Buckets + 1, Allocator.Persistent); found = new NativeArray<uint>(FirstRoom, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
                 bucketCounts = new NativeArray<int>(Buckets, Allocator.Persistent);
                 cullTiles = new NativeArray<int>(slots, Allocator.Persistent);
                 cullPlanes = new NativeArray<float4>(6, Allocator.Persistent);
@@ -390,12 +393,21 @@ namespace Rally.World
                     cullTiles[tileCount++] = s;
                 }
                 if (!cpuInstances.IsCreated) return;   // no tile's trees yet
-                new TreeCullJob
+                var cull = new TreeCullJob
                 {
                     Capacity = Capacity, MaxVisible = MaxVisible, Lods = VegetationSetSO.Lods, TileCount = tileCount, CamPos = camPos,
                     Instances = cpuInstances, Blocks = cpuBlocks, Origins = originsCpu, Tiles = cullTiles, Planes = cullPlanes, ProtoLod = cullLod,
-                    BucketCounts = bucketCounts, Matrices = matrices,
-                }.Run();
+                    BucketCounts = bucketCounts, Matrices = matrices, Starts = starts, Found = found,
+                };
+                cull.Run();
+                if (starts[Buckets] > matrices.Length)
+                {
+                    int room = math.ceilpow2(starts[Buckets]); matrices.Dispose(); found.Dispose();
+                    matrices = new NativeArray<Matrix4x4>(room, Allocator.Persistent, NativeArrayOptions.UninitializedMemory); found = new NativeArray<uint>(room, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                    cull.Matrices = matrices; cull.Found = found;
+                    cull.Run();
+                    Rally.Core.RallyLog.Info($"trees: room for {room} drawn trees");
+                }
                 Shader.SetGlobalFloat(SnowLineId, snowLine);
                 int drawn = 0;
                 for (int b = 0; b < Buckets; b++) drawn += bucketCounts[b];
@@ -408,7 +420,7 @@ namespace Rally.World
                     rp.material = materials[b];
                     rp.matProps = props[b];
                     rp.shadowCastingMode = b % VegetationSetSO.Lods <= 1 || set.FarShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
-                    Graphics.RenderMeshInstanced(rp, mesh, 0, matrices.GetSubArray(b * MaxVisible, n), n);
+                    Graphics.RenderMeshInstanced(rp, mesh, 0, matrices.GetSubArray(starts[b], n), n);
                 }
             }
         }
@@ -442,7 +454,7 @@ namespace Rally.World
             originsCpu.Dispose(); zero.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); tileCopy?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose(); pathBuffer?.Dispose(); if (pathBits.IsCreated) pathBits.Dispose();
             instances?.Dispose(); counts?.Dispose(); visible?.Dispose(); drawCounts?.Dispose(); args?.Dispose();
             if (cpuInstances.IsCreated) cpuInstances.Dispose();
-            if (cpuCounts.IsCreated) { cpuBlocks.Dispose(); cpuCounts.Dispose(); jobCount.Dispose(); matrices.Dispose(); bucketCounts.Dispose(); cullTiles.Dispose(); cullPlanes.Dispose(); cullLod.Dispose(); }
+            if (cpuCounts.IsCreated) { cpuBlocks.Dispose(); cpuCounts.Dispose(); jobCount.Dispose(); matrices.Dispose(); starts.Dispose(); found.Dispose(); bucketCounts.Dispose(); cullTiles.Dispose(); cullPlanes.Dispose(); cullLod.Dispose(); }
             foreach (var m in materials) if (m != null) RallyObjects.Destroy(m);
         }
     }
