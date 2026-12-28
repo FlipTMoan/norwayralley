@@ -339,7 +339,7 @@ namespace Rally.Gameplay
             var top = meshes.GroupBy(m => System.Text.RegularExpressions.Regex.Replace(m.name ?? "", @"[\d\-_ ]+$", ""))
                 .Select(g => (g.Key, n: g.Count(), v: g.Sum(m => (long)m.vertexCount))).OrderByDescending(t => t.v).Take(8)
                 .Select(t => $"{t.Key}:{t.n}/{t.v / 1000}k");
-            if (++memTicks == 12 && (BrowserDom.UrlParams().Contains("memlog=census") || BrowserDom.UrlParams().Contains("memlog=parts") || BrowserDom.UrlParams().Contains("memlog=roads") || BrowserDom.UrlParams().Contains("memlog=statics"))) { try { Census(); } catch (System.Exception e) { RallyLog.Warn("mem: census failed: " + e.Message); } }
+            if ((++memTicks == 12 || memTicks == 25) && (BrowserDom.UrlParams().Contains("memlog=census") || BrowserDom.UrlParams().Contains("memlog=parts") || BrowserDom.UrlParams().Contains("memlog=roads") || BrowserDom.UrlParams().Contains("memlog=statics"))) { try { Census(); } catch (System.Exception e) { RallyLog.Warn("mem: census failed: " + e.Message); } }
             var texTop = Resources.FindObjectsOfTypeAll<Texture>().Select(t => (t.name, b: Profiler.GetRuntimeMemorySizeLong(t))).OrderByDescending(t => t.b).Take(8).Select(t => $"{t.name}:{t.b >> 20}MB");
             var meshTop = meshes.GroupBy(m => System.Text.RegularExpressions.Regex.Replace(m.name ?? "", @"[\d\-_ ,()]+$", "")).Select(g => (g.Key, b: g.Sum(m => Profiler.GetRuntimeMemorySizeLong(m)))).OrderByDescending(t => t.b).Take(8).Select(t => $"{t.Key}:{t.b >> 20}MB");
             if (memTicks % 3 == 0)
