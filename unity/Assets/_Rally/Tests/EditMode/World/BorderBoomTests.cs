@@ -47,7 +47,7 @@ namespace Rally.Tests.World
                 Assert.AreEqual(1, b.Out.y, 1e-9, "out of Norway"); Assert.Greater(b.Post.x, row.At.x, "right of the traffic out");
                 Assert.Greater(math.distance(b.Post, row.At), band + 0.3); Assert.Greater(math.distance(b.Rest, row.At), band + 0.3); Assert.IsTrue(b.RestStands);
                 Assert.AreEqual(math.distance(b.Post, b.Rest), b.Length, 1e-4, "from post to rest");
-                var plate = BorderBooms.PlateOf(b.Length); Assert.Less(plate.x, b.Length); Assert.GreaterOrEqual(plate.x, BorderBooms.PlateLeast);
+                var plate = BorderBooms.PlateOf(b.Length); Assert.Less(plate.x, b.Length); Assert.GreaterOrEqual(plate.x, 3f - 1e-3f, "letters over half a metre high on every road"); Assert.Less(plate.y / 2, BorderBooms.BoomY - 0.5f, "off the ground");
             }
             // another carriageway on the right: the post on the left; on both sides: no rest, and the boom ends at the shoulder
             var left = BorderBooms.Plan(row, row.At, row.Out, 3f, p => p.x < row.At.x); Assert.Less(left.Post.x, row.At.x); Assert.IsFalse(left.RestStands);

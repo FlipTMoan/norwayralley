@@ -28,8 +28,8 @@ namespace Rally.Roads
             internal GameObject Go; internal Transform Arm; internal Mesh Mesh, ArmMesh; internal readonly List<SignAtlas.Face> Faces = new List<SignAtlas.Face>(2); internal float Shown = -1;
         }
 
-        /// <summary>The post and the rest stand this far beyond the shoulder (m); the boom's height; the plate at most and at least (m); seconds to raise it.</summary>
-        public const float Beside = 0.4f, BoomY = 1.15f, PlateW = 3f, PlateH = 0.8f, PlateLeast = 1.6f, RaiseS = 3f;
+        /// <summary>The post and the rest stand this far beyond the shoulder (m); the boom's height; the plate's width at most and at least (m), its height for its width; seconds to raise it.</summary>
+        public const float Beside = 0.4f, BoomY = 1.25f, PlateW = 4.8f, PlateLeast = 1.6f, PlateShare = 0.27f, RaiseS = 3f;
         /// <summary>A row's road is looked for this far from its place (m).</summary>
         const double RoadM = 12;
 
@@ -79,8 +79,8 @@ namespace Rally.Roads
             return b;
         }
 
-        /// <summary>The plate on a boom of this length (m): as wide as three metres, never wider than the boom has room for.</summary>
-        public static float2 PlateOf(float length) { float w = math.clamp(length - 1.2f, PlateLeast, PlateW); return new float2(w, PlateH * w / PlateW); }
+        /// <summary>The plate on a boom of this length (m): 3 m on a narrow road, half the boom on a wide one, never wider than the boom has room for. Large, because a phone shows a metre 80 m away in six pixels.</summary>
+        public static float2 PlateOf(float length) { float w = math.max(PlateLeast, math.min(length - 1.2f, math.clamp(length * 0.5f, 3f, PlateW))); return new float2(w, PlateShare * w); }
 
         /// <summary>White with a black edge and GRENSE in the road signs' letters; painted at 0.4 of its size.</summary>
         public static SignDesign Plate() => new SignDesign
