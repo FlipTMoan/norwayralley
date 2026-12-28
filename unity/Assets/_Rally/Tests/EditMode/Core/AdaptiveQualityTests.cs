@@ -117,6 +117,20 @@ namespace Rally.Tests.Edit.Core
         }
 
         [Test]
+        public void OnPhonesAutoPassesOverTheSmaaStep()
+        {
+            bool was = QualityLadder.Phone;
+            try
+            {
+                QualityLadder.Phone = true;
+                var q = new AdaptiveQuality(); var seen = new List<int>();
+                for (int i = 0; i < 40000 && q.Step < QualityLadder.Steps; i++) if (q.Tick(0.06f, true) != 0) seen.Add(q.Step);
+                CollectionAssert.AreEqual(new[] { 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12 }, seen);
+            }
+            finally { QualityLadder.Phone = was; }
+        }
+
+        [Test]
         public void OnlyPhonesHalveTheShadowPictureAndOnlyAtTwoCascades()
         {
             bool was = QualityLadder.Phone;

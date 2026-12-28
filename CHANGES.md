@@ -6,7 +6,8 @@ _Updated 2026-12-28 (Unity: emergency equipment in tunnels; what takes time is i
 
 Not published yet.
 
-- Phones smooth the edges with FXAA from the start instead of SMAA: 9 MB less at full quality. Standing still, distant posts and roof edges are a little softer; wires and guard rails stay whole. PCs as before. `QualityLadder.FineEdges`.
+- Phones smooth the edges with FXAA from the start instead of SMAA: 9 MB less at full quality. Standing still, distant posts and roof edges are a little softer; wires and guard rails stay whole. PCs as before. `QualityLadder.FineEdges`. QUALITY AUTO passes over its
+  SMAA step on phones: it would change nothing there.
 
 ## 2026-12-28 — Unity: a smaller shadow picture on phones
 

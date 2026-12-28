@@ -155,6 +155,7 @@ namespace Rally.Core
             if (median > TargetMs && Step < QualityLadder.Steps)
             {
                 Step++;
+                if (Idle(Step - 1)) Step++;
                 if (sinceUp < RelapseS) upBlocked = true;
                 LastReason = numbers;
                 goodS = 0f; graceS = GraceS;
@@ -164,6 +165,7 @@ namespace Rally.Core
             if (goodS >= UpAfterS && Step > 0 && !upUsed && !upBlocked)
             {
                 Step--;
+                if (Idle(Step)) Step--;
                 upUsed = true; sinceUp = 0f;
                 LastReason = numbers;
                 goodS = 0f; graceS = GraceS;
@@ -171,6 +173,9 @@ namespace Rally.Core
             }
             return 0;
         }
+
+        /// <summary>A step that changes nothing: phones have FXAA from the start (<see cref="QualityLadder.FineEdges"/>). It is passed over, not waited for and not announced.</summary>
+        static bool Idle(int feature) => QualityLadder.Phone && feature == (int)QualityFeature.Smaa;
 
         float Pct(float p) => window[Math.Max(0, Math.Min(window.Count - 1, (int)Math.Ceiling(p * window.Count) - 1))];
     }
