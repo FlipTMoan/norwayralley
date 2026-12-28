@@ -103,6 +103,45 @@ namespace Rally.Tests.Edit.Core
             Assert.IsNull(QualityLadder.Parse("ultra"));
         }
 
+        [Test]
+        public void PhonesHaveTheCheaperEdgesFromTheStart()
+        {
+            bool was = QualityLadder.Phone; int step = QualityLadder.Current;
+            try
+            {
+                QualityLadder.Current = 0; QualityLadder.Phone = false; Assert.IsTrue(QualityLadder.FineEdges);
+                QualityLadder.Phone = true; Assert.IsFalse(QualityLadder.FineEdges);
+                QualityLadder.Phone = false; QualityLadder.Current = QualityLadder.StepOf(QualityChoice.Medium); Assert.IsFalse(QualityLadder.FineEdges);
+            }
+            finally { QualityLadder.Phone = was; QualityLadder.Current = step; }
+        }
+
+        [Test]
+        public void OnPhonesAutoPassesOverTheSmaaStep()
+        {
+            bool was = QualityLadder.Phone;
+            try
+            {
+                QualityLadder.Phone = true;
+                var q = new AdaptiveQuality(); var seen = new List<int>();
+                for (int i = 0; i < 40000 && q.Step < QualityLadder.Steps; i++) if (q.Tick(0.06f, true) != 0) seen.Add(q.Step);
+                CollectionAssert.AreEqual(new[] { 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12 }, seen);
+            }
+            finally { QualityLadder.Phone = was; }
+        }
+
+        [Test]
+        public void OnlyPhonesHalveTheShadowPictureAndOnlyAtTwoCascades()
+        {
+            bool was = QualityLadder.Phone;
+            try
+            {
+                QualityLadder.Phone = false; Assert.AreEqual(2048, QualityLadder.ShadowSide(2048, 2));
+                QualityLadder.Phone = true; Assert.AreEqual(1024, QualityLadder.ShadowSide(2048, 2)); Assert.AreEqual(2048, QualityLadder.ShadowSide(2048, 4));
+            }
+            finally { QualityLadder.Phone = was; }
+        }
+
         // 2026-12-21: the owner's order, first off to last (traffic, birds and the opponents' physics slots joined the ladder).
         [Test]
         public void TheLadderIsTheOwnersOrderAndTheFixedLevelsMapOntoIt()

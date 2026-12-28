@@ -18,6 +18,27 @@ Not published yet. The fault has been in the game since 2026-12-09.
   over a hundred frames; every 2,048 m driven the scene's centre moves to the car, and when that fell in between, they were put 2 km off. The place is now taken when they are put up (`TileWorld.BuildFeatures`).
 - `&memlog` in a link logs every 10 s whether all houses stand on the ground ("houses check").
 
+## 2026-12-28 — Unity: power lines can be seen against the sky
+
+Not published yet.
+
+- A wire overhead had the light of its upper side and was paler than the sky, so it could hardly be seen by day. From below it now shows its shaded side: a thin dark line. All thin wires are drawn even
+  now, where they came out dotted; they are no thicker than before.
+
+## 2026-12-28 — Unity: a cheaper smoothing of the edges on phones
+
+Not published yet.
+
+- Phones smooth the edges with FXAA from the start instead of SMAA: 9 MB less at full quality. Standing still, distant posts and roof edges are a little softer; wires and guard rails stay whole. PCs as before. `QualityLadder.FineEdges`. QUALITY AUTO passes over its
+  SMAA step on phones: it would change nothing there.
+
+## 2026-12-28 — Unity: a smaller shadow picture on phones
+
+Not published yet.
+
+- On phones the picture the shadows are taken from is half as wide and high once QUALITY has the shorter shadows (80 m, two cascades): 6 MB less. Trees' and houses' shadows look the same, the car's own has a slightly coarser edge.
+  PCs as before. `QualityLadder.ShadowSide`.
+
 ## 2026-12-28 — Unity: a smaller water program for the graphics chip
 
 Not published yet.
