@@ -35,7 +35,7 @@ namespace Rally.World
             public Mesh PoolMesh;
             /// <summary>Pools being built (a few masts per frame): the next post and the vertices so far.</summary>
             public int PoolNext;
-            public List<Vector3> PV, PUV; public List<int> PT;
+            public ChunkList<Vector3> PV, PUV; public ChunkList<int> PT;
             /// <summary>The masts being built (a few per frame, a town tile's mesh was 20–40 ms in one frame): the next post and the mesh so far.</summary>
             public int MastNext;
             public LightMesh.Builder MB;
@@ -222,7 +222,7 @@ namespace Rally.World
                 if (d < nearest) { nearest = d; t = x; }
             }
             if (t == null) return;
-            if (t.PV == null) { t.PV = new List<Vector3>(); t.PUV = new List<Vector3>(); t.PT = new List<int>(); }
+            if (t.PV == null) { t.PV = new ChunkList<Vector3>(); t.PUV = new ChunkList<Vector3>(); t.PT = new ChunkList<int>(); }
             for (int n = 0; t.PoolNext < t.Posts.Count && (all || n < PoolMastsPerFrame || WorkBudget.Left); n++)
                 LightMesh.AddPool(t.Posts[t.PoolNext++], t.Key.Origin, ground, t.PV, t.PUV, t.PT);
             if (t.PoolNext < t.Posts.Count) return;

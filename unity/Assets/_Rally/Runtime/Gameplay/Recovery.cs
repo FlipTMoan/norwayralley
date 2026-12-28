@@ -67,12 +67,15 @@ namespace Rally.Gameplay
 
     /// <summary>
     /// LEARNER at a road's end (28 Dec 2026: with the gas held and nobody steering the car crept over the end at 5 km/h and stood in the reeds of a harbour for good): after <see cref="Seconds"/> s at a standstill with the
-    /// gas down, no steering, and no road ahead or a wheel off it, it is turned round, not twice within <see cref="Again"/> s. A driver who steers turns it himself; one who creeps off the road is let.
+    /// gas down, no steering, and no road ahead or a wheel off it, it is turned round, not twice within <see cref="Again"/> s. A driver who steers turns it himself; one who steered off the
+    /// road may creep on there. A car nobody steered for the last 3 s creeps over the end by itself (28 Dec 2026, Oslo: far out on the grass): that one is turned too.
     /// </summary>
     public sealed class DeadEnd
     {
-        public const float Seconds = 3f, Pace = 0.6f, Again = 20f;
-        float stood, rest;
+        /// <summary><see cref="Creep"/>: a little over LEARNER's 5 km/h off the road (m/s).</summary>
+        public const float Seconds = 3f, Pace = 0.6f, Creep = 1.8f, Again = 20f;
+        float stood, rest, handsOff = Seconds;
+        bool own;   // the driver steered it off the road, or steers there: it may creep on
 
         /// <summary>A route farther away than this (m) is no place to be put on: the car is turned where it stands, if the road there leads out (a jump of 400 m at a harbour; 28 Dec 2026).</summary>
         public const float RouteNear = 100f;
@@ -80,8 +83,12 @@ namespace Rally.Gameplay
         /// <summary>One frame; true once, when the car is to be turned round. <paramref name="goesOn"/> is asked only for a slow car with the gas down.</summary>
         public bool Update(float dt, bool learner, float speed, float throttle, float brake, bool steered, Func<bool> goesOn)
         {
-            rest -= dt;
-            if (!learner || rest > 0f || speed > Pace || throttle < 0.5f || brake > 0.1f || steered || goesOn()) { stood = 0f; return false; }
+            rest -= dt; handsOff = steered ? 0f : handsOff + dt;
+            if (speed > Creep) own = false;
+            if (!learner || rest > 0f || speed > Creep || throttle < 0.5f || brake > 0.1f) { stood = 0f; return false; }
+            if (goesOn()) { own = false; stood = 0f; return false; }
+            own |= handsOff < Seconds;
+            if (steered || own && speed > Pace) { stood = 0f; return false; }
             if ((stood += dt) < Seconds) return false;
             stood = 0f; rest = Again; return true;
         }

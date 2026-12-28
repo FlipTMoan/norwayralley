@@ -26,6 +26,11 @@ namespace Rally.Geo
         public float[] Heights { get { if (heights == null && Packed != null) Decode(); return heights; } }
         float[] heights;
         readonly float quantum;
+
+        /// <summary>Heights nobody reads any more, for the next cell of that size: the far mountains' (0.6 MB each) are packed into a texture at once, and in the web player eleven of them were still in
+        /// memory at the end of a drive (2026-12-28).</summary>
+        public static void Give(float[] heights) { if (heights != null) lock (room) if (room.Count < 2 && (room.Count == 0 || room.Peek().Length == heights.Length)) room.Push(heights); }
+        static readonly System.Collections.Generic.Stack<float[]> room = new System.Collections.Generic.Stack<float[]>();
         /// <summary>The file's bytes; null for <see cref="Sea"/>.</summary>
         internal readonly byte[] Packed;
         /// <summary>The cell's number in the worker, 0 when it is not there (<see cref="Unpacker"/>).</summary>
@@ -54,7 +59,8 @@ namespace Rally.Geo
         {
             if (heights != null || Packed == null) return this;
             var v = Version == 1 ? DecodeV1(Packed, N) : DecodeV2(Packed, N);
-            var h = new float[N * N];
+            float[] h = null; lock (room) if (room.Count > 0 && room.Peek().Length == N * N) h = room.Pop();
+            h ??= new float[N * N];
             for (int i = 0; i < v.Length; i++) h[i] = v[i] * quantum;
             heights = h;
             return this;

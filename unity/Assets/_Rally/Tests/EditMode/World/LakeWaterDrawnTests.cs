@@ -34,6 +34,16 @@ namespace Rally.Tests.World
             StringAssert.Contains("SampleSceneDepth", water, "the water fades by the scene depth (why the copy must come before it)");
         }
 
+        [Test]
+        public void TheScreensDepthHasNoStencilAndNoShaderOfTheGameAsksForOne()
+        {
+            var asset = File.ReadAllText(Path.Combine(Application.dataPath, "_Rally/Settings/RallyURP_Renderer.asset"));
+            StringAssert.Contains("m_DepthAttachmentFormat: 93", asset, "D32_SFloat: 4 bytes a dot, the default's stencil makes it 5 to 8 (2026-12-28)");
+            StringAssert.Contains("m_DepthTextureFormat: 93", asset);
+            foreach (var f in Directory.GetFiles(Path.Combine(Application.dataPath, "_Rally"), "*.shader", SearchOption.AllDirectories))
+                Assert.IsFalse(Regex.IsMatch(File.ReadAllText(f), @"\bStencil\s*\{"), f + " draws with a stencil: the camera's depth has none");
+        }
+
         static readonly string Fixture = Path.Combine(Application.dataPath, "_Rally/Tests/EditMode/Geo/Fixtures/Bundle/data_nigard");
         // Nigardsbrevatnet's centroid (UTM 33) and its coarse tile; the bundle's terrain has the lake's surface at 284 m.
         static readonly Utm33 Centre = new Utm33(89290, 6862220);

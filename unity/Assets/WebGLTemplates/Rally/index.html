@@ -151,12 +151,15 @@
         } catch (e) { add('ERROR', 'WebGL 2 probe failed: ' + e); }
         var uc = document.getElementById('unity-canvas');
         if (uc) {
-          uc.addEventListener('webglcontextlost', function () { add('ERROR', 'WebGL context LOST (the browser took the GPU back: memory, or the tab in the background): the picture stands still until the page is reloaded'); save(); D.show(true); });
+          uc.addEventListener('webglcontextlost', function () { add('ERROR', 'WebGL context LOST (the browser took the GPU back: memory, or the tab in the background): the picture stands still until the page is reloaded'); save(); if (window.rallyStop) rallyStop('lost'); });
           uc.addEventListener('webglcontextrestored', function () { add('·', 'WebGL context restored'); });
           uc.addEventListener('webglcontextcreationerror', function (e) { add('ERROR', 'WebGL context creation error: ' + (e.statusMessage || 'no reason given')); save(); });
         }
       },
     };
+    // Every sound output of the page, for rallyStop to close: the engine would hum on under a stopped game.
+    var sounds = window.rallySounds = [], base = (window.BaseAudioContext || window.webkitAudioContext || {}).prototype, gain = base && base.createGain;
+    if (gain) base.createGain = function () { if (sounds.indexOf(this) < 0) sounds.push(this); return gain.call(this); };
     // Console and errors.
     ['log', 'info', 'warn', 'error'].forEach(function (k) {
       var orig = console[k];
@@ -239,10 +242,17 @@
     add('·', 'IndexedDB ' + (window.indexedDB ? 'yes' : 'NO (no build cache: every visit downloads the game again)') + ' · cookies ' + (navigator.cookieEnabled ? 'on' : 'off') + (window.isSecureContext ? '' : ' · NOT a secure context'));
     if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { add('·', 'storage used ' + Math.round((e.usage || 0) / 1048576) + ' MB of ' + Math.round((e.quota || 0) / 1048576) + ' MB'); }, function () {});
     var unfinished = prev && !prev.done;
+    // RELOAD after the browser took the graphics memory back (rallyStop below): this start is light too, and stays so in this tab. The drive goes on (rally.resume), unless it was lost twice within
+    // five minutes: then it is what is too much. Only a tap reloads, so there is no loop.
+    var lost = 0, lostBefore = 0;
+    try { lost = +localStorage.getItem('rally.lost') || 0; localStorage.removeItem('rally.lost'); lostBefore = +sessionStorage.getItem('rally.light') || 0; if (lost) sessionStorage.setItem('rally.light', lost); } catch (e) {}
+    window.rallyLight = !!(lost || lostBefore);
+    if (lost && lostBefore && lost - lostBefore < 300000) { try { localStorage.removeItem('rally.resume'); } catch (e) {} add('PREV', 'the graphics were lost twice in five minutes: the saved drive is not resumed this time'); }
+    else if (lost) add('PREV', 'the browser had taken the graphics memory back: a light start');
     // Crash-loop guard (iPhone 2026-12-16): a start that never reached "game ready" (iOS killed the tab) must not be followed
     // by an automatic resume of the saved drive, which loads the same big stage again at once.
     // rally.safeStart: the game loads less of the world this time (GameController.PhoneBudget.cs) and says so.
-    try { if (unfinished) localStorage.setItem('rally.safeStart', '1'); else localStorage.removeItem('rally.safeStart'); } catch (e) {}
+    try { if (unfinished || window.rallyLight) localStorage.setItem('rally.safeStart', '1'); else localStorage.removeItem('rally.safeStart'); } catch (e) {}
     if (unfinished) { try { if (localStorage.getItem('rally.resume')) { localStorage.removeItem('rally.resume'); add('PREV', 'the last start did not finish: the saved drive is not resumed this time'); } } catch (e) {} }
     if (unfinished) add('PREV', 'the last start (' + prev.at + ') stopped at "' + prev.step + '" after ' + prev.lastS + ' s' + (prev.mem ? ', heap ' + prev.mem + ' MB' : ''));
     save();
@@ -302,6 +312,17 @@
     @media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }   /* iPhone zooms in on a focused field under 16 px, Unity's own text box too */
     #unity-container { position: fixed; inset: 0; }
     #unity-canvas { width: 100%; height: 100%; display: block; background: #111614; touch-action: none; }
+    /* The game stopped (rallyStop): in the style of the game's own windows. */
+    #stop-box { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, .55); }
+    #stop-box.on { display: flex; }
+    #stop-box > div { position: relative; box-sizing: border-box; width: 100%; max-width: 440px; max-height: 80vh; overflow: auto; padding: 18px 16px 16px; background: rgba(8, 10, 14, .96); border: 1px solid rgba(255, 196, 64, .8); border-radius: 6px; color: #e9e6dc; font: 15px/1.45 "Helvetica Neue", Arial, sans-serif; }
+    #stop-title { margin: 0 44px 10px 0; color: rgb(255, 196, 64); font-size: 17px; font-weight: bold; letter-spacing: .04em; }
+    #stop-text { margin: 0 0 14px; }
+    #stop-box button { min-height: 44px; padding: 0 22px; margin-right: 8px; background: rgb(255, 196, 64); color: #141414; border: 0; border-radius: 6px; font: inherit; font-weight: bold; cursor: pointer; }
+    #stop-box #stop-copy { background: transparent; color: rgb(255, 196, 64); border: 1px solid rgb(255, 196, 64); }
+    #stop-box #stop-close { position: absolute; top: 8px; right: 8px; width: 40px; min-height: 40px; margin: 0; padding: 0; background: rgb(200, 40, 40); color: #fff; }
+    #stop-raw { margin-top: 14px; color: #9a9a90; font-size: 12px; }
+    #stop-raw pre { max-height: 30vh; overflow: auto; margin: 8px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 11px; }
     #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #111614; z-index: 20; transition: opacity .4s; }
     #loading.hidden { opacity: 0; pointer-events: none; }
     #loading h1 { margin: 0; font-size: 28px; letter-spacing: .12em; }
@@ -483,6 +504,12 @@
   </div>
   <script>document.getElementById('build-stamp').textContent = window.rallyBuild ? 'build ' + window.rallyBuild : '';</script>
 
+  <div id="stop-box" role="alertdialog" aria-labelledby="stop-title"><div>
+    <button id="stop-close" aria-label="Close">✕</button>
+    <p id="stop-title"></p><p id="stop-text"></p>
+    <button id="stop-reload">RELOAD</button><button id="stop-copy">COPY</button>
+    <details id="stop-raw"><summary>What the browser said</summary><pre></pre></details>
+  </div></div>
   <div id="mini-map" role="dialog" aria-label="Map of where you are">
     <div id="mini-map-head"><span>MAP · K</span><span><button id="mini-map-follow" hidden>FOLLOW CAR</button> <button id="mini-map-close" aria-label="Close the map">✕</button></span></div>
     <div id="mini-map-view"></div>
@@ -665,7 +692,15 @@
     // Content-Encoding, so the loader inflates the .br files itself. Unity's loader picks WebGPU
     // when the build lists it first and the browser has it, else WebGL 2.
     var unityInstance = null;
-    var canvas = document.getElementById('unity-canvas');
+    var phone = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var canvas = document.getElementById('unity-canvas'), gl = null;   // gl: the game's own WebGL context
+    // WebGL 2: Unity asks for a canvas with depth and stencil, but draws into pictures of its own and only copies the finished one here: 4 bytes a pixel nobody uses (2026-12-28).
+    canvas.getContext = function (type, attributes) {
+      if (/^webgl/.test(type) && attributes) attributes.depth = attributes.stencil = false;
+      var context = HTMLCanvasElement.prototype.getContext.call(this, type, attributes);
+      if (/^webgl/.test(type)) gl = context;
+      return context;
+    };
     var buildUrl = 'Build';
     var config = {
       arguments: [],
@@ -690,7 +725,44 @@
       matchWebGLToCanvasSize: true,
       // Phones and tablets: 1.5 × (the camera's colour, depth and edge buffers are per pixel; ~0.1 GB less than at 2 ×, iPhone 2026-12-17; Android
       // too since 2026-12-27: 74 -> 42 MB of them, and 40 % fewer pixels to draw).
-      devicePixelRatio: Math.min(window.devicePixelRatio || 1, /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 1.5 : 2),
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, phone ? (window.rallyLight ? 1 : 1.5) : 2),   // 1 after the graphics memory was taken back: 45 % of the dots
+      // Unity's loader shows any error in the browser's own alert box, forty lines of "wasm-function" (owner's iPhone, 2026-12-28). True: it is dealt with.
+      errorHandler: function (error) { rallyStop(gl && gl.isContextLost() ? 'lost' : typeof error === 'string' ? 'error' : 'stopped', error && error.stack ? error + '\n' + error.stack : String(error)); return true; },
+    };
+
+    // ---- The game stopped (2026-12-28): our own box instead of Unity's --------------------------------------------------
+    // 'lost': the browser took the graphics memory back (iOS does when memory is short, or for a tab in the background); every WebGL call then answers null. 'memory': no more memory. 'stopped': the game's
+    // loop threw. 'error': anything else on the page; the game may go on. Each is shown once, and a worse one takes the place
+    // of a lesser one, also after its X.
+    var stopShown = 0, RANK = { error: 1, stopped: 2, memory: 2, lost: 3 };
+    window.rallyStop = function (kind, raw) {
+      if (/out of memory|could not allocate|Cannot enlarge memory|Invalid (array buffer|typed array) length/i.test(raw || '') && kind !== 'lost') kind = 'memory';
+      if (kind !== 'error') {
+        started = failed = true;   // no "stuck?" button, no reload for fresh files
+        if (unityInstance) try { unityInstance.Module.pauseMainLoop(); } catch (e) {}
+        (window.rallySounds || []).forEach(function (c) { if (c.state !== 'closed') c.close(); });
+      }
+      if (stopShown >= RANK[kind]) return;
+      stopShown = RANK[kind];
+      window.rallyDiag && rallyDiag.note('box shown: ' + kind);
+      var light = kind === 'lost' || kind === 'memory', drive = false;
+      try { drive = !!localStorage.getItem('rally.resume') && !(kind === 'lost' && Date.now() - sessionStorage.getItem('rally.light') < 300000); } catch (e) {}   // the second loss in five minutes ends it
+      var box = document.getElementById('stop-box'), el = function (id) { return document.getElementById(id); };
+      el('stop-title').textContent = kind === 'lost' ? (phone ? 'THE PHONE' : 'THE BROWSER') + ' TOOK BACK THE GRAPHICS MEMORY' : kind === 'memory' ? (phone ? 'THE PHONE' : 'THE BROWSER') + ' HAS NO MORE MEMORY' : kind === 'stopped' ? 'THE GAME STOPPED' : 'SOMETHING WENT WRONG';
+      el('stop-text').textContent = (light ? 'Close other tabs and reload.' : kind === 'stopped' ? 'Reload to go on.' : 'The game may go on. If it does not, reload.') + (drive && kind !== 'error' ? ' The drive goes on where the car stood.' : '');
+      el('stop-raw').hidden = el('stop-copy').hidden = !raw || kind === 'lost';
+      el('stop-raw').lastElementChild.textContent = raw || '';
+      el('stop-reload').onclick = function () {
+        if (light) try { localStorage.setItem('rally.lost', Date.now()); } catch (e) {}
+        window.rallyDiag && rallyDiag.note('RELOAD pressed');
+        location.reload();
+      };
+      el('stop-copy').onclick = function () {
+        var text = 'Grand Tour Norway, build ' + (window.rallyBuild || '?') + '\n' + navigator.userAgent + '\n' + raw, b = this;
+        (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { b.textContent = 'COPIED'; }, function () { el('stop-raw').open = true; getSelection().selectAllChildren(el('stop-raw').lastElementChild); });
+      };
+      el('stop-close').onclick = function () { box.classList.remove('on'); };
+      box.classList.add('on');
     };
 
     // ---- Start files given back (2026-12-27, tasks/plan_20261227_phone_memory.md) ----------------------------------------
@@ -882,6 +954,7 @@
           document.getElementById('loading-text').firstChild.textContent = progress < 1 ? 'Loading ' + Math.round(progress * 100) + '% ' : 'Starting (' + (api === 'webgpu' ? 'WebGPU' : 'WebGL 2') + ')… ';
         }).then(function (instance) {
           unityInstance = instance; started = true;
+          if (stopShown > RANK.error) { instance.Module.pauseMainLoop(); return; }   // the graphics went while the game was loading
           startFilesDone();
           try { sessionStorage.removeItem('rally.fresh'); } catch (e) {}   // a later update in this tab may reload again
           window.rallyDiag && rallyDiag.step('engine started, game booting');
@@ -891,6 +964,7 @@
           // A 404 page where the wasm should be ("expected magic word 00 61 73 6d, found 3c 21 44 4f" = "<!DO"): a stale page.
           if (/magic word|404/.test(String(message))) { rallyFresh('build file missing (' + String(message).slice(0, 60) + ')'); if (!started) return; }
           if (failed) return;
+          if (gl && gl.isContextLost()) { rallyStop('lost'); return; }
           started = failed = true;
           window.rallyDiag && rallyDiag.step('START FAILED: ' + message); window.rallyDiag && rallyDiag.show(true);
           document.getElementById('loading').classList.remove('away');

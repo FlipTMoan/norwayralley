@@ -34,6 +34,12 @@ namespace Rally.Core
 
         public static float RenderScale(int step) => !IsOn(QualityFeature.Resolution85, step) ? 0.7f : !IsOn(QualityFeature.FullResolution, step) ? 0.85f : 1f;
         public static float ShadowDistance(float full) => IsOn(QualityFeature.LongShadows) ? full : Math.Min(full, 80f);
+        /// <summary>The phone budget (GameController.PhoneBudget.cs).</summary>
+        public static bool Phone;
+        /// <summary>SMAA for the edges; FXAA on phones and once QUALITY turns SMAA off. SMAA keeps four pictures of the screen's size more: 9 MB on a phone.</summary>
+        public static bool FineEdges => !Phone && IsOn(QualityFeature.Smaa);
+        /// <summary>The shadow picture's side: on phones half once there are two cascades. It takes a quarter of the memory (6 MB less, with the colour picture Unity keeps beside it); the car's own shadow has a slightly coarser edge.</summary>
+        public static int ShadowSide(int full, int cascades) => Phone && cascades <= 2 ? full / 2 : full;
         public static int ShadowCascades(int full) => IsOn(QualityFeature.LongShadows) ? full : Math.Min(full, 2);
         /// <summary>The shader global <c>_RallySnowLite</c> (World/Shaders/SnowSeason.hlsl) at a step: 1 = no glints, plain snow light,
         /// no meltwater puddles; the patch cover (where the ground is white) is the same on every step.</summary>
@@ -149,6 +155,7 @@ namespace Rally.Core
             if (median > TargetMs && Step < QualityLadder.Steps)
             {
                 Step++;
+                if (Idle(Step - 1)) Step++;
                 if (sinceUp < RelapseS) upBlocked = true;
                 LastReason = numbers;
                 goodS = 0f; graceS = GraceS;
@@ -158,6 +165,7 @@ namespace Rally.Core
             if (goodS >= UpAfterS && Step > 0 && !upUsed && !upBlocked)
             {
                 Step--;
+                if (Idle(Step)) Step--;
                 upUsed = true; sinceUp = 0f;
                 LastReason = numbers;
                 goodS = 0f; graceS = GraceS;
@@ -165,6 +173,9 @@ namespace Rally.Core
             }
             return 0;
         }
+
+        /// <summary>A step that changes nothing: phones have FXAA from the start (<see cref="QualityLadder.FineEdges"/>). It is passed over, not waited for and not announced.</summary>
+        static bool Idle(int feature) => QualityLadder.Phone && feature == (int)QualityFeature.Smaa;
 
         float Pct(float p) => window[Math.Max(0, Math.Min(window.Count - 1, (int)Math.Ceiling(p * window.Count) - 1))];
     }

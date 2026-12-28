@@ -84,6 +84,12 @@ namespace Rally.Roads
         /// <summary>The floor of every tube at its surveyed height (<see cref="BridgeHeights.Tube"/>). Without it undersea tunnels stop at −<see cref="SubseaDepth"/> m: <see cref="RoadStubs.Prune"/> drops the bundle's NVDB 67 runs, and those
         /// have a point only where the plan bends. Where a portal is stays decided as before.</summary>
         public static bool RegisterFloors = false;
+        /// <summary>
+        /// The first step of that, on its own: tunnels under the sea have their surveyed floor (Nordkapptunnelen goes down to −212 m, not to −40), all others stay as they are. A tube network counts when a way of it lies under
+        /// −<see cref="DeepFrom"/> m in the register. The first <see cref="MouthKeep"/> m from every portal keep their floor, so nothing changes at the mouths; from there it goes to the register's at <see cref="SeaGrade"/> at most (the steepest such tunnels are built with 10 %).
+        /// </summary>
+        public static bool SeaFloors = true;
+        public const double DeepFrom = 35, MouthKeep = 100, SeaGrade = 0.098;
         /// <summary>A portal keeps the height the ground gave it (the 20 m terrain has many 3-18 m too high), and the floor goes to the register's from there at this grade at most: taking the register's height at the mouth
         /// too cut the approaches metres deep into that terrain (Sædalstunnelen 2026-12-18). 0: the portal takes it where the two agree.</summary>
         public static double PortalEase = 0.09;
@@ -240,6 +246,8 @@ namespace Rally.Roads
                 var reach = Spread(adj, src, MaxPortalGrade);
                 foreach (int v in roadPortal) if (!pinned.Contains(v)) portalY[v] = math.min(portalY[v], math.max(minY, reach[v]));
             }
+            var twins = TwinFloors && NetworkTubes ? TwinSamples(wayParts, pos, isPortal) : null;
+            if (twins != null) LevelMouths(twins, isPortal, pinned, portalY);
             foreach (int v in verts)
                 if (!hasPortal.Contains(Find(v))) { isPortal[v] = true; portalY[v] = math.max(minY, ground(new Utm33(pos[v].x, pos[v].y))); }
             // Joint heights: the harmonic (Laplace) solve over the segments, Gauss–Seidel with over-relaxation.
@@ -297,6 +305,8 @@ namespace Rally.Roads
             // F1 (owner 2026-12-14, "NVDB wins"): where NVDB 67 has the tube, its surveyed road height is the floor; between and beyond
             // the matched samples the model is shifted by the interpolated difference (portals held), so the floor joins it smoothly.
             if (NetworkTubes && (RegisterFloors || nvdb != null && nvdb.Runs.Count > 0)) ApplyNvdb(nvdb, wayParts, pos, isPortal, portalY, ground, h, adj, RegisterFloors ? PortalEase : 0);
+            if (twins != null) MeetTwins(adj, isPortal, h, twins, null);
+            double[] shallow = NetworkTubes && SeaFloors && !RegisterFloors ? (double[])h.Clone() : null; bool[] deep = shallow != null ? DeepFloors(wayParts, isPortal, h, adj) : null;
             // Under a road crossing over the tube (over: per tube way, Bridges.UnderPasses of the roads crossing it): the crown at least
             // UnderpassRoof under that road's ground over the road's width, reached at SubseaGrade from there; portals too (the ground at
             // an underpass's portals is the embankment it passes through, so they move down and the approaches follow in the fit).
@@ -335,6 +345,15 @@ namespace Rally.Roads
             for (int sweep = 0; sweep < CurveSweeps; sweep++) { VerticalCurves(adj, isPortal, h, spare); (h, spare) = (spare, h); if (pause()) yield return null; }
             Tell("apart");
             if (NetworkTubes && LevelSplits) for (var steps = ShareFloors(wayParts, pos, adj, isPortal, h, pause); steps.MoveNext();) yield return null;
+            // Under the sea once more: a split's common floor ended in a step of 2 m at the next joint, and the branches of a junction down there reach different depths from their mouths (Finnfast, 59.11583, 5.79471).
+            if (deep != null)
+                for (int sweep = 0; sweep < 3 * CurveSweeps; sweep++) { if (sweep % 10 == 0) { EvenGrade(adj, h, deep); if (pause()) yield return null; } VerticalCurves(adj, isPortal, h, spare); for (int i = 0; i < total; i++) if (deep[i]) h[i] = math.min(spare[i], math.max(h[i], shallow[i])); }
+            if (deep != null)
+            {
+                LevelBranches(adj, h, deep, shallow);
+                // That moved each arm on its own: side by side, before there is a wall between them, they are one floor still (Eiganestunnelen, 58.96114, 5.72735: 1.4 m apart).
+                MeetTwins(adj, isPortal, h, TwinSamples(wayParts, pos, isPortal), deep);
+            }
             Tell("share");
             // Distance along the tubes to the nearest portal (Dijkstra from every portal).
             var zero = new double[total];
@@ -370,6 +389,60 @@ namespace Rally.Roads
         public const double NvdbPortalReach = 25, NvdbPortalAbove = 5, NvdbPortalBelow = 40;
         /// <summary>A/B switch for previews and tests: false makes a structure joint ignore NVDB 69 heights (the lower ground instead).</summary>
         public static bool NvdbPortalHeights = true;
+
+        /// <summary><see cref="SeaFloors"/>: <paramref name="h"/> of the networks that go deep under the sea, at the register's height as far as the grade from their mouths reaches it.</summary>
+        static bool[] DeepFloors(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<bool> isPortal, double[] h, List<List<(int to, double len)>> adj)
+        {
+            int total = h.Length; double[] z = null; var deep = new Queue<int>();
+            foreach (var (way, idx, st) in wayParts)
+            {
+                if (!BridgeHeights.Tube(way.Id, out var known)) continue; if (z == null) { z = new double[total]; for (int i = 0; i < total; i++) z[i] = double.NaN; }
+                for (int k = 0; k < idx.Count; k++) { double y = RoadNetwork.Interp(known.s, known.h, st[k]); z[idx[k]] = double.IsNaN(z[idx[k]]) ? y : math.min(z[idx[k]], y); if (y < -DeepFrom) deep.Enqueue(idx[k]); }
+            }
+            if (deep.Count == 0) return null;
+            // The whole of each such network, as far as its tubes join.
+            var sea = new bool[total]; while (deep.Count > 0) { int i = deep.Dequeue(); if (sea[i]) continue; sea[i] = true; foreach (var (to, _) in adj[i]) if (!sea[to]) deep.Enqueue(to); }
+            var mouth = new double[total]; for (int i = 0; i < total; i++) mouth[i] = isPortal[i] ? 0 : double.PositiveInfinity; mouth = Spread(adj, mouth, 1);
+            var held = new bool[total]; for (int i = 0; i < total; i++) held[i] = mouth[i] <= MouthKeep; var src = new double[total]; var val = new double[total]; double[] low = null, high = null;
+            // What that grade reaches from what is held. Between two mouths it does not join (their heights are the terrain's, one of them wrong) the floor stays as it was, and is held too.
+            for (int round = 0; round < 8; round++)
+            {
+                low = new double[total]; high = new double[total]; for (int i = 0; i < total; i++) { low[i] = held[i] ? -h[i] : double.PositiveInfinity; high[i] = held[i] ? h[i] : double.PositiveInfinity; }
+                low = Spread(adj, low, SeaGrade); high = Spread(adj, high, SeaGrade); bool more = false; for (int i = 0; i < total; i++) if (!held[i] && !double.IsInfinity(high[i]) && -low[i] > high[i]) held[i] = more = true; if (!more) break;
+            }
+            // The grade grows from PortalStart where the floor begins to leave today's to its full over PortalRun metres: no kink there.
+            var past = new double[total]; for (int i = 0; i < total; i++) past[i] = held[i] ? 0 : double.PositiveInfinity; past = Spread(adj, past, 1);
+            for (int i = 0; i < total; i++) if (!held[i] && !double.IsInfinity(high[i])) { double d = math.min(past[i], PortalRun), less = (SeaGrade - PortalStart) * (d - d * d / (2 * PortalRun)); low[i] -= less; high[i] -= less; }
+            // A gap in the register takes the difference of the nearest place it has.
+            for (int i = 0; i < total; i++) { src[i] = held[i] || !double.IsNaN(z[i]) ? 0 : double.PositiveInfinity; val[i] = held[i] || double.IsNaN(z[i]) ? 0 : z[i] - h[i]; }
+            var by = Nearest(adj, src, val); var to2 = (double[])h.Clone();
+            for (int i = 0; i < total; i++) if (sea[i] && !held[i]) to2[i] = double.IsInfinity(high[i]) ? h[i] + by[i] : math.clamp(h[i] + by[i], -low[i], math.max(-low[i], high[i]));
+            for (int i = 0; i < total; i++) { h[i] = math.min(h[i], to2[i]); sea[i] &= !held[i]; }   // (never higher than before: there the land over it was asked)
+            EvenGrade(adj, h, sea); return sea;
+        }
+
+        /// <summary>Where three tubes meet under the sea no line through the point is straight for all of them (Finnøytunnelen, 59.11583, 5.79471: 13 % of change on one arm): within <see cref="BranchRun"/> m each sample goes to the mean of its neighbours', so the change is shared by the arms and spread along them.</summary>
+        static void LevelBranches(List<List<(int to, double len)>> adj, double[] h, bool[] free, double[] most)
+        {
+            var from = new double[h.Length]; bool any = false; for (int i = 0; i < h.Length; i++) { bool b = free[i] && adj[i].Count > 2; from[i] = b ? 0 : double.PositiveInfinity; any |= b; }
+            if (!any) return;
+            from = Spread(adj, from, 1);
+            for (int sweep = 0; sweep < 150; sweep++)
+                for (int i = 0; i < h.Length; i++)
+                {
+                    if (!free[i] || !(from[i] < BranchRun)) continue; double sum = 0, weight = 0;
+                    foreach (var (to, len) in adj[i]) { double w = 1 / math.max(len, 0.5); sum += w * h[to]; weight += w; }
+                    if (weight > 0) h[i] = math.min(sum / weight, most[i]);
+                }
+        }
+        const double BranchRun = 80;
+
+        /// <summary>No steeper than <see cref="SeaGrade"/> between two samples, also where the register ends in the middle of a network: half way between the highest such line under it and the lowest over it. Only <paramref name="free"/> samples move.</summary>
+        static void EvenGrade(List<List<(int to, double len)>> adj, double[] h, bool[] free)
+        {
+            var under = Spread(adj, h, SeaGrade); var up = new double[h.Length]; for (int i = 0; i < up.Length; i++) up[i] = -h[i]; var above = Spread(adj, up, SeaGrade);
+            for (int i = 0; i < h.Length; i++) if (free[i]) h[i] = (under[i] - above[i]) / 2;
+        }
 
         static void ApplyNvdb(NvdbTubes nvdb, List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<bool> isPortal, List<double> portalY,
             Func<Utm33, float> ground, double[] h, List<List<(int to, double len)>> adj, double ease = 0)
@@ -550,6 +623,80 @@ namespace Rally.Roads
 
         /// <summary>A floor followed by <see cref="ShareFloors"/> climbs or falls at most this much (m per m) from one sample to the next: more is another road's.</summary>
         const double FloorGoesOn = 0.12;
+
+        /// <summary>
+        /// Two tubes that run side by side without a wall's width between their carriageways (<see cref="TubeWalls.FloorGap"/>) are one room and have one floor, at the mouths too: half way between the two. Each had its own
+        /// from the terrain over its own mouth, 0.6 to 3.4 m apart, and a car at the edge of its lane stepped up or down (tunnel_steps_20261227: 27 of the 44 places with data). In the register both have one height wherever it knows
+        /// them, below the game's.
+        /// Off: with the surveyed mouths (<see cref="MouthHeights"/>) nearly all such tubes agree by themselves, and in a dozen other places a tube moved half way was too steep or left too little under a slip road (59.90941, 10.62743).
+        /// </summary>
+        public static bool TwinFloors = false;
+        /// <summary>Two floors further apart than this (m) are on two levels.</summary>
+        const double TwinMost = 4;
+        /// <summary>Their floors come together at this part of <see cref="SplitGrade"/>: at the whole of it more tubes were too steep.</summary>
+        const double TwinPart = 0.5;
+
+        /// <summary>Per sample beside such a tube: the two samples of that tube it lies between, and where.</summary>
+        static List<(int i, int a, int b, double t)> TwinSamples(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<bool> isPortal)
+        {
+            const double cell = 25; var grid = new Dictionary<int2, List<(int a, int b, int w)>>(); var half = new double[wayParts.Count]; var list = new List<(int, int, int, double)>();
+            for (int w = 0; w < wayParts.Count; w++) half[w] = TubeOf(wayParts[w].way).half;
+            for (int w = 0; w < wayParts.Count; w++)
+                for (int k = 0; k + 1 < wayParts[w].idx.Count; k++)
+                {
+                    int a = wayParts[w].idx[k], b = wayParts[w].idx[k + 1]; var c = (int2)math.floor((pos[a] + pos[b]) / 2 / cell);
+                    if (!grid.TryGetValue(c, out var l)) grid[c] = l = new List<(int, int, int)>(); l.Add((a, b, w));
+                }
+            for (int w = 0; w < wayParts.Count; w++)
+            {
+                var idx = wayParts[w].idx;
+                for (int k = 0; k < idx.Count; k++)
+                {
+                    double2 p = pos[idx[k]], dir = math.normalizesafe(pos[idx[math.min(k + 1, idx.Count - 1)]] - pos[idx[math.max(k - 1, 0)]]); var c = (int2)math.floor(p / cell);
+                    double best = double.MaxValue; (int a, int b, double t) at = default;
+                    for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++)
+                        if (grid.TryGetValue(c + new int2(dx, dy), out var l))
+                            foreach (var (a, b, other) in l)
+                            {
+                                if (other == w) continue; double2 q = pos[b] - pos[a]; double len = math.length(q); if (len < 1e-3 || math.abs(math.dot(q, dir)) < 0.9 * len) continue;
+                                double t = math.dot(p - pos[a], q) / (len * len), past = math.max(-t, t - 1) * len; if (past > (isPortal[idx[k]] ? MouthsBeside : 0.5)) continue; t = math.saturate(t);
+                                double d = math.abs(q.x * (p.y - pos[a].y) - q.y * (p.x - pos[a].x)) / len + math.max(0, past) * 0.01; if (d < best && d < half[w] + half[other]) { best = d; at = (a, b, t); }
+                            }
+                    if (best < double.MaxValue) list.Add((idx[k], at.a, at.b, at.t));
+                }
+            }
+            return list;
+        }
+        /// <summary>Such tubes meet: each goes half the way to the other's floor, no more than <see cref="TwinPart"/> of <see cref="SplitGrade"/> per metre from its own mouth, and the change fades as gently beyond. <paramref name="only"/>: samples that may move (null: all).</summary>
+        static void MeetTwins(List<List<(int to, double len)>> adj, List<bool> isPortal, double[] h, List<(int i, int a, int b, double t)> twins, bool[] only)
+        {
+            if (twins.Count == 0) return; int total = h.Length; double grade = SplitGrade * TwinPart;
+            var may = new double[total]; for (int i = 0; i < total; i++) may[i] = isPortal[i] || only != null && !only[i] ? 0 : double.PositiveInfinity; may = Spread(adj, may, grade);
+            for (int round = 0; round < 6; round++)
+            {
+                var up = new double[total]; var down = new double[total]; bool any = false; for (int i = 0; i < total; i++) up[i] = down[i] = double.PositiveInfinity;
+                foreach (var (i, a, b, t) in twins)
+                {
+                    double off = (math.lerp(h[a], h[b], t) - h[i]) / 2; if (math.abs(off) < 0.02 || math.abs(off) > TwinMost / 2) continue; off = math.sign(off) * math.min(math.abs(off), may[i]); if (off == 0) continue; any = true;
+                    if (off > 0) up[i] = math.min(up[i], -off); else down[i] = math.min(down[i], off);
+                }
+                if (!any) return; up = Spread(adj, up, grade); down = Spread(adj, down, grade);
+                for (int i = 0; i < total; i++) if (may[i] > 0) h[i] += math.max(0, double.IsInfinity(up[i]) ? 0 : -up[i]) - math.max(0, double.IsInfinity(down[i]) ? 0 : -down[i]);
+            }
+        }
+        /// <summary>A mouth this far (m) past the other tube's lies beside it too.</summary>
+        const double MouthsBeside = 15;
+
+        /// <summary>The mouths of such tubes: both half way, or at the one a bridge or the survey holds.</summary>
+        static void LevelMouths(List<(int i, int a, int b, double t)> twins, List<bool> isPortal, HashSet<int> pinned, List<double> portalY)
+        {
+            for (int round = 0; round < 3; round++)
+                foreach (var (i, a, b, _) in twins)
+                {
+                    int j = isPortal[a] ? a : b; if (!isPortal[i] || !isPortal[j]) continue; double apart = portalY[i] - portalY[j]; if (math.abs(apart) < 0.02 || !(math.abs(apart) < TwinMost)) continue;
+                    bool hi = pinned.Contains(i), hj = pinned.Contains(j); if (hi && hj) continue; double y = hi ? portalY[i] : hj ? portalY[j] : (portalY[i] + portalY[j]) / 2; portalY[i] = portalY[j] = y;
+                }
+        }
 
         /// <summary>
         /// Where two tubes part (or meet) underground their carriageways lie side by side in one open room until there is a wall's width between them

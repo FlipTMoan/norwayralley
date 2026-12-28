@@ -12,15 +12,17 @@ namespace Rally.Editor
     /// <summary>
     /// What a change to a shared shader file costs: compiles the terrain's web vertex programs with each version of TerrainGround.hlsl in a folder and
     /// writes the seconds, the size and the errors. A program the compiler gives up on leaves the ground out of the web build (2026-12-28).
-    /// -executeMethod Rally.Editor.ShaderCost.Run -shaderCostDir DIR (DIR/*.hlsl; the project's own file is put back).
+    /// -executeMethod Rally.Editor.ShaderCost.Run -shaderCostDir DIR [-shaderCostFile TerrainGround.hlsl -shaderCostShader TerrainClipmap.shader] [-shaderCostAll] (DIR/*.hlsl; the project's own file is put back).
     /// </summary>
     public static class ShaderCost
     {
-        const string Ground = "Assets/_Rally/Runtime/World/Shaders/TerrainGround.hlsl", Clipmap = "Assets/_Rally/Runtime/World/Shaders/TerrainClipmap.shader";
+        const string World = "Assets/_Rally/Runtime/World/Shaders/";
 
         public static void Run()
         {
-            var args = Environment.GetCommandLineArgs(); string dir = args[Array.IndexOf(args, "-shaderCostDir") + 1], own = File.ReadAllText(Ground);
+            var args = Environment.GetCommandLineArgs();
+            string Arg(string key, string fallback) { int i = Array.IndexOf(args, key); return i >= 0 ? args[i + 1] : fallback; }
+            string Ground = World + Arg("-shaderCostFile", "TerrainGround.hlsl"), Clipmap = World + Arg("-shaderCostShader", "TerrainClipmap.shader"), dir = args[Array.IndexOf(args, "-shaderCostDir") + 1], own = File.ReadAllText(Ground);
             var sb = new StringBuilder(); int passes = Array.IndexOf(args, "-shaderCostAll") >= 0 ? 99 : 1;
             try
             {

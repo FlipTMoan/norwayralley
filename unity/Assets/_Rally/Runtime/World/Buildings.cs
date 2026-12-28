@@ -220,9 +220,9 @@ namespace Rally.World
         /// <see cref="Build"/> in steps of about <paramref name="stepMs"/> (the caller yields a frame between MoveNext calls; a house over it
         /// finishes first); <paramref name="done"/> gets the set at the end. A town tile's 3 000 houses took ~100 ms in the editor, one frame.
         /// </summary>
-        public static System.Collections.IEnumerator BuildSteps(Features features, TileKey key, Func<Utm33, float> ground, Func<Utm33, float> slope, IRoadQuery roads, Action<BuildingSet> done, double stepMs = StepMs)
+        public static System.Collections.IEnumerator BuildSteps(Features features, TileKey key, Func<Utm33, float> ground, Func<Utm33, float> slope, IRoadQuery roads, Action<BuildingSet> done, double stepMs = StepMs, Action<BuildingSet> begun = null)
         {
-            var set = new BuildingSet();
+            var set = new BuildingSet(); begun?.Invoke(set);
             var points = new List<LandmarkSpec>();
             Landmarks.PointsIn(new double2(key.Origin.E, key.Origin.N), key.SizeM, points);
             if (features == null || (features.Buildings.Count == 0 && points.Count == 0)) { done(set); yield break; }

@@ -109,6 +109,8 @@ namespace Rally.Editor
             // AfterTransparents only SSAO's depth prepass filled it, so with SSAO off (QUALITY AUTO step 1, MEDIUM, LOW) every
             // lake, river and the sea drew nothing (Nigardsbrevatnet, Bondhusvatnet, Mjøsa; 2026-12-12).
             data.copyDepthMode = CopyDepthMode.AfterOpaques;
+            // The same 32-bit depth without the stencil beside it (the default adds one, 5 to 8 bytes a pixel instead of 4): nothing of the game's draws with it (2026-12-28).
+            data.depthAttachmentFormat = DepthFormat.Depth_32; data.depthTextureFormat = DepthFormat.Depth_32;
             AddRendererFeature<ScreenSpaceAmbientOcclusion>(data, "SSAO", null);
             foreach (var ssao in data.rendererFeatures.OfType<ScreenSpaceAmbientOcclusion>())
             {

@@ -75,7 +75,9 @@ namespace Rally.World
 
         readonly ICarver carver;
         // segs at its full size from the start (3 MB; a dense Oslo tile has over 32 000): doubling up to it in one frame of the drive left holes and cost the web heap a step of 37 to 47 MB (2026-12-27).
-        readonly List<CarveSegment> segs = new List<CarveSegment>(65536), layerScratch = new List<CarveSegment>(256), streamScratch = new List<CarveSegment>(256);
+        // One for the whole visit (every world works on it in turn): a new one with every new place had to be found in one piece again, and the web heap grew by 48 to 80 MB each time (2026-12-28).
+        static readonly List<CarveSegment> segs = new List<CarveSegment>(65536);
+        readonly List<CarveSegment> layerScratch = new List<CarveSegment>(256), streamScratch = new List<CarveSegment>(256);
         /// <summary>A drawn stream keeps road faces off this far past its half width (its banks).</summary>
         public const float StreamBank = 1f;
         /// <summary>A/B switch (PreviewShots -previewNoStreams): drawn streams in the carve (always on in the game).</summary>
@@ -167,6 +169,8 @@ namespace Rally.World
             public GameObject Root;
             public WaterBodies Water;
             public BuildingSet Buildings;
+            /// <summary>The houses being built (null: none): a tile dropped half-way takes the meshes made so far with it (they stayed for the whole visit until 2026-12-28).</summary>
+            public BuildingSet Making;
             public Features Features;
             public CoverRaster Cover;
             public bool FeaturesIn;   // splat / water / houses built: the scatter may read the cover slice
@@ -232,6 +236,7 @@ namespace Rally.World
         static void DestroyView(TileView view)
         {
             DestroyWater(view);
+            view.Making?.DestroyMeshes(); view.Making = null;
             view.Buildings?.DestroyMeshes();
             if (view.Root != null) RallyObjects.Destroy(view.Root);
         }
@@ -245,13 +250,13 @@ namespace Rally.World
         }
 
         /// <summary>The water objects of a tile's <see cref="TileView.Water"/> (the old ones destroyed: the forest and the map features land on their own).</summary>
-        void ShowWater(TerrainTile tile, TileView view, float3 worldOrigin)
+        void ShowWater(TerrainTile tile, TileView view)
         {
             DestroyWater(view);
             if (view.Water.Count > 0 && Style != null)
             {
                 Water.BuildMeshes(view.Water, p => tile.SampleBase(p), out var lakes, out var rivers);
-                view.WaterObject = Water.CreateTileObject(view.Water, lakes, rivers, Style.LakeMaterial, Style.RiverMaterial, view.Root.transform, worldOrigin);
+                view.WaterObject = Water.CreateTileObject(view.Water, lakes, rivers, Style.LakeMaterial, Style.RiverMaterial, view.Root.transform, FloatingOrigin.ToWorld(tile.Key.Origin, 0));
             }
         }
 
@@ -274,7 +279,7 @@ namespace Rally.World
                 if (Water.SameRivers(water, view.Water) && Water.SameLakes(water, view.Water)) continue;
                 bool lakesMoved = !Water.SameLakes(water, view.Water);
                 view.Water = water;
-                ShowWater(tile, view, FloatingOrigin.ToWorld(key.Origin, 0));
+                ShowWater(tile, view);
                 if (lakesMoved) { LowerLakeBeds(tile); CarveSoon(tile); }   // the bed under a lowered lake goes down with it
             }
         }
@@ -779,7 +784,6 @@ namespace Rally.World
         System.Collections.IEnumerator BuildFeatures(TerrainTile tile, TileView view, CoverRaster cover, Features features)
         {
             var key = tile.Key;
-            var worldOrigin = FloatingOrigin.ToWorld(key.Origin, 0);
             view.Features = features; view.Cover = cover;
             long t0 = FrameProbe.Start();
             LandcoverSplat.Build(cover, features, tile.Grid, tile.Latitude, SplatRes, splatScratch, splat2Scratch, coverScratch, HeathCorners(key));
@@ -793,14 +797,14 @@ namespace Rally.World
             yield return null;
             t0 = FrameProbe.Start();
             view.Water = Water.Build(features, key, p => tile.SampleBase(p), lakeLevels, Roads);
-            ShowWater(tile, view, worldOrigin);
+            ShowWater(tile, view);
             if (view.Water.Lakes.Count > 0) LowerLakeBeds(tile);   // this tile is carved at the end of its features
             FrameProbe.Stop(".ov.water", t0);
             yield return null;
             t0 = FrameProbe.Start();
             // In steps (Buildings.BuildSteps): a town tile's 3 000 houses took ~100 ms in one frame. The old set stays until the new one is made.
             BuildingSet built = null;
-            var houseSteps = Buildings.BuildSteps(features, key, p => tile.SampleBase(p), p => tile.Slope(p), Roads, s => built = s);
+            var houseSteps = Buildings.BuildSteps(features, key, p => tile.SampleBase(p), p => tile.Slope(p), Roads, s => built = s, begun: s => { view.Making?.DestroyMeshes(); view.Making = s; });
             double buildMs = 0; int buildSteps = 0;
             for (;;)
             {
@@ -813,12 +817,13 @@ namespace Rally.World
                 t0 = FrameProbe.Start();
             }
             view.Buildings?.DestroyMeshes();
-            view.Buildings = built;
+            view.Buildings = built; view.Making = null;
             yield return null;
             t0 = FrameProbe.Start();
             long th = System.Diagnostics.Stopwatch.GetTimestamp();
             RallyObjects.Destroy(view.BuildingsObject);
-            view.BuildingsObject = Style != null ? Buildings.CreateTileObject(view.Buildings, HouseMaterial, view.Root.transform, worldOrigin, colliders: false) : null;
+            // The place now, not from the first step: the origin moves with the car while they are built, and whole blocks hung over another district (2026-12-28).
+            view.BuildingsObject = Style != null ? Buildings.CreateTileObject(view.Buildings, HouseMaterial, view.Root.transform, FloatingOrigin.ToWorld(key.Origin, 0), colliders: false) : null;
             FrameProbe.Stop(".ov.collider", t0);
             // The MeshColliders bake as they are added, a few squares a frame (one town tile's collider was 50–80 ms in one frame).
             double colliderMs = (System.Diagnostics.Stopwatch.GetTimestamp() - th) * 1000.0 / System.Diagnostics.Stopwatch.Frequency, worstMs = colliderMs;

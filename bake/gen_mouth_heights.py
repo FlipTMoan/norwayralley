@@ -95,7 +95,9 @@ if __name__ == "__main__":
     print("mouths with a road", len(walks), "of", sum(w[2] for w in W.values()), "tunnel ways", flush=True)
     with mp.Pool(2) as pool: R = np.concatenate(list(pool.imap_unordered(lines, sorted(glob.glob(HOME + "/raw/nvdb/825/*.gz") + glob.glob(HOME + "/raw/nvdb/640/*.gz")), 8)))
     T = cKDTree(R[:, :2]); dem = rasterio.open(HOME + "/work/dem/dtm10.vrt"); why = collections.Counter(); tubes = collections.defaultdict(dict); roads = collections.defaultdict(dict); off = []; far = []
+    out = [l.split()[:2] for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mouths_left_out.txt")) if l[0] != "#"]; out = np.array([(*utm33(*map(float, p.split(",")[::-1]))[:2], float(r)) for p, r in out])
     for (i, start, path), s in zip(walks, S):
+        if (np.hypot(*(out[:, :2] - np.array(s[0][3:5])).T) < out[:, 2]).any(): why["left out by the list"] += 1; continue
         z = []
         for v in s:
             c = R[T.query_ball_point(v[3:5], REACH)]; c = c[np.abs(c[:, 3:5] @ np.array(v[5:7])) > COS] if len(c) else c; c = c[np.abs((c[:, :2] - np.array(v[3:5])) @ np.array(v[5:7])) < 2] if len(c) else c

@@ -27,11 +27,11 @@ namespace Rally.Editor
             KindLeaves.Paint(leaf);
             var leafN = ProcTex.NormalsFromHeight(leaf.Height, leaf.W, leaf.H, 3f, wrap: false);
             ProcTex.Dilate(leaf.Px, leaf.W, leaf.H, 8);
-            file.Leaves = ProcTex.SavePng($"{dir}/kinds_foliage.png", leaf.Px, leaf.W, leaf.H, imp => ProcTex.Colour(imp, KindLeaves.Size, cutout: true, clamp: true));
-            file.LeavesNormal = ProcTex.SavePng($"{dir}/kinds_foliage_n.png", leafN, leaf.W, leaf.H, imp => ProcTex.Normal(imp, KindLeaves.Size / 2, clamp: true));
+            file.Leaves = ProcTex.SavePng($"{dir}/kinds_foliage.png", leaf.Px, leaf.W, leaf.H, imp => { ProcTex.Colour(imp, KindLeaves.Size, cutout: true, clamp: true); imp.mipmapLimitGroupName = NearGroup; });
+            file.LeavesNormal = ProcTex.SavePng($"{dir}/kinds_foliage_n.png", leafN, leaf.W, leaf.H, imp => { ProcTex.Normal(imp, KindLeaves.Size / 2, clamp: true); imp.mipmapLimitGroupName = NearGroup; });
             var bark = KindLeaves.Bark(out var height);
-            file.Bark = ProcTex.SavePng($"{dir}/oldtree_bark.png", bark, Tex, Tex, imp => ProcTex.Colour(imp, Tex));
-            file.BarkNormal = ProcTex.SavePng($"{dir}/oldtree_bark_n.png", BarkNormals(height), Tex, Tex, imp => ProcTex.Normal(imp, Tex));
+            file.Bark = ProcTex.SavePng($"{dir}/oldtree_bark.png", bark, Tex, Tex, imp => { ProcTex.Colour(imp, Tex); imp.mipmapLimitGroupName = NearGroup; });
+            file.BarkNormal = ProcTex.SavePng($"{dir}/oldtree_bark_n.png", BarkNormals(height), Tex, Tex, imp => { ProcTex.Normal(imp, Tex); imp.mipmapLimitGroupName = NearGroup; });
             if (file.Kinds.Length != Forms.Length + 2) file.Kinds = new Rally.World.TreeKindsSO.Kind[Forms.Length + 2];
             // The bark's tint, silver birch to maple; the first five on the birch's or the smooth broadleaf bark, the big old trees on their own.
             var tint = new[] { Color.white, new Color(0.95f, 1f, 0.86f), new Color(0.90f, 0.86f, 0.80f), new Color(0.80f, 0.80f, 0.72f), new Color(0.85f, 0.88f, 0.85f), Color.white, Color.white, new Color(0.95f, 0.90f, 0.85f) };
