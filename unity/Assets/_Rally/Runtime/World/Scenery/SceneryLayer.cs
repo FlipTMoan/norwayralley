@@ -67,7 +67,7 @@ namespace Rally.World
         readonly List<TileKey> dropTiles = new List<TileKey>();
         readonly List<PowerPole> poles = new List<PowerPole>();
         readonly List<WireSpan> spans = new List<WireSpan>();
-        readonly List<CarveSegment> powerRoads = new List<CarveSegment>();
+        readonly List<CarveSegment> powerRoads = new List<CarveSegment>(), powerStrip = new List<CarveSegment>();
         /// <summary>The roads a power tile's poles keep off are read this far (m) beyond the tile (a span starting in it ends at a pole outside).</summary>
         const double PowerRoadMargin = 100;
         /// <summary>A power tile's spans can end this far (m) outside it: a fjord's width.</summary>
@@ -414,7 +414,20 @@ namespace Rally.World
         IEnumerator PowerSteps(TileKey k, Features f)
         {
             powerRoads.Clear();
-            if (f.PowerLines != null && f.PowerLines.Count > 0) source.Segments(new Bounds25833(k.Origin.E - PowerRoadMargin, k.Origin.N - PowerRoadMargin, k.Origin.E + k.SizeM + PowerRoadMargin, k.Origin.N + k.SizeM + PowerRoadMargin), k.Origin, powerRoads);
+            if (f.PowerLines != null && f.PowerLines.Count > 0)
+            {
+                var near = new PowerLines.Near(f, k.Origin, k.SizeM);
+                const int Strips = 8;
+                for (int i = 0; i < Strips; i++)
+                {
+                    double lo = i == 0 ? -PowerRoadMargin : k.SizeM * i / Strips, hi = i == Strips - 1 ? k.SizeM + PowerRoadMargin : k.SizeM * (i + 1) / Strips;
+                    float from = i == 0 ? float.NegativeInfinity : (float)lo, to = i == Strips - 1 ? float.PositiveInfinity : (float)hi;   // by its middle: each segment once
+                    powerStrip.Clear();
+                    source.Segments(new Bounds25833(k.Origin.E - PowerRoadMargin, k.Origin.N + lo, k.Origin.E + k.SizeM + PowerRoadMargin, k.Origin.N + hi), k.Origin, powerStrip);
+                    foreach (var s in powerStrip) { float mid = (s.A.y + s.B.y) * 0.5f; if (mid >= from && mid < to && near.Keeps(s)) powerRoads.Add(s); }
+                    yield return null;
+                }
+            }
             yield return null;
             // Poles beyond this tile decide its spans too: where such a pole's tile is not in yet, the tile is built again when it is.
             Utm33? unknown = null;

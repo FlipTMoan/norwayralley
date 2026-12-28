@@ -17,6 +17,14 @@ Not published yet.
   Asphalt, gravel and lamps as before.
 - **Kerbs** a few metres ahead no longer light up as white bars in the headlights: they take the lamp light the road takes.
 
+## 2026-12-28 — Unity: phones work out the roads' heights once, not nine times round
+
+Not published yet. Not run in a browser yet.
+
+- A map square's roads reach 60 m past it, and on phones each of the eight squares round it had its whole road network worked out for that, nine for the first square. Now a neighbour gives only a strip until its own square is built.
+  Counted outside the browser with the real map: the first square of central Oslo 0.9 s of work instead of 3.0, seven squares 9.0 instead of 10.5; every road point inside the squares is the same to the bit.
+- `&strips=0` in a link compares.
+
 ## 2026-12-28 — Unity: the LOG says what takes time
 
 Not published yet.
@@ -98,6 +106,12 @@ Not published yet.
   placing in `Scatter.compute`). Everything that stands on the ground reads the same height. The car's wake is a half-float texture now, which every device can blend.
 - The terrain's vertex program asks for its neighbours' heights in one loop (`VertexHeight`, `TerrainClipmap.shader`): the same sums, a third of the program, compiled in half the time. With the hand-blended heights and without
   the loop the shader compiler gave up, and the web build came out with ground missing. A web build with a shader that did not compile now fails (`BuildWeb`), and `ShaderCost.Run` measures what a change to the shared file costs.
+## 2026-12-27 — Unity: memory: signs built again use the same room
+
+Not published yet. Not measured in a browser yet.
+
+- When the ground under a group of signs changed, the group was built again with new lists, some 7 MB asked for in one frame. In central Oslo at phone size the game's memory grew from 288 to 352 MB in that frame, with 223 in
+  use, and the web heap keeps what it once took. The lists are now kept from build to build (`World/Signs/SignMesh.cs`).
 
 ## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
 

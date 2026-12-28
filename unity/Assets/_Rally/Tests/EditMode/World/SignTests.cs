@@ -343,6 +343,30 @@ namespace Rally.Tests.World
         // ---- mesh ----------------------------------------------------------------------------------------------
 
         [Test]
+        public void AChunkBuiltAfterAnother_OrWhileOneIsBuilt_IsTheSame()
+        {
+            // The builder's lists are kept from build to build (2026-12-27): nothing of the last chunk may be left in the next.
+            using var atlas = new SignAtlas(null); var origin = new Utm33(256000, 6780000); var faces = new Dictionary<string, SignAtlas.Face>();
+            List<SignPost> Posts(int n)
+            {
+                var plates = new List<SignPlate>();
+                for (int i = 0; i < n; i++) plates.Add(new SignPlate { Id = 10 + i, Code = i % 2 == 0 ? "362.50" : "206", Number = i % 2 == 0 ? "362.50" : "206", Position = new Utm33(257000 + i * 15, 6780994) });
+                var posts = SignPlacement.Place(plates, EastRoad(), p => SignCatalog.For(p), Tile, out _, out _);
+                foreach (var post in posts) foreach (var p in post.Plates) faces[SignAtlas.KeyOf(p.Design)] = atlas.Acquire(p.Design);
+                return posts;
+            }
+            var few = Posts(2); var many = Posts(40); atlas.PaintAll(); Assert.Greater(many.Count, SignMesh.PostsPerStep, "in steps");
+            (Vector3[], Vector2[], Color[], string) Of(Mesh m) { string t = ""; for (int i = 0; i < m.subMeshCount; i++) t += string.Join(",", m.GetTriangles(i)) + ";"; return (m.vertices, m.uv, m.colors, t); }
+            void Same(Mesh a, Mesh b) { var x = Of(a); var y = Of(b); Assert.AreEqual(x.Item1, y.Item1); Assert.AreEqual(x.Item2, y.Item2); Assert.AreEqual(x.Item3, y.Item3); Assert.AreEqual(x.Item4, y.Item4); }
+            Mesh Whole(List<SignPost> posts) => SignMesh.Build(posts, origin, _ => 100f, d => faces[SignAtlas.KeyOf(d)], new List<int>());
+            var first = Whole(few); var big = Whole(many); var again = Whole(few); Same(first, again); Assert.Greater(big.vertexCount, first.vertexCount);
+            Mesh steps = null; var e = SignMesh.BuildSteps(many, origin, (p, _) => 100f, d => faces[SignAtlas.KeyOf(d)], new List<int>(), m => steps = m);
+            Assert.IsTrue(e.MoveNext()); var between = Whole(few); while (e.MoveNext()) { }
+            Same(first, between); Same(big, steps);
+            foreach (var m in new[] { first, big, again, between, steps }) UnityEngine.Object.DestroyImmediate(m);
+        }
+
+        [Test]
         public void MeshPutsThePlateInFrontOfThePostFacingItsTraffic()
         {
             using var atlas = new SignAtlas(null);

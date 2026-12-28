@@ -74,7 +74,8 @@ namespace Rally.World
         }
 
         readonly ICarver carver;
-        readonly List<CarveSegment> segs = new List<CarveSegment>(4096), layerScratch = new List<CarveSegment>(256), streamScratch = new List<CarveSegment>(256);
+        // segs at its full size from the start (3 MB; a dense Oslo tile has over 32 000): doubling up to it in one frame of the drive left holes and cost the web heap a step of 37 to 47 MB (2026-12-27).
+        readonly List<CarveSegment> segs = new List<CarveSegment>(65536), layerScratch = new List<CarveSegment>(256), streamScratch = new List<CarveSegment>(256);
         /// <summary>A drawn stream keeps road faces off this far past its half width (its banks).</summary>
         public const float StreamBank = 1f;
         /// <summary>A/B switch (PreviewShots -previewNoStreams): drawn streams in the carve (always on in the game).</summary>
@@ -1131,9 +1132,15 @@ namespace Rally.World
             var lines = PathsOf?.Invoke(tile.Key) ?? new List<PathMask.Line>();
             if (Roads == null || Roads.BridgeSegmentCount == 0) return lines;
             var b = tile.Key.Bounds; const float r = 12f;
-            clearScratch.Clear();
-            Roads.CollectCarveSegments(new Bounds25833(b.MinE - r, b.MinN - r, b.MaxE + r, b.MaxN + r), tile.Key.Origin, clearScratch);
-            PathMask.AddDecks(clearScratch, lines);
+            // In strips (2026-12-27): all segments of a dense Oslo tile at once were 6 MB of doubling arrays in one frame, only to find the few on bridges, and the web heap never gives such a step back.
+            const int Strips = 8; float strip = tile.Key.SizeM / (float)Strips;
+            for (int k = 0; k < Strips; k++)
+            {
+                float lo = k == 0 ? -r : k * strip, hi = k == Strips - 1 ? tile.Key.SizeM + r : (k + 1) * strip;
+                clearScratch.Clear();
+                Roads.CollectCarveSegments(new Bounds25833(b.MinE - r, b.MinN + lo, b.MaxE + r, b.MinN + hi), tile.Key.Origin, clearScratch);
+                PathMask.AddDecks(clearScratch, lines, k == 0 ? float.NegativeInfinity : lo, k == Strips - 1 ? float.PositiveInfinity : hi);
+            }
             return lines;
         }
 

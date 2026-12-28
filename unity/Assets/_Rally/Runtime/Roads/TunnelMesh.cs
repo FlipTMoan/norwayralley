@@ -921,12 +921,13 @@ namespace Rally.Roads
             // UV0.x: the natural ground over each tube vertex (Rally/Tunnel hides what is above it while the camera is outside every
             // tube: a shallow tunnel or an underpass stays under the surface). Galleries stand on the ground: never hidden.
             int tubeVerts = draw.V.Count;
-            var groundY = new List<Vector2>(tubeVerts + open.V.Count);
-            for (int k = 0; k < draw.V.Count; k++) { var v = draw.V[k]; groundY.Add(new Vector2(ground(new Utm33(origin.E + v.Pos.x, origin.N + v.Pos.z)), 0)); }
+            // Native: one array of a town tile's tunnels in the managed heap found no room and made it grow for good (Oslo, 173 to 198 MB in one frame, 2026-12-27).
+            var groundY = new Unity.Collections.NativeArray<Vector2>(tubeVerts + open.V.Count, Unity.Collections.Allocator.Temp);
+            for (int k = 0; k < tubeVerts; k++) { var v = draw.V[k]; groundY[k] = new Vector2(ground(new Utm33(origin.E + v.Pos.x, origin.N + v.Pos.z)), 0); }
             foreach (var (from, to) in mouth) for (int i = from; i < to; i++) groundY[i] = new Vector2(NeverHidden, 0);
-            for (int i = 0; i < open.V.Count; i++) groundY.Add(new Vector2(NeverHidden, 0));
+            for (int i = tubeVerts; i < groundY.Length; i++) groundY[i] = new Vector2(NeverHidden, 0);
             var mesh = BridgeMesh.ToMesh(draw, open, "Tunnels");
-            mesh.SetUVs(0, groundY);
+            mesh.SetUVs(0, groundY); groundY.Dispose();
             done(mesh, collider);
         }
     }
