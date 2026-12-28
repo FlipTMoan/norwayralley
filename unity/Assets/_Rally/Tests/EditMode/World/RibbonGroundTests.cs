@@ -119,6 +119,31 @@ namespace Rally.Tests.World
             finally { Object.DestroyImmediate(mesh); }
         }
 
+        /// <summary>Two roads with 2 m between their heights and 7.1 m between their centre lines (below Ekeberg, 59.89940, 10.75722): the higher one's shoulder and skirt stay off the lower one's lanes, its own lanes keep their width.</summary>
+        [Test]
+        public void AHigherRoadsEdgeStaysOffTheLowerRoadsLanes()
+        {
+            RoadPolyline Line(long id, double x, float y, float width)
+            {
+                var sm = new List<RoadSample>(); for (int i = 0; i <= 40; i++) sm.Add(new RoadSample { P = new double2(x, 100 + i * 5), RoadY = y, S = i * 5, WayEnd = i == 0 || i == 40 });
+                var tags = new Dictionary<string, string> { ["highway"] = "primary" };
+                return new RoadPolyline { Id = id, Kind = "primary", Lanes = LaneSpec.OfWidth(width), Paved = true, Samples = sm, Length = 200, WayLength = 200, Tags = tags, Style = RoadMarkings.StyleOf(tags, true) };
+            }
+            var lines = new List<RoadPolyline> { Line(1, 200, 100, 5.5f), Line(2, 207.1, 102, 7.5f) };
+            var mesh = RibbonMesh.Build(lines, new Utm33(0, 0), ground: p => p.E < 203.5 ? 100 : 102);
+            try
+            {
+                float lanes = 0, over = 0; string at = "";
+                foreach (var p in mesh.vertices)
+                {
+                    if (p.z < 110 || p.z > 290 || p.y < 100.6f) continue; if (math.abs(p.x - 207.1f) < 3.76f) lanes = math.max(lanes, 207.1f - p.x);
+                    float inside = 2.75f - math.abs(p.x - 200); if (inside > over) { over = inside; at = $"{p}"; }
+                }
+                Assert.Less(over, 0.01f, "the higher road over the lower one's lanes at " + at); Assert.AreEqual(3.75f, lanes, 0.02f, "the higher road's own lanes");
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
         static void Check(bool withFineTiles)
         {
             FloatingOrigin.Set(new Utm33(0, 0));
