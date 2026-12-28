@@ -167,6 +167,8 @@ namespace Rally.World
             public GameObject Root;
             public WaterBodies Water;
             public BuildingSet Buildings;
+            /// <summary>The houses being built (null: none): a tile dropped half-way takes the meshes made so far with it (they stayed for the whole visit until 2026-12-28).</summary>
+            public BuildingSet Making;
             public Features Features;
             public CoverRaster Cover;
             public bool FeaturesIn;   // splat / water / houses built: the scatter may read the cover slice
@@ -231,6 +233,7 @@ namespace Rally.World
         static void DestroyView(TileView view)
         {
             DestroyWater(view);
+            view.Making?.DestroyMeshes(); view.Making = null;
             view.Buildings?.DestroyMeshes();
             if (view.Root != null) RallyObjects.Destroy(view.Root);
         }
@@ -763,7 +766,7 @@ namespace Rally.World
             t0 = FrameProbe.Start();
             // In steps (Buildings.BuildSteps): a town tile's 3 000 houses took ~100 ms in one frame. The old set stays until the new one is made.
             BuildingSet built = null;
-            var houseSteps = Buildings.BuildSteps(features, key, p => tile.SampleBase(p), p => tile.Slope(p), Roads, s => built = s);
+            var houseSteps = Buildings.BuildSteps(features, key, p => tile.SampleBase(p), p => tile.Slope(p), Roads, s => built = s, begun: s => { view.Making?.DestroyMeshes(); view.Making = s; });
             double buildMs = 0; int buildSteps = 0;
             for (;;)
             {
@@ -776,7 +779,7 @@ namespace Rally.World
                 t0 = FrameProbe.Start();
             }
             view.Buildings?.DestroyMeshes();
-            view.Buildings = built;
+            view.Buildings = built; view.Making = null;
             yield return null;
             t0 = FrameProbe.Start();
             long th = System.Diagnostics.Stopwatch.GetTimestamp();
