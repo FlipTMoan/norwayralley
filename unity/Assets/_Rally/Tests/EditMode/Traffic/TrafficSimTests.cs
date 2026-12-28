@@ -380,10 +380,40 @@ namespace Rally.Tests.Traffic
                 sim.Step(1f / 30, new double2(0, 0), new double2(1, 0), obs);
                 hits += sim.Hits.Count;
                 if (sim.Hits.Count > 0) { Assert.AreEqual(0, sim.Hits[0].Car); Assert.Greater(sim.Hits[0].ClosingSpeed, 1f); }
+                if (f == 85) { Assert.AreEqual(CarState.Crashed, sim.Cars[0].State); Assert.AreEqual(0f, sim.Cars[0].V, 1e-4f, "crashed vehicles stop"); }
             }
             Assert.AreEqual(1, hits, "one event per contact (the vehicle stops in the box; 2 s cooldown)");
-            Assert.AreEqual(CarState.Crashed, sim.Cars[0].State);
-            Assert.AreEqual(0f, sim.Cars[0].V, 1e-4f, "crashed vehicles stop");
+            Assert.AreEqual(CarState.Driving, sim.Cars[0].State, "it had rolled past him: it drives on after a while");
+        }
+
+        /// <summary>28 Dec 2026: nose to nose after a hit both stood for good. The other one backs away after three seconds, not into somebody behind it, and drives on when the player is by.</summary>
+        [Test]
+        public void AfterAHitTheOtherCarGivesWay([Values(false, true)] bool somebodyBehind)
+        {
+            var net = Straight(out _); var sim = new TrafficSim(net) { Density = 0f }; int lane = -1;
+            for (int i = 0; i < net.Lanes.Count; i++) if (net.Lanes[i].Link.Points[0].x < 200) lane = i;
+            TrafficCar Car(int id, float s, float v) => new TrafficCar { Alive = true, Id = id, Lane = lane, Next = -1, Prev = -1, S = s, V = v, Type = 0, Factor = 1, Headway = 2 };
+            sim.Cars[0] = Car(1, 300, 0f); if (somebodyBehind) sim.Cars[1] = Car(2, 293.5f, 0f);
+            sim.Pose(0, out var p, out var t, out _); float half = VehicleSheet.All[0].Length * 0.5f;
+            var obs = new List<TrafficObstacle> { new TrafficObstacle { Position = p + t * (half + 2.2), Forward = -t, Velocity = -t * 5, HalfLength = 2.2f, HalfWidth = 0.9f, Mass = 1200 } };
+            void Run(float seconds) { for (int f = 0; f < 30 * seconds; f++) sim.Step(1f / 30, p, t, obs); }
+            Run(2f); Assert.AreEqual(CarState.Crashed, sim.Cars[0].State); Assert.AreEqual(300f, sim.Cars[0].S, 1f, "it waits first");
+            Run(10f); if (somebodyBehind) Assert.AreEqual(300f, sim.Cars[0].S, 1f, "not into the one behind"); else Assert.That(300f - sim.Cars[0].S, Is.InRange(6f, 10f), "it has backed away and stands there");
+            obs[0] = new TrafficObstacle { Position = p - t * 40, Forward = -t, HalfLength = 2.2f, HalfWidth = 0.9f, Mass = 1200 };
+            Run(4f); Assert.AreEqual(CarState.Driving, sim.Cars[0].State, "the player is by"); Assert.Greater(sim.Cars[0].V, 2f);
+        }
+
+        /// <summary>28 Dec 2026, Lillehammer: a car hit from behind started again, the player leaned on it at 0.5 km/h and that stopped it anew, every three seconds.</summary>
+        [Test]
+        public void ACarLeanedOnFromBehindDrivesOn()
+        {
+            var net = Straight(out _); var sim = new TrafficSim(net) { Density = 0f }; int lane = -1;
+            for (int i = 0; i < net.Lanes.Count; i++) if (net.Lanes[i].Link.Points[0].x < 200) lane = i;
+            sim.Cars[0] = new TrafficCar { Alive = true, Id = 1, Lane = lane, Next = -1, Prev = -1, S = 300, V = 0f, Type = 0, Factor = 1, Headway = 2 }; sim.Pose(0, out var p, out var t, out _); float half = VehicleSheet.All[0].Length * 0.5f;
+            var obs = new List<TrafficObstacle> { new TrafficObstacle { Position = p - t * (half + 2.2), Forward = t, Velocity = t * 5, HalfLength = 2.2f, HalfWidth = 0.9f, Mass = 1200 } };
+            sim.Step(1f / 30, p, t, obs); Assert.AreEqual(1, sim.Hits.Count, "a real hit stops it"); int hits = 0;
+            for (int f = 0; f < 30 * 8; f++) { sim.Pose(0, out p, out t, out _); obs[0] = new TrafficObstacle { Position = p - t * (half + 2.2), Forward = t, Velocity = t * (sim.Cars[0].V + 0.3), HalfLength = 2.2f, HalfWidth = 0.9f, Mass = 1200 }; sim.Step(1f / 30, p, t, obs); hits += sim.Hits.Count; }
+            Assert.AreEqual(0, hits); Assert.Greater(sim.Cars[0].V, 3f, "after the wait it is off");
         }
 
         [Test]

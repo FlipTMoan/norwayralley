@@ -29,7 +29,7 @@ Shader "Rally/Sky"
 {
     Properties
     {
-        _SunSize ("Sun disc size", Range(0.0005, 0.05)) = 0.004
+        _SunRadius ("Sun disc radius, degrees (the real one: 0.27)", Range(0.2, 3)) = 0.5
         _Rayleigh ("Rayleigh scale", Float) = 1.0
         _Mie ("Mie scale", Float) = 1.0
         _MieG ("Mie anisotropy", Range(0.5, 0.99)) = 0.76
@@ -67,7 +67,7 @@ Shader "Rally/Sky"
             #include "SkyClouds.hlsl"
             #include "AtmosphereCommon.hlsl"   // the Hillaire sky-view LUT (SkyAndTime / AtmosphereLuts), when _AtmoParams.w is 1
             CBUFFER_START(UnityPerMaterial)
-            float _SunSize, _Rayleigh, _Mie, _MieG, _Exposure, _Haze, _MilkyWay, _MoonBright, _CloudScale;
+            float _SunRadius, _Rayleigh, _Mie, _MieG, _Exposure, _Haze, _MilkyWay, _MoonBright, _CloudScale;
             float4 _HazeColor, _NightColor, _CloudColor, _CloudShadow, _WindSpeed;
             CBUFFER_END
 
@@ -293,9 +293,11 @@ Shader "Rally/Sky"
                     tuned = max(lq + (tuned - lq) * 1.5, 0);
                     col = lerp(col, tuned, clearDay);
                 }
-                // Sun disc, dimmed by the atmosphere along the view.
+                // Sun disc, dimmed by the atmosphere along the view, and the glare round it. The disc was 14 degrees across, 27 times the real sun, and flat white: a flash whenever it came out behind a house
+                // (owner 28 Dec 2026). Now twice the real one, for a small screen, with a glare that is gone within about 6 degrees; the bloom adds its own.
                 float sunDot = dot(dir, sun);
-                col += _SunColor * smoothstep(1 - _SunSize * 2, 1 - _SunSize * 0.5, sunDot) * 8 * saturate(sun.y * 4 + 0.2) * (1 - 0.6 * veil);
+                float2 off = float2(length(dir - sun) * 57.2958, _SunRadius);   // degrees
+                col += _SunColor * (8 * (1 - smoothstep(off.y * 0.7, off.y * 1.2, off.x)) + 0.8 * exp(-off.x * off.x / 3.0) + 0.12 * exp(-off.x / 2.0)) * saturate(sun.y * 4 + 0.2) * (1 - 0.6 * veil);
                 // Night: the atmosphere goes dark to the night colour (bluer and brighter under a bright moon) with the Milky Way.
                 float day = _SkyDay;
                 float moonSky = saturate(_MoonLight);

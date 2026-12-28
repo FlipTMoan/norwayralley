@@ -1909,7 +1909,7 @@ namespace Rally.Roads
                 if (((int)(q.Uv1.x / 16) & RoadMarkings.DeckBit) != 0) continue;   // on a bridge the skirt ends at the slab
                 ref var sh = ref verts[nv - 2];
                 float under = wGround(new Utm33(q.P.x, q.P.y));
-                if (float.IsNaN(under) || sh.Pos.y - under > PolySkirtMost) continue;
+                if ((float.IsNaN(under) || sh.Pos.y - under > PolySkirtMost) && !(LowRoadAt(new Utm33(q.P.x, q.P.y), sh.Pos.y) < sh.Pos.y - SkirtLevel)) continue;
                 FollowGround(sh.Pos, ref vx.Pos, origin);
             }
             var idx = p.Paved ? tarmac : gravel;

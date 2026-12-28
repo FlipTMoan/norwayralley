@@ -221,3 +221,5 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 60.4280, 12.6060 | a small forest road in Finnskogen | one boom of about 5 m | seen 2026-12-28 |
 | 60.2815, 12.5043 | Rotnemovegen, Grue | the road goes over the border and back: closed where it leaves | not seen yet |
 | 68.7193, 22.6403 | a track along the reindeer fence, Kautokeino | five booms on 6 km where it goes far into Finland | not seen yet |
+
+| 59.95331, 10.75986 (westbound); 59.56310, 10.17840 (Hanekleivtunnelen) | Tåsentunnelen, Ring 3; E18 | The display's limit fell to the street's above (40 for 70); none for 731 m (found by us 27 Dec 2026, also in the live game) | In a tunnel the limits on the register's own tunnel line are asked first (`TubeLimits.Mark`) | `HudAssistTests.ATunnelAndTheStreetAboveKeepTheirOwnLimits` | **in progress** |

@@ -296,6 +296,10 @@ section of `.claude/skills/check-road-surface-norms`).
   (coarse tile from the bundle fixture, hillside roads to ~20 %: nothing over the ribbon within 512 m, < 0.5 m at
   512–1024 m; 1 m tiles 3 m above the graded road: nothing over within 128 m). Left: from 64 m cells (beyond 1 km) two roads
   at very different heights within one cell (stacked hairpins) still share a triangle.
+- **A lower road keeps the ground down (2026-12-27).** The carve gave each cell to the nearest line; a junction's kerb line (flat 7 m to either side) or a higher road took part of a slip road's lane beside it. After the nearest line every road
+  on the ground (its band), kerb line (`CarveSegment.KerbKeep` 3.5 m) and path (its band) that covers the cell may lower it to its own height: `CarveSegment.Keeps` in `CarveJob` and `Carve.compute` (scratch `_Low`), `RoadGraph.LowestBand` in
+  `TileWorld.HeightAt`. Beside a segment only (0.5 m past its ends), not where a tube wins the cell. `RibbonMesh.LowRoads` (an 8 m raster of the lowest road, one per build from a pool) takes the higher road's skirt down to that ground.
+  Compare with `-previewNearestLine`. Left: a vertex ON a higher road's band is not lowered by the rings' rule above, so from the 8 m ring on ground still lies over the lower road.
 - Measured with `PreviewShots -previewRoadDebug` (live, 59.6501, 6.34968, `road.txt` + the `edge fit:` log line).
 - **A road is dry:** `TileWorld.WaterAt` returns no water on a carriageway or its shoulder. Measured against the carved
   road, roads graded near sea level sat under the 0.45 m sea plane and every OSM waterway crossing a road (culverts too)
@@ -594,6 +598,8 @@ A way takes the run within 8 m and 30° beside most of it; walkers' tunnels (GS-
   - *Height:* the arch springs at 4.2 m and rises 0.45 × the half width as before; its area is the registered one (1367, medians: T5,5
     28.4 m² against 29.4, T8,5 48.5 against 49.7, T9,5 55.8 against 53.6).
   - *One tube as two one-way halves* (Nibetunnelen) and tubes with no profile (≈ 395 of 1 563) keep the width from the road.
+- **Speed limits** (2026-12-27): NVDB 105 has no heights here. `Gameplay/TubeLimits.Mark` cuts the limit lines at the ends of the register's tunnel lines (67, from the tile's `RoadGraphData.TaggedFrom`) and
+  marks what lies on them; `SpeedLimitRule.KmhAt(tube:)` asks the car's own level first, in a tunnel up to 30 m off (OSM's tubes lie beside the real ones), then any.
 - **Boxes:** "Rektangulært tverrsnitt", Lokk and Senketunnel (135 tubes), and every tube network under 60 m that NVDB does not have (1 700 underpasses):
   vertical walls, a flat roof at 10883's height or 4.9 m, a 0.4 m slab, a portal frame 0.8 m over the roof. An underpass so needs 1–2 m less depth under
   its road; a long box keeps the floor the arch gave it (`Tunnels.NetworkProfiles`: raised with the roof, Bjørvika's ramps met other roads' levels). The terrain is cut open only to the slab's top, so grass lies on it. No trough walls: tried, but beside the game's sloped cuts (soil 1:2,
@@ -653,6 +659,14 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
   Surveys: `-previewTubeNets FILE` (regions "I J") builds each region as the game does and writes the heights, width and shape of every tube piece it draws and 40 m each way of every portal, inside and outside; the same
   height and shape must come from both sides of a border (`borders`), a mouth must meet its road, and `-previewTubeOrder SEED` shuffles the regions: nothing may change. A run that was stopped goes on where it was. `-previewTubeBorders FILE` compares chosen
   crossings. Test: `TubeBorderTests`.
+- **Signs in tubes** (2026-12-27, `SignPlacement`, `SignMesh.OnWall`): a plate whose road is a tube hangs on the wall's face (`SignPost.Wall`), the shared one between two tubes too (`RoadConstants.WallBetween`, one
+  formula with `TubeWalls`); where two tubes are one room there is no wall and no plate. Across the road from 2 m up (914 from 0.5 m), clear of the edge line or drawn smaller; 570.2 always flat, 1.1 m up, V and H
+  side by side. 570.1 and 914 take their hand from the wall, not from the register's letter. No posts and no colliders. Distances to exits are quads from one strip of digits (`SignDesign.Letters`): a face each needed
+  three sign pages in a long tunnel. Faces and fittings are lit as the tunnel's wall (vertex alpha `SignMesh.InTube`, `FittingInTube`). `TubeSpeedPlates`: a 362 / 366 in a tube names the game's limit there; the log lists what was registered.
+  `Geo/Signs/TubeObjects` (table by `bake/gen_tube_objects.py`: NVDB 500, 801, 209 in a tube: tied to it by the register and within 25 m of its line, or within 12 m; one within 30 m of its sign in the same tube is that sign's) gives the register's stations, exits
+  and hydrants as plates, so they find road and wall as signs do. `TubeEquipment` adds what the rules fix by length where nothing is registered (stations by `TubeStationTable`, repeated limits);
+  `SignPlacement.Fittings`: one cabinet or kiosk per station, one door per exit, none under a sign flat on the wall, a hydrant 1.75 m clear of them (`SignPost.Cabinet/Kiosk/Door/Valve`, `SignMesh.Fitting`).
+  Never made up: exits, hydrants, no overtaking, bays, kilometres.
 - **Survey** `-previewInside [R]` (`Editor/PreviewInside.cs`, inside.txt): the camera stands in every tube every 20 m, both ways, sees 50 m and never past a portal, and each view is rendered as the
   tubes alone, tubes and roads, and everything. HOLE (a ray leaves the tubes' common room), WALL_IN (a tunnel face over a carriageway), ROAD_IN (a ribbon over its road), FOREIGN (anything else,
   by kind) must be 0; STEP is a wall or roof that jumps more than 8 cm in half a metre. The line's CAR part drives a car's box along both

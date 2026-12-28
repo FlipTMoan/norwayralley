@@ -37,7 +37,7 @@ namespace Rally.World
 
         void Tri(float3 a, float3 b, float3 c, Color colour)
         {
-            var n = math.normalizesafe(math.cross(b - a, c - a));
+            var n = math.normalizesafe(math.cross(b - a, c - a), new float3(0, 1, 0));
             int i = pos.Count;
             pos.Add(a); pos.Add(b); pos.Add(c);
             for (int k = 0; k < 3; k++) { nrm.Add(n); col.Add(colour); uv0.Add(rotor); uv1.Add(rotorAxis); }

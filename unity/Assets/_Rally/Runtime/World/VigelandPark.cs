@@ -537,7 +537,7 @@ namespace Rally.World
 
             void Quad(float3 a, float3 b, float3 cc, float3 d, uint rgb, float snow)
             {
-                var n = math.normalizesafe(math.cross(b - a, d - a));
+                var n = math.normalizesafe(math.cross(b - a, d - a), new float3(0, 1, 0));
                 int i = V(a, n, rgb, snow), j = V(b, n, rgb, snow), k = V(cc, n, rgb, snow), l = V(d, n, rgb, snow);
                 Idx.Add(i); Idx.Add(j); Idx.Add(k); Idx.Add(i); Idx.Add(k); Idx.Add(l);
             }
@@ -565,7 +565,7 @@ namespace Rally.World
                 for (int i = 0; i < 4; i++)
                 {
                     float3 p = c[i], q = c[(i + 1) % 4];
-                    var n = math.normalizesafe(math.cross(apex - p, q - p));
+                    var n = math.normalizesafe(math.cross(apex - p, q - p), new float3(0, 1, 0));
                     int x = V(p, n, rgb, snow), y = V(apex, n, rgb, snow), z = V(q, n, rgb, snow);
                     Idx.Add(x); Idx.Add(y); Idx.Add(z);
                 }

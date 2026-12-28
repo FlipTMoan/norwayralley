@@ -380,7 +380,7 @@ namespace Rally.Roads
         {
             public Blocks<JVert> Jv; public int JvN; public Blocks<int> Jt; public int JtN; public List<Walk> Walks; public int WalkN; public Bounds25833? Own;
             public Dictionary<long, List<(int strip, int seg)>> Grid; public Stack<List<(int strip, int seg)>> GridPool;
-            public VertexBuffer Verts; public IndexBuffer Tarmac, Gravel; public List<JunctionPatch> Surfaces; public List<Strip> WStrips;
+            public VertexBuffer Verts; public IndexBuffer Tarmac, Gravel; public List<JunctionPatch> Surfaces; public List<Strip> WStrips; public LowRoads Low;
             public static Scratch Fresh() => new Scratch
             {
                 Jv = new Blocks<JVert>(), Jt = new Blocks<int>(), Walks = new List<Walk>(), Grid = new Dictionary<long, List<(int, int)>>(LongKeys.Comparer),
@@ -389,12 +389,12 @@ namespace Rally.Roads
             public static Scratch Capture() => new Scratch
             {
                 Jv = jv, JvN = jvN, Jt = jt, JtN = jtN, Walks = walkPool, WalkN = walkN, Own = planOwn, Grid = scratchGrid, GridPool = gridPool,
-                Verts = scratchVerts, Tarmac = scratchTarmac, Gravel = scratchGravel, Surfaces = LastJunctionSurfaces, WStrips = wStrips,
+                Verts = scratchVerts, Tarmac = scratchTarmac, Gravel = scratchGravel, Surfaces = LastJunctionSurfaces, WStrips = wStrips, Low = lowRoads,
             };
             public void Restore()
             {
                 jv = Jv; jvN = JvN; jt = Jt; jtN = JtN; walkPool = Walks; walkN = WalkN; planOwn = Own; scratchGrid = Grid; gridPool = GridPool;
-                scratchVerts = Verts; scratchTarmac = Tarmac; scratchGravel = Gravel; LastJunctionSurfaces = Surfaces; wStrips = WStrips;
+                scratchVerts = Verts; scratchTarmac = Tarmac; scratchGravel = Gravel; LastJunctionSurfaces = Surfaces; wStrips = WStrips; lowRoads = Low;
             }
         }
         static readonly Stack<Scratch> scratchPool = new Stack<Scratch>();
@@ -492,7 +492,7 @@ namespace Rally.Roads
         {
             var strips = bp.Strips; var plans = bp.Plans; var zoneKmh = bp.Zone;
             wStrips = strips;
-            LastJunctionSurfaces = new List<JunctionPatch>();
+            LastJunctionSurfaces = new List<JunctionPatch>(); lowRoads = LowRoads.Of(strips, origin);
             var verts = scratchVerts; int nv = 0;
             IndexBuffer tarmac = scratchTarmac, gravel = scratchGravel;
             tarmac.N = gravel.N = 0; LastStations = LastStationsKept = 0;
@@ -651,6 +651,7 @@ namespace Rally.Roads
                     if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
                 }
             foreach (var jp in LastJunctionSurfaces) jp.DropOutline();
+            lowRoads?.Done(); lowRoads = null;
             if (nv == 0 || tarmac.N + gravel.N == 0) { result.Value = null; yield break; }
             if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
             // Straight into the mesh: a writable mesh data first was a second copy of the tile's ~23 MB in the wasm heap, which keeps its peak.
@@ -874,7 +875,8 @@ namespace Rally.Roads
         /// <summary>A skirt's foot follows falling ground down: under a shoulder's edge that stands over a slope one saw below the road (Runde, 2026-12-26).</summary>
         static void FollowGround(float3 edge, ref float3 foot, Utm33 origin)
         {
-            float g = wGround(new Utm33(origin.E + foot.x, origin.N + foot.z));
+            var at = new Utm33(origin.E + foot.x, origin.N + foot.z); float g = wGround(at), low = LowRoadAt(at, edge.y);
+            if (low < edge.y - SkirtLevel && !(g < low)) { foot.y = math.min(foot.y, low - 0.3f); return; }   // a lower road beside it keeps the ground down (CarveSegment.Keeps): a wall down to that, at the shoulder's edge
             if (float.IsNaN(g)) return;
             // On level ground the edge lies 28 cm over it (RoadLift, RoadRibbonLift) and the skirt reaches it as it is: nothing moves, so a straight stretch stays thin (RibbonMesh.Thin).
             float depth = edge.y - foot.y, fall = edge.y - g;
@@ -892,6 +894,59 @@ namespace Rally.Roads
             }
             foot.y = edge.y - math.min(need, SkirtMost);
         }
+
+        /// <summary>
+        /// The lowest road on the ground near a point, for the foot of a higher road's skirt: the ground beside it is carved down to that road over its whole band (<see cref="CarveSegment.Keeps"/>), not to the natural ground.
+        /// One raster of 8 m cells for the build's tile and its margin, kept from build to build.
+        /// </summary>
+        sealed class LowRoads
+        {
+            const int N = 320; const double Cell = 8, Spread = 3;   // (the 2 m ring's triangles reach 2.8 m past the band)
+            readonly int[] seg = new int[N * N]; double2 from; List<Strip> strips;
+            static readonly Stack<LowRoads> pool = new Stack<LowRoads>();
+
+            public static LowRoads Of(List<Strip> all, Utm33 origin) { var l = pool.Count > 0 ? pool.Pop() : new LowRoads(); l.Fill(all, origin); return l; }
+            public void Done() { strips = null; pool.Push(this); }
+
+            static double Off(double2 p, double2 a, double2 b) { double2 ab = b - a; return math.distance(p, a + ab * math.saturate(math.dot(p - a, ab) / math.max(1e-9, math.lengthsq(ab)))); }
+            static float Y(Strip st, int i) => math.min(st.Y[i], st.Y[i + 1]);
+            static double Keeps(Strip st) => RoadConstants.FlatHalf(st.Line.Lanes.Half) + RoadConstants.CarveApron;
+
+            void Fill(List<Strip> all, Utm33 origin)
+            {
+                System.Array.Fill(seg, -1); strips = all; from = new double2(origin.E, origin.N) - 256;
+                for (int s = 0; s < all.Count && s < 1 << 19; s++)
+                {
+                    var st = all[s]; double reach = Keeps(st) + Spread;
+                    for (int i = 0; i + 1 < st.Smp.Count && i < 4096; i++)
+                    {
+                        if (st.Smp[i].Bridge || st.Smp[i + 1].Bridge || st.Smp[i].Tunnel || st.Smp[i + 1].Tunnel) continue; float y = Y(st, i);
+                        double2 a = st.P[i] - from, b = st.P[i + 1] - from, lo = (math.min(a, b) - reach) / Cell, hi = (math.max(a, b) + reach) / Cell;
+                        for (int z = math.max(0, (int)lo.y); z <= math.min(N - 1, (int)hi.y); z++) for (int x = math.max(0, (int)lo.x); x <= math.min(N - 1, (int)hi.x); x++) { if (Off(new double2(x + 0.5, z + 0.5) * Cell, a, b) > reach + Cell * 0.71) continue; ref int k = ref seg[z * N + x]; if (k < 0 || y < Y(all[k >> 12], k & 4095)) k = s << 12 | i; }
+                    }
+                }
+            }
+
+            /// <summary>The height a lower road keeps the ground at there, +∞: none.</summary>
+            public float At(Utm33 p, float y)
+            {
+                double2 q = new double2(p.E, p.N) - from; int x = (int)(q.x / Cell), z = (int)(q.y / Cell); float low = float.PositiveInfinity; if (q.x < 0 || q.y < 0 || x >= N || z >= N) return low;
+                int here = seg[z * N + x]; if (here < 0 || !(Y(strips[here >> 12], here & 4095) < y - SkirtLevel)) return low;
+                // The lowest of this cell may lie too far off (a motorway in a cutting beyond the slip road that is meant): the cells around know others.
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int cx = x + dx, cz = z + dz; if (cx < 0 || cz < 0 || cx >= N || cz >= N) continue; int k = seg[cz * N + cx]; if (k < 0) continue; int i = k & 4095; var st = strips[k >> 12];
+                        double2 a = st.P[i] - from, ab = st.P[i + 1] - from - a; double t = math.dot(q - a, ab) / math.max(1e-9, math.lengthsq(ab)), far = Keeps(st) + Spread, lane = st.Line.Lanes.Half + 0.1, off = math.distancesq(q, a + ab * t);
+                        // Beside it only: past the end of the approach lies the tunnel (the skirt of the street over Tåsentunnelen's mouth, 59.95108, 10.73924, hung down in front of it as a wall), and never on its lanes.
+                        if (t < 0 || t > 1 || off > far * far || off < lane * lane) continue;
+                        float h = math.lerp(st.Y[i], st.Y[i + 1], (float)t) + RoadConstants.RoadLift + RoadConstants.CarveLift; if (h < y - SkirtLevel) low = math.min(low, h);
+                    }
+                return low;
+            }
+        }
+        static LowRoads lowRoads;
+        static float LowRoadAt(Utm33 p, float y) => lowRoads != null && LowerRoads.KeepDown ? lowRoads.At(p, y) : float.PositiveInfinity;
 
         /// <summary>The build's strips and segment grid while its stations are written (<see cref="MakeMesh"/>), and the strip being written.</summary>
         static List<Strip> wStrips; static int wSi, wSeg, wNear;

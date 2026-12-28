@@ -41,6 +41,21 @@ namespace Rally.Tests.Edit.Gameplay
             Assert.AreEqual(30, SpeedLimitRule.KmhAt(limits, p, double2.zero), "no heading: plain nearest");
         }
 
+        /// <summary>Tåsentunnelen, 2026-12-27: a tunnel (70, on the register's own line) under a street (40) that runs along it, OSM's tube 3 m nearer the street's line; the road goes on outside.</summary>
+        [Test]
+        public void ATunnelAndTheStreetAboveKeepTheirOwnLimits()
+        {
+            var raw = new List<SpeedLimitSegment> { Line(70, (0, 0), (1000, 0)), Line(40, (300, 5), (700, 5)) };
+            var run = new NvdbTubeRun { Id = 1, Points = new List<double3> { new double3(200, 0, 0), new double3(800, 0, 0) } };
+            var limits = TubeLimits.Mark(raw, new List<NvdbTubeRun> { run });
+            Assert.AreEqual(4, limits.Count, "cut at both mouths"); Assert.AreEqual(1, limits.FindAll(l => l.Tube).Count); Assert.AreEqual(2, raw.Count);
+            var east = new double2(1, 0); int At(double e, double n, bool? tube) => SpeedLimitRule.KmhAt(limits, new Utm33(e, n), east, tube: tube);
+            Assert.AreEqual(40, SpeedLimitRule.KmhAt(raw, new Utm33(500, 3), east), "without the levels: the street's");
+            Assert.AreEqual(70, At(500, 3, true), "in the tunnel"); Assert.AreEqual(40, At(500, 2, false), "on the street above, nearer the tunnel's line");
+            Assert.AreEqual(70, At(500, -28, true), "OSM's tube 28 m beside the real one"); Assert.AreEqual(70, At(100, 0, false)); Assert.AreEqual(70, At(190, 0, true), "OSM's mouth further out");
+            Assert.AreEqual(70, At(210, 0, false), "or further in"); Assert.AreEqual(4, TubeLimits.Mark(limits, new List<NvdbTubeRun> { run }).Count, "marking again changes nothing");
+        }
+
         [Test]
         public void ShownLimitIsCalm()
         {
@@ -190,6 +205,14 @@ namespace Rally.Tests.Edit.Gameplay
             StringAssert.Contains("RECOVER", tilt);
             StringAssert.DoesNotContain("arrows", tilt);
             Assert.AreEqual(WelcomeCard.Controls(InputKind.Keyboard), WelcomeCard.Controls(InputKind.Keyboard, true), "tilt only changes the touch card");
+        }
+
+        /// <summary>28 Dec 2026: LEARNER with the gas held stood at a road's end for good. Three seconds there and it is turned round; not one who steers, brakes, drives or waits where the road goes on.</summary>
+        [Test]
+        public void LearnerIsTurnedRoundAtARoadsEnd()
+        {
+            int Turns(bool learner = true, float speed = 0.3f, float gas = 1f, float brake = 0f, bool steered = false, bool on = false) { var d = new Rally.Gameplay.DeadEnd(); int n = 0; for (float t = 0f; t < 4f; t += 0.05f) if (d.Update(0.05f, learner, speed, gas, brake, steered, () => on)) n++; return n; }
+            Assert.AreEqual(1, Turns()); Assert.AreEqual(0, Turns(learner: false)); Assert.AreEqual(0, Turns(speed: 1.4f), "creeping off the road is allowed"); Assert.AreEqual(0, Turns(gas: 0f)); Assert.AreEqual(0, Turns(brake: 1f)); Assert.AreEqual(0, Turns(steered: true)); Assert.AreEqual(0, Turns(on: true));
         }
     }
 }

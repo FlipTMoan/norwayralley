@@ -13,11 +13,12 @@ namespace Rally.Geo
     /// regions, where NVDB's own lines did not (RoadStubs.Prune). <see cref="NameTag"/>: the tunnel's name and length, "Lærdalstunnelen|24509".
     /// <see cref="ShapeTag"/>: its inside, "width;roof" in metres (<see cref="TubeShape"/>): "8.5;0" a rock tube of profile T8,5, "10;4.9" a
     /// concrete box 10 m wide, "0;4.9" a box as wide as the road asks for. A tube without it is drawn by the road's width, arched.
+    /// <see cref="StationTag"/>: "none" where a tunnel of 500 m and more has no emergency station registered (<see cref="TubeStationTable"/>).
     /// <see cref="MouthTag"/>: how far (m) in from the way's start and end the surveyed tube begins, "0;25", −1 not known (<see cref="MouthIn"/>).
     /// </summary>
     public static class TubeTags
     {
-        public const string NameTag = "rally:tunnel", ShapeTag = "rally:tube", MouthTag = "rally:mouth";
+        public const string NameTag = "rally:tunnel", ShapeTag = "rally:tube", MouthTag = "rally:mouth", StationTag = "rally:stations";
         /// <summary>A way takes the run that lies within this distance (m) and <see cref="MaxTurnDeg"/> of its direction along most of it …</summary>
         public const double Reach = 8, MaxTurnDeg = 30;
         /// <summary>… when at least this share of the way has a run beside it.</summary>
@@ -63,6 +64,7 @@ namespace Rally.Geo
                 var w = tubes[i];
                 var run = runOf[i] = RunAlong(w, runs, out bool along);
                 if (run == null) continue;
+                if (TubeStationTable.None.Contains(run.Id)) w.Tags[StationTag] = "none";   // (Rally.World.TubeEquipment)
                 var name = CleanName(run.Name);
                 if (name != null && longest[(run.Tunnel, name)] is var len && len >= MinNamed)
                     w.Tags[NameTag] = OwnName(name, w.Name) + "|" + len.ToString("0", CultureInfo.InvariantCulture);
@@ -89,7 +91,7 @@ namespace Rally.Geo
         }
 
         /// <summary>The tags <see cref="Apply"/> gives.</summary>
-        public static readonly string[] Own = { NameTag, ShapeTag, MouthTag };
+        public static readonly string[] Own = { NameTag, ShapeTag, MouthTag, StationTag };
 
         /// <summary>The tube's start and a portal's point agree within this (m).</summary>
         public const double MouthAgree = 8;
