@@ -113,7 +113,7 @@ namespace Rally.Gameplay
             long t0 = FrameProbe.Start(), w0 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (trafficNet == null)
             {
-                trafficNet = new TrafficNet();
+                trafficNet = new TrafficNet { Shut = l => border != null && border.Shuts(l) };   // GameController.Border.cs
                 trafficSim = new TrafficSim(trafficNet);
             }
             var lim = TrafficLimits(trafficLevel, world != null && world.Scheduler.Budget < 1f, QualityLadder.Current);

@@ -1962,7 +1962,7 @@ namespace Rally.Roads
         /// <summary>How far (m) past its end a way still answers for a point no other road's band covers (27 Dec 2026).</summary>
         const double EndReach = 0.75;
 
-        bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float level = float.NaN)
+        internal bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float level = float.NaN)
         {
             var q = new double2(p.E, p.N);
             // Only the buckets a segment within the limit can be in (by its middle: SegReach past the limit). It scanned ±1 bucket

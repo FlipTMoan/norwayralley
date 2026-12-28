@@ -63,6 +63,15 @@ Not published yet.
   between the roads.
 - Test: `CarveJobTests.ALowerRoadBesideAHigherLine_KeepsTheGroundDownOverItsBand`.
 
+## 2026-12-27 — Unity: the border is closed
+
+Not published yet.
+
+- Owner: "The border crossing roads should have closed barriers showing "Grense"". 176 closed booms stand where a road for cars leaves Norway: 128 towards Sweden, 43 towards Finland, 5 towards Russia, from the E6 at
+  Svinesund to forest roads. Red and white, right across the road, with GRENSE on a white plate that both sides can read, and red lamps for the dark. The car stops at it, LEARNER brakes for it, no other car drives towards it.
+- Where your own route crosses the border its booms stand raised; so for friends on the same route, and with FOLLOW MY GPS.
+- A road that only runs along the border has none. On Sylsjøvegen (Tydal) and a mountain road south of Narvik, which go into Sweden and come back, both ends are closed. Tests: `BorderBoomTests`.
+
 ## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
 
 Not published yet.
@@ -444,7 +453,6 @@ Not tried on a real phone yet.
   replaces all the steep river water joined to its bed, up to 90 m away (Langfossen, Stigfossen and Kjosfossen had strips of it beside the fall).
 - Dark squares of flat river lay over the falls' ledges (Vøringsfossen): gone; the pools at the foot stay.
 
-
 ## 2026-12-26 — Unity: the snow melts earlier in the hills
 
 - On Toten (450 m) snow lay on 6 May and nobody ploughed; at Fokstumyra (950 m) it lay on 10 June. The melt came 7 days later every 100 m up. Now 4.5 days: about 25 April and 20 May.
@@ -479,7 +487,6 @@ Not tried on a real phone yet.
 - A car dragging along a bridge railing at about 1 km/h into it went from 60 to 20 km/h in 15 s with the gas down (Storseisundbrua, 63.01655, 7.35100), with and without LEARNER: the scrape was taken again every
   frame of the contact. It now goes by the square of how hard the touch is; a real hit costs as before. (Tried and taken out: keeping LEARNER 0.4 m from the edge on bridges and in tunnels. It made a step
   at the bridge's end that held the car at 7 km/h.)
-
 
 ## 2026-12-25 — Unity: nature sites: great waterfalls, sharp cliffs, lookouts and VIEW
 
@@ -588,7 +595,6 @@ Not tried on a real phone yet.
 - Hidden before, at ten coast places in June: every white-tailed eagle, and some of the eiders, puffins, gulls, gannets, cormorants, shags, kittiwakes, velvet scoters, black guillemots, oystercatchers and sandpipers, and of the tits,
   warblers and woodpeckers in trees. The running game now has the birds of a plan made with the whole map at nine of the ten; at Ålesund it has one pair or flock of common terns more.
 
-
 ## 2026-12-25 — Unity: the birds near by are heard with the engine off
 
 - Owner: "Eagle owl, great gray owl, ural owl are large owls needed in addition to tengmalms etc . Make sure they are distributed correctly", "Eagle owl should also be found rarely Inland near large valleys etc."
@@ -600,7 +606,6 @@ Not tried on a real phone yet.
 - **Faces** ("The great gray owl should have the charactistic face"): the great grey owl has its large round disc with dark rings, white crescents between small yellow eyes, a black chin and a white bow tie; the other
   owls have flat faces of their own too: Tengmalm's white and square with a dark edge, the hawk owl's black side bars, the Ural owl's plain pale one with dark eyes, orange eyes for eagle and long-eared owl.
 - The night owls sit still by day (one in four is seen) and fly in the dusk and the night. The other birds are where they were.
-
 
 ## 2026-12-26 — Unity: ordinary bridges climb evenly
 
@@ -1082,8 +1087,6 @@ memory at an iPhone's size in Oslo as before (1.05 GB); live: a phone-size start
 - Flying birds no longer go on through a roof that came up after them: every flock's path is looked at again in its turn (some never were).
 - Every species has its Norwegian and English name in one table (`BirdNames`), for a click on a bird later.
 - Tests: `BirdTests`. Plan: `tasks/plan_20261223_more_birds.md`.
-
-
 
 ## 2026-12-24 — Unity: road tunnels smooth and tube-like inside
 

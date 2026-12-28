@@ -387,6 +387,7 @@ namespace Rally.Gameplay
             world.GroundChanged += signs.GroundChanged;   // the posts are checked where the ground changed
             world.GroundChanged += WorksGroundChanged;    // and what stands at roadworks
             world.GroundChanged += b => crossings?.GroundChanged(b);   // and the barriers of level crossings
+            CreateBorder();   // GameController.Border.cs: the booms where a road leaves Norway
             world.GroundChanged += b => sights?.GroundChanged(b);   // where a waterfall begins and ends
             lights = new LightLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
             world.Lights = lights;
@@ -1993,6 +1994,7 @@ namespace Rally.Gameplay
             UpdateCarLamps(dt);   // GameController.CarLamps.cs: head, tail, brake and reversing lamps of the player's and the opponents' cars
             UpdateRoadworks(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Roadworks.cs
             UpdateTrains(MainCamera != null ? (float3)MainCamera.transform.position : carPos, carPos, dt);   // GameController.Trains.cs: before the signals, which show the crossings' lamps
+            UpdateBorder(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Border.cs
             long tSigns = FrameProbe.Start();
             signs?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             long tLights = FrameProbe.Start();
@@ -3348,6 +3350,7 @@ namespace Rally.Gameplay
             lights?.Dispose(); lights = null;
             DisposeSpeedCameras();   // GameController.SpeedCameras.cs
             DisposeTrains();   // GameController.Trains.cs
+            DisposeBorder();   // GameController.Border.cs
             trafficSignals?.Dispose(); trafficSignals = null;
             verges?.Dispose(); verges = null;
             DisposeScenery();

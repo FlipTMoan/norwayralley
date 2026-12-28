@@ -206,4 +206,20 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 59.95343, 10.76628 (heading 54°, way 33784320; the pair 33784322) | Ring 3 Rolf Wickstrøms vei over Gjerdrums vei, Oslo (owner 2026-12-26: "Bridge at point is a mess") | Two railings side by side between the carriageways, a ragged white deck edge, a gravel shoulder, railings that end at the abutment, a 5 m hump | To do 2026-12-27: the road under a deck is as high as beside the bridge, not as the terrain model's bridge deck; asphalt out to the railing on a paved deck; one railing between decks of one bridge; railings that follow the slope and run on past the abutment | to come: national counts (double railings, gravel shoulders on paved decks) | open |
 | 60.4262, 7.2520 (`&view=VØRINGSFOSSEN`) | Vøringsfossen | Pale triangles on the cliff right of the foot: the river area's outline on the gorge's wall | Steep water comes from above; what nothing runs into is the bank. A named fall draws all the steep water joined to its bed | `WaterTests.SteepWaterComesFromAbove…` | fixed 2026-12-26 |
 | 59.91375, 11.13015 (`?drive=59.91138,11.12572`, a wood; OSM way 116715954) | A 4.5 m wide bridge by Fetsund | A tree in the middle of the road, the car stood against it (owner's phone, 26 Dec 2026) | No tree within 4 m of any bridge deck (`PathMask.AddDecks`): the carve mask's 8 m cells miss a narrow deck | `ForestEdgeTests.NoTreesThroughABridge` |
+
+## Closed booms at the border (2026-12-27, owner: "The border crossing roads should have closed barriers showing "Grense"")
+
+| Lat, lon | Place | What to see | Status |
+|---|---|---|---|
+| 59.0967, 11.2511 | E6 Svinesund, before the new bridge | a boom on each carriageway, on the ground before the bridge | seen 2026-12-28, 80 and 20 m |
+| 59.0990, 11.2696 | the old Svinesund bridge | one boom before the bridge | not seen yet |
+| 59.4872, 11.7490 | E18 Ørje, the customs yard | five roads side by side: the hardest place for posts | seen 2026-12-28: every lane in view has its boom; the post of one stands beyond the next lane (no room by its own) |
+| 59.9309, 12.2405 | Rv 2 Magnor | one boom | seen 2026-12-28, by night, on a phone, driven against at 134 km/h, with LEARNER, and through it on a route |
+| 63.3363, 12.0592 | E14 Storlien | one boom, a side road beside it has its own | seen 2026-12-28, and in winter |
+| 69.1119, 20.7495 | E8 at the Finnish border | one boom | seen 2026-12-28 |
+| 69.6577, 30.2042 | E105 Storskog | one boom | seen 2026-12-28 |
+| 60.4280, 12.6060 | a small forest road in Finnskogen | one boom of about 5 m | seen 2026-12-28 |
+| 60.2815, 12.5043 | Rotnemovegen, Grue | the road goes over the border and back: closed where it leaves | not seen yet |
+| 68.7193, 22.6403 | a track along the reindeer fence, Kautokeino | five booms on 6 km where it goes far into Finland | not seen yet |
+
 | 59.95331, 10.75986 (westbound); 59.56310, 10.17840 (Hanekleivtunnelen) | Tåsentunnelen, Ring 3; E18 | The display's limit fell to the street's above (40 for 70); none for 731 m (found by us 27 Dec 2026, also in the live game) | In a tunnel the limits on the register's own tunnel line are asked first (`TubeLimits.Mark`) | `HudAssistTests.ATunnelAndTheStreetAboveKeepTheirOwnLimits` | **in progress** |
