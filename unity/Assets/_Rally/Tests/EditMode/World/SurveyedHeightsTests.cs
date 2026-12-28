@@ -24,6 +24,16 @@ namespace Rally.Tests.World
             var b = BridgeHeights.Read(File.ReadAllBytes(Folder() + "Heights.bytes")); Assert.Greater(b.Count, 10000);
             foreach (var (id, (s, h)) in b) for (int i = 0; i < s.Length; i++) { Assert.That(h[i], Is.InRange(-5, 1500), "way " + id); if (i > 0) Assert.Greater(s[i], s[i - 1], "way " + id); }
             MouthHeights.Read(File.ReadAllBytes(Folder() + "Mouths.bytes"), out var tubes, out var roads); Assert.Greater(tubes.Count, 1500); Assert.Greater(roads.Count, 3000);
+            // What the game asks way by way from the packed files is what they hold.
+            bool on = MouthHeights.On; MouthHeights.On = true;
+            try
+            {
+                int asked = 0; foreach (var kv in tubes) { var (a, z) = kv.Value; Assert.AreEqual(a, MouthHeights.Mouth(kv.Key, true), 1e-4); Assert.AreEqual(z, MouthHeights.Mouth(kv.Key, false), 1e-4); }
+                foreach (var kv in roads) for (int i = 0; i < kv.Value.s.Length; i++, asked++) Assert.AreEqual(500 + (kv.Value.h[i] - 500) * kv.Value.w[i], MouthHeights.At(kv.Key, kv.Value.s[i], 500), 1e-2);
+                Assert.Greater(asked, 10000);
+            }
+            finally { MouthHeights.On = on; }
+            var floors = BridgeHeights.Read(File.ReadAllBytes(Folder() + "Tubes.bytes")); foreach (var kv in floors) { Assert.IsTrue(BridgeHeights.Tube(kv.Key, out var t)); CollectionAssert.AreEqual(kv.Value.s, t.s); CollectionAssert.AreEqual(kv.Value.h, t.h); }
             foreach (var (id, (s, h, w)) in roads) for (int i = 0; i < s.Length; i++) { Assert.That(h[i], Is.InRange(-50f, 1500f), "way " + id); Assert.That(w[i], Is.InRange(0f, 1f)); if (i > 0) Assert.Greater(s[i], s[i - 1], "way " + id); }
         }
 
