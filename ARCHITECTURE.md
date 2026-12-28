@@ -1281,6 +1281,11 @@ Roads are built once per OSM road region (3 × 3 coarse tiles, ≈ 6 km), from t
 DTM, so the result does not depend on which tiles are loaded or in which order. Tiles cut runs, segments and links from the networks
 of the regions their padded box touches.
 
+On phones a road region is one coarse tile, so a tile's runs (60 m past it, `RoadGraph.TilePad`) touch nine regions. Since 2026-12-28 only its own network is built whole; a
+neighbour nobody has built yet gives a **strip** (`RoadGraph.EnsureStripSteps`, `RoadNetwork.BuildSteps(near:)`): only the ways that reach 500 m past the 60 m (`StripM`), with what
+meets what looked up 300 m further. Its heights are the whole network's (`RoadStripTests`); it is let go of as soon as the tile's runs are cut, and its region is built whole when its own
+tile is. `&strips=0` in a link builds all nine, as before.
+
 ```mermaid
 flowchart LR
   RR[RoadRegions<br/>region answer] --> NB[RoadNetwork.BuildSteps<br/>4 ms steps + frame budget]
