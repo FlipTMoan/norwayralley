@@ -12,7 +12,7 @@ namespace Rally.Roads
     public static class MouthHeights
     {
         /// <summary>A/B switch: true takes the surveyed heights.</summary>
-        public static bool On = false;
+        public static bool On = true;
         // The file as it is (137 KB) and where each way begins in it; a way is unpacked when it is asked for, the last one kept (all of it unpacked took some 0.9 MB).
         static byte[] file; static long[] tubeIds, roadIds; static int[] tubeAt, roadAt; static long last; static bool lastHas; static (float[] s, float[] h, float[] w) lastRoad;
 
