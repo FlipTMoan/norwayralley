@@ -246,7 +246,7 @@ namespace Rally.Roads
                 var reach = Spread(adj, src, MaxPortalGrade);
                 foreach (int v in roadPortal) if (!pinned.Contains(v)) portalY[v] = math.min(portalY[v], math.max(minY, reach[v]));
             }
-            var twins = TwinFloors && NetworkTubes ? TwinSamples(wayParts, pos, Find) : null;
+            var twins = TwinFloors && NetworkTubes ? TwinSamples(wayParts, pos, isPortal) : null;
             if (twins != null) LevelMouths(twins, isPortal, pinned, portalY);
             foreach (int v in verts)
                 if (!hasPortal.Contains(Find(v))) { isPortal[v] = true; portalY[v] = math.max(minY, ground(new Utm33(pos[v].x, pos[v].y))); }
@@ -635,7 +635,7 @@ namespace Rally.Roads
         const double FloorGoesOn = 0.12;
 
         /// <summary>
-        /// Two tubes of separate networks that run side by side without a wall's width between their carriageways (<see cref="TubeWalls.FloorGap"/>) are one room and have one floor, at the mouths too: half way between the two. Each had its own
+        /// Two tubes that run side by side without a wall's width between their carriageways (<see cref="TubeWalls.FloorGap"/>) are one room and have one floor, at the mouths too: half way between the two. Each had its own
         /// from the terrain over its own mouth, 0.6 to 3.4 m apart, and a car at the edge of its lane stepped up or down (tunnel_steps_20261227: 27 of the 44 places with data). In the register both have one height wherever it knows
         /// them, below the game's.
         /// </summary>
@@ -646,7 +646,7 @@ namespace Rally.Roads
         const double TwinPart = 0.5;
 
         /// <summary>Per sample beside such a tube: the two samples of that tube it lies between, and where.</summary>
-        static List<(int i, int a, int b, double t)> TwinSamples(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, Func<int, int> network)
+        static List<(int i, int a, int b, double t)> TwinSamples(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, List<bool> isPortal)
         {
             const double cell = 25; var grid = new Dictionary<int2, List<(int a, int b, int w)>>(); var half = new double[wayParts.Count]; var list = new List<(int, int, int, double)>();
             for (int w = 0; w < wayParts.Count; w++) half[w] = TubeOf(wayParts[w].way).half;
@@ -658,7 +658,7 @@ namespace Rally.Roads
                 }
             for (int w = 0; w < wayParts.Count; w++)
             {
-                var idx = wayParts[w].idx; int mine = network(idx[0]);
+                var idx = wayParts[w].idx;
                 for (int k = 0; k < idx.Count; k++)
                 {
                     double2 p = pos[idx[k]], dir = math.normalizesafe(pos[idx[math.min(k + 1, idx.Count - 1)]] - pos[idx[math.max(k - 1, 0)]]); var c = (int2)math.floor(p / cell);
@@ -667,8 +667,8 @@ namespace Rally.Roads
                         if (grid.TryGetValue(c + new int2(dx, dy), out var l))
                             foreach (var (a, b, other) in l)
                             {
-                                if (other == w || network(a) == mine) continue; double2 q = pos[b] - pos[a]; double len = math.length(q); if (len < 1e-3 || math.abs(math.dot(q, dir)) < 0.9 * len) continue;
-                                double t = math.dot(p - pos[a], q) / (len * len), past = math.max(-t, t - 1) * len; if (past > MouthsBeside) continue; t = math.saturate(t);
+                                if (other == w) continue; double2 q = pos[b] - pos[a]; double len = math.length(q); if (len < 1e-3 || math.abs(math.dot(q, dir)) < 0.9 * len) continue;
+                                double t = math.dot(p - pos[a], q) / (len * len), past = math.max(-t, t - 1) * len; if (past > (isPortal[idx[k]] ? MouthsBeside : 0.5)) continue; t = math.saturate(t);
                                 double d = math.abs(q.x * (p.y - pos[a].y) - q.y * (p.x - pos[a].x)) / len + math.max(0, past) * 0.01; if (d < best && d < half[w] + half[other] + TubeWalls.FloorGap) { best = d; at = (a, b, t); }
                             }
                     if (best < double.MaxValue) list.Add((idx[k], at.a, at.b, at.t));
