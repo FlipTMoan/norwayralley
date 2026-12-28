@@ -93,7 +93,7 @@ namespace Rally.Roads
         // ---- which there are
 
         readonly RoadGraph roads; readonly SignAtlas atlas; readonly Func<Utm33, float> ground; readonly Transform root; readonly Material plain; readonly Row[] rows;
-        readonly Dictionary<int, Boom> booms = new Dictionary<int, Boom>(); readonly List<int> near = new List<int>(); readonly List<int> gone = new List<int>();
+        readonly Dictionary<int, Boom> booms = new Dictionary<int, Boom>(); readonly List<int> near = new List<int>(); readonly List<int> gone = new List<int>(); readonly HashSet<int> told = new HashSet<int>();
         double2 nearAt = double.PositiveInfinity; float sinceTry = 1f;
         /// <summary>The rows within this of the eye are watched (m): farther than any road the game has loaded.</summary>
         public const double NearM = 20_000;
@@ -151,7 +151,7 @@ namespace Rally.Roads
                 var b = Placed(rows[i]); if (b == null) continue;   // its road is not loaded yet
                 b.Raise = raise != null && raise(b.At, b.Out); b.Open = b.Raise ? 1f : 0f;
                 booms[i] = b; Make(b);
-                RallyLog.Info(FormattableString.Invariant($"border: a boom on way {b.Row.Way} {b.Row.Name}, road {2 * b.Half:0.0} m, boom {b.Length:0.0} m, post {(Free(b.Post) ? "clear" : "ON A ROAD")}, rest {(b.RestStands ? "clear" : "none")}{(b.Raise ? ", raised: the route goes through" : "")}"));
+                if (told.Add(i)) RallyLog.Info(FormattableString.Invariant($"border: a boom on way {b.Row.Way} {b.Row.Name}, road {2 * b.Half:0.0} m, boom {b.Length:0.0} m, post {(Free(b.Post) ? "clear" : "ON A ROAD")}, rest {(b.RestStands ? "clear" : "none")}{(b.Raise ? ", raised: the route goes through" : "")}"));
             }
             gone.Clear();
             foreach (var kv in booms)
