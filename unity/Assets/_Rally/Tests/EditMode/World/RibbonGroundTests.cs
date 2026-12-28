@@ -77,6 +77,48 @@ namespace Rally.Tests.World
             return u + v <= 1 ? (float)(a + (b - a) * u + (c - a) * v) : (float)(d + (c - d) * (1 - u) + (b - d) * (1 - v));
         }
 
+        /// <summary>
+        /// A motorway in a cutting that ends in a tunnel, a slip road 6 m higher beside it, and a street over the tunnel just past its mouth (Tåsentunnelen, 59.95108, 10.73924):
+        /// the slip road's skirt goes down beside the approach, but no skirt stands in the mouth or on the lanes (2026-12-27 the street's hung there as a wall).
+        /// </summary>
+        [Test]
+        public void NoSkirtStandsInATunnelMouth()
+        {
+            const double Portal = 400, X = 200; const float Low = 100, High = 106;
+            RoadPolyline Line(long id, double2 a, double2 b, float y, double tunnelFrom)
+            {
+                var sm = new List<RoadSample>(); int n = (int)math.round(math.distance(a, b) / 5);
+                for (int i = 0; i <= n; i++) { var p = math.lerp(a, b, i / (double)n); sm.Add(new RoadSample { P = p, RoadY = y, S = i * 5, Tunnel = p.y >= tunnelFrom, Portal = p.y == tunnelFrom, WayEnd = i == 0 || i == n }); }
+                var tags = new Dictionary<string, string> { ["highway"] = "primary" };
+                return new RoadPolyline { Id = id, Kind = "primary", Lanes = LaneSpec.OfWidth(8), Paved = true, Samples = sm, Length = n * 5, WayLength = n * 5, Tags = tags, Style = RoadMarkings.StyleOf(tags, true) };
+            }
+            var lines = new List<RoadPolyline>
+            {
+                Line(1, new double2(X, 200), new double2(X, 480), Low, Portal),
+                Line(2, new double2(X + 12, 200), new double2(X + 12, 380), High, 1e9),
+                Line(3, new double2(X - 80, Portal + 7), new double2(X + 80, Portal + 7), High, 1e9),
+            };
+            var mesh = RibbonMesh.Build(lines, new Utm33(0, 0), ground: p => p.N < Portal && p.E < X + 6 ? Low : High);
+            try
+            {
+                var v = mesh.vertices; var t = mesh.triangles; float half = lines[0].Lanes.Half, lowest = High; string inTheWay = null;
+                for (int i = 0; i < t.Length && inTheWay == null; i += 3)
+                {
+                    Vector3 a = v[t[i]], b = v[t[i + 1]], c = v[t[i + 2]];
+                    foreach (var p in new[] { a, b, c }) if (p.z > 220 && p.z < 360 && p.x > X + half && p.x < X + 9) lowest = math.min(lowest, p.y);
+                    for (int j = 0; j <= 40 && inTheWay == null; j++)
+                        for (int k = 0; k + j <= 40; k++)
+                        {
+                            var p = a + (b - a) * (j / 40f) + (c - a) * (k / 40f);
+                            if (math.abs(p.x - X) < half - 0.1 && p.z > 210 && p.z < 470 && p.y > Low + 0.5f && p.y < Low + 4.2f) { inTheWay = $"{p}"; break; }
+                        }
+                }
+                Assert.IsNull(inTheWay, "a surface over the motorway's lanes, lower than a lorry");
+                Assert.Less(lowest, Low + 0.3f, "the slip road's skirt closes the side down to the motorway");
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
         static void Check(bool withFineTiles)
         {
             FloatingOrigin.Set(new Utm33(0, 0));
