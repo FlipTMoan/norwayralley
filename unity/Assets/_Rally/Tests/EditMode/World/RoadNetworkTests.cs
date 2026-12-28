@@ -351,5 +351,27 @@ namespace Rally.Tests.World
             for (int k = 0; k < m; k++) Assert.AreEqual(x0[k], fit.X[k], 1e-5, $"variable {k}");
             Assert.AreEqual(4.0, fit.X[f], 1e-12);
         }
+
+        /// <summary>A street leaves another at a small angle up a bank of 4 m: as long as their carriageways overlap they are one surface. Two streets side by side that share no node keep their own heights.</summary>
+        [Test]
+        public void AForkIsOneSurface_UntilTheLanesAreClear()
+        {
+            static float Terrace(Utm33 p) => 100 + 0.02f * (float)(p.E - 1000) + 4 * (float)math.saturate((p.N - 1000.5) / 5); var key = new TileKey(TileKind.Coarse, 0, 0);
+            float Apart(bool on, bool joined)
+            {
+                RoadWay Street(long id, params (double e, double n)[] at) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "residential"; w.Tags["width"] = "6"; foreach (var (e, n) in at) w.Nodes.Add(new Utm33(e, n)); return w; }
+                bool was = RoadNetwork.TieAbreast; RoadNetwork.TieAbreast = on;
+                try
+                {
+                    var main = Street(1, (700, 1000), (900, 1000), (1000, 1000), (1100, 1000), (1300, 1000)); var side = joined ? Street(2, (1000, 1000), (1040, 1005), (1080, 1020), (1140, 1050)) : Street(2, (1010, 1004), (1040, 1005), (1080, 1020), (1140, 1050));
+                    var lines = new RoadGraph().SetTile(key, Data(main, side), Terrace); var a = lines.Find(l => l.Id == 1).Samples; var b = lines.Find(l => l.Id == 2).Samples; float most = 0;
+                    foreach (var q in b) { if (q.P.y - 1000 > 5) continue; int i = a.FindIndex(p => p.P.x >= q.P.x); if (i < 1) continue; most = math.max(most, math.abs(q.RoadY - math.lerp(a[i - 1].RoadY, a[i].RoadY, (float)((q.P.x - a[i - 1].P.x) / (a[i].P.x - a[i - 1].P.x))))); }
+                    return most;
+                }
+                finally { RoadNetwork.TieAbreast = was; }
+            }
+            float off = Apart(false, true), now = Apart(true, true); Assert.Greater(off, 0.35f, $"before: the side street climbs beside the main one's lanes ({off:0.00} -> {now:0.00})"); Assert.Less(now, off * 0.5f, $"together while the lanes overlap (before {off:0.00})");
+            Assert.AreEqual(Apart(false, false), Apart(true, false), 0.02f, "no node shared: as it was");
+        }
     }
 }

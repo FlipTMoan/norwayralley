@@ -122,6 +122,11 @@ namespace Rally.Roads
         }
         public void DropOutline() => outline = null;
         public double2[][] KerbP; public float[][] KerbY;
+        /// <summary>
+        /// A mouth or a crossing: its first <see cref="Rim"/> kerb lines, one after the other, are its whole outline, their surface heights here (0: none). Where it has a shape of its own (RibbonMesh.JunctionShape) the kerb lines after
+        /// them run along its roads, and all have the height the ground may reach at most (<see cref="KerbY"/>): the roads' own lines are not carved inside it, they lay up to 1.4 m over its asphalt (60.46168, 5.27534).
+        /// </summary>
+        public int Rim; public float[][] RimY;
     }
 
     /// <summary>Points round one place kept as floats from it, half the bytes of <c>double2[]</c> (2026-12-27: a town's paved triangles were some 25 MB of a phone's heap). On a
@@ -2202,14 +2207,24 @@ namespace Rally.Roads
                             var mid = (seg.A + seg.B) * 0.5;
                             if (!Shown(TileKey.At(TileKind.Coarse, new Utm33(mid.x, mid.y)))) continue;
                         }
+                        // Not where it runs through a junction with lines of its own (JunctionPatch.Rim): only what lies outside, from GroundPast past its cut on.
+                        double from = 0, to = 1;
+                        if (kerbSegments > 0 && !seg.Bridge && !seg.Tunnel)
+                        {
+                            var d = seg.B - seg.A; var s0 = seg.A; float over = math.max(seg.Ya, seg.Yb) + 1.5f; bool In(double t) => TopPatchAt(new Utm33(s0.x + d.x * t, s0.y + d.y * t), false, over, out _) is { Rim: > 0 } jp && jp.KerbP.Length > jp.Rim;
+                            double Edge(double inside, double outside) { for (int z = 0; z < 6; z++) { double m = (inside + outside) / 2; if (In(m)) inside = m; else outside = m; } return inside; }
+                            double past = RibbonMesh.GroundPast / math.max(0.1, math.length(d)); bool a0 = In(0), b0 = In(1), mid = In(0.5);
+                            if (a0 && b0 && mid) continue; if (a0) from = math.min(1, Edge(0, mid ? 1 : 0.5) + past); if (b0) to = math.max(0, Edge(1, mid ? 0 : 0.5) - past); if (to - from < 0.01) continue;
+                        }
+                        double2 pa = math.lerp(seg.A, seg.B, from), pb = math.lerp(seg.A, seg.B, to); float ya = math.lerp(seg.Ya, seg.Yb, (float)from), yb = math.lerp(seg.Ya, seg.Yb, (float)to);
                         output.Add(new CarveSegment
                         {
-                            A = (float2)(seg.A - new double2(origin.E, origin.N)), B = (float2)(seg.B - new double2(origin.E, origin.N)),
-                            Ha = seg.Ya + RoadConstants.RoadLift + RoadConstants.CarveLift, Hb = seg.Yb + RoadConstants.RoadLift + RoadConstants.CarveLift,
+                            A = (float2)(pa - new double2(origin.E, origin.N)), B = (float2)(pb - new double2(origin.E, origin.N)),
+                            Ha = ya + RoadConstants.RoadLift + RoadConstants.CarveLift, Hb = yb + RoadConstants.RoadLift + RoadConstants.CarveLift,
                             HalfWidth = seg.Bridge ? RoadConstants.DeckHalf(seg.Lanes.Half) : seg.Tunnel ? RoadConstants.TunnelHalf(seg.Lanes.Half, seg.Lanes.Tube) + RoadConstants.TunnelWallThick : flat,
                             Shoulder = seg.Bridge || seg.Tunnel ? RoadConstants.MaxEarthwork : shoulder,
                             Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : BodyFlags(h) | keep,
-                            BankA = seg.Ba, BankB = seg.Bb, CrossHalf = seg.Bridge || seg.Tunnel ? 0f : flat,
+                            BankA = math.lerp(seg.Ba, seg.Bb, (float)from), BankB = math.lerp(seg.Ba, seg.Bb, (float)to), CrossHalf = seg.Bridge || seg.Tunnel ? 0f : flat,
                         });
                     }
                 }

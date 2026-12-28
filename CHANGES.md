@@ -34,6 +34,20 @@ Not published yet. The fault has been in the game since 2026-12-09.
   over a hundred frames; every 2,048 m driven the scene's centre moves to the car, and when that fell in between, they were put 2 km off. The place is now taken when they are put up (`TileWorld.BuildFeatures`).
 - `&memlog` in a link logs every 10 s whether all houses stand on the ground ("houses check").
 
+## 2026-12-28 — Unity: LEARNER turns round at a wall
+
+Not published yet.
+
+- With the gas held and nobody steering, LEARNER stood for good at a wall across the road (the E6 at Kværner in Oslo, a bridge's end wall over the lane) and at the border's closed boom. After three seconds it is turned round there, as at a road's end, not twice within
+  20 s. Other cars, queues, red lights and closed level crossings do not count. `TurnAtWall`.
+
+## 2026-12-28 — Unity: phones make the shaders in smaller portions
+
+Not published yet.
+
+- While a stage loads, a phone draws the world behind the start picture so that its shaders are made before the drive. From the sixth drawing on that was the whole world at once, and with the car up to 18 shaders in one frame. Every
+  drawing holds one layer now, and once more with the car. `HiddenMask`.
+
 ## 2026-12-28 — Unity: power lines can be seen against the sky
 
 Not published yet.
@@ -334,6 +348,23 @@ Known: LEARNER can still meet oncoming cars head on; paths and squares lie over 
 - **Slottsplassen** is gravel instead of a meadow, with Karl Johan on his horse (a plain figure, not a copy of the statue), the stairs and the balustrades towards Karl Johans gate. The gravel is the
   ground's own surface: no step at its edge. The park's trees are where the map has them and still hide the palace from Henrik Ibsens gate, Parkveien and Wergelandsveien.
 - Heights: Kartverket (CC BY 4.0). Estimated: the number of windows on the ends, the court side and the wings; the flagpole's height.
+
+## 2026-12-27 — Unity: junctions are one even surface
+
+Not published yet.
+
+- Where a street meets a road on a slope the corner had an edge of up to 0.4 m in the middle of the lane: its surface was stretched between rim points that had either the one road's height or the other's.
+- **One surface per junction**: the road that goes on keeps its height, a side road has its own where the junction ends, and between them the surface turns evenly from one slope into the other. Where no road is
+  above the others the widest one that goes on leads.
+- The junctions' triangles are turned to well-shaped ones, and points are added only where the surface is more than 2.5 cm off.
+- Junctions merged into one surface (slip roads, dual roads) take in only what lies within 2 m of each other in height: below the trunk road at 58.14764, 7.98747 one surface ran from the bridge's end down to the slip road, 186 % steep.
+- Two crossings close to each other (Ring 3 at Maridalsveien, 9 m apart) are one surface where they were not: the outline was given up when a corner's curve or some paving lay over a cut. The cut is now moved 5 m out, at most twice. The lane
+  markings between them are drawn again. In a tenth of the country 61 such places are 6.
+- Roads that share a node keep one height until they are clear of each other, so a sharp fork has no step beside it.
+- Counted again 2026-12-28 on the release candidate, junction surfaces with more than 5 m² steeper than 25 %, a tenth of the country: 1,828 -> 727 of 11,563, 22,797 -> 10,897 m².
+- Counted on a tenth of the country (3,194 km): steep ramps over 20 % 10,458 -> 2,020, edges over 10 cm 1,013 -> 781, over 5 cm 4,623 -> 4,310; no class of road is worse. Most edges that are left lie on private roads.
+- A car park ends at the kerb of a junction and meets it there; it lay over the junction at another height.
+- Tests: `RoadJunctionTests.SteepMainRoadPastASteepSideStreet_NoEdgeInTheMouth`, `JunctionUnionTests.SlipRoadsWellBelowAJunction_AreNotMergedWithIt`.
 
 ## 2026-12-27 — Unity: Akershus castle and fortress as the real place
 

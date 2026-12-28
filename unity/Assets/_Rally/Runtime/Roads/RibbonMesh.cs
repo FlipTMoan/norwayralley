@@ -410,7 +410,7 @@ namespace Rally.Roads
         {
             public Blocks<JVert> Jv; public int JvN; public Blocks<int> Jt; public int JtN; public List<Walk> Walks; public int WalkN; public Bounds25833? Own;
             public Dictionary<long, List<(int strip, int seg)>> Grid; public Stack<List<(int strip, int seg)>> GridPool;
-            public Blocks<Vertex> Verts; public IndexBuffer Tarmac, Gravel; public List<JunctionPatch> Surfaces; public List<Strip> WStrips; public LowRoads Low;
+            public Blocks<Vertex> Verts; public IndexBuffer Tarmac, Gravel; public List<JunctionPatch> Surfaces; public List<Strip> WStrips; public LowRoads Low; public KerbMap Kerbs;
             public static Scratch Fresh() => new Scratch
             {
                 Jv = new Blocks<JVert>(), Jt = new Blocks<int>(), Walks = new List<Walk>(), Grid = new Dictionary<long, List<(int, int)>>(LongKeys.Comparer),
@@ -419,12 +419,12 @@ namespace Rally.Roads
             public static Scratch Capture() => new Scratch
             {
                 Jv = jv, JvN = jvN, Jt = jt, JtN = jtN, Walks = walkPool, WalkN = walkN, Own = planOwn, Grid = scratchGrid, GridPool = gridPool,
-                Verts = scratchVerts, Tarmac = scratchTarmac, Gravel = scratchGravel, Surfaces = LastJunctionSurfaces, WStrips = wStrips, Low = lowRoads,
+                Verts = scratchVerts, Tarmac = scratchTarmac, Gravel = scratchGravel, Surfaces = LastJunctionSurfaces, WStrips = wStrips, Low = lowRoads, Kerbs = kerbMap,
             };
             public void Restore()
             {
                 jv = Jv; jvN = JvN; jt = Jt; jtN = JtN; walkPool = Walks; walkN = WalkN; planOwn = Own; scratchGrid = Grid; gridPool = GridPool;
-                scratchVerts = Verts; scratchTarmac = Tarmac; scratchGravel = Gravel; LastJunctionSurfaces = Surfaces; wStrips = WStrips; lowRoads = Low;
+                scratchVerts = Verts; scratchTarmac = Tarmac; scratchGravel = Gravel; LastJunctionSurfaces = Surfaces; wStrips = WStrips; lowRoads = Low; kerbMap = Kerbs;
             }
         }
         static readonly Stack<Scratch> scratchPool = new Stack<Scratch>();
@@ -522,7 +522,7 @@ namespace Rally.Roads
         {
             var strips = bp.Strips; var plans = bp.Plans; var zoneKmh = bp.Zone;
             wStrips = strips;
-            LastJunctionSurfaces = new List<JunctionPatch>(); lowRoads = LowRoads.Of(strips, origin);
+            LastJunctionSurfaces = new List<JunctionPatch>(); lowRoads = LowRoads.Of(strips, origin); kerbMap = null;
             var verts = scratchVerts; int nv = 0;
             IndexBuffer tarmac = scratchTarmac, gravel = scratchGravel;
             tarmac.N = gravel.N = 0; LastStations = LastStationsKept = 0;
@@ -681,7 +681,7 @@ namespace Rally.Roads
                     if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
                 }
             foreach (var jp in LastJunctionSurfaces) jp.DropOutline();
-            lowRoads?.Done(); lowRoads = null;
+            lowRoads?.Done(); lowRoads = null; kerbMap = null;
             // Let go of by hand: a finished iterator keeps its locals for as long as somebody holds it (central Oslo on a phone: 14 MB of these lists alive after the start, 2026-12-28).
             if (LetGo) { areaGrid?.Clear(); if (MaxActiveBuilds == 1) ForgetLookups(); }
             jv.Free(); jt.Free();   // all emitted

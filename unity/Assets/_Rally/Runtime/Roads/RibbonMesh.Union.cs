@@ -30,6 +30,10 @@ namespace Rally.Roads
         const float UnionNose = 0.5f;
         /// <summary>A conflict (two drawn carriageways on each other or side by side) belongs to the nearest junction node within this.</summary>
         const double UnionAssoc = 40;
+        /// <summary>... and at most this far (m) above or below it: slip roads side by side at 4.2 m were hung on the trunk road's junction beside them at 8.9 m, one surface over both (58.14764, 7.98747; 2026-12-28).</summary>
+        const float UnionLevel = 2;
+        /// <summary>A cut that is not on the outline is moved this far out (m), at most this many times (59.95218, 10.76111: two crossings 9 m apart lay over the road between them, its lane markings gone).</summary>
+        const float FurtherStep = 5; const int FurtherTries = 2;
         /// <summary>A run is cut at most this far past its conflicts and member nodes (else the cluster stays as it was).</summary>
         const float UnionGrow = 45;
         /// <summary>A cut's cross-section and the 3 m of ribbon beyond it keep this clear of every other carriageway of the cluster.</summary>
@@ -83,6 +87,8 @@ namespace Rally.Roads
             public readonly List<(double2[] ring, bool hole)> RingsOut = new List<(double2[], bool)>();
             public readonly List<(double2 l, double2 r, float yl, float yr)> CutsOut = new List<(double2, double2, float, float)>();
             public readonly List<(int strip, float a, float b)> Conflicts = new List<(int, float, float)>();
+            /// <summary>When a cut was not on the outline (a corner fillet or a paved gap lies over it): the runs cut there and how far they must reach at the next try.</summary>
+            public List<(int strip, float a, float b)> Further;
         }
 
         /// <summary>Diagnostics: the clusters of the last build, as (anchor, nodes, runs, failure or null).</summary>
@@ -169,15 +175,22 @@ namespace Rally.Roads
                 }
                 grown = next;
             }
-            foreach (var c in grown)
+            foreach (var first in grown)
             {
-                if (Over()) { yield return true; Resume(); }
+                var c = first; if (Over()) { yield return true; Resume(); }
                 // Only the tile that holds it merges it (the cluster lies wholly inside that tile: Grow).
                 if (c.Fail == null && !Owns(planOwn, c.At)) continue;
                 if (c.Fail == null)
                 {
                     var oit = Outline(strips, stripOf, c, gaps, zone);
                     while (oit.MoveNext()) { yield return true; Resume(); }
+                    // A corner of a cut under a fillet or a paved gap: the same cluster with that run cut farther out. As it was when that does not help.
+                    for (int go = 0; go < FurtherTries && c.Further != null && c.Further.Count > 0; go++)
+                    {
+                        var asked = new List<(int, float, float)>(c.Conflicts); asked.AddRange(c.Further); var next = Grow(strips, stripOf, nodeByKey, first.Nodes, asked);
+                        if (next.Fail != null || !Owns(planOwn, next.At) || Touches(next, first, grown)) break;
+                        c = next; oit = Outline(strips, stripOf, c, gaps, zone); while (oit.MoveNext()) { yield return true; Resume(); }
+                    }
                 }
                 var keys = new System.Text.StringBuilder(); foreach (var nn in c.Nodes) keys.Append(System.FormattableString.Invariant($" {nn.J.P.x:0},{nn.J.P.y:0}"));
                 string why = "?";
@@ -188,6 +201,17 @@ namespace Rally.Roads
                 LastUnionRings.AddRange(c.RingsOut); LastUnionCuts.AddRange(c.CutsOut);
                 clusters.Add(c); Apply(strips, c, gaps);
             }
+        }
+
+        /// <summary>A cluster grown again reaches into another one of the build (they were made one before, when they met).</summary>
+        static bool Touches(UCluster c, UCluster itself, List<UCluster> all)
+        {
+            foreach (var o in all)
+            {
+                if (o == itself) continue; foreach (var n in c.Nodes) if (o.Nodes.Contains(n)) return true;
+                foreach (var u in c.Stretches) foreach (var w in o.Stretches) if (w.Strip == u.Strip && w.A < u.B + 0.5f && u.A < w.B + 0.5f) return true;
+            }
+            return false;
         }
 
         // ---- Clusters -------------------------------------------------------------------------------------------------------------
@@ -217,7 +241,14 @@ namespace Rally.Roads
                 if (!nodeGrid.TryGetValue(k, out var l)) nodeGrid[k] = l = new List<int>(2);
                 l.Add(i);
             }
-            int NearestNode(double2 p)
+            var nodeY = new float[plans.Count];
+            for (int i = 0; i < plans.Count; i++)
+            {
+                nodeY[i] = float.NaN;
+                foreach (var a in plans[i].J.Arms) if (stripOf[a.Line] >= 0) { nodeY[i] = YAt(strips[stripOf[a.Line]], a.S); break; }
+            }
+            bool Level(int i, float y) => !(math.abs(nodeY[i] - y) > UnionLevel);
+            int NearestNode(double2 p, float y)
             {
                 int best = -1; double bd = UnionAssoc * UnionAssoc;
                 int gx = (int)math.floor(p.x / nc), gz = (int)math.floor(p.y / nc), r = (int)math.ceil(UnionAssoc / nc);
@@ -225,7 +256,7 @@ namespace Rally.Roads
                     for (int z = gz - r; z <= gz + r; z++)
                     {
                         if (!nodeGrid.TryGetValue(GridKey(x, z), out var l)) continue;
-                        foreach (var i in l) { double d = math.distancesq(plans[i].J.P, p); if (d < bd || d == bd && i < best) { bd = d; best = i; } }
+                        foreach (var i in l) { if (!Level(i, y)) continue; double d = math.distancesq(plans[i].J.P, p); if (d < bd || d == bd && i < best) { bd = d; best = i; } }
                     }
                 return best;
             }
@@ -288,7 +319,7 @@ namespace Rally.Roads
                                 if (!overlap && !beside) continue;
                                 if ((Minor(A) || Minor(B)) && !(Minor(A) && Minor(B) && beside)) continue;   // driveways drawn as before; accesses side by side merge
                                 if (DualHalves(A, a1 - a0, B, b1 - b0)) continue;   // a dual road's two halves: the mapped median between them stays
-                                int n = NearestNode((a0 + a1 + b0 + b1) * 0.25);
+                                int n = NearestNode((a0 + a1 + b0 + b1) * 0.25, ay);
                                 if (n < 0) continue;
                                 seed[n] = true;
                                 if (!LastUnionWhy.ContainsKey(plans[n].J.Key)) LastUnionWhy[plans[n].J.Key] = System.FormattableString.Invariant($"{(overlap ? "overlap" : "beside")} {A.Line.Kind}/{B.Line.Kind} {math.sqrt(d2):0.0}m {A.Line.Id}/{B.Line.Id}");
@@ -297,7 +328,7 @@ namespace Rally.Roads
                                 // The conflict's runs: every node they are arms of within reach joins it (two nodes of one dual road).
                                 foreach (var si in new[] { sa, sb })
                                     if (armNodes.TryGetValue(si, out var nl))
-                                        foreach (var m in nl) if (math.distancesq(plans[m].J.P, plans[n].J.P) < UnionAssoc * UnionAssoc) { seed[m] = true; Join(n, m); }
+                                        foreach (var m in nl) if (Level(m, ay) && math.distancesq(plans[m].J.P, plans[n].J.P) < UnionAssoc * UnionAssoc) { seed[m] = true; Join(n, m); }
                             }
                         }
                 }
@@ -745,12 +776,19 @@ namespace Rally.Roads
                     float sk = s + dir * k;
                     if (dir < 0 ? sk < limit : sk > limit) break;
                     var (l, r) = EdgesAt(st, sk);
-                    if (ClusterDist(strips, l, r, u, null, false, UnionClear + 0.01) < UnionClear) clear = false;
+                    if (ClusterDist(strips, l, r, u, null, false, UnionClear + 0.01, YAt(st, sk)) < UnionClear) clear = false;
                     if (Structure(st, math.clamp(SegmentAt(st.Smp, sk), 0, st.Smp.Count - 2))) return float.NaN;
                 }
                 if (clear) return s;
             }
             return float.NaN;
+        }
+
+        /// <summary>The run's height at S.</summary>
+        static float YAt(Strip st, float s)
+        {
+            int j = SegmentAt(st.Smp, s); if (j < 0) j = s <= st.Smp[0].S ? 0 : st.Smp.Count - 2;
+            float d = st.Smp[j + 1].S - st.Smp[j].S; return math.lerp(st.Y[j], st.Y[j + 1], math.abs(d) > 1e-6f ? math.saturate((s - st.Smp[j].S) / d) : 0);
         }
 
         /// <summary>The run's carriageway edge points (rows 2 and 3) at S, as its segments lay them out.</summary>
@@ -798,9 +836,10 @@ namespace Rally.Roads
         /// <summary>
         /// The least distance from segment l–r to the carriageway of the cluster's runs (their centre lines less their half widths) other than
         /// <paramref name="skip"/> / <paramref name="skip2"/>, through the build's segment grid: where a run is drawn or in its stretch
-        /// (<paramref name="inStretchOnly"/>: in its stretch only). Larger than <paramref name="cap"/>: cap.
+        /// (<paramref name="inStretchOnly"/>: in its stretch only). Larger than <paramref name="cap"/>: cap. With a height <paramref name="y"/>
+        /// only what lies within <see cref="UnionLevel"/> of it counts: a road well above or below is not one surface with this one.
         /// </summary>
-        static double ClusterDist(List<Strip> strips, double2 l, double2 r, UStretch skip, System.Func<UStretch, bool> skip2, bool inStretchOnly, double cap)
+        static double ClusterDist(List<Strip> strips, double2 l, double2 r, UStretch skip, System.Func<UStretch, bool> skip2, bool inStretchOnly, double cap, float y = float.NaN)
         {
             
             double best = cap;
@@ -817,6 +856,7 @@ namespace Rally.Roads
                         var u = stretchOf[si];
                         if (u == null || u == skip || skip2 != null && skip2(u)) continue;
                         var o = strips[si]; var smp = o.Smp;
+                        if (math.abs((o.Y[i] + o.Y[i + 1]) * 0.5f - y) > UnionLevel) continue;
                         double2 a = smp[i].P, b = smp[i + 1].P;
                         double h = o.Line.Lanes.Half;
                         if (math.any(math.min(a, b) > hi + best + h) || math.any(math.max(a, b) < lo - best - h)) continue;
@@ -1182,6 +1222,14 @@ namespace Rally.Roads
                 {
                     double dl = double.MaxValue, dr = double.MaxValue;
                     foreach (var rg in rings) foreach (var pp in rg.pts) { dl = math.min(dl, math.distance(pp, ct.L)); dr = math.min(dr, math.distance(pp, ct.R)); }
+                    c.Further = new List<(int, float, float)>();
+                    foreach (var (u, rows, _) in ct.M)
+                    {
+                        var sm = strips[u.Strip].Smp; bool a = math.abs(rows.S - u.A) < math.abs(rows.S - u.B); if (a ? u.EndCutA || !u.CutA : u.EndCutB || !u.CutB) continue;
+                        // Not where a road well above or below lies there: those two are not to be one surface.
+                        var (el, er) = EdgesAt(strips[u.Strip], rows.S); if (ClusterDist(strips, el, er, u, null, false, UnionClear + 0.01) < UnionClear && ClusterDist(strips, el, er, u, null, false, UnionClear + 0.01, YAt(strips[u.Strip], rows.S)) >= UnionClear) { c.Further = null; break; }
+                        float to = math.clamp(a ? u.A - FurtherStep : u.B + FurtherStep, sm[0].S, sm[sm.Count - 1].S); c.Further.Add((u.Strip, to, to));
+                    }
                     c.Fail = System.FormattableString.Invariant($"cut not on the outline (corners {dl:0.000} {dr:0.000} m off, members {ct.M.Count}, rings {rings.Count})"); yield break;
                 }
             }

@@ -122,16 +122,16 @@ namespace Rally.Gameplay
 
         /// <summary>The main camera rests behind the picture (not with &amp;loadview).</summary>
         bool cameraRests;
-        int hiddenDraws, worldMask;
+        int hiddenDraws, worldMask, drawsWithCar = -1;
         float nextHidden;
-        /// <summary>Seconds between two pictures drawn behind the start picture: the first ones (<see cref="HiddenMask"/>), then the growing world.</summary>
-        const float HiddenFirstS = 0.3f, HiddenEveryS = 0.7f;
+        /// <summary>Seconds between two pictures drawn behind the start picture, one layer each (<see cref="HiddenMask"/>).</summary>
+        const float HiddenEveryS = 0.3f;
 
         /// <summary>
         /// DETAIL RANGE NEAR, every frame: while the picture covers the screen the resting camera draws the growing world now and then. WebGL makes
         /// each shader at its first use, and with a camera that rested all through the load that was every one of them in the first picture:
-        /// 2.6 s on a desktop, 14 s in WebKit with nothing cached, a frozen game on a phone (2026-12-24). The first drawings hold little each
-        /// (<see cref="HiddenMask"/>), the later ones the world as far as it is in.
+        /// 2.6 s on a desktop, 14 s in WebKit with nothing cached, a frozen game on a phone (2026-12-24). Each drawing holds one layer
+        /// (<see cref="HiddenMask"/>), all through the load and once more with the car: whole pictures made up to 18 shaders in one frame (2026-12-28, an iPhone lost its graphics while it made one).
         /// </summary>
         void DrawBehindPicture()
         {
@@ -140,28 +140,39 @@ namespace Rally.Gameplay
             if (draw)
             {
                 if (hiddenDraws == 0) { Style?.ApplyAntialiasing(MainCamera); worldMask = MainCamera.cullingMask; }
-                MainCamera.cullingMask = HiddenMask(hiddenDraws, worldMask);
+                int withCar = drawsWithCar < 0 ? -1 : hiddenDraws - drawsWithCar;
+                MainCamera.cullingMask = withCar >= HiddenLayers ? worldMask : HiddenMask(withCar < 0 ? hiddenDraws : withCar + 1, worldMask);
                 hiddenDraws++;
-                nextHidden = Time.unscaledTime + (HiddenMask(hiddenDraws, worldMask) == worldMask ? HiddenEveryS : HiddenFirstS);
+                nextHidden = Time.unscaledTime + (withCar < 0 ? HiddenEveryS : 0f);
             }
             MainCamera.enabled = draw;
         }
 
-        /// <summary>What the <paramref name="n"/>th hidden drawing holds: nothing but the sky (post-processing alone), then one layer at a time, then all.</summary>
+        /// <summary>The pictures it takes to draw every layer once.</summary>
+        public const int HiddenLayers = 5;
+
+        /// <summary>What the <paramref name="n"/>th hidden drawing holds: nothing but the sky (post-processing alone), then one layer after the other, round and round.</summary>
         public static int HiddenMask(int n, int world)
         {
             if (n == 0) return 0;
-            int[] layers = { RallyLayers.Buildings, RallyLayers.Water, RallyLayers.Props, 0 };   // 0: Default, the terrain, roads and trees
-            return n <= layers.Length ? world & (1 << layers[n - 1]) : world;
+            int buildings = 1 << RallyLayers.Buildings, water = 1 << RallyLayers.Water, props = 1 << RallyLayers.Props;
+            switch ((n - 1) % HiddenLayers)
+            {
+                case 0: return world & buildings;
+                case 1: return world & water;
+                case 2: return world & props;
+                case 3: return world & 1;   // Default: the terrain, roads and trees
+                default: return world & ~(buildings | water | props | 1);   // the cars, and whatever else has a layer
+            }
         }
 
-        /// <summary>The car stands: one more picture behind the start picture, with the car in it, before that goes.</summary>
+        /// <summary>The car stands: every layer once more behind the start picture, a frame each, then the whole world with the car in it, before that goes.</summary>
         async Task DrawnWithTheCar()
         {
             if (hiddenDraws == 0) return;
-            int before = hiddenDraws = Mathf.Max(hiddenDraws, 8);   // past the first ones: the whole world
+            int last = (drawsWithCar = hiddenDraws) + HiddenLayers;
             nextHidden = 0f;
-            await WaitUntil(() => hiddenDraws > before, 5f);
+            await WaitUntil(() => hiddenDraws > last, 5f);
             await Task.Yield();
         }
 
