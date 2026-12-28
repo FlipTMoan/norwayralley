@@ -222,6 +222,7 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 69.1119, 20.7495 | E8 at the Finnish border | one boom | seen 2026-12-28 |
 | 69.6577, 30.2042 | E105 Storskog | one boom | seen 2026-12-28 |
 | 60.4280, 12.6060 | a small forest road in Finnskogen | one boom of about 5 m | seen 2026-12-28 |
+| 60.4276, 12.6044 (start `?drive=60.428,12.606&at=60.4276,12.6044,70`, gas held, LEARNER) | the same road, driven at the boom | after 3 s at the boom the car is turned round; it stood there for good until 2026-12-28 | `TurnAtWall` |
 | 60.2815, 12.5043 | Rotnemovegen, Grue | the road goes over the border and back: closed where it leaves | not seen yet |
 | 68.7193, 22.6403 | a track along the reindeer fence, Kautokeino | five booms on 6 km where it goes far into Finland | not seen yet |
 
