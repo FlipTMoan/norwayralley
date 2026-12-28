@@ -243,9 +243,10 @@ namespace Rally.Editor
                         return;
                     case 1:   // wait for the forest (live: SR16 and Overpass answers), then a few seconds for the rest
                         if (world.Trees.Count > 0 && treesSince == 0) treesSince = now;
-                        bool settled = treesSince > 0 && now - treesSince > (live ? mouthSurvey ? 90 : 25 : 4);   // (the mouths: every tunnel in reach; after 25 s on a busy PC 4 of 18 were there)
+                        bool settled = treesSince > 0 && now - treesSince > (live ? 25 : 4);
                         if (!settled && now - started < (live ? 200 : 40)) return;
                         if (forestSurvey && !ForestReady(now)) return;
+                        if (mouthSurvey && !ContinuityReady(now)) return;   // (every tunnel built: on a busy PC 4 of 18 mouths were there after 25 s, none after 90 s)
                         Debug.Log($"PreviewShots: {world.Trees.Count} trees indexed, shooting");
                         if (roadDebug) RoadReport();
                         if (hairpinProbe != null) { HairpinProbe(); Finish(0); return; }   // -previewHairpin: the take-off probe only
