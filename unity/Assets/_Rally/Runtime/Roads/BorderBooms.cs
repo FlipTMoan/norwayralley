@@ -151,6 +151,7 @@ namespace Rally.Roads
                 var b = Placed(rows[i]); if (b == null) continue;   // its road is not loaded yet
                 b.Raise = raise != null && raise(b.At, b.Out); b.Open = b.Raise ? 1f : 0f;
                 booms[i] = b; Make(b);
+                RallyLog.Info(FormattableString.Invariant($"border: a boom on way {b.Row.Way} {b.Row.Name}, road {2 * b.Half:0.0} m, boom {b.Length:0.0} m, post {(Free(b.Post) ? "clear" : "ON A ROAD")}, rest {(b.RestStands ? "clear" : "none")}{(b.Raise ? ", raised: the route goes through" : "")}"));
             }
             gone.Clear();
             foreach (var kv in booms)
