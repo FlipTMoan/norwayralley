@@ -437,6 +437,21 @@ namespace Rally.World
         int tunnelHoleCount = -1, tunnelHoleSegs = -1;
         /// <summary>The tubes the drawn water is left out of (<see cref="DryTubes"/>), renewed with the holes.</summary>
         public readonly DryTubes Dry = new DryTubes();
+        readonly List<TunnelPiece> holePieces = new List<TunnelPiece>(256), boxPieces = new List<TunnelPiece>(64);
+        readonly List<DryTubes.Run> holeRuns = new List<DryTubes.Run>(64);
+        readonly HashSet<double4> holeSeen = new HashSet<double4>();   // a piece across a bucket's edge comes twice
+        /// <summary>The terrain shader's own question (TunnelClip): is the ground at this point cut away now (tests)?</summary>
+        public bool GroundCut(float3 p)
+        {
+            for (int k = 0; k < tunnelHoleCount; k++)
+            {
+                Vector4 a = tunnelA[k], b = tunnelB[k]; float2 ab = new float2(a.z - a.x, a.w - a.y), rel = p.xz - new float2(a.x, a.y); float len = math.max(math.length(ab), 1e-3f); ab /= len;
+                float t = math.dot(rel, ab), lat = math.abs(math.dot(rel, new float2(-ab.y, ab.x))); if (t < -TunnelHoleOverlap || t > len + TunnelHoleOverlap || lat > b.z) continue;
+                float floor = math.lerp(b.x, b.y, math.saturate(t / len)), top = math.abs(b.w); if (p.y <= floor + 0.25f || p.y >= floor + top) continue;
+                float x = lat / b.z, u = (p.y - floor) / top; if (b.w >= 0 || x * x * x + u * u * u < 1) return true;
+            }
+            return false;
+        }
         /// <summary>The holes cut now (bench / tests).</summary>
         public int TunnelHoleCount => math.max(0, tunnelHoleCount);
 
@@ -477,7 +492,7 @@ namespace Rally.World
                 var cam = FloatingOrigin.ToUtm(camera);
                 Roads.TunnelSegmentsNear(cam, TunnelHoleRadius, tunnelPieces);
                 if (TubeDrawn != null) tunnelPieces.RemoveAll(NotDrawn);
-                tunnelPortals.Clear();
+                tunnelPortals.Clear(); holePieces.Clear(); boxPieces.Clear(); holeSeen.Clear();
                 foreach (var piece in tunnelPieces) { if (piece.PortalA) tunnelPortals.Add(piece.A); if (piece.PortalB) tunnelPortals.Add(piece.B); }
                 bool NearPortal(double2 q) { foreach (var p in tunnelPortals) if (math.distancesq(p, q) < PortalHoleIn * PortalHoleIn) return true; return false; }
                 foreach (var piece in tunnelPieces)
@@ -498,8 +513,7 @@ namespace Rally.World
                     float d = math.distance(camera.xz, (a + b) / 2);
                     if (low < top + ThinRock)
                     {
-                        if (camInTube)
-                            tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift - UnderFloor, piece.Yb + RoadConstants.RoadLift - UnderFloor, half, cut)));
+                        if (camInTube) { if (holeSeen.Add(new double4(piece.A, piece.B))) (piece.Tube.Box ? boxPieces : holePieces).Add(piece); }
                         else if (NearPortal(piece.A) || NearPortal(piece.B))   // outside: only the mouths
                             tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift - UnderFloor, piece.Yb + RoadConstants.RoadLift - UnderFloor, half, cut)));
                     }
@@ -512,6 +526,18 @@ namespace Rally.World
                         float2 q = p + outward * PortalHoleOut;
                         float y = (end == 0 ? piece.Ya : piece.Yb) + RoadConstants.RoadLift;
                         tunnelHoles.Add((d, new Vector4(p.x, p.y, q.x, q.y), new Vector4(y, y, inside, cut - UnderFloor)));
+                    }
+                }
+                // In a tube its pieces are joined to straight runs (as DryTubes): a hole for every 5 m gave out 120 m into a twin tunnel, and the ground stood across it from there on (Tåsentunnelen, 2026-12-28).
+                for (int kind = 0; kind < 2; kind++)
+                {
+                    DryTubes.Join(kind == 0 ? holePieces : boxPieces, holeRuns, 0.15f);   // (straighter than for the water: beside a bend's shell one would look into the hill)
+                    foreach (var run in holeRuns)
+                    {
+                        float2 a = FloatingOrigin.ToWorldXZ(new Utm33(run.A.x, run.A.y)), b = FloatingOrigin.ToWorldXZ(new Utm33(run.B.x, run.B.y)), ab = b - a;
+                        float lift = RoadConstants.RoadLift - UnderFloor, half = run.Half - DryTubes.Rock + RoadConstants.TunnelWallThick, up = run.Top - DryTubes.Rock + (kind == 0 ? 1f : RoadConstants.TunnelRoofThick(new TubeShape(1f, 5f))) + UnderFloor;
+                        float d = math.distance(camera.xz, a + math.saturate(math.dot(camera.xz - a, ab) / math.max(math.lengthsq(ab), 1e-6f)) * ab);
+                        tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(run.Ya + lift, run.Yb + lift, half, up)));
                     }
                 }
                 tunnelHoles.Sort((x, y) => x.d.CompareTo(y.d));
