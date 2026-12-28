@@ -659,6 +659,13 @@ Shader "Rally/Road"
                 // Normals: micro detail from the array, road-scale bumps by derivatives, both fading with distance.
                 n = normalize(n + float3(slope.x, 0, slope.y) * strength * near);
                 n = BumpFromHeight(n, i.positionWS, macroH * saturate(1 - dist / 70));
+                // A skirt that stands as a wall (RibbonMesh.FollowGround, OffLowerLanes): lit as the face it is; the texture seen from above is only streaks on it.
+                float3 face = cross(ddy(i.positionWS), ddx(i.positionWS)); face /= max(length(face), 1e-7);
+                face *= dot(face, _WorldSpaceCameraPos - i.positionWS) < 0 ? -1 : 1;
+                float wall = skirt * (1 - smoothstep(0.25, 0.6, abs(face.y)));
+                n = normalize(lerp(n, face, wall));
+                tex.a = lerp(tex.a, 1, wall);
+                albedo *= lerp(1, 0.85 + 0.3 * VNoise(float2(i.positionWS.x + i.positionWS.z, i.positionWS.y * 1.6) * 1.3), wall);
 
                 Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 float ndl = saturate(dot(n, light.direction));
@@ -668,7 +675,9 @@ Shader "Rally/Road"
                 #endif
                 ao *= lerp(0.75, 1, saturate(tex.a * 1.6));               // crevices between the stones
                 float3 lamps = RallyAdditionalLights(i.positionWS, n, i.positionCS);
-                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + lamps);
+                float3 lampLit = albedo * lamps;
+                lampLit = lerp(lampLit, RallyLampOnSnow(lampLit), saturate(max(snowy, skirt * groundSnow)));
+                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao) + lampLit;
                 [branch] if (_RoadLook.x > 0.5)
                 {
                     float3 V = normalize(_WorldSpaceCameraPos - i.positionWS), nr = normalize(i.normalWS), L = light.direction;

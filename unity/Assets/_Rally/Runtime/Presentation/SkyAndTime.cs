@@ -92,6 +92,7 @@ namespace Rally.Presentation
 
         static readonly int WindowLightsId = Shader.PropertyToID("_WindowLights");   // Rally/House: share of windows lit (Core/WindowLights)
         static readonly int XmasId = Shader.PropertyToID("_Xmas");   // Rally/House, Rally/GardenSpruce: (Christmas season amount, darkness) (Core/ChristmasSeason)
+        static readonly int SnowLampId = Shader.PropertyToID("_RallySnowLamp");
         static readonly int SunDirId = Shader.PropertyToID("_SunDir"), SunColorId = Shader.PropertyToID("_SunColor"), SkyDayId = Shader.PropertyToID("_SkyDay"), SkyDimId = Shader.PropertyToID("_SkyDim"), SceneDarkId = Shader.PropertyToID("_SceneDark"),
             CloudsId = Shader.PropertyToID("_Clouds"), Clouds2Id = Shader.PropertyToID("_Clouds2"),
             StarRotationId = Shader.PropertyToID("_StarRotation"), MoonId = Shader.PropertyToID("_Moon"), MoonLightId = Shader.PropertyToID("_MoonLight"),
@@ -234,7 +235,9 @@ namespace Rally.Presentation
             Shader.SetGlobalFloat(SceneDarkId, 1f - s.Reflection);   // Rally/Water, Rally/Sign: their built-in day light fades
             Shader.SetGlobalFloat(WindowLightsId, Rally.Core.WindowLights.Share(OsloTime.ToLocal(utc), s.ExposureEv));   // lit windows after dark
             Shader.SetGlobalVector(XmasId, new Vector4(Rally.Core.ChristmasSeason.Amount(OsloTime.ToLocal(utc)), Rally.Core.WindowLights.Darkness(s.ExposureEv), 0f, 0f));   // Christmas lights after dark
-            if (exposure != null) exposure.postExposure.value = s.PostExposure + s.DayLift * land;
+            float stops = s.PostExposure + s.DayLift * land;
+            if (exposure != null) exposure.postExposure.value = stops;
+            Shader.SetGlobalFloat(SnowLampId, exposure != null ? Mathf.Pow(2f, stops) / 1.3f : 0f);   // AdditionalLights.hlsl RallyLampOnSnow
             if (split != null)
             {
                 var g = AirLook.Grade((float)s.Sun.Apparent, s.Clouds.Blocking, BloomIntensity);

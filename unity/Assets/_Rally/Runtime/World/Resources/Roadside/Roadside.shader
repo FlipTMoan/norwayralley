@@ -138,7 +138,7 @@ Shader "Rally/Roadside"
                     albedo *= 1 - 0.15 * thaw;
                     // Snow scatters: a wrapped diffuse keeps the shade side blue-white, not grey.
                     float ndl = saturate((dot(n, light.direction) + 0.3) / 1.3);
-                    color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) + extra);
+                    color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n)) + RallyLampOnSnow(albedo * extra);
                 }
                 color = MixFog(color, ComputeFogFactor(i.positionCS.z));
                 return half4(color, 1);

@@ -79,6 +79,8 @@ namespace Rally.Gameplay
             safeStart = BrowserDom.LocalGet("rally.safeStart") == "1";
             var (near, why) = DetailFor(query, UserAgent(), BrowserDom.TouchUi(), safeStart, BrowserDom.LocalGet(DetailKey));
             nearDetail = near;
+            if (query.Contains("gcint=0")) WebHeap.StartsOnly();
+            if (int.TryParse(QueryValue(query, "gcroom"), out int room) && room <= 600) RallyLog.Info($"heap: {room} MB in one piece: {(WebHeap.Room(room) ? "yes" : "refused")}");
             if (near) WebHeap.SmallSteps();
             RibbonMesh.LetGo = SignMesh.KeepLists = !query.Contains("mem=0");
             Unpacker.Wanted = !near;   // the worker's memory

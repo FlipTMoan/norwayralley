@@ -835,7 +835,7 @@ namespace Rally.World
         public static void BuildMeshes(WaterBodies bodies, Func<Utm33, float> ground, out Mesh lakes, out Mesh rivers)
         {
             lakes = null; rivers = null;
-            var verts = new List<Vertex>(); var idx = new List<int>();
+            var verts = new ChunkList<Vertex>(); var idx = new ChunkList<int>();   // in blocks: lists that double cost the web heap a step (9.6 MB in one frame in Oslo, 2026-12-28)
             var tris = new List<int>();
             foreach (var lake in bodies.Lakes)
             {
@@ -848,7 +848,7 @@ namespace Rally.World
                 for (int t = 0; t < tris.Count; t += 3) { idx.Add(b + tris[t]); idx.Add(b + tris[t + 2]); idx.Add(b + tris[t + 1]); }   // flip: Unity's y-up left-handed winding
             }
             if (idx.Count > 0) lakes = ToMesh(verts, idx, "Lakes");
-            verts.Clear(); idx.Clear();
+            verts.Free(); idx.Free();
             foreach (var lake in bodies.Lakes) if (lake.Surface != null) SlopedMesh(bodies, lake, verts, idx, tris, steep: true);
             foreach (var river in bodies.Rivers)
             {
@@ -884,6 +884,7 @@ namespace Rally.World
                 rivers = ToMesh(verts, idx, "Rivers");
                 var b = rivers.bounds; b.Expand(new Vector3(0, 120, 0)); rivers.bounds = b;   // the drawn ground may lie tens of metres off the heights used here
             }
+            verts.Free(); idx.Free();
         }
 
         /// <summary>The pieces of a ribbon's line outside the named waterfalls' beds (two points at least each).</summary>
@@ -924,7 +925,7 @@ namespace Rally.World
         const float RiverCap = 2e5f;
 
         /// <summary>A sloped river area's mesh: its outline cut into <see cref="SlopeStep"/> cells (rows first), each piece ear-clipped, every vertex at <see cref="WaterBodies.Lake.LevelAt"/>.</summary>
-        static void SlopedMesh(WaterBodies bodies, WaterBodies.Lake lake, List<Vertex> verts, List<int> idx, List<int> tris, bool steep)
+        static void SlopedMesh(WaterBodies bodies, WaterBodies.Lake lake, ChunkList<Vertex> verts, ChunkList<int> idx, List<int> tris, bool steep)
         {
             var path = new PathD(lake.Ring.Count);
             foreach (var p in lake.Ring) path.Add(new PointD(p.x, p.y));
@@ -1034,7 +1035,7 @@ namespace Rally.World
             }
         }
 
-        static Mesh ToMesh(List<Vertex> verts, List<int> idx, string name)
+        static Mesh ToMesh(ChunkList<Vertex> verts, ChunkList<int> idx, string name)
         {
             var data = Mesh.AllocateWritableMeshData(1);
             var md = data[0];

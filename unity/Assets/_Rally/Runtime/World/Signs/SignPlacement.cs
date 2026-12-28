@@ -35,6 +35,10 @@ namespace Rally.World
         /// </summary>
         public double2 Wall;
         public bool OnWall => math.lengthsq(Wall) > 0.5;
+        /// <summary>On the wall under its plates: a red cabinet with the phone and the extinguishers, a green door to the exit (SignMesh.Fitting).</summary>
+        public bool Cabinet, Door;
+        /// <summary>The station is a kiosk (a <see cref="Cabinet"/> too): a door with a window. <see cref="Valve"/>: a hydrant's cabinet, with no plate over it.</summary>
+        public bool Kiosk, Valve;
     }
 
     /// <summary>
@@ -144,14 +148,18 @@ namespace Rally.World
             // at different distances from the road both pulled onto the shoulder; survey 2026-12-15: 211 post pairs under 1 m).
             var standing = new Dictionary<(long, long), List<SignPost>>();
             (long, long) CellOf(Utm33 at) => ((long)math.floor(at.E / SamePost), (long)math.floor(at.N / SamePost));
+            List<Utm33> kiosks = null;
             foreach (var p in sorted)
             {
+                if (p.Code == TubeObjects.Kiosk) { (kiosks ??= new List<Utm33>()).Add(p.Position); continue; }
+                bool valve = p.Code == TubeObjects.Valve;
                 if (++done % PlatesPerStep == 0) { result.Skipped = skipped; result.OffRoad = offRoad; yield return null; }
-                var d = design(p);
-                if (d == null && !(p.Code == "600" && p.Text == null)) { skipped++; continue; }
+                var d = valve ? null : design(p);
+                if (d == null && !valve && !(p.Code == "600" && p.Text == null)) { skipped++; continue; }
                 if (!RoadOf(roads, p, out var hit)) { offRoad++; continue; }
                 bool inTube = InTube(p, hit);
-                if (d == null) { if (!inTube) { skipped++; continue; } d = SignCatalog.Station(p.Size); }   // a service sign without a text, in a tunnel: its emergency station's
+                if (!inTube && p.Id <= TubeObjects.FirstId) { skipped++; continue; }   // the register's objects are a tunnel's
+                if (d == null && !valve) { if (!inTube) { skipped++; continue; } d = SignCatalog.Station(p.Size); }   // a service sign without a text, in a tunnel: its emergency station's
                 double2 q = new double2(p.Position.E, p.Position.N), t = math.normalizesafe(hit.Tangent, new double2(1, 0));
                 double2 off = q - hit.Point;
                 double2 left = new double2(-t.y, t.x);
@@ -178,6 +186,7 @@ namespace Rally.World
                 if (inTube)
                 {
                     if (!WallOf(roads, p, hit, outward, out var wallAt, out double wall)) { skipped++; continue; }
+                    if (valve) { posts.Add(new SignPost { Id = p.Id, Position = wallAt, RoadTangent = t, Level = hit.RoadY, Wall = outward, Valve = true }); continue; }
                     bool exitWay = d.Key.StartsWith("570.2", StringComparison.Ordinal);
                     if (exitWay || math.abs(math.dot(face, t)) < 0.7) face = -outward;   // flat on the wall, the way to the exit always (N300): only its front is ever seen
                     else
@@ -224,6 +233,7 @@ namespace Rally.World
                 if (twice) { skipped++; continue; }
                 post.Plates.Add(new PostPlate { Plate = p, Design = d, Face = face, TwoSided = p.Facing == SignFacing.Both, Scale = scale });
             }
+            Fittings(posts, kiosks);
             foreach (var post in posts) { SortPlates(post.Plates); if (!post.OnWall) ClearWidePlates(post, roads); }
             result.Posts = posts; result.Skipped = skipped; result.OffRoad = offRoad;
         }
@@ -261,6 +271,61 @@ namespace Rally.World
         }
         static void Stand(Dictionary<(long, long), List<SignPost>> standing, (long, long) cell, SignPost post) { if (!standing.TryGetValue(cell, out var l)) standing[cell] = l = new List<SignPost>(); l.Add(post); }
         static void Index(Dictionary<(long, long), List<int>> grid, (long, long) cell, int i) { if (!grid.TryGetValue(cell, out var l)) grid[cell] = l = new List<int>(); l.Add(i); }
+
+        /// <summary>One cabinet for the signs of one station (phone and extinguisher often have a post each), one door for the signs of one exit: no second within this (m) on the same wall.</summary>
+        public const double FittingApart = 8;
+
+        /// <summary>Between the middles of a hydrant's cabinet and of anything else low on the wall (m).</summary>
+        const double ValveClear = 1.75;
+        /// <summary>A kiosk and the sign of its station are this far (m) apart at most (bake/gen_tube_objects.py).</summary>
+        const double KioskReach = 25;
+
+        static void Fittings(List<SignPost> posts, List<Utm33> kiosks)
+        {
+            var cells = new Dictionary<(long, long), List<SignPost>>(); (long x, long y) Cell(SignPost p) => ((long)math.floor(p.Position.E / FittingApart), (long)math.floor(p.Position.N / FittingApart));
+            foreach (var post in posts)
+            {
+                if (!post.OnWall) continue;
+                bool door = false, box = false;
+                foreach (var p in post.Plates)
+                {
+                    if (math.abs(math.dot(p.Face, post.RoadTangent)) < 0.7) continue;   // (flat on the wall just there)
+                    door |= p.Design.Key.StartsWith("570.1", StringComparison.Ordinal); box |= p.Design.Key == "605" || p.Design.Key == "606" || p.Design.Key == "U604" || p.Design.Key.StartsWith("600|", StringComparison.Ordinal);
+                }
+                if (!door && !box) continue;
+                var c = Cell(post);
+                for (long dx = -1; dx <= 1; dx++) for (long dy = -1; dy <= 1; dy++)
+                    if (cells.TryGetValue((c.x + dx, c.y + dy), out var l))
+                        foreach (var o in l) if (math.distance(P(o.Position), P(post.Position)) < FittingApart && math.dot(o.Wall, post.Wall) > 0.5) { door &= !o.Door; box &= !o.Cabinet; }
+                post.Door = door; post.Cabinet = box && !door;   // the door's place is taken by the door
+                post.Kiosk = post.Cabinet && post.Plates.Exists(p => p.Plate.Label == TubeObjects.Kiosk);
+                if (post.Door || post.Cabinet) { if (!cells.TryGetValue(c, out var own)) cells[c] = own = new List<SignPost>(); own.Add(post); }
+            }
+            // Where the way to the exits hangs flat on the wall there is no room for a cabinet or a door under it, nor for a cabinet in a door: the signs say it.
+            static bool Flat(SignPost o) => o.Plates.Exists(p => math.abs(math.dot(p.Face, o.RoadTangent)) < 0.7);
+            foreach (var post in posts)
+                if ((post.Cabinet || post.Door) && posts.Exists(o => o != post && o.OnWall && math.dot(o.Wall, post.Wall) > 0.5 && math.distance(P(o.Position), P(post.Position)) < ValveClear && (Flat(o) || !post.Door && o.Door)))
+                    post.Cabinet = post.Door = post.Kiosk = false;
+            // A hydrant beside a station or an exit stands clear of it, and of the signs flat on the wall there.
+            posts.RemoveAll(v =>
+            {
+                if (!v.Valve) return false;
+                if (posts.Exists(o => o.Valve && o.Id > v.Id && math.dot(o.Wall, v.Wall) > 0.5 && math.distance(P(o.Position), P(v.Position)) < FittingApart)) return true;
+                SignPost InTheWay() => posts.Find(o => o != v && o.OnWall && math.dot(o.Wall, v.Wall) > 0.5 && math.distance(P(o.Position), P(v.Position)) < ValveClear
+                    && (o.Door || o.Cabinet || o.Valve || Flat(o)));
+                for (int k = 0; k < 2 && InTheWay() is { } by; k++)
+                {
+                    double along = math.dot(P(v.Position) - P(by.Position), v.RoadTangent); var to = P(v.Position) + v.RoadTangent * ((along < 0 ? -ValveClear : ValveClear) * 1.01 - along); v.Position = new Utm33(to.x, to.y);
+                }
+                return InTheWay() != null;
+            });
+            foreach (var k in kiosks ?? new List<Utm33>())
+            {
+                SignPost of = null; double best = KioskReach;
+                foreach (var post in posts) if (post.Cabinet) { double d = math.distance(P(post.Position), P(k)); if (d < best) { best = d; of = post; } }
+                if (of != null) of.Kiosk = true;
+            }
+        }
 
         /// <summary>In a tunnel: a plate's edge this far (m) from the wall, and from the lane's edge line; one that would have to be smaller than <see cref="MinScale"/> is left out.</summary>
         public const double WallGap = 0.05, LaneClear = 0.1, MinScale = 0.4;

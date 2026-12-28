@@ -1974,6 +1974,20 @@ namespace Rally.Roads
             return low;
         }
 
+        /// <summary>A tile's tube pieces with their distance from the mouths, for the signs a tunnel must have (Rally.World.TubeEquipment).</summary>
+        public void TubesIn(TileKey key, List<TubeStretch> output)
+        {
+            if (!byTile.TryGetValue(key, out var list)) return;
+            foreach (int i in list)
+            {
+                ref var s = ref SegAt(i); if (!s.Tunnel) continue;
+                var way = WayOf(s.Id); if (way == null) continue;
+                string one = way.Tag("oneway"), kind = way.Kind ?? "";
+                bool all = !(kind == "service" || kind == "track" || kind == "pedestrian" || kind == "busway" || kind == "residential" || kind == "living_street");
+                output.Add(new TubeStretch { A = s.A, B = s.B, Ya = s.Ya, Yb = s.Yb, Da = s.Da, Db = s.Db, Oneway = one == "yes" || one == "1" || one == "true" ? 1 : one == "-1" ? -1 : 0, NoStation = all && way.Tag(TubeTags.StationTag) == "none" });
+            }
+        }
+
         /// <summary><see cref="ITubeLevels"/>: the nearest tunnel road that is not way <paramref name="exclude"/> (TileWorld.TubeAtLevel).</summary>
         public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit) => Nearest(p, limit, RoadLayer.Tunnel, exclude, out hit);
         public bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit) => Nearest(p, limit, layer, 0, null, out hit, level);
@@ -1981,7 +1995,7 @@ namespace Rally.Roads
         /// <summary>How far (m) past its end a way still answers for a point no other road's band covers (27 Dec 2026).</summary>
         const double EndReach = 0.75;
 
-        bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float level = float.NaN)
+        internal bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float level = float.NaN)
         {
             var q = new double2(p.E, p.N);
             // Only the buckets a segment within the limit can be in (by its middle: SegReach past the limit). It scanned ±1 bucket

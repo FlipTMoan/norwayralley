@@ -74,6 +74,9 @@ namespace Rally.Gameplay
         public const float Seconds = 3f, Pace = 0.6f, Again = 20f;
         float stood, rest;
 
+        /// <summary>A route farther away than this (m) is no place to be put on: the car is turned where it stands, if the road there leads out (a jump of 400 m at a harbour; 28 Dec 2026).</summary>
+        public const float RouteNear = 100f;
+
         /// <summary>One frame; true once, when the car is to be turned round. <paramref name="goesOn"/> is asked only for a slow car with the gas down.</summary>
         public bool Update(float dt, bool learner, float speed, float throttle, float brake, bool steered, Func<bool> goesOn)
         {
