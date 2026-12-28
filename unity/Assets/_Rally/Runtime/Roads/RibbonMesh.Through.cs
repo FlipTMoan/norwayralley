@@ -199,11 +199,21 @@ namespace Rally.Roads
                 }
                 turn.Clear();
             }
+            if (!decal)
+            {
+                // Most junctions are even enough as they are: asked before the edges are put in the table.
+                bool beside = false;
+                for (int t = poly.T0; t < poly.T0 + poly.TN && !beside; t++)
+                {
+                    int i = jt[t], j = jt[(t - poly.T0) % 3 == 2 ? t - 2 : t + 1]; if (i > j || Skip(i, j)) continue;
+                    float mid = (jv[i].Y + jv[j].Y) / 2; beside = math.abs(shape.Height((jv[i].P + jv[j].P) / 2, mid) - mid) > off;
+                }
+                if (!beside) return;
+            }
             for (int t = poly.T0; t < poly.T0 + poly.TN; t += 3) Put(t);
             if (!decal)
             {
-                bool beside = false; foreach (long key in look) { int i = (int)(key >> 32), j = (int)key; if (edges[key].b < 0 || Skip(i, j)) continue; float mid = (jv[i].Y + jv[j].Y) / 2; if (math.abs(shape.Height((jv[i].P + jv[j].P) / 2, mid) - mid) > off) { beside = true; break; } }
-                if (!beside) return; foreach (long key in look) turn.Push(key); Turn();
+                foreach (long key in look) turn.Push(key); Turn();
             }
             while (added < ThroughMost && look.Count > 0)
             {
