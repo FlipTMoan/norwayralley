@@ -44,8 +44,9 @@ namespace Rally.World
         public const float EarthRadius = 6371000f, Refraction = 0.13f;
 
         static readonly ushort Missing = Mathf.FloatToHalf(MissingHeight);
+        readonly Vector4[] heathNodes = new Vector4[16];   // HeathLine.Window
         static readonly int HeightsId = Shader.PropertyToID("_FarHeights"), MapId = Shader.PropertyToID("_FarMap"),
-            BoundsId = Shader.PropertyToID("_FarBounds"), NearId = Shader.PropertyToID("_FarNear"), LinesId = Shader.PropertyToID("_FarLines"),
+            BoundsId = Shader.PropertyToID("_FarBounds"), NearId = Shader.PropertyToID("_FarNear"), LinesId = Shader.PropertyToID("_FarLines"), HeathNodesId = Shader.PropertyToID("_HeathNodes"), HeathMapId = Shader.PropertyToID("_HeathMap"),
             EdgeBandId = Shader.PropertyToID("_RallyEdgeBand"), HeightFogId = Shader.PropertyToID("_HeightFog"), HeightFogBaseId = Shader.PropertyToID("_HeightFogBase");
 
         readonly Func<long, long, Task<float[]>> source, ice;
@@ -292,6 +293,10 @@ namespace Rally.World
             Shader.SetGlobalVector(LinesId, new Vector4(LandcoverSplat.TreeLine(latitude) + treeLineOffset, 0f,   // the near ground's mountain tone reads the tree line too (LeafSeason.hlsl RallyAlpine)
                 (1f - Refraction) / (2f * EarthRadius), Spacing));
             Shader.SetGlobalFloat(EdgeBandId, EdgeBand);
+            bool heath = HeathLine.Window(FloatingOrigin.ToUtm(cam.xz), heathNodes, out int col, out int row);
+            var first = FloatingOrigin.ToWorldXZ(new Utm33(HeathLine.X0 + col * HeathLine.Node, HeathLine.Y0 + row * HeathLine.Node));
+            Shader.SetGlobalVectorArray(HeathNodesId, heathNodes);
+            Shader.SetGlobalVector(HeathMapId, new Vector4(first.x, first.y, (float)(1 / HeathLine.Node), heath ? 1f : 0f));
             if (terrain != null)
             {
                 if (terrain.HasProperty(HeightFogId)) material.SetColor(HeightFogId, terrain.GetColor(HeightFogId));

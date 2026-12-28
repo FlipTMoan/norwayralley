@@ -460,8 +460,27 @@ namespace Rally.Editor
                     break;
                 case VergeKind.Lichen:
                     // Reindeer lichen (kvitkrull): pale grey-green cushions on dry pine heath.
-                    for (int i = 0; i < 90; i++) { float y = p.R(0f, 0.8f) * H; p.Disc(p.R(0.05f, 0.95f) * W, y, p.R(0.012f, 0.03f), p.Vary(new Color(0.78f, 0.8f, 0.7f), 0.07f)); }
-                    for (int i = 0; i < 30; i++) p.Disc(p.R(0.05f, 0.95f) * W, p.R(0f, 0.5f) * H, p.R(0.01f, 0.02f), p.Vary(new Color(0.6f, 0.62f, 0.5f), 0.08f));
+                    // (2026-12-27: greyer, and lower towards both ends: it was a strip of white paper on edge.)
+                    for (int i = 0; i < 110; i++) { float x = p.R(-1f, 1f); p.Disc((0.5f + 0.46f * x) * W, p.R(0f, 0.85f) * H * (1 - x * x), p.R(0.010f, 0.022f), p.Vary(new Color(0.60f, 0.62f, 0.50f), 0.10f)); }
+                    for (int i = 0; i < 50; i++) { float x = p.R(-1f, 1f); p.Disc((0.5f + 0.46f * x) * W, p.R(0f, 0.6f) * H * (1 - x * x), p.R(0.008f, 0.018f), p.Vary(new Color(0.44f, 0.46f, 0.34f), 0.10f)); }
+                    break;
+
+                // ---- the heath by the sea in the north (2026-12-26) ----
+                case VergeKind.Bearberry:
+                    // Flat mats of small leathery leaves on creeping stems, a few red berries.
+                    for (int i = 0; i < 16; i++) p.Blade(p.R(0.1f, 0.9f) * W, p.R(0.2f, 0.7f) * H, p.R(-0.6f, 0.6f), 0.004f, p.Vary(Wood, 0.12f));
+                    for (int i = 0; i < 240; i++) p.Ellipse(p.R(0.04f, 0.96f) * W, p.R(0f, 0.9f) * H * p.R(0.5f, 1f), 0.014f, 0.008f, p.R(0, 3.14f), p.Vary(new Color(0.22f, 0.32f, 0.12f), 0.18f));
+                    for (int i = 0; i < 7; i++) p.Disc(p.R(0.1f, 0.9f) * W, p.R(0.3f, 0.7f) * H, 0.008f, new Color(0.62f, 0.10f, 0.08f));
+                    break;
+                case VergeKind.MossCampion:
+                    // A tight green cushion covered with small pink flowers.
+                    for (int i = 0; i < 260; i++) { float x = p.R(-1f, 1f); p.Disc((0.5f + 0.44f * x) * W, p.R(0f, 0.8f) * H * Mathf.Sqrt(1 - x * x), 0.012f, p.Vary(new Color(0.26f, 0.40f, 0.16f), 0.15f)); }
+                    for (int i = 0; i < 48; i++) { float x = p.R(-0.95f, 0.95f); p.Disc((0.5f + 0.44f * x) * W, p.R(0.3f, 0.95f) * H * Mathf.Sqrt(1 - x * x), 0.0075f, p.Vary(new Color(0.80f, 0.47f, 0.62f), 0.10f)); }
+                    break;
+                case VergeKind.MountainAvens:
+                    // Mountain avens (reinrose): dark little leaves close to the ground, white eight-petalled flowers with a yellow middle on short stalks.
+                    for (int i = 0; i < 200; i++) p.Ellipse(p.R(0.05f, 0.95f) * W, p.R(0f, 0.45f) * H, 0.015f, 0.006f, p.R(0, 3.14f), p.Vary(new Color(0.24f, 0.34f, 0.16f), 0.15f));
+                    Heads(p, 6, 0.6f, 0.95f, 0.004f, (q, t) => { Cluster(q, t, 0.03f, 0.022f, 12, 0.014f, new Color(0.96f, 0.96f, 0.92f)); q.Disc(t.x, t.y, 0.010f, new Color(0.90f, 0.76f, 0.24f)); });
                     break;
 
                 // ---- bushes ----
@@ -485,7 +504,7 @@ namespace Rally.Editor
                     for (int i = 0; i < 26; i++) { float u, v; do { u = p.R(0, 1); v = p.R(0, 1); } while (!Oval(u, v, 0.55f, 0.4f)); p.Disc(u * W, v * H, 0.035f, p.Vary(new Color(0.96f, 0.62f, 0.72f), 0.08f)); p.Disc(u * W, v * H, 0.01f, Yellow); }
                     break;
                 case VergeKind.DwarfBirch:
-                    Bush(p, (u, v) => Oval(u, v, 0.3f, 0.7f), 14, Wood, 900, 0.018f, 0.016f, new Color(0.42f, 0.5f, 0.2f), new Color(0.45f, 0.25f, 0.12f));
+                    Bush(p, (u, v) => Oval(u, v, 0.3f, 0.7f), 14, Wood, 900, 0.018f, 0.016f, new Color(0.40f, 0.49f, 0.20f), new Color(0.24f, 0.31f, 0.13f));   // green in summer; the shader turns it red (its dark leaves were red-brown all year)
                     break;
                 case VergeKind.Rowan:
                     Bush(p, (u, v) => Oval(u, v, 0.62f, 0.36f, 0.46f), 2, new Color(0.45f, 0.42f, 0.36f), 1300, 0.045f, 0.016f, new Color(0.32f, 0.46f, 0.17f), new Color(0.15f, 0.27f, 0.09f), 0.55f);

@@ -518,7 +518,7 @@ namespace Rally.World
                 for (int i = 0; i < ring.Count; i++) rel[i] = ring[i] - c;
                 set.Rings.Add(rel);
                 set.Styles.Add(style);
-                if (ChristmasDecor.WantsSpruce(poly.Id, style.Kind)) spruceHouses.Add((set.Count, poly.Id));
+                if (ChristmasDecor.WantsSpruce(poly.Id, style.Kind) && HeathLine.Share(cUtm) < 0.5f) spruceHouses.Add((set.Count, poly.Id));
                 if (Flagpoles.WantsPole(poly.Id, style.Kind)) poleHouses.Add((set.Count, poly.Id, style.Kind));
                 set.Pads.Add(new CarveSegment { A = c, B = c, Ha = h, Hb = h, HalfWidth = math.max(length, width) / 2 + 1f, Shoulder = 6f });
                 set.Count++;

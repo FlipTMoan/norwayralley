@@ -18,6 +18,8 @@ namespace Rally.Gameplay
     public sealed class CarFiles
     {
         const string SharedId = "shared";
+        /// <summary>The ten kinds of trees after the first six (TreeKindsSO) lie beside the cars, a file phones never ask for.</summary>
+        public const string TreesId = "trees";
         const int TimeoutMs = 60000, Tries = 3;
 
         readonly Dictionary<string, string> files;
@@ -58,6 +60,21 @@ namespace Rally.Gameplay
         {
             if (cars.TryGetValue(kind, out var t) && !t.IsFaulted && !t.IsCanceled) return t;
             return cars[kind] = Load(kind);
+        }
+
+        Task<Rally.World.TreeKindsSO> trees;
+        /// <summary>The tree kinds' file, fetched once; null in a build without it. Asked again after a failure.</summary>
+        public Task<Rally.World.TreeKindsSO> Trees() => trees != null && !trees.IsFaulted && !trees.IsCanceled ? trees : trees = LoadTrees();
+
+        async Task<Rally.World.TreeKindsSO> LoadTrees()
+        {
+            if (!files.ContainsKey(TreesId)) return null;
+            float t0 = Time.realtimeSinceStartup;
+            var bundle = await Open(TreesId);
+            var req = bundle.LoadAllAssetsAsync<Rally.World.TreeKindsSO>();
+            while (!req.isDone) await Task.Yield();
+            RallyLog.Info(FormattableString.Invariant($"tree kinds: ready after {Time.realtimeSinceStartup - t0:0.0} s"));
+            return (Rally.World.TreeKindsSO)req.asset;
         }
 
         async Task<GameObject> Load(CarKind kind)

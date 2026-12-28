@@ -216,9 +216,9 @@ namespace Rally.World
             Shader.SetGlobalVector(OriginId, new Vector4(o.x, o.y, 0, 0));
             float h = source.Ground(focus), treeLine = source.TreeLine(focus);
             Bioclimate.At(focus, out var zone, out var section);
-            var region = VergeRules.RegionFor(zone, section, h, treeLine, focus.N);
+            var region = VergeRules.RegionAt(zone, section, h, treeLine, focus.N, HeathLine.Share(focus), LandcoverSplat.Open, 0f, VergeRules.NoiseCoord(focus.E, focus.N), 0.5f);
             // How fresh the summer grass is (LeafSeason.hlsl RallyFreshGrass): green on the coast and in the north, drier inland; it follows the place over some 20 s.
-            float want = region == VergeRegion.Oceanic ? 1f : region == VergeRegion.North ? 0.8f : region == VergeRegion.Continental ? 0f : 0.4f;
+            float want = region == VergeRegion.Oceanic ? 1f : region == VergeRegion.North || region == VergeRegion.ArcticHeath ? 0.8f : region == VergeRegion.Continental ? 0f : 0.4f;
             fresh = fresh < 0f ? want : Mathf.MoveTowards(fresh, want, 0.05f);
             Shader.SetGlobalFloat(FreshId, fresh);
             var pal = VergeRules.Palettes[(int)region];

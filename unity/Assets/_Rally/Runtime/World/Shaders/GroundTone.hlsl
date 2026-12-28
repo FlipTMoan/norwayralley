@@ -6,6 +6,7 @@
 #define RALLY_GROUND_TONE_INCLUDED
 #include "TerrainGround.hlsl"
 #include "LeafSeason.hlsl"
+#include "HeathMosaic.hlsl"
 #include "Foliage.hlsl"
 
 float RallyToneNoise(float2 p)   // TerrainClipmap VNoise
@@ -21,7 +22,7 @@ float3 RallyGroundTone(float2 wxz, float height)
     float bare = s0.a + s1.b + s1.a, grass = saturate(1 - s0.r - s0.g - s0.b - s1.r - s1.g - bare) + 0.02;
     float2 q = wxz + _VergeOrigin.xy;
     q -= floor(q / 8192.0) * 8192.0;
-    float alpine = grass * RallyAlpine(height, _FarLines.x, RallyPeriodicNoise(q + 57.1, 64)) * (1 - mask);
+    float heathShare = RallyHeathShare(wxz), alpine = grass * RallyAlpine(height, _FarLines.x, heathShare, RallyPeriodicNoise(q + 57.1, 64)) * (1 - mask);
     s1.r += alpine; grass -= alpine;
     float3 c = float3(0.0717, 0.0864, 0.0259) * grass + float3(0.0708, 0.0746, 0.0224) * s0.r + float3(0.0800, 0.0930, 0.0270) * s0.g
              + float3(0.0843, 0.1139, 0.0330) * s0.b + float3(0.0846, 0.0871, 0.0504) * s1.r + float3(0.0886, 0.0757, 0.0417) * s1.g;
@@ -30,6 +31,7 @@ float3 RallyGroundTone(float2 wxz, float height)
     float open = saturate((grass + s0.b) / plants), sedge = saturate(s1.g * 2.5), late = RallyLateSummer(height);
     c *= lerp(1, lerp(float3(1, 1, 1), float3(1.08, 1.0, 0.92), late) * RallyFreshGrass(height), open);
     c = lerp(c, dot(c, float3(0.3, 0.59, 0.11)) * RALLY_HEATH_AUTUMN, RallyHeathAutumn(height) * saturate((s1.r + s1.g) / plants));
+    UNITY_BRANCH if (heathShare > 0.01) c = lerp(c, RallyHeathMosaic(q, height, 1), heathShare * saturate(s1.r / plants));
     c *= 1 + ((RallyToneNoise(wxz / 230) * 0.65 + RallyToneNoise(wxz / 61 + 13.0) * 0.35) - 0.5) * 0.32;
     float moist = 0.6 * RallyPeriodicNoise(q + 31.3, 64) + 0.4 * RallyPeriodicNoise(q + 7.9, 32);
     float3 tone = lerp(float3(1, 1, 1), float3(0.86, 0.98, 0.86) * 0.84, smoothstep(0.54, 0.7, moist));

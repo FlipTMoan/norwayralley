@@ -1650,13 +1650,42 @@ which reads per-instance SH arrays under instancing.
   width and the lean shape the far trees the same way. 0 extra draws, 0 memory. Cull boxes cover 28 m × scale.
 - **Broadleaf prototype** (index 5, `VegetationSetSO.Broadleaf`; `TreeBuilder.Broadleaf`, 12 m: a grey trunk to a third of the
   height, 8 spreading, forking limbs and a round dome of leaf sprays; leaf atlas `FoliageAtlas.Broadleaf` — round aspen / grey
-  alder leaves and compound rowan leaves; grey-green bark with dark diamond scars): aspen, grey alder, rowan and the garden
-  trees of towns. The scatter (both paths, `TreeVariety.Broadleaf`) turns a share of the deciduous stands' birches into it by
-  the tile's bioclimatic zone (`TerrainTile.Broadleaf` = `TreeVariety.BroadleafShare` at the tile centre: boreonemoral 45 %,
-  south boreal 35 %, middle boreal 22 %, north boreal 10 %, none above the forest), 12 % of that share of the conifers (rowan in
-  the understorey; not on bogs), and in residential land at least 70 % of the garden birches (the "round blobs" in towns were
-  birch LODs). Autumn: aspen gold-orange, and per tree a share turning red (aspen, rowan). +4 buckets (24); an empty bucket is
-  not drawn. The log line counts `broadleaf n`.
+  alder leaves and compound rowan leaves; grey-green bark with dark diamond scars): since 2026-12-26 only on phones and in cemeteries.
+- **The kinds** (2026-12-26, `tasks/plan_20261226_vegetation_types.md` group 1; prototypes 6–15: silver birch, aspen, rowan, goat willow, grey alder, oak, ash, maple, mountain spruce, twisted
+  pine). `World/TreeHabitat` is the rule: the weight of each of 14 kinds at a place (wood of the forest map, zone, section, latitude, easting, height and metres under the tree line, slope to the
+  south, moist ground, bog, yard); sources in `tasks/report_20261226_tree_habitats.md`, the shares are estimates. `World/TreeKinds.Table` works it out per tile (`TerrainTile.Kinds`, set with the
+  climate) for wood × ground × slope × 80 m of height as running sums, and `ScatterJob` / `Scatter.compute` pick with one draw; 3 % of the conifers are rowans, a bog's pines the twisted ones. Phones
+  (`VegetationRenderer.SixTrees`) get the nearest of the first six in the same table, so every device has the same trees at the same places. Moist ground: the cover's class byte + 4
+  (`LandcoverSplat.MoistFlag`: open water or a river line within 32 m, a bog's edge; + 8 is the road corridor). `ForestCover.PerCell` divides by the row's mean crown (`TreeKinds.MeanCrown`), so an oak wood has fewer trees
+  under the same cover. Autumn per kind: colour and months earlier or later (`VegetationRenderer.KindAutumn`, `_Early`); rowan berries red from August (`_Berries`).
+  Meshes `Editor/TreeKindBuilder.cs` (a `Form` per kind), leaves and old bark `Editor/TreeKindTextures.cs` (one atlas of 2 × 4 cells for all, `_LeafCells`).
+- **Draws** (2026-12-26, `World/TreeBuckets`): three meshes for each of the first six species (8192 places each), two for each kind (2048), and ONE draw for the far pictures of all species (32 768), 39
+  in all; a species no loaded tile has is not drawn (`VegetationRenderer.present`), so a lowland wood has 30 (36 where mountain birch, shrub and all the lowland's kinds would meet). One a species and level would be 64. A kind goes from its second mesh straight to the picture (at
+  150 m, small ones 110 m). The pictures: four species a row of 4 × 4 views of 64 × 128, baked at twice the size and averaged, on one quad of 1 × 1 m;
+  what differs by species
+  (size, shape, colours, season, switch distances) stands in arrays (`RallyFarKinds`, `VegetationRenderer.SetFarKinds`). On the CPU path a far tree carries its species in its matrix (m10).
+  `-executeMethod Rally.Editor.TreeBuilder.RebuildTrees` bakes all trees (needs a display); `-previewTreeSheet "summer=TIME;autumn=TIME"` shoots every tree for review.
+- **Heath to the shore in the north** (2026-12-26, owner: "in the north the alpine flora goes down to sealevel, not so many flowers and lush grass"; `World/HeathLine`). One number a place, 0..1, says how
+  far the plants' line comes down from the latitude's tree line (300 m at least) to 150 m under the sea; `heathline.bytes`, 8 km grid from 65.7° N, straight lines between nodes, baked by
+  `unity/Tools/bake_heathline.py` from the wood on the low ground (SR16) and the climate zones. The zones alone do not do it: Artsdatabanken has the outer coast of Finnmark in the north boreal zone
+  like the Tana valley; the difference is that no wood stands there. Readers: the ground's layers (`LandcoverSplat.Build`, by the tile's corners), its colour near (`RallyAlpine`), under the plants
+  (`GroundTone`) and far (`TerrainFar`) through `_HeathNodes` / `RallyHeathShare`, trees, shrub belt and boulders (`TerrainTile.PlantLine`), the verge (`VergeRules.RegionAt`). NOT readers, they keep
+  `TerrainTile.TreeLine`: farm fields, houses, birds, sheep, snow poles. Fields, meadows, gardens, yards and woods stay green. Verge region `ArcticHeath`: thin low grass, crowberry, bearberry,
+  lichen, dwarf birch, willow, cotton grass on bogs, a few low flowers (moss campion, mountain avens, bistort) in July; beyond 12 m `GroundHabitat` picks the plants.
+  Its ground is a mosaic (`HeathMosaic.hlsl`, no texture of its own): patches of 2 to 20 m, a third evergreen crowberry, the rest sedge (ochre in September) and dwarf birch with bearberry (rust red, brown twigs when
+  bare); the texture's pale lichen is capped, rock and gravel come from the layers there are. Willows and junipers creep (`VergeRules.Creep`); no churchyard avenues and no garden spruces where the share is over a half.
+- **Phones carry none of it** (2026-12-27, the page under 1,000 MB): the ten kinds' meshes, leaves, old bark and the atlas of all sixteen (`far_sixteen.png`, 1024 × 2048) are `Settings/TreeKinds.asset`
+  (`TreeKindsSO`), in the web build a file of its own beside the cars (`CarFiles.TreesId`, `CarBundles`), fetched on START where DETAIL RANGE is FULL (`GameController.TreeKinds.cs`, at most 8 s, then the
+  six trees). `VegetationSet.asset` has the six and `far_six.png` (1024 × 1024). The kinds' materials are made at run time from the broadleaf's (`Join`), so the file has no shader. Measured outside
+  Unity: site +2.2 MB (measured against the release of 27 December: the kinds' file 3.55 MB, the data file 1.3 MB smaller). `TreeKindsFileTests` hold the six free of the others' art. The web build packs such a file with
+  LZ4, badly: a tree vertex is 32 bytes, not 64 (`TreeBuilder.Pack`), the far normal maps are at half size.
+  **Mesh levels** (2026-12-27): the lower levels are as dark as the near tree (`LeafShade`), and those of birch, mountain birch and broadleaf as wide (`Visible`, `Fit`): they were up to 46 % wider, and the spruce turned light
+  at 85 m. `TreeCrownTests` hold size and shade. The pines' lower levels are still a quarter wider.
+  What a phone draws for them (2026-12-27): the nearest of the six (`TreeKinds.Nearest`: the birch for silver birch, the broadleaf for aspen to maple, spruce and pine for their mountain forms) at the
+  kind's own height and crown width (`Taller`, `Wider`), leaf colour (`Leaf`) and autumn; no draw and no memory more, because every tree there carries its species in its matrix (`TreeCullJob.Six`, Rally/Tree
+  `_BySpecies`). The twisted pine is the tall pine's mesh with a short crooked stem under a deep crown (`TreeKinds.Bent`, `_TreeShape2`). Not its own: branching, bark, leaf shape, berries. `-previewTreeSheet` with `&detail=near` shows them.
+- **Stems** (2026-12-26): the bark tubes are wound inwards, and the shader's flip for back faces lit every stem from behind: black in the sun. No flip now (Rally/Tree, Hidden/Rally/TreeBake).
+- **Lowland spruce** (2026-12-26): whorls closer together towards the top at LOD 0 and 1, and LOD 2 is overlapping steep skirts (148 triangles); before, both were discs with sky between. **Pine**: more branches at LOD 1 and 2.
 - **Birch leaf masses** (2026-12-23, `FoliageAtlas.Birch`): each card is a few forking twigs ending in puffs of small leaves (it was one long twig with leaves on both
   sides: a fern at 40 m); bare cards have side twigs every 20 texels and 15 % mean cover far away (30 and 8 % before), the bare impostor 32 % (20 %).
 - **Birches airy and in groups**: in the scatter a birch is drawn 70 % of the way toward a clump centre in its 16 m cell

@@ -45,6 +45,7 @@ namespace Rally.World
                 Cemeteries.Trees(p, lo, hi, q => Cemeteries.RoadEdge(Roads, q, 30) < Cemeteries.TreeRoadClearM
                     || Cemeteries.PathEdge(cemeteryPaths, q) < Cemeteries.TreePathClearM || Cemeteries.HouseEdge(cemeteryBoxes, q) < Cemeteries.TreeHouseClearM, cemeteryTreeScratch);
                 foreach (var t in cemeteryTreeScratch)
+                    if (HeathLine.Share(new Utm33(t.Pos.x, t.Pos.y)) < 0.5f)   // no avenues on the treeless coast of the north
                     cemeteryTrees.Add(new float4((float)(t.Pos.x - o.E), (float)(t.Pos.y - o.N), t.Scale, t.Species));
             }
             RallyLog.Info($"overlay: {tile.Key} cemeteries: {cemeteryPlots.Count}, {cemeteryTrees.Count} trees placed");

@@ -25,17 +25,19 @@ Shader "Hidden/Rally/TreeBake"
     // Foliage sampled 3 mips finer than the frame needs: small cards would otherwise lose their alpha coverage.
     float4 Albedo(V i)
     {
-        if (i.color.b > 0.5) { float4 t = tex2Dbias(_BaseMap, float4(i.uv, 0, -3)); t.rgb *= _Color.rgb; return t; }
+        if (i.color.b > 0.5) { float4 t = tex2Dbias(_BaseMap, float4(i.uv, 0, -3)); t.rgb *= _Color.rgb;
+            // Rowan berries as leaves: averaged into a few pixels their red made the whole far tree brown in July.
+            if (t.r > 1.8 * t.g) t.rgb = dot(t.rgb, float3(0.3, 0.6, 0.1)) * float3(0.55, 0.75, 0.25);
+            return t; }
         float2 lo = float2(frac(i.uv.x) * 0.5, i.uv.y);
         float3 c = lerp(tex2D(_BarkMap, lo).rgb, tex2D(_BarkMap, lo + float2(0.5, 0)).rgb, i.color.a) * _BarkColor.rgb;
         return float4(c, 1);
     }
     float4 FragAlbedo(V i) : SV_Target { float4 t = Albedo(i); clip(t.a - _Cutoff); return float4(LinearToGammaSpace(t.rgb * (0.45 + 0.55 * i.color.r)), 1); }
-    float4 FragNormal(V i, float face : VFACE) : SV_Target
+    float4 FragNormal(V i) : SV_Target
     {
         float4 t = Albedo(i); clip(t.a - _Cutoff);
         float3 n = normalize(i.normal);
-        if (i.color.b < 0.5 && face < 0) n = -n;
         float3 f = float3(dot(n, _BakeRight), n.y, dot(n, _BakeDir));
         return float4(f * 0.5 + 0.5, 1);
     }
