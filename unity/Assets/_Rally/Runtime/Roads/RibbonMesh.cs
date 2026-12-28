@@ -663,8 +663,12 @@ namespace Rally.Roads
             if (nv == 0 || tarmac.N + gravel.N == 0) { result.Value = null; yield break; }
             // The normals from the triangles' areas, here and not by Mesh.RecalculateNormals: the packed vertex (RoadVertex) has no normal Unity knows.
             // A merged surface's heights blend several roads: its own normals would ripple (a mottled shading the ribbon next to it does
-            // not have). Up, as the ribbon's are on its gentle grades.
-            verts.Normals(nv, tarmac, gravel, flat);
+            // not have). Up, as the ribbon's are on its gentle grades. In small pieces with the packing: a dense town tile has some 250 000 vertices.
+            for (int at = 0; at < nv; at += VertexBuffer.Size) { verts.ClearNormals(at, nv); if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; } }
+            foreach (var part in new[] { tarmac, gravel })
+                for (int k = 0; k < part.N; k += IndexBuffer.Step) { part.AddNormals(verts, k); if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; } }
+            foreach (var (a, b) in flat) for (int i = a; i < b; i++) verts[i].Normal = new float3(0, 1, 0);
+            for (int at = 0; at < nv; at += VertexBuffer.Size) { verts.Pack(at, nv); if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; } }
             if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
             // Straight into the mesh: a writable mesh data first was a second copy of the tile's ~23 MB in the wasm heap, which keeps its peak.
             var mesh = new Mesh { name = "RoadRibbon" };
@@ -691,7 +695,7 @@ namespace Rally.Roads
         /// smaller one behind): the web heap grew by up to 96 MB at a town tile and keeps what it grew to (2026-12-27, tasks/plan_20261227_phone_memory.md).</summary>
         sealed class VertexBuffer
         {
-            const int Bits = 12, Size = 1 << Bits;
+            const int Bits = 12; public const int Size = 1 << Bits;
             readonly List<Vertex[]> blocks = new List<Vertex[]>();
             public ref Vertex this[int i] => ref blocks[i >> Bits][i & (Size - 1)];
             /// <summary>Room for <paramref name="n"/> vertices.</summary>
@@ -700,21 +704,26 @@ namespace Rally.Roads
             {
                 for (int b = 0, at = 0; at < n; b++, at += Size)
                 {
-                    int m = math.min(Size, n - at); var from = blocks[b];
-                    for (int i = 0; i < m; i++) { ref var v = ref from[i]; packed[i] = RoadVertex.Pack(v.Pos, v.Normal, v.UV, v.UV1, v.UV2, v.UV3); }
+                    int m = math.min(Size, n - at);
+                    MemoryMarshal.Cast<Vertex, RoadVertex>(System.MemoryExtensions.AsSpan(blocks[b])).Slice(0, m).CopyTo(packed);
                     mesh.SetVertexBufferData(packed, 0, at, m, 0, flags);
                 }
             }
             static readonly RoadVertex[] packed = new RoadVertex[Size];
 
-            /// <summary>Smooth normals over the triangles, each by its area; straight up in the <paramref name="flat"/> parts.</summary>
-            public void Normals(int n, IndexBuffer tarmac, IndexBuffer gravel, List<(int a, int b)> flat)
+            /// <summary>The block from vertex <paramref name="at"/> as the mesh takes it (<see cref="RoadVertex"/>), written over its own plain vertices
+            /// (the packed ones are smaller: none is overwritten before it is read), so it needs no memory of its own. Its normals are the summed ones, normalised here.</summary>
+            public void Pack(int at, int n)
             {
-                for (int i = 0; i < n; i++) this[i].Normal = float3.zero;
-                tarmac.AddNormals(this); gravel.AddNormals(this);
-                for (int i = 0; i < n; i++) { ref var v = ref this[i]; v.Normal = math.normalizesafe(v.Normal, new float3(0, 1, 0)); }
-                foreach (var (a, b) in flat) for (int i = a; i < b; i++) this[i].Normal = new float3(0, 1, 0);
+                var from = blocks[at >> Bits]; var to = MemoryMarshal.Cast<Vertex, RoadVertex>(System.MemoryExtensions.AsSpan(from));
+                for (int i = 0, m = math.min(Size, n - at); i < m; i++)
+                {
+                    var v = from[i];
+                    to[i] = RoadVertex.Pack(v.Pos, math.normalizesafe(v.Normal, new float3(0, 1, 0)), v.UV, v.UV1, v.UV2, v.UV3);
+                }
             }
+
+            public void ClearNormals(int at, int n) { var b = blocks[at >> Bits]; for (int i = 0, m = math.min(Size, n - at); i < m; i++) b[i].Normal = float3.zero; }
         }
 
         static readonly List<Station> scratchStations = new List<Station>(256), scratchExtra = new List<Station>(64);
@@ -738,9 +747,12 @@ namespace Rally.Roads
 
             uint At(int k) => blocks[k >> Bits][k & (Size - 1)];
 
-            public void AddNormals(VertexBuffer verts)
+            /// <summary>Indices in a step of <see cref="AddNormals"/>.</summary>
+            public const int Step = 3 * 4096;
+            /// <summary>Adds each triangle's normal, as long as twice its area, to its corners: the triangles from index <paramref name="from"/>, a step of them.</summary>
+            public void AddNormals(VertexBuffer verts, int from)
             {
-                for (int k = 0; k < N; k += 3)
+                for (int k = from, end = math.min(N, from + Step); k < end; k += 3)
                 {
                     ref var a = ref verts[(int)At(k)]; ref var b = ref verts[(int)At(k + 1)]; ref var c = ref verts[(int)At(k + 2)];
                     var n = math.cross(b.Pos - a.Pos, c.Pos - a.Pos);
