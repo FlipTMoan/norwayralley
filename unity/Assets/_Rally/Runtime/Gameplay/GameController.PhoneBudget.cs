@@ -86,7 +86,9 @@ namespace Rally.Gameplay
             RibbonMesh.LetGo = !query.Contains("mem=0");
             Unpacker.Wanted = !near;   // the worker's memory
             // The car's skins of 2048 at 1024 (Editor/CarSkinTextures puts them in the group): the top step is left out when the car file is read, not made and dropped.
-            QualitySettings.SetTextureMipmapLimitSettings("CarSkins", new TextureMipmapLimitSettings { limitBiasMode = TextureMipmapLimitBiasMode.OffsetGlobalLimit, limitBias = near ? 1 : 0 });
+            var topStep = new TextureMipmapLimitSettings { limitBiasMode = TextureMipmapLimitBiasMode.OffsetGlobalLimit, limitBias = near ? 1 : 0 };
+            QualitySettings.SetTextureMipmapLimitSettings("CarSkins", topStep);
+            QualitySettings.SetTextureMipmapLimitSettings("Trees", topStep);   // bark and leaves (TreeBuilder): 256 dots across instead of 512, the same to the eye from the car
             SignAtlas.Small = near; SignAtlas.Density = near ? SignAtlas.PhoneDensity : 1f;   // like the road regions: a switch in SETTINGS takes it at the next start
             // NEAR: road regions of 1 coarse tile (≈ 2 km) instead of 3 (≈ 6 km): the start decodes and builds ~1/4 of the roads
             // (the wasm heap keeps that peak). Set once here, before any region; a switch in SETTINGS takes it at the next start.

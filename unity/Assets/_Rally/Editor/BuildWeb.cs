@@ -15,6 +15,7 @@ namespace Rally.Editor
     /// a 512 MB geometric-growth heap for the tile and scatter buffers, and the Rally template with
     /// the Leaflet map and PeerJS. CI calls <see cref="Build"/> through game-ci's <c>buildMethod</c>;
     /// in the editor use the menu item. Output: <c>unity/Build/Web</c>.
+    /// Textures: ASTC in the data file, DXT in the car files (<see cref="Build(string, GraphicsDeviceType[], WebGLExceptionSupport)"/>; <see cref="TextureFormatCheck"/> reads the finished files).
     /// <see cref="BuildWebGL2Only"/> is the diagnostic variant: OpenGLES3 as the only API into <c>Build/WebGL2</c>,
     /// so the build log lists every shader that does not compile for GLES 3.0 (what Chrome uses when WebGPU is off).
     /// </summary>
@@ -70,6 +71,10 @@ namespace Rally.Editor
             if (report.summary.result != BuildResult.Succeeded) throw new Exception($"Web release-like build failed: {report.summary.result}");
         }
 
+        /// <summary>
+        /// The player's textures in ASTC: a phone that reads it but not DXT unpacked every texture to 4 to 8 times its size; a PC unpacks ASTC (~75 MB more there, no slower to start), and the file is a fifth smaller
+        /// (22.3 -> 17.4 MB, 28 Dec 2026). The car files stay DXT: crunched they are a third smaller than in ASTC. The player takes the format from the build options, the car files from the editor's setting.
+        /// </summary>
         static BuildReport Build(string outputDir, GraphicsDeviceType[] apis, WebGLExceptionSupport exceptions = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly)
         {
             ApplyPlayerSettings();
@@ -84,18 +89,24 @@ namespace Rally.Editor
                 scenes = scenes,
                 locationPathName = outputDir,
                 target = BuildTarget.WebGL,
+                subtarget = (int)WebGLTextureSubtarget.ASTC,
                 options = BuildOptions.None,
                 assetBundleManifestPath = CarBundles.Manifest,   // what only the cars use is not stripped from the player
             };
             BuildReport report;
+            var format = EditorUserBuildSettings.webGLBuildSubtarget;
             // Unity calls a build with a shader its compiler gave up on "Succeeded", and what that shader draws is missing (2026-12-28: holes in the ground). Not here.
             string shaderError = null;
             void Listen(string text, string stack, LogType type) { if (text.StartsWith("Shader error in") || text.Contains("Compiler timed out")) shaderError ??= text; }
             Application.logMessageReceivedThreaded += Listen;
-            try { CarBundles.Make(); report = BuildPipeline.BuildPlayer(options); }
-            finally { CarBundles.Done(); Application.logMessageReceivedThreaded -= Listen; }
+            try
+            {
+                EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.DXT; CarBundles.Make();
+                EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.ASTC; report = BuildPipeline.BuildPlayer(options);
+            }
+            finally { EditorUserBuildSettings.webGLBuildSubtarget = format; CarBundles.Done(); Application.logMessageReceivedThreaded -= Listen; }
             if (shaderError != null) throw new Exception("Web build: FAILED, a shader did not compile: " + shaderError);
-            if (report.summary.result == BuildResult.Succeeded) { CarBundles.CopyTo(outputDir); StampBuild(outputDir); }
+            if (report.summary.result == BuildResult.Succeeded) { CarBundles.CopyTo(outputDir); Debug.Log("Web build: " + TextureFormatCheck.Check(outputDir, Path.Combine(EditorApplication.applicationContentsPath, "Tools"))); StampBuild(outputDir); }
             Debug.Log($"Web build: {report.summary.result}, {report.summary.totalSize / 1048576} MB in {report.summary.totalTime.TotalSeconds:F0} s → {outputDir}");
             return report;
         }
