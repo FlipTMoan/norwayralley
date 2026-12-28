@@ -30,6 +30,7 @@ Not published yet.
   drives of the live version, none in two drives with the fix. **The sun** was a flat white disc 14 degrees across, 27 times the real one, since the first Unity version; now 1 degree, with a glare round it that fades
   within about 6 degrees. No flash from a window or a lamp was found, with the glare fixed.
 - **Snow in the headlights** went pure white from dusk on, its ridges and wheel marks gone (Tromsø): the dark's exposure lifted it far over the picture's white. It stays bright, with its shape (`RallyLampOnSnow`; road, verge, banks). Asphalt, gravel and lamps as before.
+- **Kerbs** a few metres ahead no longer light up as white bars in the headlights: they take the lamp light the road takes.
 - As a precaution no mesh maker gives a face without a normal (`MeshNormalTests`), and the house and traffic shaders make no invalid number of one.
 - **Traffic**: a car you hit or touched stood where it was for good. After three seconds it backs off, not into anybody behind it, and drives on when you are by. LEARNER goes by one that stands facing it, at a crawl.
   In 40 test drives with traffic: stuck for 15 s twice before, never now; hits 8 before, 10 now. Touches from behind under 5 km/h no longer count as hits: the cars are pushed apart, without a bump or a stop.

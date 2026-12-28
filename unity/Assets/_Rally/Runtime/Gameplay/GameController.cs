@@ -1263,6 +1263,13 @@ namespace Rally.Gameplay
             RallyLog.Info(FormattableString.Invariant($"overlay: {key} kerbs: {metres:0} m of town street, {mesh.vertexCount} vertices"));
         }
 
+        /// <summary>
+        /// The kerbs' own: vertex colour in the game's lamp light (Rally/Boats). In Unity's particle material the headlights fall off with the square of the distance: a kerb a few metres ahead was a white bar across the
+        /// picture, many times brighter than the road beside it (28 Dec 2026).
+        /// </summary>
+        Material KerbMaterial { get { if (kerbMaterial == null) { var m = Resources.Load<Material>("Boats/Boats"); if (m != null && m.shader.isSupported) kerbMaterial = new Material(m) { name = "Kerbs" }; } return kerbMaterial; } }
+        Material kerbMaterial;
+
         /// <summary>A mesh in the house material as a child of the tile's ribbon: shown, hidden and dropped with it.</summary>
         void AddToRibbon(GameObject ribbon, string name, Mesh mesh, Material second = null)
         {
@@ -1272,7 +1279,7 @@ namespace Rally.Gameplay
             go.transform.SetParent(ribbon.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = world.Style != null ? world.Style.BuildingMaterial : null;
+            mr.sharedMaterial = second == null && KerbMaterial != null ? KerbMaterial : world.Style != null ? world.Style.BuildingMaterial : null;
             if (second != null) mr.sharedMaterials = new[] { mr.sharedMaterial, second };
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = true;
         }
