@@ -120,7 +120,7 @@ namespace Rally.Roads
         /// <summary>A flat face that looks along <paramref name="outward"/> (a portal's frame).</summary>
         static Patch Flat(float3 a, float3 bb, float3 c, float3 d, float3 outward, Color32 col)
         {
-            float3 n = math.normalizesafe(math.cross(bb - a, c - a));
+            float3 n = math.normalizesafe(math.cross(bb - a, c - a)); if (math.lengthsq(n) < 0.5f) n = math.normalizesafe(math.cross(c - a, d - a), math.normalizesafe(outward, new float3(0, 1, 0)));   // (as BridgeMesh.Buf.Quad)
             if (math.dot(n, outward) < 0) n = -n;
             return new Patch { A = a, B = bb, C = c, D = d, Na = n, Nb = n, Nc = n, Nd = n, Ca = col, Cb = col, Cc = col, Cd = col, RoadA = float.PositiveInfinity, RoadD = float.PositiveInfinity };
         }
@@ -921,12 +921,13 @@ namespace Rally.Roads
             // UV0.x: the natural ground over each tube vertex (Rally/Tunnel hides what is above it while the camera is outside every
             // tube: a shallow tunnel or an underpass stays under the surface). Galleries stand on the ground: never hidden.
             int tubeVerts = draw.V.Count;
-            var groundY = new List<Vector2>(tubeVerts + open.V.Count);
-            for (int k = 0; k < draw.V.Count; k++) { var v = draw.V[k]; groundY.Add(new Vector2(ground(new Utm33(origin.E + v.Pos.x, origin.N + v.Pos.z)), 0)); }
+            // Native: one array of a town tile's tunnels in the managed heap found no room and made it grow for good (Oslo, 173 to 198 MB in one frame, 2026-12-27).
+            var groundY = new Unity.Collections.NativeArray<Vector2>(tubeVerts + open.V.Count, Unity.Collections.Allocator.Temp);
+            for (int k = 0; k < tubeVerts; k++) { var v = draw.V[k]; groundY[k] = new Vector2(ground(new Utm33(origin.E + v.Pos.x, origin.N + v.Pos.z)), 0); }
             foreach (var (from, to) in mouth) for (int i = from; i < to; i++) groundY[i] = new Vector2(NeverHidden, 0);
-            for (int i = 0; i < open.V.Count; i++) groundY.Add(new Vector2(NeverHidden, 0));
+            for (int i = tubeVerts; i < groundY.Length; i++) groundY[i] = new Vector2(NeverHidden, 0);
             var mesh = BridgeMesh.ToMesh(draw, open, "Tunnels");
-            mesh.SetUVs(0, groundY);
+            mesh.SetUVs(0, groundY); groundY.Dispose();
             done(mesh, collider);
         }
     }

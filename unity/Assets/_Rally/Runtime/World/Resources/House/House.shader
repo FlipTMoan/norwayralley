@@ -234,7 +234,9 @@ Shader "Rally/House"
                 float3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
                 float det = dot(dpdx, r1);
                 float3 grad = sign(det) * (ddx(h) * r1 + ddy(h) * r2);
-                return normalize(abs(det) * n - grad);
+                float3 b = abs(det) * n - grad;
+                float l2 = dot(b, b);
+                return l2 > 1e-20 ? b * rsqrt(l2) : n;   // degenerate derivatives: the plain normal, never normalize(0), which is NaN (as Rally/Road)
             }
 
             float _WindowLights;   // global (SkyAndTime): the share of windows lit, 0 by day
@@ -289,7 +291,7 @@ Shader "Rally/House"
                 float2 uv = i.uv;
                 float dist = distance(i.positionWS, _WorldSpaceCameraPos);
                 float near = 1 - saturate((dist - 60) / 160);
-                float3 n = normalize(i.normalWS);
+                float3 n = SafeNormalize(i.normalWS);
                 float3 v = normalize(_WorldSpaceCameraPos - i.positionWS);
                 float px = max(length(fwidth(uv)), 1e-4);   // before any branch: derivatives in uniform control flow
                 float3 albedo = baseC; float h = 0, gloss = 0;
@@ -633,7 +635,7 @@ Shader "Rally/House"
                 #if defined(_SCREEN_SPACE_OCCLUSION)
                 ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS)).indirectAmbientOcclusion;   // URP's guarded read: 1 when no SSAO ran (raw texture was black then)
                 #endif
-                float spec = pow(saturate(dot(n, normalize(light.direction + v))), 48) * gloss;
+                float spec = pow(saturate(dot(n, SafeNormalize(light.direction + v))), 48) * gloss;
                 float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + RallyAdditionalLights(i.positionWS, n, i.positionCS) * ao) + light.color * spec * light.shadowAttenuation;
                 color += lamp * 0.12 + deco;   // the room light and the Christmas lights (emissive; the night's post exposure brings them up, fog dims them far away)
                 color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));

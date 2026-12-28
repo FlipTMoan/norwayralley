@@ -213,7 +213,7 @@ namespace Rally.Roads
     /// route: <see cref="Nearest"/>, <see cref="RoadWidth"/>, <see cref="StartPose"/> and the HUD fields are what
     /// car.js / stage.js read from a StageRoute.
     /// </summary>
-    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads, ITubeLevels, IRoadOverlaps
+    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads, ITubeLevels, IRoadOverlaps, ILowerRoads
     {
         public const double Cell = 48;          // roads.js RoadNetwork cell
         /// <summary>A segment is bucketed by its middle and is at most 1.25 sample steps long (ResampleEven): its points lie within this of it.</summary>
@@ -388,6 +388,38 @@ namespace Rally.Roads
                 idleNetworks.Remove(r);
             }
         }
+        // ---- Strips (phones, 2026-12-28) ----
+        // A tile's runs reach 60 m past it, into eight neighbour regions of 2 km. Each was worked out whole for that: nine networks for one tile, 4 s of the start in Oslo. A neighbour nobody has
+        // built yet gives only a strip now (RoadNetwork.StripM: the same heights for a sixth of the work), held until the tile's runs are cut; its whole network is built when its own tile is.
+
+        /// <summary>On with road regions of one tile (GameController.PhoneBudget.cs); <c>&amp;strips=0</c> in a link compares.</summary>
+        public static bool Strips = false;
+        readonly Dictionary<(TileKey t, RegionKey r), RoadNetwork> strips = new Dictionary<(TileKey, RegionKey), RoadNetwork>();
+        readonly Dictionary<(TileKey t, RegionKey r), System.Collections.IEnumerator> pendingStrips = new Dictionary<(TileKey, RegionKey), System.Collections.IEnumerator>();
+        /// <summary>Only a strip of the region is needed for the tile: it is a neighbour's, and its network is not there.</summary>
+        public bool StripFor(TileKey t, RegionKey r) => Strips && RoadNetwork.RegionTiles == 1 && !(r.I == t.I && r.J == t.J) && !networks.ContainsKey(r);
+        public bool HasStrip(TileKey t, RegionKey r) => strips.ContainsKey((t, r));
+        public RoadNetwork StripOf(TileKey t, RegionKey r) => strips.TryGetValue((t, r), out var n) ? n : null;
+
+        /// <summary>As <see cref="EnsureNetworkSteps"/>, the strip of region <paramref name="r"/> along tile <paramref name="t"/>.</summary>
+        public System.Collections.IEnumerator EnsureStripSteps(TileKey t, RegionKey r, Func<RoadGraphData> data, Func<Utm33, float> ground, Func<double2, bool> wet, IReadOnlyList<RoadWay> tubeContext = null, SharedTubes shared = null)
+        {
+            var b = t.Bounds; const double m = TilePad + RoadNetwork.StripM; var near = new Bounds25833(b.MinE - m, b.MinN - m, b.MaxE + m, b.MaxN + m);
+            while (!strips.ContainsKey((t, r)) && !networks.ContainsKey(r))
+            {
+                if (!pendingStrips.TryGetValue((t, r), out var s))
+                    pendingStrips[(t, r)] = s = RoadNetwork.BuildSteps(r, data(), ground, wet, n => { n.NodeCount = null; strips[(t, r)] = n; }, tubeContext: tubeContext, shared: shared, near: near);
+                if (!s.MoveNext()) { pendingStrips.Remove((t, r)); yield break; }
+                if (!strips.ContainsKey((t, r))) yield return null;
+            }
+            pendingStrips.Remove((t, r));
+        }
+
+        void DropStrips(TileKey t)
+        {
+            if (strips.Count + pendingStrips.Count > 0) foreach (var r in RegionsFor(t)) { strips.Remove((t, r)); pendingStrips.Remove((t, r)); }
+        }
+
         public RoadNetwork NetworkOf(RegionKey r) => networks.TryGetValue(r, out var n) ? n : null;
 
         /// <summary>
@@ -674,12 +706,13 @@ namespace Rally.Roads
             // build, and a network rebuilt from one tile's ways misses the rest of its region (roads cut off at the border).
             var regions = RegionsFor(key);
             Hold(regions);
+            Dictionary<RegionKey, RoadNetwork> only = null; foreach (var r in regions) if (strips.TryGetValue((key, r), out var strip)) (only ??= new Dictionary<RegionKey, RoadNetwork>())[r] = strip;
             RemoveTile(key);
             regionsByTile[key] = regions;
             inputs[key] = (data, ground, surfaces, wet);
             if (data == null || data.Ways == null) { complete.Add(key); yield break; }
             foreach (var r in regions)
-                for (var ens = EnsureNetworkSteps(r, () => data, ground, wet); ens.MoveNext();)
+                for (var ens = only != null && only.ContainsKey(r) ? new object[0].GetEnumerator() : EnsureNetworkSteps(r, () => data, ground, wet); ens.MoveNext();)
                 {
                     yield return null;
                     if (!inputs.ContainsKey(key)) yield break;   // removed meanwhile
@@ -702,7 +735,7 @@ namespace Rally.Roads
             var wayOrder = new List<long>();
             foreach (var r in regions)
             {
-                if (!networks.TryGetValue(r, out var net)) continue;
+                if (!networks.TryGetValue(r, out var net) && (only == null || !only.TryGetValue(r, out net))) continue;
                 foreach (var pc in net.Pieces)
                 {
                     if (pc.Max.x < minE || pc.Min.x > maxE || pc.Max.y < minN || pc.Min.y > maxN) continue;
@@ -716,7 +749,7 @@ namespace Rally.Roads
             if (!HoldBuilt)
             {
                 waysByTile[key] = wayOrder;
-                foreach (var id in wayOrder) wayOf[id] = wayOf.TryGetValue(id, out var wt) ? (wt.way, wt.tiles + 1) : (piecesByWay[id][0].Raw, 1);
+                foreach (var id in wayOrder) wayOf[id] = wayOf.TryGetValue(id, out var wt) ? (wt.way, wt.tiles + 1) : (byWay[id][0].Raw, 1);
             }
             var groups = new List<List<NetPiece>>();
             foreach (var id in wayOrder)
@@ -821,12 +854,12 @@ namespace Rally.Roads
                     }
                     bool anyTwoLane = false;
                     foreach (var wv in width) anyTwoLane |= RoadConstants.IsTwoLane(LaneSpec.OfWidth(wv).Half);
-                    FrameProbe.Stop(".grade.surface", tr); tr = FrameProbe.Start();
+                    FrameProbe.Next(".grade.surface", ref tr);
                     string name = way.Tags != null && way.Tags.TryGetValue("name", out var nm) ? nm : null;
                     string kind = way.Tags["highway"];
                     // Links per piece (the same links in every tile), the material from this tile's samples.
                     for (int k = 0, off = 0; k < group.Count; off += group[k].Points.Count - 1, k++) AddLinks(group[k], paved, width, off, tileLinks);
-                    FrameProbe.Stop(".grade.links", tr); tr = FrameProbe.Start();
+                    FrameProbe.Next(".grade.links", ref tr);
                     float wayLength = pc.WayLength;
                     List<(long, float)> shared = null;
                     foreach (var (nk, smp) in pc.Shared) (shared ??= new List<(long, float)>()).Add((nk, pc.S[smp]));
@@ -1811,7 +1844,7 @@ namespace Rally.Roads
         {
             complete.Remove(key);
             inputs.Remove(key);
-            LetGo(key);
+            LetGo(key); DropStrips(key);
             if (waysByTile.TryGetValue(key, out var ways))
             {
                 waysByTile.Remove(key);
@@ -1905,6 +1938,56 @@ namespace Rally.Roads
         /// </summary>
         public bool NearestCarRoad(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Nearest(p, limit, layer, 0, CarWay, out hit);
 
+        /// <summary><see cref="ILowerRoads"/>: as CarveJob, over the same segments.</summary>
+        public float LowestBand(Utm33 p)
+        {
+            if (!LowerRoads.KeepDown) return float.PositiveInfinity;
+            var q = new double2(p.E, p.N); float low = float.PositiveInfinity; const double most = RoadConstants.MaxHalf + 6;
+            void Ask(double2 a, double2 b, float ya, float yb, float ba, float bb, double keeps, float cross)
+            {
+                double2 ab = b - a, w = q - a; double len = math.length(ab); if (len < 1e-3) return; double along = (w.x * ab.x + w.y * ab.y) / len; if (along < -CarveSegment.KeepPast || along > len + CarveSegment.KeepPast) return;
+                double t = math.saturate(along / len); double2 c = a + ab * t; if (math.distancesq(q, c) > keeps * keeps) return; float u = (float)((ab.x * (q.y - c.y) - ab.y * (q.x - c.x)) / len);
+                low = math.min(low, math.lerp(ya, yb, (float)t) + (cross > 0 ? RoadConstants.BankHeight(math.lerp(ba, bb, (float)t), u, cross) : 0));
+            }
+            int bx0 = (int)math.floor((q.x - most - SegReach) / Cell), bx1 = (int)math.floor((q.x + most + SegReach) / Cell), bz0 = (int)math.floor((q.y - most - SegReach) / Cell), bz1 = (int)math.floor((q.y + most + SegReach) / Cell);
+            for (int bz = bz0; bz <= bz1; bz++)
+                for (int bx = bx0; bx <= bx1; bx++)
+                {
+                    long key = Key(bx, bz);
+                    if (buckets.TryGetValue(key, out var list))
+                        for (int i = 0; i < list.Count; i++)
+                        {
+                            ref var seg = ref SegAt(list[i]); if (seg.Bridge || seg.Tunnel || math.abs(seg.A.x - q.x) > 24 || math.abs(seg.A.y - q.y) > 24) continue;
+                            float flat = RoadConstants.FlatHalf(seg.Lanes.Half) + RoadConstants.CarveApron; Ask(seg.A, seg.B, seg.Ya + RoadConstants.RoadLift + RoadConstants.CarveLift, seg.Yb + RoadConstants.RoadLift + RoadConstants.CarveLift, seg.Ba, seg.Bb, flat, flat);
+                        }
+                    if (kerbSegments == 0) continue;
+                    foreach (var pt in patchTiles)
+                    {
+                        if (!pt.KerbIn(bx, bz)) continue; int ci = Array.BinarySearch(pt.KerbCells, key); if (ci < 0) continue;
+                        for (int e = pt.KerbStart[ci]; e < pt.KerbStart[ci + 1]; e++)
+                        {
+                            var jp = pt.Patches[pt.KerbPatch[e]]; int c = pt.KerbChain[e], k = pt.KerbK[e];
+                            Ask(jp.KerbP[c][k], jp.KerbP[c][k + 1], KerbTerrace(jp.KerbY[c][k]), KerbTerrace(jp.KerbY[c][k + 1]), 0, 0, jp.KerbFlat > 0 ? jp.KerbFlat : CarveSegment.KerbKeep, 0);
+                        }
+                    }
+                }
+            return low;
+        }
+
+        /// <summary>A tile's tube pieces with their distance from the mouths, for the signs a tunnel must have (Rally.World.TubeEquipment).</summary>
+        public void TubesIn(TileKey key, List<TubeStretch> output)
+        {
+            if (!byTile.TryGetValue(key, out var list)) return;
+            foreach (int i in list)
+            {
+                ref var s = ref SegAt(i); if (!s.Tunnel) continue;
+                var way = WayOf(s.Id); if (way == null) continue;
+                string one = way.Tag("oneway"), kind = way.Kind ?? "";
+                bool all = !(kind == "service" || kind == "track" || kind == "pedestrian" || kind == "busway" || kind == "residential" || kind == "living_street");
+                output.Add(new TubeStretch { A = s.A, B = s.B, Ya = s.Ya, Yb = s.Yb, Da = s.Da, Db = s.Db, Oneway = one == "yes" || one == "1" || one == "true" ? 1 : one == "-1" ? -1 : 0, NoStation = all && way.Tag(TubeTags.StationTag) == "none" });
+            }
+        }
+
         /// <summary><see cref="ITubeLevels"/>: the nearest tunnel road that is not way <paramref name="exclude"/> (TileWorld.TubeAtLevel).</summary>
         public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit) => Nearest(p, limit, RoadLayer.Tunnel, exclude, out hit);
         public bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit) => Nearest(p, limit, layer, 0, null, out hit, level);
@@ -1912,7 +1995,7 @@ namespace Rally.Roads
         /// <summary>How far (m) past its end a way still answers for a point no other road's band covers (27 Dec 2026).</summary>
         const double EndReach = 0.75;
 
-        bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float level = float.NaN)
+        internal bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float level = float.NaN)
         {
             var q = new double2(p.E, p.N);
             // Only the buckets a segment within the limit can be in (by its middle: SegReach past the limit). It scanned ±1 bucket
@@ -2046,6 +2129,7 @@ namespace Rally.Roads
 
         public void CollectCarveSegments(Bounds25833 bounds, Utm33 origin, List<CarveSegment> output)
         {
+            uint keep = LowerRoads.KeepDown ? 0u : CarveSegment.Yields;
             int bx0 = (int)math.floor((bounds.MinE - 32) / Cell), bx1 = (int)math.floor((bounds.MaxE + 32) / Cell);
             int bz0 = (int)math.floor((bounds.MinN - 32) / Cell), bz1 = (int)math.floor((bounds.MaxN + 32) / Cell);
             // Junction kerb lines (fillets): flat like a road's band either side, at the junction's height (P3: the fillets are carved, so
@@ -2068,7 +2152,7 @@ namespace Rally.Roads
                                 {
                                     A = (float2)(a - new double2(origin.E, origin.N)), B = (float2)(b - new double2(origin.E, origin.N)),
                                     Ha = KerbTerrace(jp.KerbY[c][k]), Hb = KerbTerrace(jp.KerbY[c][k + 1]),
-                                    HalfWidth = jp.KerbFlat > 0 ? jp.KerbFlat : RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder,
+                                    HalfWidth = jp.KerbFlat > 0 ? jp.KerbFlat : RoadProfile.FilletFlat, Shoulder = RoadProfile.FilletShoulder, Flags = (jp.KerbFlat > 0 ? CarveSegment.Path : CarveSegment.Kerb) | keep,
                                 });
                             }
                         }
@@ -2093,7 +2177,7 @@ namespace Rally.Roads
                             Ha = seg.Ya + RoadConstants.RoadLift + RoadConstants.CarveLift, Hb = seg.Yb + RoadConstants.RoadLift + RoadConstants.CarveLift,
                             HalfWidth = seg.Bridge ? RoadConstants.DeckHalf(seg.Lanes.Half) : seg.Tunnel ? RoadConstants.TunnelHalf(seg.Lanes.Half, seg.Lanes.Tube) + RoadConstants.TunnelWallThick : flat,
                             Shoulder = seg.Bridge || seg.Tunnel ? RoadConstants.MaxEarthwork : shoulder,
-                            Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : BodyFlags(h),
+                            Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : BodyFlags(h) | keep,
                             BankA = seg.Ba, BankB = seg.Bb, CrossHalf = seg.Bridge || seg.Tunnel ? 0f : flat,
                         });
                     }

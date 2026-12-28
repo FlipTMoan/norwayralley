@@ -59,10 +59,13 @@ namespace Rally.World
             dtm.CopyTo(Base);
             prepare?.Invoke(Base);
             Base.CopyTo(Grid.Heights);
-            Atlas.UploadSlice(Atlas.Base, Base, Slice);
+            UploadBase();
             HasHeights = true;
             UploadHeights();
         }
+
+        /// <summary><see cref="Base"/> to the compute carve's texture, where there is one.</summary>
+        public void UploadBase() { if (Atlas.Base != null) Atlas.UploadSlice(Atlas.Base, Base, Slice); }
 
         /// <summary>CPU grid → GPU slice. On the compute path the carve itself fills the slice, so this only copies the base.</summary>
         public void UploadHeights()
@@ -85,7 +88,7 @@ namespace Rally.World
         /// </summary>
         public void SetBaked()
         {
-            Atlas.UploadSlice(Atlas.Base, Base, Slice);
+            UploadBase();
             HasHeights = true;
             Grid.Version++;
             CpuInSync = true;

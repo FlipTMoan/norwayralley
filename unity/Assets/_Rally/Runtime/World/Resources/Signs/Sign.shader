@@ -1,7 +1,7 @@
 // Road sign plates and posts (World/Signs/SignMesh). Vertex colour alpha 1: the face from the sign atlas (_BaseMap, sRGB,
 // mip-mapped, anisotropic); alpha 0: the vertex colour (galvanised post, aluminium back and rim, brackets).
 // Alpha 0.75 (World/Shops: shop names, a station's pylon and canopy band): a face lit from inside, glowing as windows do after dark.
-// Alpha 0.65 (SignMesh.InTube): a face on a tunnel's wall, lit evenly whatever the sun does outside.
+// Alpha 0.65 (SignMesh.InTube): a face on a tunnel's wall, lit evenly whatever the sun does outside; 0.4 (FittingInTube): a cabinet's or a door's own colour there.
 // Faces are retroreflective sheeting: a bright lobe back towards the light (the sun behind the viewer lights them up,
 // as headlights do at night) and a little self-light so they read in shade. Metal gets a soft specular. A faint
 // world-space noise keeps every plate from looking factory new. WebGL 2 / WebGPU, target 3.5, one SubShader.
@@ -12,13 +12,14 @@ Shader "Rally/Sign"
         _BaseMap ("Sign atlas", 2D) = "white" {}
         _Retro ("Retroreflection", Range(0, 2)) = 0.7
         _SelfLight ("Sheeting self-light", Range(0, 0.5)) = 0.12
+        _FaceGamma ("Atlas holds sRGB values (SignAtlas.Small)", Float) = 0
     }
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "../../Shaders/TerrainGround.hlsl"   // RallyEdgeShift: follows the ground's blend into the far terrain at the edge of the streamed world
     CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST;
-    float _Retro, _SelfLight;
+    float _Retro, _SelfLight, _FaceGamma;
     CBUFFER_END
     float _SceneDark;   // global from SkyAndTime: 0 day … ~0.9 night; the sheeting's self-light is daylight it catches
     float _WindowLights;   // global from SkyAndTime: the share of windows lit (Core/WindowLights); lit signs follow it
@@ -67,12 +68,13 @@ Shader "Rally/Sign"
                 float3 n = normalize(i.normalWS);
                 bool face = i.color.a > 0.5;
                 float3 albedo = face ? SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb : i.color.rgb;
+                if (face && _FaceGamma > 0.5) albedo = SRGBToLinear(albedo);
                 // weathering: faint grime blotches, a little more towards the lower edge of things
                 float grime = VNoise(i.positionWS.xz * 3.1 + i.positionWS.y * 2.3) * 0.6 + VNoise(i.positionWS.xy * 9.7 + i.positionWS.z * 5.1) * 0.4;
                 albedo *= 1 - (face ? 0.07 : 0.12) * grime;
 
                 // On a tunnel's wall: as bright as its lamps make a white wall (Rally/Tunnel _TunnelLight), day and night, whichever way it faces; under the bloom's threshold (0.9), no glare.
-                if (i.color.a > 0.6 && i.color.a < 0.7) return half4(MixFog(albedo * 0.85, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z)), 1);
+                if (i.color.a > 0.3 && i.color.a < 0.7) return half4(MixFog(albedo * 0.85, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z)), 1);
 
                 Light light = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 float3 V = normalize(_WorldSpaceCameraPos - i.positionWS);

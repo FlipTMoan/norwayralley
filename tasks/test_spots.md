@@ -207,3 +207,21 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 60.4262, 7.2520 (`&view=VØRINGSFOSSEN`) | Vøringsfossen | Pale triangles on the cliff right of the foot: the river area's outline on the gorge's wall | Steep water comes from above; what nothing runs into is the bank. A named fall draws all the steep water joined to its bed | `WaterTests.SteepWaterComesFromAbove…` | fixed 2026-12-26 |
 | 59.91375, 11.13015 (`?drive=59.91138,11.12572`, a wood; OSM way 116715954) | A 4.5 m wide bridge by Fetsund | A tree in the middle of the road, the car stood against it (owner's phone, 26 Dec 2026) | No tree within 4 m of any bridge deck (`PathMask.AddDecks`): the carve mask's 8 m cells miss a narrow deck | `ForestEdgeTests.NoTreesThroughABridge` |
 | 71.07198, 28.24512 (`&t=2026-06-15T10:00&w=clear`) | By the sea near Gamvik | A row of tall spruces, a pine, full-grown broadleaved trees and knee-high lush grass on a treeless arctic coast | The mountain's plants come down to the shore where no wood stands on the low ground (`HeathLine`); no trees are made up there | `HeathLineTests.GamvikHasNoTallTreesByTheSea`; plantkinds-runs/north/survey.sh | Seen in pictures 2026-12-27 (July, 20 September, 5 October): bare heath, no trees, low willows by the house |
+
+## Closed booms at the border (2026-12-27, owner: "The border crossing roads should have closed barriers showing "Grense"")
+
+| Lat, lon | Place | What to see | Status |
+|---|---|---|---|
+| 59.0967, 11.2511 | E6 Svinesund, before the new bridge | a boom on each carriageway, on the ground before the bridge | seen 2026-12-28, 80 and 20 m |
+| 59.0990, 11.2696 | the old Svinesund bridge | one boom before the bridge | not seen yet |
+| 59.4872, 11.7490 | E18 Ørje, the customs yard | five roads side by side: the hardest place for posts | seen 2026-12-28: every lane in view has its boom; the post of one stands beyond the next lane (no room by its own) |
+| 59.9309, 12.2405 | Rv 2 Magnor | one boom | seen 2026-12-28, by night, on a phone, driven against at 134 km/h, with LEARNER, and through it on a route |
+| 63.3363, 12.0592 | E14 Storlien | one boom, a side road beside it has its own | seen 2026-12-28, and in winter |
+| 69.1119, 20.7495 | E8 at the Finnish border | one boom | seen 2026-12-28 |
+| 69.6577, 30.2042 | E105 Storskog | one boom | seen 2026-12-28 |
+| 60.4280, 12.6060 | a small forest road in Finnskogen | one boom of about 5 m | seen 2026-12-28 |
+| 60.2815, 12.5043 | Rotnemovegen, Grue | the road goes over the border and back: closed where it leaves | not seen yet |
+| 68.7193, 22.6403 | a track along the reindeer fence, Kautokeino | five booms on 6 km where it goes far into Finland | not seen yet |
+
+| 59.95331, 10.75986 (westbound); 59.56310, 10.17840 (Hanekleivtunnelen) | Tåsentunnelen, Ring 3; E18 | The display's limit fell to the street's above (40 for 70); none for 731 m (found by us 27 Dec 2026, also in the live game) | In a tunnel the limits on the register's own tunnel line are asked first (`TubeLimits.Mark`) | `HudAssistTests.ATunnelAndTheStreetAboveKeepTheirOwnLimits` | **in progress** |
+| 60.66797, 10.36868 (`?drive=60.66709,10.36922&detail=near`, way 506005296) | Lienvegen, gravel (owner's phone, 27 Dec 2026) | "Gravel not continuous, there is grass at regular intervals" | The ground's float heights are blended by hand where the device cannot. Reproduce on a PC by hiding `OES_texture_float_linear` before the page loads, WebGL 2, phone size | `PreviewShots -previewEnds 1 -previewPointHeights [-previewByHand]`; `cover.txt` (roads covered, metre by metre) |

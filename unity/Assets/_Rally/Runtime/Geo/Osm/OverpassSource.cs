@@ -217,7 +217,7 @@ namespace Rally.Geo
                         foreach (var q in line) { sx += q.x; sy += q.y; if (!double.IsNaN(q.z) && q.z > -1000 && q.z < 3000) { sz += q.z; nz++; } }
                         roads.TubePortalMids.Add(new Unity.Mathematics.double3(sx / line.Count, sy / line.Count, nz > 0 ? sz / nz : double.NaN));
                     }
-            TubeTags.Apply(roads);
+            long t1 = FrameProbe.Start(); TubeTags.Apply(roads); FrameProbe.Stop("tubes.tags", t1);
         }
 
         /// <summary>The coordinate lists of a POINT / LINESTRING / MULTILINESTRING WKT (with or without Z; no height: NaN).</summary>

@@ -66,7 +66,6 @@ struct TreeInstance          // mirrors Rally.World.TreeInstance (32 bytes)
 Texture2DArray<float4> _CoverAtlas;     // R species*64, G crown, B class*25
 Texture2DArray<float> _HeightsCoarse;
 Texture2DArray<float> _MaskCoarse;
-SamplerState sampler_linear_clamp;
 RWStructuredBuffer<TreeInstance> _Instances;   // slots x capacity
 RWStructuredBuffer<uint> _Counts;              // per slot
 StructuredBuffer<float4> _TileOrigins;         // per slot: world xz of the tile's south-west corner (zw unused)
@@ -110,9 +109,18 @@ uint Hash3(uint3 v)
 }
 float Rand(uint i, uint j, uint k) { return Hash3(uint3(i, j, k ^ _Seed)) * (1.0 / 4294967296.0); }
 
-float HeightAt(float2 local) { return _HeightsCoarse.SampleLevel(sampler_linear_clamp, float3((local / _CellM + 0.5) / _N, _Slice), 0); }
+// The four points are always blended here, never by the device: WebGPU refuses the whole program on a device that cannot blend 32-bit float textures
+// as soon as it holds such a read, used or not, and there were no trees (2026-12-28). It runs once a tile.
+float ByHand(Texture2DArray<float> atlas, float2 local)
+{
+    float2 p = clamp(local / _CellM, 0, _N - 1), f = frac(p);
+    int2 a = (int2)p, b = min(a + 1, (int)_N - 1);
+    return lerp(lerp(atlas[uint3(a, _Slice)], atlas[uint3(b.x, a.y, _Slice)], f.x), lerp(atlas[uint3(a.x, b.y, _Slice)], atlas[uint3(b, _Slice)], f.x), f.y);
+}
 
-float MaskAt(float2 local) { return _MaskCoarse.SampleLevel(sampler_linear_clamp, float3((local / _CellM + 0.5) / _N, _Slice), 0); }
+float HeightAt(float2 local) { return ByHand(_HeightsCoarse, local); }
+
+float MaskAt(float2 local) { return ByHand(_MaskCoarse, local); }
 
 // A road or pad band within FRINGE metres (two rings of 12 directions): the GPU twin of ScatterJob.EdgeField's test for the birch fringe.
 bool AtRoad(float2 local)

@@ -99,7 +99,9 @@ namespace Rally.Gameplay
         static async Task<RoadGraphData> Pruned(Task<RoadGraphData> answer, Bounds25833 region)
         {
             var d = await answer;
-            return d == null ? null : Rally.Roads.RoadStubs.Prune(d, region);
+            if (d == null) return null;
+            long t0 = FrameProbe.Start(); d = Rally.Roads.RoadStubs.Prune(d, region); FrameProbe.Stop("roads.region", t0);
+            return d;
         }
 
         /// <summary>
@@ -144,16 +146,19 @@ namespace Rally.Gameplay
             var tasks = new List<Task<RoadGraphData>>(keys.Count);
             foreach (var k in keys) tasks.Add(Region(k, ct));
             await Task.WhenAll(tasks);
+            long t0 = FrameProbe.Start();
             var b = t.Bounds;
             double pad = RoadGraph.TilePad;
             double minE = b.MinE - pad, minN = b.MinN - pad, maxE = b.MaxE + pad, maxN = b.MaxN + pad;
-            var data = new RoadGraphData();
+            var data = new RoadGraphData { TaggedFrom = new List<NvdbTubeRun>() };
             var seen = new HashSet<long>();
             var seenRails = new HashSet<long>(); var seenAreas = new HashSet<long>(); var seenPaths = new HashSet<long>();
             foreach (var task in tasks)
             {
                 var r = task.Result;
                 if (r == null) return null;
+                foreach (var t67 in r.TaggedFrom ?? new List<NvdbTubeRun>())   // the register's tunnel lines, for the speed limits in them (TubeLimits)
+                    if (t67.Max.x >= minE && t67.Min.x <= maxE && t67.Max.y >= minN && t67.Min.y <= maxN) data.TaggedFrom.Add(t67);
                 foreach (var w in r.Ways)
                     if (!seen.Contains(w.Id) && Reaches(w.Nodes, minE, minN, maxE, maxN)) { seen.Add(w.Id); data.Ways.Add(w); }
                 // The tram lines and paved areas likewise (tasks/road_types_20261211.md); ids apart from the roads' (an area's way may be a road's).
@@ -167,6 +172,7 @@ namespace Rally.Gameplay
                     foreach (var a in r.Areas)
                         if (seenAreas.Add(a.Id) && Reaches(a.Outer, minE, minN, maxE, maxN)) data.Areas.Add(a);
             }
+            FrameProbe.Stop("roads.region", t0);
             return data;
         }
 

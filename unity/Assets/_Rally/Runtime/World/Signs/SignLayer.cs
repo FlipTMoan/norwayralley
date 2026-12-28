@@ -65,7 +65,10 @@ namespace Rally.World
                     {
                         if (c.Faces.Count == 0)
                             foreach (var post in c.Posts)
+                            {
                                 foreach (var p in post.Plates) Acquire(p.Design, c.Faces);
+                                if (post.Valve && Atlas.Acquire(SignCatalog.Digits) is { } strip) c.Faces.Add(strip);
+                            }
                         (want ??= new List<Chunk>()).Add(c);
                     }
                 }
@@ -269,7 +272,10 @@ namespace Rally.World
                 if (d > BuildRadius * RadiusScale || t.Acquired) continue;
                 if (ChunkRadius > 0) { t.Acquired = true; continue; }   // faces per chunk (UpdateChunks)
                 foreach (var post in t.Posts)
+                {
                     foreach (var p in post.Plates) Acquire(p.Design, t.Faces);
+                    if (post.Valve && Atlas.Acquire(SignCatalog.Digits) is { } strip) t.Faces.Add(strip);
+                }
                 t.Acquired = true;
             }
             long t0 = FrameProbe.Start();
@@ -282,11 +288,9 @@ namespace Rally.World
                 foreach (var t in tiles.Values)
                     if (ChunkRadius <= 0 && t.Acquired && !t.Built && t.Faces.TrueForAll(f => f.Painted) && Atlas.Settled) { StartBuild(t, Near(t, car), false); StepBuild(); built = true; break; }   // one tile at a time
             if (!built) built = UpdateChunks(car);
-            FrameProbe.Stop(".signs.build", t0);
-            t0 = FrameProbe.Start();
+            FrameProbe.Next(".signs.build", ref t0);
             if (!built) Reseat();
-            FrameProbe.Stop(".signs.reseat", t0);
-            t0 = FrameProbe.Start();
+            FrameProbe.Next(".signs.reseat", ref t0);
             if (Time.realtimeSinceStartup >= nextColliderUpdate) { nextColliderUpdate = Time.realtimeSinceStartup + 0.2f; UpdateColliders(carWorld); }
             FrameProbe.Stop(".signs.colliders", t0);
         }
@@ -427,7 +431,7 @@ namespace Rally.World
             int plates = 0;
             foreach (var post in t.Posts) plates += post.Plates.Count;
             t.Plates = plates;
-            RallyLog.Info($"signs: {t.Key} built {t.Posts.Count} posts in {t.Chunks.Count} meshes, {plates} plates ({Atlas.FaceCount} faces in {Atlas.PageCount} atlas pages, {Atlas.Painted} painted in {Atlas.PaintMs:0} ms so far)");
+            RallyLog.Info($"signs: {t.Key} built {t.Posts.Count} posts in {t.Chunks.Count} meshes, {plates} plates ({Atlas.FaceCount} faces in {Atlas.PageCount} atlas pages of {Atlas.PagesText}, {Atlas.Painted} painted in {Atlas.PaintMs:0} ms so far)");
         }
 
         readonly List<(float d2, TileSigns tile, float3 w, float height, float radius)> nearPosts = new List<(float, TileSigns, float3, float, float)>();

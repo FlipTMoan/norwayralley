@@ -201,7 +201,7 @@ namespace Rally.Gameplay
                 }
                 if (ct.IsCancellationRequested || !live()) return;
                 tried?.Invoke();
-                if (value != null) { got(value); return; }
+                if (value != null) { long t0 = FrameProbe.Start(); got(value); FrameProbe.Stop("overlay.in", t0); return; }
                 double ms = breaker.IsOpen ? Math.Max(1000, breaker.RemainingMs) : RetryMs;
                 RallyLog.Info($"overlay: {key} {what}: no answer, asking again in {ms / 1000:0} s");
                 using (var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct, wake.Token))

@@ -103,7 +103,7 @@ Shader "Rally/TrafficBody"
     }
     half4 Frag(Varyings i) : SV_Target
     {
-        float3 n = normalize(i.normalWS.xyz);
+        float3 n = SafeNormalize(i.normalWS.xyz);   // (a normal of 0 is NaN, and the bloom makes a white sun of it)
         bool skinned = i.color.a > 1.5;
         float coat = skinned ? i.color.a - 2 : i.color.a;
         float4 skin = SAMPLE_TEXTURE2D(_Skin, sampler_Skin, i.uv.xy);
@@ -125,7 +125,7 @@ Shader "Rally/TrafficBody"
             float2 f2 = Fresnel(dot(n, view));
             float f = gloss * f2.x + glass * f2.y;
             color = color * (1 - f) + Mirrored(i.mirrored.rgb, i.ambient.a, reflect(-view, n).y) * f;
-            float h = saturate(dot(n, normalize(light.direction + view))), h8 = h * h; h8 *= h8; h8 *= h8;
+            float h = saturate(dot(n, SafeNormalize(light.direction + view))), h8 = h * h; h8 *= h8; h8 *= h8;
             float glint = h8 * h8; glint *= glint; glint *= glint; glint *= glint * glint;   // h^192
             color += sun * gloss * (glint * 1.6 + h8 * h8 * 0.04 * paint);
         }
