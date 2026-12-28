@@ -64,10 +64,8 @@ namespace Rally.World
         public static float WideOf(float cellM) => math.max(0f, 0.71f * cellM - 2f);
         /// <summary>Less than this (m) and the higher road's skirt does not follow (RibbonMesh.SkirtLevel): a side road climbing from a main road keeps its ground.</summary>
         public const float WideFrom = 0.6f;
-        /// <summary>Marks a height that counts by <see cref="WideOf"/> only, in the same number: any height of <see cref="Keeps"/> is lower, so it goes first.</summary>
-        public const float WideMark = 10000f;
-        /// <summary>… and for a cell on a road's own band also a road that only reaches it by <see cref="WideOf"/>.</summary>
-        public static float Lowered(float h, float low, bool band) => low < WideMark * 0.5f ? Lowered(h, low) : band && low - WideMark < h - WideFrom ? low - WideMark : h;
+        /// <summary>… <paramref name="wide"/>: the lowest road that reaches the cell by <see cref="WideOf"/> only; it counts for a cell on a road's own band that no other road lowers.</summary>
+        public static float Lowered(float h, float low, float wide, bool band) => low < h - KeepFrom ? low : band && wide < h - WideFrom ? wide : h;
         /// <summary>A tunnel footprint is masked where the natural ground is less than this above its road (portals, thin cover).</summary>
         public const float TunnelMaskCover = 10f;
         /// <summary>

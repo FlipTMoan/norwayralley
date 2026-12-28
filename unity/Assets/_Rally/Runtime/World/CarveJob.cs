@@ -46,7 +46,7 @@ namespace Rally.World
                 float bestD = float.PositiveInfinity, bestH = ground, bestFlat = 0, bestShoulder = 0, bestU = 0, bestReach = 0;
                 uint bestFlags = 0;
                 bool inStream = false;
-                float low = float.PositiveInfinity;   // the lowest road whose own band covers the cell (CarveSegment.Keeps)
+                float low = float.PositiveInfinity, wide = float.PositiveInfinity;   // the lowest road whose own band covers the cell (CarveSegment.Keeps), and that only reaches it by CarveSegment.WideOf
                 // The nearest layer segment (a bridge span or a tunnel) is tracked apart from the roads on the ground: it
                 // takes the cell only when it is nearer than the nearest ground road that claims it and at about its height.
                 float layD = float.PositiveInfinity, layH = 0, layFlat = 0;
@@ -75,7 +75,7 @@ namespace Rally.World
                     if (keeps > 0f && d <= keeps + CarveSegment.WideOf(CellM))
                     {
                         float along = len2 > 1e-6f ? math.dot(p - seg.A, ab) / math.sqrt(len2) : 0f;
-                        if (along >= -CarveSegment.KeepPast && along <= math.sqrt(len2) + CarveSegment.KeepPast) low = math.min(low, RoadProfile.BankedY(seg, p, t, math.lerp(seg.Ha, seg.Hb, t)) + (d > keeps ? CarveSegment.WideMark : 0f));
+                        if (along >= -CarveSegment.KeepPast && along <= math.sqrt(len2) + CarveSegment.KeepPast) { float y0 = RoadProfile.BankedY(seg, p, t, math.lerp(seg.Ha, seg.Hb, t)); if (d <= keeps) low = math.min(low, y0); else wide = math.min(wide, y0); }
                     }
                     if (d >= bestD) continue;
                     // Beyond the flat band a segment only claims cells its body changes (RoadBody.Claims: a fill or a cut there) or,
@@ -99,7 +99,7 @@ namespace Rally.World
                 // A bridge span or a tunnel wins its cells like a road, and leaves them as they are (a deck: never above it).
                 if (layD < bestD && (bestD == float.PositiveInfinity || math.abs(layH - bestH) < RoadConstants.PassOver))
                 {
-                    Heights[idx] = (layFlags & CarveSegment.DeckOnly) != 0 ? CarveSegment.Lowered(RoadProfile.UnderDeck(layH, ground, layD, layFlat), low, false) : ground;   // (a road beside a tube does not dig the hill over it)
+                    Heights[idx] = (layFlags & CarveSegment.DeckOnly) != 0 ? CarveSegment.Lowered(RoadProfile.UnderDeck(layH, ground, layD, layFlat), low) : ground;   // (a road beside a tube does not dig the hill over it)
                     bool deck = (layFlags & CarveSegment.DeckOnly) != 0;
                     bool footprint = layD <= layFlat + (deck ? 0f : CarveSegment.TunnelTreeMargin) && (deck || ground - layH < CarveSegment.TunnelMaskCover);
                     Mask[idx] = footprint ? (byte)128 : (byte)0;
@@ -109,7 +109,7 @@ namespace Rally.World
                 float carved = (bestFlags & RoadBody.Body) != 0 ? RoadBody.Height(bestH, ground, bestD - bestFlat, bestFlags, bestU, bestReach)
                     : RoadProfile.Height(bestH, ground, bestD, bestFlat, bestShoulder);
                 // Over a drawn stream a face or blend never stands above the natural ground (the stream is drawn on it); the flat band stays.
-                Heights[idx] = CarveSegment.Lowered(inStream && bestD > bestFlat ? math.min(carved, ground) : carved, low, bestD <= bestFlat);
+                Heights[idx] = CarveSegment.Lowered(inStream && bestD > bestFlat ? math.min(carved, ground) : carved, low, wide, bestD <= bestFlat);
                 Mask[idx] = bestD <= bestFlat || low < carved - CarveSegment.KeepFrom ? (byte)255 : (byte)128;
             }
         }
