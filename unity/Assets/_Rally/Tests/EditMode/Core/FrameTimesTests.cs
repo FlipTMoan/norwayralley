@@ -31,7 +31,7 @@ namespace Rally.Tests.Core
             Assert.AreEqual(1, s.Of(".ov.buildings"), 1e-6); Assert.AreEqual(4, s.Of("signs.update"), 1e-6);
             FrameTimes.Stop("signs.update", 0, 2 * Ms); FrameTimes.EndFrame(0.010f);
             Assert.AreEqual(6, s.Of("signs.update"), 1e-6, "summed over the pictures"); Assert.AreEqual(12, s.Of("world.update"), 1e-6); Assert.AreEqual(20, s.AvgMs, 1e-3); Assert.AreEqual(2, s.Frames);
-            StringAssert.StartsWith("the landscape 6.0, trees 2.5", s.Most(5, 2, 0.05)); StringAssert.DoesNotContain("houses", s.Most(4, 2, 0.6));
+            StringAssert.StartsWith("the landscape 6.0, road signs 3.0, trees 2.5", s.Most(5, 2, 0.05)); StringAssert.DoesNotContain("houses", s.Most(4, 2, 0.6));
         }
 
         [Test]
