@@ -2234,7 +2234,7 @@ namespace Rally.Roads
             public double2 Lo, Hi;
             public long[] TriCells; public int[] TriStart;
             /// <summary>An entry's triangle (corner / 3) above its patch's number, which takes the lowest <see cref="PatchBits"/> bits.</summary>
-            public uint[] TriAt; public int PatchBits;
+            public BlockArray<uint> TriAt; public int PatchBits;
             public long[] KerbCells; public int[] KerbStart, KerbPatch, KerbChain, KerbK;
             /// <summary>The 48 m buckets the kerb entries are in, as a box (a bucket outside it skips the tile).</summary>
             public int KerbX0 = int.MaxValue, KerbX1 = int.MinValue, KerbZ0 = int.MaxValue, KerbZ1 = int.MinValue;
@@ -2260,7 +2260,7 @@ namespace Rally.Roads
             {
                 if (pass == 1)
                 {
-                    pt.TriAt = new uint[Csr(out pt.TriCells, out pt.TriStart)];
+                    pt.TriAt = new BlockArray<uint>(Csr(out pt.TriCells, out pt.TriStart));
                     pt.PatchBits = 32 - math.lzcnt((uint)pt.Patches.Length);
                 }
                 for (int pi = 0; pi < pt.Patches.Length; pi++)

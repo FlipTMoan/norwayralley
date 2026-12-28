@@ -94,7 +94,7 @@ namespace Rally.Roads
 
         /// <summary>The paved gaps (<see cref="GapPaving"/>) as junction polygons with no line (code 0, 1 m inside the kerb everywhere: no edge
         /// line, no shoulder) one layer over both runs; each is also the car's ground.</summary>
-        static void EmitGaps(List<GapQuad> gaps, List<UCluster> unions, Bounds25833? own, Utm33 origin, ref VertexBuffer verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
+        static void EmitGaps(List<GapQuad> gaps, List<UCluster> unions, Bounds25833? own, Utm33 origin, ref Blocks<Vertex> verts, ref int nv, IndexBuffer tarmac, IndexBuffer gravel)
         {
             if (gaps == null) return;
             HashSet<int> merged = null;

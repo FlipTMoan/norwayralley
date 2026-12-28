@@ -30,9 +30,10 @@ namespace Rally.World
         /// <summary>A mast mesh being built (<see cref="AddMast"/> post by post, then <see cref="Finish"/>): LightLayer spreads a town tile over frames.</summary>
         public sealed class Builder
         {
-            public readonly List<Vector3> V = new List<Vector3>(); public readonly List<Vector3> N = new List<Vector3>();
-            public readonly List<Color> C = new List<Color>(); public readonly List<int> T = new List<int>();
-            public readonly List<Vector2> U = new List<Vector2>();
+            // In blocks: as lists they asked for 6 MB in one frame of central Oslo, and the web heap keeps what it grew to (2026-12-28).
+            public readonly ChunkList<Vector3> V = new ChunkList<Vector3>(), N = new ChunkList<Vector3>();
+            public readonly ChunkList<Color32> C = new ChunkList<Color32>(); public readonly ChunkList<int> T = new ChunkList<int>();
+            public readonly ChunkList<Vector2> U = new ChunkList<Vector2>();
             public float MastAt;
             public int Add(float3 p, float3 n, Color c) { V.Add(p); N.Add(n); C.Add(c); U.Add(new Vector2(0, MastAt)); return V.Count - 1; }
             /// <summary>The quad a→b→c→d (a loop), wound front-facing towards <paramref name="n"/> (Unity: cross(b − a, c − a) points at the viewer).</summary>
@@ -78,8 +79,12 @@ namespace Rally.World
         {
             if (b.V.Count == 0) return null;
             var mesh = new Mesh { name = "Lights", indexFormat = b.V.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            mesh.SetVertices(b.V); mesh.SetNormals(b.N); mesh.SetColors(b.C); mesh.SetUVs(0, b.U);
-            mesh.SetTriangles(b.T, 0, false);
+            using (var v = b.V.ToNative()) mesh.SetVertices(v);
+            using (var n = b.N.ToNative()) mesh.SetNormals(n);
+            using (var c = b.C.ToNative()) mesh.SetColors(c);
+            using (var u = b.U.ToNative()) mesh.SetUVs(0, u);
+            using (var t = b.T.ToNative()) mesh.SetIndices(t, MeshTopology.Triangles, 0, false);
+            b.V.Free(); b.N.Free(); b.C.Free(); b.U.Free(); b.T.Free();
             mesh.RecalculateBounds();
             if (!Application.isEditor) mesh.UploadMeshData(true);   // only drawn: no copy kept in the heap
             return mesh;
@@ -94,13 +99,13 @@ namespace Rally.World
         public static Mesh BuildPools(IReadOnlyList<LightPost> posts, Utm33 origin, Func<Utm33, float> ground)
         {
             if (posts == null || posts.Count == 0) return null;
-            var v = new List<Vector3>(); var uv = new List<Vector3>(); var t = new List<int>();
+            var v = new ChunkList<Vector3>(); var uv = new ChunkList<Vector3>(); var t = new ChunkList<int>();
             foreach (var post in posts) AddPool(post, origin, ground, v, uv, t);
             return PoolMesh(v, uv, t);
         }
 
         /// <summary>One mast's pool into the lists (LightLayer builds a tile's pools a few masts per frame: each costs 25 ground samples).</summary>
-        public static void AddPool(LightPost post, Utm33 origin, Func<Utm33, float> ground, List<Vector3> v, List<Vector3> uv, List<int> t)
+        public static void AddPool(LightPost post, Utm33 origin, Func<Utm33, float> ground, ChunkList<Vector3> v, ChunkList<Vector3> uv, ChunkList<int> t)
         {
             var toRoad = math.normalizesafe(new double2(post.ToRoad.x, post.ToRoad.y), new double2(1, 0));
             var along = new double2(-toRoad.y, toRoad.x);
@@ -128,12 +133,14 @@ namespace Rally.World
             }
         }
 
-        public static Mesh PoolMesh(List<Vector3> v, List<Vector3> uv, List<int> t)
+        public static Mesh PoolMesh(ChunkList<Vector3> v, ChunkList<Vector3> uv, ChunkList<int> t)
         {
             if (v.Count == 0) return null;
             var mesh = new Mesh { name = "Light pools", indexFormat = v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            mesh.SetVertices(v); mesh.SetUVs(0, uv);
-            mesh.SetTriangles(t, 0, false);
+            using (var a = v.ToNative()) mesh.SetVertices(a);
+            using (var a = uv.ToNative()) mesh.SetUVs(0, a);
+            using (var a = t.ToNative()) mesh.SetIndices(a, MeshTopology.Triangles, 0, false);
+            v.Free(); uv.Free(); t.Free();
             mesh.RecalculateBounds();
             if (!Application.isEditor) mesh.UploadMeshData(true);
             return mesh;
