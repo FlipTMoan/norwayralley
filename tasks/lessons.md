@@ -2804,3 +2804,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-28 — The quick compile knows no assemblies
 - **Mistake pattern:** PortalWings (Runtime/World) was made to use BridgeMesh (Runtime/Roads). The compile outside Unity takes all of Runtime as one piece and gave 0 errors; Unity did not compile it (World does not refer to Roads), and a run was lost.
 - **Rule:** before a new `using Rally.X` in Runtime, look in that folder's .asmdef whether it refers to Rally.X.
+## 2026-12-28 — one wrong frame every 2,048 m
+
+- **Mistake pattern:** something every script reads (the coordinate origin) was changed in the middle of the frame by one of them; whoever had already run drew with the old one. **Rule:** such a change happens once, first in the game's frame.
+- **Mistake pattern:** a new test failed on the old code for another reason than the fault (in batch mode no camera draws: 0 frames), which looks like a proof. **Rule:** read why a test fails before calling the fault shown.
+- **Rule:** look at every picture of a run. All numbers of that drive were good; one picture of eighteen showed the fault.
