@@ -11,7 +11,7 @@ namespace Rally.Roads
         /// <summary>Vertices added inside junction polygons (<see cref="ShapeJunction"/>), since the last reset.</summary>
         public static int LastThroughVerts;
         /// <summary>A junction's surface may differ this much (m) from its shape before its triangles are split; the shortest edge that is split; the most vertices one polygon gets.</summary>
-        const float ThroughOff = 0.015f; const double ThroughEdge = 0.8, ThroughThin = 0.25; const int ThroughMost = 160;
+        const float ThroughOff = 0.025f; const double ThroughEdge = 0.8, ThroughThin = 0.25; const int ThroughMost = 160;
 
         /// <summary>
         /// The shape of a junction's surface: on the road that goes on that road's own height, at a side road's cut the side road's, between them an even turn from the one's slope into the other's. The polygons had only rim points, each
