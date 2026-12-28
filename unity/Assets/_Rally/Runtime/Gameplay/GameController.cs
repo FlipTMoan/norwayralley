@@ -378,7 +378,7 @@ namespace Rally.Gameplay
             {
                 if (Style.TerrainMaterial != null) world.Clipmap = new Clipmap(Style.TerrainMaterial, Style.ClipmapLevels);
                 if (bundle != null && world.Clipmap != null && !FarView.OffByQuery(BrowserDom.UrlParams()))   // the mountains past 4 km (bundle far/)
-                    world.Far = new FarTerrain(bundle.FarHeights, bundle.FarIce, bundle.HasFar(), world.Clipmap, Style.TerrainMaterial, Style.TreeLineOffset);
+                    world.Far = new FarTerrain(bundle.FarHeights, bundle.FarIce, bundle.HasFar(), world.Clipmap, Style.TerrainMaterial, Style.TreeLineOffset) { used = GtdmCell.Give };
                 if (Style.Vegetation != null) world.Vegetation = new VegetationRenderer(Style.Vegetation, Style.ScatterShader, world.CoarseAtlas, world.Trees, nearDetail);
             }
             FrameProbe.Next(".cw.clipveg", ref tc);
