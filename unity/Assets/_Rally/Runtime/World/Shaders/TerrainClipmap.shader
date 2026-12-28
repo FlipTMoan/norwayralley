@@ -87,45 +87,38 @@ Shader "Rally/TerrainClipmap"
         float VertexHeight(float2 wxz, float cell, out float3 normalWS, out float found, out float road)
         {
             road = 1;   // the most any point asked here lies on a road's band; the 2 m ring does not ask
-            float m, mx0, mx1, mz0, mz1, md0, md1, f;
-            if (cell <= 2.5)   // the 2 m ring draws the band edge where it is (CarveApron): no masks needed
+            // One loop over the neighbours, so the ground's lookup stands in the program once and not 27 times: compiled in line at every point it took the
+            // shader compiler over two minutes a program, and the hand-blended heights on top were more than it could take (2026-12-28).
+            bool fine = cell <= 2.5;   // the 2 m ring draws the band edge where it is (CarveApron): no masks needed
+            const float none = 1e9;
+            float m, h = GroundHeightMask(wxz, found, m), lo = none, most = m;
+            [branch] if (fine && found > 0.5) h = EdgeBlend(wxz, h);
+            float2 fall = 0;
+            // 0–3 the neighbours along x and z (the normal's), 4–5 the two across the split diagonal, then the points between.
+            // On a neighbour's band the vertex takes the lowest of them, not their mean: the mean mixed in another road's band (a hillside
+            // road 60 m above, one cell away on the 32 m ring: the vertex 12 m over the road below) and, on a grade, a band
+            // point a cell further up the road (the 16 m ring 3 m over a 20 % track). The lowest errs under the road,
+            // which the ribbon's skirt covers, never over it (2026-12-09, RoadCoverTests).
+            // The band seen between the vertices too, at the half-way points of the six edges (quarter points from 64 m
+            // cells): a band narrower than the cell can lie between them (a track in a cutting at the 16 m ring), and on a
+            // grade the nearer band points are the truer height for this vertex.
+            int points = fine || m >= 0.75 ? 4 : cell > 32.5 ? 24 : 12;
+            [loop] for (int i = 0; i < points; i++)
             {
-                float h0 = GroundHeight(wxz, found);
-                float ax0 = GroundHeight(wxz - float2(cell, 0), f), ax1 = GroundHeight(wxz + float2(cell, 0), f);
-                float az0 = GroundHeight(wxz - float2(0, cell), f), az1 = GroundHeight(wxz + float2(0, cell), f);
-                normalWS = normalize(float3(ax0 - ax1, 2 * cell, az0 - az1));
-                return h0;
+                int k = i % 6;
+                float2 d = (k < 2 ? float2(1, 0) : k < 4 ? float2(0, 1) : float2(1, -1)) * (1 - 2 * (k & 1));
+                float t = i < 6 ? cell : points == 12 ? 0.5 * cell : (i / 6) * 0.25 * cell, f, ms;
+                float2 at = wxz + d * t;
+                float hs = GroundHeightMask(at, f, ms);
+                [branch] if (fine && f > 0.5) hs = EdgeBlend(at, hs);
+                if (i < 4) fall -= d * hs;
+                most = max(most, ms);
+                if (ms >= 0.75) lo = min(lo, hs);
             }
-            float h = GroundHeightMask(wxz, found, m);
-            float hx0 = GroundHeightMask(wxz - float2(cell, 0), f, mx0), hx1 = GroundHeightMask(wxz + float2(cell, 0), f, mx1);
-            float hz0 = GroundHeightMask(wxz - float2(0, cell), f, mz0), hz1 = GroundHeightMask(wxz + float2(0, cell), f, mz1);
-            normalWS = normalize(float3(hx0 - hx1, 2 * cell, hz0 - hz1));
-            if (m < 0.75)
+            normalWS = normalize(float3(fall.x, 2 * cell, fall.y));
+            if (points > 4)
             {
-                // The lowest of the neighbours on the band, not their mean: the mean mixed in another road's band (a hillside
-                // road 60 m above, one cell away on the 32 m ring: the vertex 12 m over the road below) and, on a grade, a band
-                // point a cell further up the road (the 16 m ring 3 m over a 20 % track). The lowest errs under the road,
-                // which the ribbon's skirt covers, never over it (2026-12-09, RoadCoverTests).
-                float hd0 = GroundHeightMask(wxz + float2(cell, -cell), f, md0), hd1 = GroundHeightMask(wxz + float2(-cell, cell), f, md1);
-                const float none = 1e9;
-                road = max(max(max(mx0, mx1), max(mz0, mz1)), max(max(md0, md1), m));
-                float lo = min(min(min(mx0 >= 0.75 ? hx0 : none, mx1 >= 0.75 ? hx1 : none), min(mz0 >= 0.75 ? hz0 : none, mz1 >= 0.75 ? hz1 : none)),
-                               min(md0 >= 0.75 ? hd0 : none, md1 >= 0.75 ? hd1 : none));
-                // The band seen between the vertices too, at the half-way points of the six edges (quarter points from 64 m
-                // cells): a band narrower than the cell can lie between them (a track in a cutting at the 16 m ring), and on a
-                // grade the nearer band points are the truer height for this vertex.
-                float quarter = cell > 32.5 ? 1 : 0;
-                for (int s = 1; s <= 3; s++)
-                {
-                    if (quarter == 0 && s != 2) continue;
-                    float t = s * 0.25 * cell, hs, ms;
-                    hs = GroundHeightMask(wxz + float2(t, 0), f, ms);  road = max(road, ms); if (ms >= 0.75) lo = min(lo, hs);
-                    hs = GroundHeightMask(wxz - float2(t, 0), f, ms);  road = max(road, ms); if (ms >= 0.75) lo = min(lo, hs);
-                    hs = GroundHeightMask(wxz + float2(0, t), f, ms);  road = max(road, ms); if (ms >= 0.75) lo = min(lo, hs);
-                    hs = GroundHeightMask(wxz - float2(0, t), f, ms);  road = max(road, ms); if (ms >= 0.75) lo = min(lo, hs);
-                    hs = GroundHeightMask(wxz + float2(t, -t), f, ms); road = max(road, ms); if (ms >= 0.75) lo = min(lo, hs);
-                    hs = GroundHeightMask(wxz + float2(-t, t), f, ms); road = max(road, ms); if (ms >= 0.75) lo = min(lo, hs);
-                }
+                road = most;
                 if (lo < none)
                 {
                     h = lo;

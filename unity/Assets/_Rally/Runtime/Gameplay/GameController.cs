@@ -629,6 +629,8 @@ namespace Rally.Gameplay
                     foreach (var r in RoadGraph.RegionsFor(key))
                     {
                         if (roads.HasNetwork(r)) continue;
+                        bool strip = roads.StripFor(key, r);   // phones: a neighbour only as far as this tile looks into it
+                        if (strip && roads.HasStrip(key, r)) continue;
                         RoadGraphData regionData = null;
                         if (roadRegions != null)
                         {
@@ -671,7 +673,8 @@ namespace Rally.Gameplay
                         try
                         {
                             var sea = new WaterProbe(null, roadGround.HeightAt);
-                            for (var build = roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext, sharedTubes); ;)
+                            for (var build = strip ? roads.EnsureStripSteps(key, r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext, sharedTubes)
+                                                   : roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext, sharedTubes); ;)
                             {
                                 bool more = build.MoveNext();
                                 FrameProbe.Stop(".ov.network", t0);
@@ -682,9 +685,9 @@ namespace Rally.Gameplay
                             }
                         }
                         finally { roadGround.Release(groundTiles); }
-                        var net = roads.NetworkOf(r);
+                        var net = strip ? roads.StripOf(key, r) : roads.NetworkOf(r);
                         if (net != null)
-                            RallyLog.Info(FormattableString.Invariant($"roads: {r} network {net.Pieces.Count} pieces, {net.Samples} samples, {net.Separators} separators, fit {net.FitMs:0} ms ({net.Iterations} CG iterations, residual {net.Residual:0.0e0}), work {net.WorkMs:0} ms in {net.Steps} steps (largest {net.WorstStepMs:0.0} ms; without a GC in it p95 {net.StepP95Ms:0.0}, largest {net.WorstStepNoGcMs:0.0} ms; {net.GcSteps} with a GC), ground {groundTiles.Count} tiles in {groundMs} ms, {netWatch.ElapsedMilliseconds} ms after asking"));
+                            RallyLog.Info(FormattableString.Invariant($"roads: {r} {(strip ? "strip for " + key : "network")} {net.Pieces.Count} pieces, {net.Samples} samples, {net.Separators} separators, fit {net.FitMs:0} ms ({net.Iterations} CG iterations, residual {net.Residual:0.0e0}), work {net.WorkMs:0} ms in {net.Steps} steps (largest {net.WorstStepMs:0.0} ms; without a GC in it p95 {net.StepP95Ms:0.0}, largest {net.WorstStepNoGcMs:0.0} ms; {net.GcSteps} with a GC), ground {groundTiles.Count} tiles in {groundMs} ms, {netWatch.ElapsedMilliseconds} ms after asking"));
                         t0 = FrameProbe.Start();
                     }
                     var lines = new List<RoadPolyline>();
@@ -3296,7 +3299,7 @@ namespace Rally.Gameplay
             BrowserDom.LoaderHide();
             DropBackdrop();   // GameController.StartChoice.cs
             status = "";
-            if (flow.StartWanted) { if (audio != null) audio.Started = true; RallyLog.Info("start: the engine starts (START ENGINE was pressed while loading)"); }
+            if (flow.StartWanted) { if (audio != null) audio.Started = true; RallyLog.Info("start: the engine starts (START ENGINE was pressed while loading)"); RallyLog.Info("start: texture formats " + TexturesText()); }
             flow.WorldReady();
             _ = RefreshCacheInfo();
             StartCacheSweep();   // GameController.Cache.cs: old versions' entries, once a session, in the background

@@ -127,7 +127,7 @@ namespace Rally.Editor
                         if (!roads.HasTile(TileKey.At(TileKind.Coarse, new Utm33(p.x + di * 8, p.y + dj * 8)))) return false;
                 return true;
             }
-            var rows = new List<TyreRow>();
+            var rows = new List<TyreRow>(); var laneSteps = new List<(float step, TyreRow at)>();
             int points = 0, noDrawn = 0;
             TyreRow Sample(double2 p, float refY, long way, string hw, string name, double2 dir, float f)
             {
@@ -159,6 +159,7 @@ namespace Rally.Editor
                 float half = spec.Value.Half, sh = RoadConstants.ShoulderOf(half);
                 var pts = (List<double2>)Field(e.Value, "Points");
                 var hs = (double[])Field(e.Value, "Heights");
+                var lastOff = new Dictionary<float, (float off, string tag, double2 p)>();
                 string hw = w.Tags.TryGetValue("highway", out var h0) ? h0 : "", name = w.Tags.TryGetValue("name", out var nm) ? nm : "";
                 for (int i = 0; i + 1 < pts.Count; i++)
                 {
@@ -174,26 +175,40 @@ namespace Rally.Editor
                         foreach (var f in offsets)
                         {
                             double lat = math.abs(f) > 1f ? math.sign(f) * (half + 0.5 * sh) : f * half;
-                            Sample(c + nrm * lat, y, id, hw, name, dir, f);
+                            var row = Sample(c + nrm * lat, y, id, hw, name, dir, f);
+                            // A step in a lane: the drawn road's height over the way's own grade jumps from one metre to the next, where the surface changes between the run and a junction's.
+                            if (math.abs(f) > 1f) continue;
+                            if (row == null) { lastOff.Remove(f); continue; }
+                            float off = row.Drawn - y; bool junction = row.Tag == "piece" || row.Tag == "union" || row.Tag == "overlay";
+                            if (lastOff.TryGetValue(f, out var was) && math.distance(was.p, row.P) < 2 && (was.tag == "ribbon") != (row.Tag == "ribbon") && (junction || was.tag == "piece" || was.tag == "union" || was.tag == "overlay") && math.abs(off - was.off) > 0.05f)
+                                laneSteps.Add((math.abs(off - was.off), row));
+                            lastOff[f] = (off, row.Tag, row.P);
                         }
                     }
                 }
             }
-            // Junction pieces, car parks, squares, paths: three points per drawn triangle (towards each corner from the centroid).
+            // Junction pieces: a point every half metre.
             var patches = (IDictionary)Field(roads, "patchesByTile");
-            int patchTris = 0;
+            int patchTris = 0; var gridSeen = new HashSet<long>(LongKeys.Comparer);   // half metre squares, each once: an area, whatever the triangles
             foreach (DictionaryEntry e in patches)
                 foreach (JunctionPatch jp in ((IEnumerable)e.Value).Cast<JunctionPatch>().Where(j => !j.Road))
+                {
+                    if (jp.Area) continue;   // car parks, paths and squares are no junction surface
                     for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
                     {
-                        double2 a = jp.TriP[jp.Tri[t]], b = jp.TriP[jp.Tri[t + 1]], c = jp.TriP[jp.Tri[t + 2]];
-                        var g = (a + b + c) / 3;
-                        if (!Surveyed(g)) continue;
+                        double2 a = jp.TriP[jp.Tri[t]], b = jp.TriP[jp.Tri[t + 1]], c = jp.TriP[jp.Tri[t + 2]], ab = b - a, ac = c - a; double den = ab.x * ac.y - ab.y * ac.x;
+                        if (math.abs(den) < 1e-9 || !Surveyed((a + b + c) / 3)) continue;
                         patchTris++;
                         float y = (jp.TriY[jp.Tri[t]] + jp.TriY[jp.Tri[t + 1]] + jp.TriY[jp.Tri[t + 2]]) / 3f + 0.3f;
-                        foreach (var q in new[] { g, math.lerp(g, a, 0.7), math.lerp(g, b, 0.7), math.lerp(g, c, 0.7) })
+                        double2 lo = math.min(a, math.min(b, c)), hi = math.max(a, math.max(b, c));
+                        for (long gx = (long)math.ceil(lo.x * 2); gx <= hi.x * 2; gx++) for (long gy = (long)math.ceil(lo.y * 2); gy <= hi.y * 2; gy++)
+                        {
+                            var q = new double2(gx * 0.5, gy * 0.5); var d = q - a; double u = (d.x * ac.y - d.y * ac.x) / den, v = (ab.x * d.y - ab.y * d.x) / den;
+                            if (u < 0 || v < 0 || u + v > 1 || !gridSeen.Add(((gx & 0x7fffffff) << 32) | (uint)gy)) continue;
                             Sample(q, y, 0, jp.Paved ? "patch-paved" : "patch-gravel", "", new double2(0, 1), float.NaN);
+                        }
                     }
+                }
             // Report.
             var inv = CultureInfo.InvariantCulture;
             var sb = new StringBuilder($"# {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC  {(live ? "live " + query : "fake")}\n");
@@ -215,6 +230,13 @@ namespace Rally.Editor
             }
             // The game's rule (area), the number that has to be 0: by what answers and what is drawn, then by way.
             var sunk = rows.Where(r => r.SinkArea > 0.05f).ToList();
+            var onJunction = rows.Where(r => r.Way == 0).ToList();
+            sb.Append(FormattableString.Invariant($"JUNCTION AREA (KeepThrough {RibbonMesh.KeepThrough}): {onJunction.Count * 0.25:0} m2, drawn over 5 cm above the car's ground {onJunction.Count(r => r.SinkArea > 0.05f) * 0.25:0} m2, over 20 cm {onJunction.Count(r => r.SinkArea > 0.2f) * 0.25:0} m2; triangles {patchTris}\n"));
+            var drivenKinds = new HashSet<string> { "motorway", "trunk", "primary", "secondary", "tertiary", "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link", "unclassified", "residential", "living_street" };
+            var steps = laneSteps.Where(x => drivenKinds.Contains(x.at.Highway)).OrderByDescending(x => x.step).ToList(); var places = new List<TyreRow>();
+            foreach (var x in steps) if (!places.Any(o => math.distance(o.P, x.at.P) < 8)) places.Add(x.at);
+            sb.Append(FormattableString.Invariant($"LANE STEPS over 5 cm between a run and a junction surface, driven classes: {steps.Count} points in {places.Count} places, over 10 cm {steps.Count(x => x.step > 0.1f)}, over 20 cm {steps.Count(x => x.step > 0.2f)}\n"));
+            foreach (var x in steps.Where(x => places.Contains(x.at)).Take(40)) { var ll = Proj.ToLatLon(new Utm33(x.at.P.x, x.at.P.y)); sb.Append(FormattableString.Invariant($"  lane step {x.step:0.00} m at {ll.Lat:0.000000},{ll.Lon:0.000000} way {x.at.Way} {x.at.Highway} {x.at.Name} f {x.at.F:0.00}\n")); }
             sb.Append(FormattableString.Invariant($"SUNK over 5 cm: {sunk.Count} of {rows.Count} points; along ways {sunk.Count(r => r.Way != 0)}, on polygons {sunk.Count(r => r.Way == 0)}; over 20 cm {sunk.Count(r => r.SinkArea > 0.2f)}\n"));
             foreach (var g in sunk.GroupBy(r => r.Cls + " under " + r.Tag).OrderByDescending(g => g.Count())) sb.Append(FormattableString.Invariant($"  sunk {g.Key,-22} {g.Count(),7}  worst {g.Max(r => r.SinkArea):0.00}\n"));
             foreach (var g in sunk.Where(r => r.Way != 0).GroupBy(r => r.Way).OrderByDescending(g => g.Max(r => r.SinkArea)).Take(40))

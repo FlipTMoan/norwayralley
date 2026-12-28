@@ -249,7 +249,7 @@ namespace Rally.Roads
 
         /// <summary>One mesh (and both lists empty again), <paramref name="b"/> as submesh 0 and <paramref name="second"/> (when given) as submesh 1 (TunnelMesh: tubes, then galleries).
         /// <paramref name="u"/>: a value a vertex, UV0.x, in a stream of its own (TunnelMesh: the ground's height).</summary>
-        internal static Mesh ToMesh(Buf b, Buf second, string name, List<float> u = null)
+        internal static Mesh ToMesh(Buf b, Buf second, string name, Unity.Collections.NativeArray<float> u = default)
         {
             int split = b.I.Count;
             if (second != null)
@@ -264,11 +264,11 @@ namespace Rally.Roads
             var pos = new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3);
             var normal = new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4);
             var colour = new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4);
-            if (u == null) md.SetVertexBufferParams(nv, pos, normal, colour);
+            if (!u.IsCreated) md.SetVertexBufferParams(nv, pos, normal, colour);
             else md.SetVertexBufferParams(nv, pos, normal, colour, new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 1, 1));
             var vb = md.GetVertexData<Packed>();
             for (int k = 0; k < nv; k++) { var q = b.V[k]; vb[k] = new Packed { Pos = q.Pos, Normal = Snorm8(q.Normal), Color = q.Color }; }
-            if (u != null) { var ub = md.GetVertexData<float>(1); for (int k = 0; k < nv; k++) ub[k] = u[k]; }
+            if (u.IsCreated) md.GetVertexData<float>(1).CopyFrom(u);
             return Finish(data, b, split, name);
         }
 

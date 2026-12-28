@@ -10,6 +10,21 @@ Not published yet.
   table, `World/HouseFaces.cs`), kerbs, bridges and tunnels 20 instead of 28; two bytes instead of four an index for every mesh under 65,536 points. Nothing should look different: positions and the metres along a road are kept exact.
 - The solids of bridges, tunnels and median barriers hold places only, and median barriers and shop signs keep no second copy in the page's memory.
 
+## 2026-12-28 — Unity: less graphics memory for the ground on phones
+
+Not published yet.
+
+- The ground's heights lay on the graphics chip twice: as drawn, and as they were before the roads were cut in. Only the compute carve reads the second set, and WebGL 2 has no compute: it was uploaded there and never read. Not made there
+  any more: 10.6 MB less on a phone (24 + 16 tiles of 257 × 257 points), 33.8 MB less on WebGL 2 with full detail. No height changes. `TileAtlas.Base`, `TerrainTile.UploadBase`, test `HeightTexturesTests`.
+
+## 2026-12-28 — Unity: road signs and the car's paint take a quarter of the memory on phones
+
+Not published yet.
+
+- **Signs**: under the phone budget the pages the sign faces are painted on are half as high and take 2 bytes a dot instead of 4: 5.6 MB a page instead of 22.4, as many as the place needs. The faces are as sharp as before. PCs as before.
+- **The car**: skins of 2048 dots across are loaded at 1024 under the phone budget; the largest step is never made (`CarSkinTextures`).
+- The start's LOG and the debug text say which packed texture formats the device reads, which ours are in, and whether they had to be unpacked.
+
 ## 2026-12-28 — Unity: snow and kerbs in the headlights keep their shape
 
 Not published yet.
@@ -17,6 +32,14 @@ Not published yet.
 - **Snow in the headlights** went pure white from dusk on, its ridges and wheel marks gone (Tromsø): the dark's exposure lifted it far over the picture's white. It stays bright, with its shape (`RallyLampOnSnow`; road, verge, banks).
   Asphalt, gravel and lamps as before.
 - **Kerbs** a few metres ahead no longer light up as white bars in the headlights: they take the lamp light the road takes.
+
+## 2026-12-28 — Unity: phones work out the roads' heights once, not nine times round
+
+Not published yet. Not run in a browser yet.
+
+- A map square's roads reach 60 m past it, and on phones each of the eight squares round it had its whole road network worked out for that, nine for the first square. Now a neighbour gives only a strip until its own square is built.
+  Counted outside the browser with the real map: the first square of central Oslo 0.9 s of work instead of 3.0, seven squares 9.0 instead of 10.5; every road point inside the squares is the same to the bit.
+- `&strips=0` in a link compares.
 
 ## 2026-12-28 — Unity: the LOG says what takes time
 
@@ -42,6 +65,18 @@ Not published yet.
 - Where two roads lie close side by side at different heights the higher one's shoulder and edge stay off the lower one's lanes (below Ekeberg, 59.89940, 10.75722, they reached 1.4 m over them), and such an edge is lit as the wall it is.
 - Phones without the 1 m ground (8 m cells): a road 1.5 to 2.5 m higher some 9 m away held a cell up, and grass lay on the lower road (Lienvegen, 60.66924, 10.37226). Such cells go down too: ground on its gravel 42 -> 14 m2 per km.
 - Tests: `CarveJobTests.ALowerRoadBesideAHigherLine_KeepsTheGroundDownOverItsBand`, `CarveJobTests.OnCoarseCells_AHigherRoadsBandGivesWayFurtherOut`, `RibbonGroundTests.NoSkirtStandsInATunnelMouth`, `RibbonGroundTests.AHigherRoadsEdgeStaysOffTheLowerRoadsLanes`.
+
+## 2026-12-28 — Unity: no grass across the road on phones that cannot blend the ground's heights
+
+Not published yet.
+
+- Owner's phone, Lienvegen by Mjøsa: "Gravel not continuous, there is grass at regular intervals". Some graphics chips cannot blend 32-bit float textures (WebGL 2 without `OES_texture_float_linear`). There the ground
+  took the height of the nearest 8 m point, stood in steps, and came up through the road at every step. Seen on the PC with that ability hidden, gone with it back. That the owner's phone is one of them is not confirmed yet:
+  the debug snapshot now says "float blend yes / no", and so does the LOG.
+- The game asks the browser for the ability (`GpuCaps.BlendsFloat`). Without it, or where it cannot be found out, the shaders blend the four height points themselves (`AtlasHeight`, `AtlasMask` in `TerrainGround.hlsl`; tree
+  placing in `Scatter.compute`). Everything that stands on the ground reads the same height. The car's wake is a half-float texture now, which every device can blend.
+- The terrain's vertex program asks for its neighbours' heights in one loop (`VertexHeight`, `TerrainClipmap.shader`): the same sums, a third of the program, compiled in half the time. With the hand-blended heights and without
+  the loop the shader compiler gave up, and the web build came out with ground missing. A web build with a shader that did not compile now fails (`BuildWeb`), and `ShaderCost.Run` measures what a change to the shared file costs.
 
 ## 2026-12-27 — Unity: emergency stations, exits and hydrants in tunnels
 
@@ -87,6 +122,13 @@ Not published yet.
   Svinesund to forest roads. Red and white, right across the road, with GRENSE on a white plate that both sides can read, and red lamps for the dark. The car stops at it, LEARNER brakes for it, no other car drives towards it.
 - Where your own route crosses the border its booms stand raised; so for friends on the same route, and with FOLLOW MY GPS.
 - A road that only runs along the border has none. On Sylsjøvegen (Tydal) and a mountain road south of Narvik, which go into Sweden and come back, both ends are closed. Tests: `BorderBoomTests`.
+
+## 2026-12-27 — Unity: memory: signs built again use the same room
+
+Not published yet. Not measured in a browser yet.
+
+- When the ground under a group of signs changed, the group was built again with new lists, some 7 MB asked for in one frame. In central Oslo at phone size the game's memory grew from 288 to 352 MB in that frame, with 223 in
+  use, and the web heap keeps what it once took. The lists are now kept from build to build (`World/Signs/SignMesh.cs`).
 
 ## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
 

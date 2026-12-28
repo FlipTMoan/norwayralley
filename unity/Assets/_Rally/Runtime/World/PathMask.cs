@@ -25,10 +25,11 @@ namespace Rally.World
         /// The bridge decks among a tile's carve segments as lines to keep clear. A road on the ground clears 12 m to each side on the carve mask; a deck claims its own width only, and the mask's 8 m
         /// cells missed a narrow one: a tree stood in the middle of a 4.5 m wide bridge (owner 26 Dec 2026, 59.91375, 11.13015).
         /// </summary>
-        public static void AddDecks(List<CarveSegment> segments, List<Line> into)
+        /// <param name="from">Only decks whose middle lies between these northings (tile-local m): a tile taken in strips names each once.</param>
+        public static void AddDecks(List<CarveSegment> segments, List<Line> into, float from = float.NegativeInfinity, float to = float.PositiveInfinity)
         {
             foreach (var s in segments)
-                if ((s.Flags & CarveSegment.DeckOnly) != 0) into.Add(new Line { Points = new List<float2> { s.A, s.B }, Width = 2f * (s.HalfWidth + BesideDeck + 0.71f * Cell - Beside) });   // half a cell's diagonal: a tree anywhere in a cell counts by the cell's centre
+                if ((s.Flags & CarveSegment.DeckOnly) != 0 && (s.A.y + s.B.y) * 0.5f >= from && (s.A.y + s.B.y) * 0.5f < to) into.Add(new Line { Points = new List<float2> { s.A, s.B }, Width = 2f * (s.HalfWidth + BesideDeck + 0.71f * Cell - Beside) });   // half a cell's diagonal: a tree anywhere in a cell counts by the cell's centre
         }
 
         public static void Fill(NativeArray<uint> bits, List<Line> lines)

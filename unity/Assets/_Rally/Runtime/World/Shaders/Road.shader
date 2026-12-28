@@ -329,7 +329,7 @@ Shader "Rally/Road"
                     int s = CoarseTile(q, local);
                     [branch] if (s >= 0)
                     {
-                        float h = SAMPLE_TEXTURE2D_ARRAY_LOD(_HeightsCoarse, sampler_HeightsCoarse, TileUV(local, _AtlasParams.y), s, 0).r;
+                        float h = AtlasHeight(TEXTURE2D_ARRAY_ARGS(_HeightsCoarse, sampler_HeightsCoarse), TileUV(local, _AtlasParams.y), s);
                         float crown = smoothstep(0.05, 0.6, SoftCrown(s, local));
                         float up = (h + 10 * crown * smoothstep(-6, 6, h - p.y) - p.y) / t;
                         float a = 0.8 * smoothstep(-0.05, 0.4, up - ray * 0.6);

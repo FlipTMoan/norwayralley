@@ -192,7 +192,7 @@ namespace Rally.World
             /// Vertices drawn somewhere else than the collider has them: the roof corners moved out to the overhang keep their wall-line
             /// position in <see cref="ColliderOf"/> (the car's solid stays the footprint). Vertex index and collider position.
             /// </summary>
-            public readonly List<(int v, float3 p)> SolidPos = new List<(int, float3)>(1024);
+            public readonly ChunkList<(int v, float3 p)> SolidPos = new ChunkList<(int, float3)>();
             /// <summary>
             /// A flat face from a ring (ear-clipped), winding fixed so the normal points along `wantNormal`; <paramref name="uv"/>
             /// holds each corner's metres on the face (House.shader UV0).
@@ -561,7 +561,7 @@ namespace Rally.World
                     set.ColliderMeshes.Add(ColliderOf(b, houses));
                 }
             }
-            b.Verts.Free(); b.Idx.Free(); b.Rows.Free();
+            b.Verts.Free(); b.Idx.Free(); b.Rows.Free(); b.SolidPos.Free();
             done(set);
         }
 
@@ -855,7 +855,8 @@ namespace Rally.World
         {
             int nv = 0, ni = 0;
             foreach (var (h, _) in houses) { nv += h.y - h.x; ni += h.w - h.z; }
-            var pos = new Vector3[nv]; var idx = new int[ni];
+            // Native: a cell of a town was up to a megabyte in one piece, and the web heap grew by some 60 MB to find room (central Oslo, 282 to 340 MB in a frame of .ov.buildings, 2026-12-28).
+            var pos = new NativeArray<Vector3>(nv, Allocator.Temp, NativeArrayOptions.UninitializedMemory); var idx = new NativeArray<int>(ni, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             int pv = 0, pi = 0;
             foreach (var (h, o) in houses)
             {
@@ -877,7 +878,8 @@ namespace Rally.World
             }
             var mesh = new Mesh { name = "BuildingsCollider", indexFormat = pv > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(pos, 0, pv);
-            mesh.SetTriangles(idx, 0);
+            mesh.SetIndices(idx, MeshTopology.Triangles, 0);
+            pos.Dispose(); idx.Dispose();
             return mesh;
         }
 
