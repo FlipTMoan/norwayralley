@@ -580,7 +580,7 @@ namespace Rally.Roads
                 {
                     bool next = Low(i + 1), any = before || low || next; before = low; low = next;
                     if (!any || !st.Smp[i].Tunnel || !st.Smp[i + 1].Tunnel) continue;   // (the pieces next to a low one too: a path's triangles are 5 m long)
-                    double2 p0 = st.P[i], p1 = st.P[i + 1], n0 = st.N[i] * half, n1 = st.N[i + 1] * half;
+                    double2 p0 = st.P[i], p1 = st.P[i + 1], n0 = st.N[i] * (half + AreaShoulder), n1 = st.N[i + 1] * (half + AreaShoulder);   // (the path's own shoulder goes on past the cut: it stood 0.15 m inside the wall)
                     q.Add(new Path64(4) { p64(p0 - n0), p64(p1 - n1), p64(p1 + n1), p64(p0 + n0) });
                 }
             }

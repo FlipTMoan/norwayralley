@@ -83,7 +83,7 @@ namespace Rally.Editor
                             for (float s = 1f; s < len - 0.3f && !hidden; s += len - s < 15f ? 0.15f : math.min(math.max(0.4f, s * 0.01f), len - s - 14.9f)) { var p = eye + d * s; hidden = p.y < H(p.xz) - 0.05f && !world.GroundCut(p); }
                             if (hidden || Hit(eye, d, len) < len) continue;
                             seen[now]++; float meets = Hit(to, d, 80f); bool hole = false; float into = 0;
-                            for (float s = 0.15f; s < math.min(meets, 80f) && !hole; s += 0.15f) { var p = to + d * s; float g = H(p.xz); if (p.y > g + 0.05f) { hole = math.dot(p.xz - m.At, m.Dir) < -1f; into = s; break; } if (p.y < g - 0.05f && !world.GroundCut(p)) { hole = true; into = s; } }
+                            for (float s = 0.15f; s < math.min(meets, 80f) && !hole; s += 0.15f) { var p = to + d * s; float g = H(p.xz); if (p.y > g + 0.05f) { hole = math.dot(p.xz - m.At, m.Dir) < -1f; into = s; break; } if (p.y < g - 0.05f && !world.GroundCut(p) && !InTube(p)) { hole = true; into = s; } }
                             if (hole && now == 1) details.Append(FormattableString.Invariant($"{math.dot(q - m.At, m.Dir):0.0} out {math.dot(q - m.At, m.Nrm):0.0} beside of {m.Inside:0.0}, ground {to.y - m.Y:0.0} over the road, from {r:0} m, down {-d.y:0.00}, whole {world.TubesWhole}: under the ground after {into:0.0}, tube or road after {meets:0.0}\n"));
                             if (hole && now == 1 && r < 120f && raysShown.Add((mouths.IndexOf(m), raysShown.Count % 2)) && raysShown.Count <= 12)
                             {
@@ -101,6 +101,9 @@ namespace Rally.Editor
             }
             rows.Append(details); foreach (var g in made) UnityEngine.Object.DestroyImmediate(g); TileWorld.WholeTubes = true; world.HolesAgain();
             return FormattableString.Invariant($"RAYS round {mouths.Count} mouths: into the hill or the sky before {bad[0]} of {seen[0]} ({badMouths[0]} mouths), now {bad[1]} of {seen[1]} ({badMouths[1]} mouths); of these with a tube, wall or road less than {ShellBehind:0} m behind: before {shell[0]}, now {shell[1]}\n");
+
+            // In a tube's room: the hill is over it there, and nothing is cut deep in (until 2026-12-28 every look in through a mouth counted as one into the hill).
+            bool InTube(float3 p) => world.Roads.Nearest(FloatingOrigin.ToUtm(p), 16, RoadLayer.Tunnel, out var h) && h.Distance < RoadConstants.TunnelHalf(h.Half, h.Tube) && p.y > h.RoadY - 0.3f && p.y < h.RoadY + RoadConstants.TunnelCrown(h.Half, h.Tube);
 
             // The nearest drawn face ahead; a tube's face over the natural ground is not drawn for who stands outside (Rally/Tunnel _GroundClip; uv.x its ground).
             float Hit(float3 from, float3 dir, float max)
