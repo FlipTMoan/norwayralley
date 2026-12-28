@@ -26,6 +26,13 @@ Not published yet. The fault has been in the game since 2026-12-09.
   over a hundred frames; every 2,048 m driven the scene's centre moves to the car, and when that fell in between, they were put 2 km off. The place is now taken when they are put up (`TileWorld.BuildFeatures`).
 - `&memlog` in a link logs every 10 s whether all houses stand on the ground ("houses check").
 
+## 2026-12-28 — Unity: LEARNER turns round at a wall
+
+Not published yet.
+
+- With the gas held and nobody steering, LEARNER stood for good at a wall across the road (the E6 at Kværner in Oslo, a bridge's end wall over the lane) and at the border's closed boom. After three seconds it is turned round there, as at a road's end, not twice within
+  20 s. Other cars, queues, red lights and closed level crossings do not count. `TurnAtWall`.
+
 ## 2026-12-28 — Unity: phones make the shaders in smaller portions
 
 Not published yet.

@@ -37,8 +37,10 @@ namespace Rally.Gameplay
         /// <summary>Every frame with a car: the speed sign (5× a second), the stage progress and road heading RECOVER uses, the stuck hint.</summary>
         void UpdateAssist(ref CarState s, in Rally.Track.RouteQuery q, float dt)
         {
-            if (deadEnd.Update(dt, learner && flow.Phase == Phase.Racing && !gpsOn, s.Speed, car.LastInput.Throttle, car.LastInput.Brake, math.abs(car.LastInput.Steer - car.Guide.Bias) > LearnerGuide.LetGo, roadGoesOn ??= () => !car.Guide.Out && LearnerRoad(car.State.Pos.xz, CarSim.Forward(car.State.Yaw) * 5f, out _, out _)))
-                TryRecover(true);
+            if (deadEnd.Update(dt, learner && flow.Phase == Phase.Racing && !gpsOn, s.Speed, car.LastInput.Throttle, car.LastInput.Brake, math.abs(car.LastInput.Steer - car.Guide.Bias) > LearnerGuide.LetGo, roadGoesOn ??= () => !car.Guide.Out && !BarredAhead() && LearnerRoad(car.State.Pos.xz, CarSim.Forward(car.State.Yaw) * 5f, out _, out _)))
+            {
+                if (car.Guide.Out || !BarredAhead() || !TurnAtWall()) TryRecover(true);
+            }
             if (Hud == null) return;
             bool racing = flow.Phase == Phase.Racing;
             if (s.OnRoad && s.Speed > 2f) roadHeading = (double2)CarSim.Forward(s.Yaw);
@@ -133,18 +135,49 @@ namespace Rally.Gameplay
             var xz = FloatingOrigin.ToWorldXZ(new Utm33(pos.x, pos.y));
             if (!world.IsLoaded(xz)) { Say("ROAD NOT LOADED YET", 1.5f); return; }
             var from = s.Pos;
+            PutBack(xz, (float2)dir, level);
+            bool charged = !flow.FreeDrive && !learner;   // learner mode: no penalties (GameFlow.Learner)
+            Say(charged ? FormattableString.Invariant($"BACK ON THE ROAD +{Recovery.PenaltySeconds:0} S") : turn ? !here ? "THE ROAD ENDS - BACK ON THE ROUTE" : "THE ROAD ENDS - TURNED ROUND" : "BACK ON THE ROAD", 2f);
+            RallyLog.Info(FormattableString.Invariant($"recover: #{flow.Recoveries} from ({from.x:0.0},{from.y:0.0},{from.z:0.0}) {(s.OnRoad ? "on" : "off")} road to ({car.State.Pos.x:0.0},{car.State.Pos.z:0.0}) yaw {math.degrees(car.State.Yaw):0}°{(charged ? $", +{Recovery.PenaltySeconds:0} s" : "")}"));
+        }
+
+        /// <summary>The car stands at <paramref name="xz"/> facing <paramref name="dir"/>, on the road at <paramref name="level"/> (NaN: as the ground answers).</summary>
+        void PutBack(float2 xz, float2 dir, float level)
+        {
             // A friend's car on the spot (friends room): further back along the road, a car length at a time.
-            for (int i = 0; i < 6 && PeerCarAt(xz, Recovery.Yaw(dir)); i++) xz -= (float2)dir * StartGrid.Gap;
-            car.ResetTo(xz, Recovery.Yaw(dir), level);
+            for (int i = 0; i < 6 && PeerCarAt(xz, Recovery.Yaw((double2)dir)); i++) xz -= dir * StartGrid.Gap;
+            car.ResetTo(xz, Recovery.Yaw((double2)dir), level);
             InterruptQuality();   // GameController.Quality.cs
             car.Shield = Recovery.ShieldSeconds;
             lastRecoverAt = Time.time;
             flow.OnRecover();
             limitRule.Reset(); limitTimer = 0f;
             recoverHint.Clear();
-            bool charged = !flow.FreeDrive && !learner;   // learner mode: no penalties (GameFlow.Learner)
-            Say(charged ? FormattableString.Invariant($"BACK ON THE ROAD +{Recovery.PenaltySeconds:0} S") : turn ? !here ? "THE ROAD ENDS - BACK ON THE ROUTE" : "THE ROAD ENDS - TURNED ROUND" : "BACK ON THE ROAD", 2f);
-            RallyLog.Info(FormattableString.Invariant($"recover: #{flow.Recoveries} from ({from.x:0.0},{from.y:0.0},{from.z:0.0}) {(s.OnRoad ? "on" : "off")} road to ({car.State.Pos.x:0.0},{car.State.Pos.z:0.0}) yaw {math.degrees(car.State.Yaw):0}°{(charged ? $", +{Recovery.PenaltySeconds:0} s" : "")}"));
+        }
+
+        /// <summary>No way on: something solid (a wall, a house, a post; not another car) less than a metre in front of the car, or the border's closed boom it was stopped at. A closed level crossing opens again: not that.</summary>
+        bool BarredAhead() => !car.IsFree(car.State.Pos.xz + CarSim.Forward(car.State.Yaw), car.State.Yaw) || BorderCap() < 1.2f;
+
+        /// <summary>
+        /// LEARNER at a wall or a closed border boom across a road that goes on behind it (28 Dec 2026, the E6 at Kværner: a bridge's end wall over the lane, the car stood there for good): turned round on the road where it stands, a little back.
+        /// False: no room there.
+        /// </summary>
+        bool TurnAtWall()
+        {
+            if (Recovery.Refusal(flow.Phase, flow.Repair.Holding, false, Time.time - lastRecoverAt) != null) return true;   // not now, and nothing else either
+            var at = car.State.Pos; var ahead = CarSim.Forward(car.State.Yaw);
+            var way = LearnerRoad(at.xz, ahead * 5f, out var along, out _) && math.dot(along, ahead) > 0.5f ? -math.normalize(along) : -ahead;
+            for (float back = 2f; back <= 10f; back += 1f)
+            {
+                var xz = at.xz - ahead * back;
+                if (!world.IsLoaded(xz) || !world.CarMayDrive(xz) || !car.IsFree(xz, Recovery.Yaw((double2)way))) continue;
+                PutBack(xz, way, at.y);
+                roadHeading = (double2)way;
+                Say("NO WAY THROUGH - TURNED ROUND", 2f);
+                RallyLog.Info(FormattableString.Invariant($"learner: no way on, turned round at ({at.x:0.0},{at.y:0.0},{at.z:0.0}), {back:0} m back"));
+                return true;
+            }
+            return false;
         }
 
         /// <summary>LEARNER at a road's end: turned round on the road it came by, which way is out of it. On a route only where that is far off and the road here is known to lead out (<see cref="DeadEnd.RouteNear"/>).</summary>
