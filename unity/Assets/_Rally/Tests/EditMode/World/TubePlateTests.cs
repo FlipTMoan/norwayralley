@@ -221,7 +221,7 @@ namespace Rally.Tests.World
             var list = new List<SignPlate> { hydrant }; if (!alone) list.Add(Registered("362.80", SignFacing.Both)); var strip = SignAtlas.KeyOf(SignCatalog.Digits);
             var posts = SignPlacement.Place(list, new OneTube(), x => SignCatalog.For(x), Tile, out _, out _);
             // As the layer gives them: the strip only where a hydrant asked for it.
-            UnityEngine.Mesh Of(List<SignPost> p) => SignMesh.Build(p, new Utm33(257000, TubeN), (_, y) => y, d => alone == (SignAtlas.KeyOf(d) == strip) ? new SignAtlas.Face { UvPerMm = new UnityEngine.Vector2(1e-4f, -1e-4f) } : null, new List<int>());
+            UnityEngine.Mesh Of(List<SignPost> p) => SignMesh.Build(p, new Utm33(257000, TubeN), (_, y) => y, d => alone == (SignAtlas.KeyOf(d) == strip) ? new SignAtlas.Face { Page = 0, UvPerMm = new UnityEngine.Vector2(1e-4f, -1e-4f) } : null, new List<int>());
             var mesh = Of(posts); Assert.IsNotNull(mesh); int near = 0; foreach (var v in mesh.vertices) if (math.abs(v.x - 100) < 0.6f && v.y - TubeY > 0.4f && v.y - TubeY < 1.4f) near++;
             Assert.AreEqual(72, near, "its three boxes"); UnityEngine.Object.DestroyImmediate(mesh);
         }
