@@ -1674,7 +1674,7 @@ namespace Rally.World
             var key = t.Key;
             var near = WaterNear(key.Origin + new double2(key.SizeM / 2, key.SizeM / 2));
             if (near.Count == 0 || Water.LowerBeds(near, t.Base, t.Grid.N, t.Grid.CellM, key.Origin) == 0) return false;
-            t.Atlas.UploadSlice(t.Atlas.Base, t.Base, t.Slice);
+            t.UploadBase();
             return true;
         }
 
