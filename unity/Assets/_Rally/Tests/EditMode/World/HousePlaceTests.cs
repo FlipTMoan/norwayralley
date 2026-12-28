@@ -20,7 +20,7 @@ namespace Rally.Tests.World
         static (TileWorld world, WorldStyleSO style, int steps) Make(int moveAt)
         {
             FloatingOrigin.Set(new Utm33(0, 0));
-            var style = ScriptableObject.CreateInstance<WorldStyleSO>(); var world = new TileWorld(style, null);
+            var style = ScriptableObject.CreateInstance<WorldStyleSO>(); var world = new TileWorld(null, style);
             world.Scheduler.Update(Key.Origin + new double2(1000, 1000), double2.zero, null);
             const int n = TileScheduler.Samples; var dtm = new NativeArray<float>(n * n, Allocator.Temp);
             for (int r = 0; r < n; r++) for (int c = 0; c < n; c++) dtm[r * n + c] = 20 + 0.1f * c * Key.CellM;
