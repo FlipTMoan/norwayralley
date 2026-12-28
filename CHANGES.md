@@ -10,6 +10,15 @@ Not published yet.
   Asphalt, gravel and lamps as before.
 - **Kerbs** a few metres ahead no longer light up as white bars in the headlights: they take the lamp light the road takes.
 
+## 2026-12-28 — Unity: memory: the builders' room lies outside the game's managed heap
+
+Not published yet. The browser part is not measured yet.
+
+- The managed heap of the web player never shrinks, and one large list in one piece can make it grow several times in one frame. The builder of road surfaces kept some 30 MB in it between builds; its blocks now
+  lie outside and are given back after each build (`RibbonMesh.Blocks`). Lamps, light pools and water are built in blocks too (`ChunkList`), and lamp colours take 4 bytes a vertex, not 16.
+- The page let the engine's type table (9.6 MB, read once at the start) hold on to the whole 36 MB data file: it is let go of (`RallyForgetTypes`; `&types=1` keeps it).
+- Trials by link, off: `&gcroom=240` takes the managed heap in one piece at the start, `&gcint=0` keeps only what is pointed to at its start. `&memlog=native` counts the engine's own memory by section.
+
 ## 2026-12-28 — Unity: phones work out the roads' heights once, not nine times round
 
 Not published yet. Not run in a browser yet.

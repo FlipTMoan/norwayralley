@@ -42,6 +42,14 @@ namespace Rally.Core
             for (int b = 0, at = 0; at < Count; b++, at += Size) NativeArray<T>.Copy(blocks[b], 0, to, at, Math.Min(Size, Count - at));
         }
 
+        /// <summary>A copy outside the managed heap, for the Mesh API (the caller disposes it).</summary>
+        public NativeArray<T> ToNative()
+        {
+            var a = new NativeArray<T>(Count, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            CopyTo(a);
+            return a;
+        }
+
         public T[] ToArray()
         {
             var a = new T[Count];
