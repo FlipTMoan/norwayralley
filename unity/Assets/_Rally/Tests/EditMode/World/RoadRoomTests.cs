@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Rally.Core;
@@ -54,7 +55,24 @@ namespace Rally.Tests.World
                 }
                 Assert.Greater(walls, 0, "the other end still has its wall");
             }
-            finally { Object.DestroyImmediate(draw); Object.DestroyImmediate(solid); }
+            finally { UnityEngine.Object.DestroyImmediate(draw); UnityEngine.Object.DestroyImmediate(solid); }
+        }
+
+        /// <summary>A pier planned on a road stands beside it instead, where the ground under the deck is free (not on a railway: NoPier); with no free place near there is none.</summary>
+        [Test]
+        public void APierOnARoadMovesToTheNearestFreePlace()
+        {
+            float Pier(Action<RoadPolyline> change, out bool any)
+            {
+                var deck = Road(1, new double2(0, 0), new double2(80, 0), 22, 0, 80, 40); change(deck);
+                var draw = BridgeMesh.Build(new List<RoadPolyline> { deck, Road(2, new double2(41, -60), new double2(41, 60), 10) }, default, p => 9.5f, out var solid);
+                try { float lo = float.MaxValue, hi = float.MinValue; foreach (var v in solid.vertices) if (v.y < 15 && v.x > 5 && v.x < 75) { lo = Mathf.Min(lo, v.x); hi = Mathf.Max(hi, v.x); } any = hi > lo; return (lo + hi) / 2; }
+                finally { UnityEngine.Object.DestroyImmediate(draw); UnityEngine.Object.DestroyImmediate(solid); }
+            }
+            void No(RoadPolyline deck, float from, float to) { for (int i = 0; i < deck.Samples.Count; i++) { var q = deck.Samples[i]; if (q.S >= from && q.S <= to) { q.NoPier = true; deck.Samples[i] = q; } } }
+            float x = Pier(_ => { }, out bool any); Assert.IsTrue(any); Assert.AreEqual(35, x, 0.01f, "the first sample clear of the road's shoulder");
+            x = Pier(d => No(d, 24, 37), out any); Assert.IsTrue(any); Assert.AreEqual(50, x, 0.01f, "a railway on that side: the other one");
+            Pier(d => No(d, 0, 80), out any); Assert.IsFalse(any, "nowhere free: a longer span");
         }
 
         [Test]
@@ -69,7 +87,7 @@ namespace Rally.Tests.World
                 foreach (var p in solid.vertices) if (p.y < under && p.x < 1) { low = Mathf.Min(low, p.z); high = Mathf.Max(high, p.z); }
                 Assert.AreEqual(-w, low, 0.01f, "the wall stands on the free side"); Assert.Less(high, w + 1 - Edge, "and ends before the slip road's shoulder"); Assert.Greater(high, 0);
             }
-            finally { Object.DestroyImmediate(draw); Object.DestroyImmediate(solid); }
+            finally { UnityEngine.Object.DestroyImmediate(draw); UnityEngine.Object.DestroyImmediate(solid); }
         }
     }
 }

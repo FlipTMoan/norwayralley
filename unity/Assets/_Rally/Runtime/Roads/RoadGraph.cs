@@ -16,6 +16,8 @@ namespace Rally.Roads
         public bool Covered;
         /// <summary>On a bridge span (its two end samples are the abutments on the banks); <see cref="Pier"/>: a pier stands under it.</summary>
         public bool Bridge, Pier;
+        /// <summary>Under a deck with piers: a road, railway or path is there (<see cref="NetPiece.NoPier"/>).</summary>
+        public bool NoPier;
         /// <summary>A pier's wall direction (Bridges.PierAxis); zero: across the deck.</summary>
         public float2 PierAxis;
         /// <summary>In a road tunnel (<see cref="Tunnels"/>), under an avalanche gallery's roof; <see cref="Portal"/>: an end of either (a way end, not a tile cut).</summary>
@@ -939,7 +941,7 @@ namespace Rally.Roads
                         run.Add(new RoadSample
                         {
                             // S is the station along the whole way (raw OSM arc length), so the runs two tiles cut from it carry the same V (RibbonMesh).
-                            P = p, RoadY = (float)pc.Heights[i], S = pc.S[i], Covered = pc.Covered[i], Bridge = pc.Bridge[i], Pier = pc.Pier[i],
+                            P = p, RoadY = (float)pc.Heights[i], S = pc.S[i], Covered = pc.Covered[i], Bridge = pc.Bridge[i], Pier = pc.Pier[i], NoPier = pc.NoPier != null && pc.NoPier[i],
                             Tunnel = pc.Tunnel == TunnelKind.Tube && i >= pc.OpenStart && i <= n - 1 - pc.OpenEnd, Gallery = pc.Tunnel == TunnelKind.Gallery,
                             Portal = pc.Tunnel != TunnelKind.None && (i == 0 && pc.StartsWayEnd && !pc.JointStart && pc.OpenStart == 0 || i == n - 1 && pc.EndsWayEnd && !pc.JointEnd && pc.OpenEnd == 0
                                 || pc.OpenStart > 0 && i == pc.OpenStart || pc.OpenEnd > 0 && i == n - 1 - pc.OpenEnd),
@@ -1640,7 +1642,7 @@ namespace Rally.Roads
                 Spec = first.Spec, Ring = first.Ring, StartsWayEnd = first.StartsWayEnd, EndsWayEnd = last.EndsWayEnd, SightKmh = first.SightKmh,
                 Points = new List<double2>(), Nodes = new List<(long, int)>(), Shared = new List<(long, int)>(), Min = first.Min, Max = first.Max,
             };
-            var h = new List<double>(); var s = new List<float>(); var cov = new List<bool>(); var br = new List<bool>(); var pr = new List<bool>(); var sight = new List<bool>(); var bank = new List<float>(); var axis = new List<double2>(); bool anyAxis = false;
+            var h = new List<double>(); var s = new List<float>(); var cov = new List<bool>(); var br = new List<bool>(); var no = new List<bool>(); bool anyNo = false; var pr = new List<bool>(); var sight = new List<bool>(); var bank = new List<float>(); var axis = new List<double2>(); bool anyAxis = false;
             bool allSight = true; List<(int at, double step)> steps = null;
             foreach (var pc in parts)
             {
@@ -1652,6 +1654,7 @@ namespace Rally.Roads
                     sight.Add(pc.Sight != null && pc.Sight[i]);
                     bank.Add(pc.Bank != null ? pc.Bank[i] : 0f);
                     axis.Add(pc.PierAxis != null ? pc.PierAxis[i] : double2.zero); anyAxis |= pc.PierAxis != null;
+                    no.Add(pc.NoPier != null && pc.NoPier[i]); anyNo |= pc.NoPier != null;
                 }
                 allSight &= pc.Sight != null;
                 if (pc.Nodes != null) foreach (var (node, smp) in pc.Nodes) if (smp >= skip) j.Nodes.Add((node, off + smp));
@@ -1662,7 +1665,7 @@ namespace Rally.Roads
             j.S = s.ToArray(); j.Covered = cov.ToArray(); j.Bridge = br.ToArray(); j.Pier = pr.ToArray();
             j.Sight = allSight ? sight.ToArray() : null;
             j.Bank = bank.ToArray();
-            j.PierAxis = anyAxis ? axis.ToArray() : null;
+            j.PierAxis = anyAxis ? axis.ToArray() : null; j.NoPier = anyNo ? no.ToArray() : null;
             // A tube across a region border: its depth (the daylight) and its joints, or a joint in the rock was drawn as a portal in the border's tile.
             j.JointStart = first.JointStart; j.JointEnd = last.JointEnd;
             if (first.Depth != null)
