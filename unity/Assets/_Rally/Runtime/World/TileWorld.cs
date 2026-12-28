@@ -577,8 +577,17 @@ namespace Rally.World
                 for (int kind = 0; kind < 2; kind++)
                 {
                     DryTubes.Join(kind == 0 ? holePieces : boxPieces, holeRuns, WholeTubes, 0.15f);   // (straighter than for the water: beside a bend's shell one would look into the hill)
-                    foreach (var run in holeRuns)
+                    foreach (var joined in holeRuns)
                     {
+                        // The cut goes 2.5 m past a run's end and there from under the road: in front of a portal, where the road is narrower than the tube, that left a pit on either side of it
+                        // (59.90767, 10.74570, 2026-12-28). It ends at the portal; what stands over the road out there is the mouth's cut.
+                        var run = joined; bool Portal(double2 q) { foreach (var p in tunnelPortals) if (math.distancesq(p, q) < 0.01) return true; return false; }
+                        if (WholeTubes)
+                        {
+                            float long1 = (float)math.distance(run.A, run.B), back = math.min(TunnelHoleOverlap, long1 * 0.45f) / math.max(long1, 1e-3f); bool pa = Portal(joined.A), pb = Portal(joined.B);
+                            if (pa) { run.A = math.lerp(joined.A, joined.B, back); run.Ya = math.lerp(joined.Ya, joined.Yb, back); }
+                            if (pb) { run.B = math.lerp(joined.B, joined.A, back); run.Yb = math.lerp(joined.Yb, joined.Ya, back); }
+                        }
                         float2 a = FloatingOrigin.ToWorldXZ(new Utm33(run.A.x, run.A.y)), b = FloatingOrigin.ToWorldXZ(new Utm33(run.B.x, run.B.y));
                         float lift = RoadConstants.RoadLift - UnderFloor, half = run.Half - DryTubes.Rock + RoadConstants.TunnelWallThick, up = run.Top - DryTubes.Rock + (kind != 0 ? RoadConstants.TunnelRoofThick(new TubeShape(1f, 5f)) : WholeTubes ? RoadConstants.TunnelWallThick : 1f) + UnderFloor;
                         // (An arch is cut to its shell's outside and no higher, 2026-12-28: up to a metre over the crown one looked in between the roof and the grass from the hill.)

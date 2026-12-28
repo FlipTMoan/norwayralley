@@ -83,7 +83,7 @@ namespace Rally.Editor
                             for (float s = 1f; s < len - 0.3f && !hidden; s += len - s < 15f ? 0.15f : math.min(math.max(0.4f, s * 0.01f), len - s - 14.9f)) { var p = eye + d * s; hidden = p.y < H(p.xz) - 0.05f && !world.GroundCut(p); }
                             if (hidden || Hit(eye, d, len) < len) continue;
                             seen[now]++; float meets = Hit(to, d, 80f); bool hole = false; float into = 0;
-                            for (float s = 0.15f; s < math.min(meets, 80f) && !hole; s += 0.15f) { var p = to + d * s; float g = H(p.xz); if (p.y > g + 0.05f) { hole = math.dot(p.xz - m.At, m.Dir) < -1f; into = s; break; } if (p.y < g - 0.05f && !world.GroundCut(p) && !InTube(p)) { hole = true; into = s; } }
+                            for (float s = 0.15f; s < math.min(meets, 80f) && !hole; s += 0.15f) { var p = to + d * s; if (InTube(p)) continue; float g = H(p.xz); if (p.y > g + 0.05f) { hole = math.dot(p.xz - m.At, m.Dir) < -1f; into = s; break; } if (p.y < g - 0.05f && !world.GroundCut(p)) { hole = true; into = s; } }
                             if (hole && now == 1) details.Append(FormattableString.Invariant($"{math.dot(q - m.At, m.Dir):0.0} out {math.dot(q - m.At, m.Nrm):0.0} beside of {m.Inside:0.0}, ground {to.y - m.Y:0.0} over the road, from {r:0} m, down {-d.y:0.00}, whole {world.TubesWhole}: under the ground after {into:0.0}, tube or road after {meets:0.0}\n"));
                             if (hole && now == 1 && r < 120f && raysShown.Add((mouths.IndexOf(m), raysShown.Count % 2)) && raysShown.Count <= 12)
                             {
