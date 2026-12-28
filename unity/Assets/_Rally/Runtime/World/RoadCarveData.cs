@@ -57,6 +57,15 @@ namespace Rally.World
         public const float KeepFrom = RoadConstants.EdgeTuck;
         /// <summary><paramref name="h"/>, or the lowest road's height that covers the cell.</summary>
         public static float Lowered(float h, float low) => low < h - KeepFrom ? low : h;
+        /// <summary>
+        /// A coarse tile's cells are 8 m: with a cell on a higher road's band beside a lower road the ground slopes from there over the lower road's edge (Lienvegen, 60.66797, 10.36868, on the phone: 57 cm of grass on the gravel). So
+        /// there a lower road reaches this much further (m) than <see cref="Keeps"/>, but only for cells on another road's own band, whose ribbon hides them, and only from <see cref="WideFrom"/> under it: no shelf is cut into a hillside.
+        /// </summary>
+        public static float WideOf(float cellM) => math.max(0f, 0.71f * cellM - 2f);
+        /// <summary>Less than this (m) and the higher road's skirt does not follow (RibbonMesh.SkirtLevel): a side road climbing from a main road keeps its ground.</summary>
+        public const float WideFrom = 0.6f;
+        /// <summary>… <paramref name="wide"/>: the lowest road that reaches the cell by <see cref="WideOf"/> only; it counts for a cell on a road's own band that no other road lowers.</summary>
+        public static float Lowered(float h, float low, float wide, bool band) => low < h - KeepFrom ? low : band && wide < h - WideFrom ? wide : h;
         /// <summary>A tunnel footprint is masked where the natural ground is less than this above its road (portals, thin cover).</summary>
         public const float TunnelMaskCover = 10f;
         /// <summary>

@@ -387,6 +387,7 @@ namespace Rally.Gameplay
             world.GroundChanged += signs.GroundChanged;   // the posts are checked where the ground changed
             world.GroundChanged += WorksGroundChanged;    // and what stands at roadworks
             world.GroundChanged += b => crossings?.GroundChanged(b);   // and the barriers of level crossings
+            CreateBorder();   // GameController.Border.cs: the booms where a road leaves Norway
             world.GroundChanged += b => sights?.GroundChanged(b);   // where a waterfall begins and ends
             lights = new LightLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
             world.Lights = lights;
@@ -861,6 +862,10 @@ namespace Rally.Gameplay
             var plates = new List<SignPlate>(set.Plates);
             var made = SignPlacement.SpeedChangePlates(set.SpeedLimits, set.Plates, key.Bounds);
             plates.AddRange(made);
+            if (overlays.TryGetValue(key, out var lines) && lines.Roads?.TaggedFrom != null) set.SpeedLimits = TubeLimits.Mark(set.SpeedLimits, lines.Roads.TaggedFrom);
+            plates.AddRange(TubeObjects.At(key.I, key.J));
+            var tubes = new List<TubeStretch>(); roads.TubesIn(key, tubes);
+            if (tubes.Count > 0) plates.AddRange(TubeEquipment.Plates(tubes, plates, (p, way) => SpeedLimitRule.KmhAt(set.SpeedLimits, new Utm33(p.x, p.y), way, tube: true)));
             yield return null;
             // The zone speed only for the zone plates (366 / 368) that use it: asked for every plate it scanned every speed-limit point of the
             // tile per plate, 0.4–0.7 s in one frame for a town tile (2026-11-28 stream survey).
@@ -1266,6 +1271,13 @@ namespace Rally.Gameplay
             RallyLog.Info(FormattableString.Invariant($"overlay: {key} kerbs: {metres:0} m of town street, {mesh.vertexCount} vertices"));
         }
 
+        /// <summary>
+        /// The kerbs' own: vertex colour in the game's lamp light (Rally/Boats). In Unity's particle material the headlights fall off with the square of the distance: a kerb a few metres ahead was a white bar across the
+        /// picture, many times brighter than the road beside it (28 Dec 2026).
+        /// </summary>
+        Material KerbMaterial { get { if (kerbMaterial == null) { var m = Resources.Load<Material>("Boats/Boats"); if (m != null && m.shader.isSupported) kerbMaterial = new Material(m) { name = "Kerbs" }; } return kerbMaterial; } }
+        Material kerbMaterial;
+
         /// <summary>A mesh in the house material as a child of the tile's ribbon: shown, hidden and dropped with it.</summary>
         void AddToRibbon(GameObject ribbon, string name, Mesh mesh, Material second = null)
         {
@@ -1275,7 +1287,7 @@ namespace Rally.Gameplay
             go.transform.SetParent(ribbon.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = world.Style != null ? world.Style.BuildingMaterial : null;
+            mr.sharedMaterial = second == null && KerbMaterial != null ? KerbMaterial : world.Style != null ? world.Style.BuildingMaterial : null;
             if (second != null) mr.sharedMaterials = new[] { mr.sharedMaterial, second };
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = true;
         }
@@ -1992,6 +2004,7 @@ namespace Rally.Gameplay
             UpdateCarLamps(dt);   // GameController.CarLamps.cs: head, tail, brake and reversing lamps of the player's and the opponents' cars
             UpdateRoadworks(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Roadworks.cs
             UpdateTrains(MainCamera != null ? (float3)MainCamera.transform.position : carPos, carPos, dt);   // GameController.Trains.cs: before the signals, which show the crossings' lamps
+            UpdateBorder(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Border.cs
             long tSigns = FrameProbe.Start();
             signs?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             long tLights = FrameProbe.Start();
@@ -3347,6 +3360,7 @@ namespace Rally.Gameplay
             lights?.Dispose(); lights = null;
             DisposeSpeedCameras();   // GameController.SpeedCameras.cs
             DisposeTrains();   // GameController.Trains.cs
+            DisposeBorder();   // GameController.Border.cs
             trafficSignals?.Dispose(); trafficSignals = null;
             verges?.Dispose(); verges = null;
             DisposeScenery();

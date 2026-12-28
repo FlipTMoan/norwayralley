@@ -13,6 +13,11 @@
 
 float4 _RallyHeadlight;      // x 1/ReachFraction², y FadeFrom, z Wrap, w 1/RefDistance² (HeadlightBeam.ShaderParams)
 float _RallyHeadlightCut;    // 1/softness² (radians) of the cut above the beam axis
+float _RallySnowLamp;        // the picture's exposure over 1.3 (SkyAndTime)
+
+// Snow in the headlights, light times colour: bright, never burnt out. The dark's exposure (up to 7 times) made one white sheet of it, the ridges and wheel marks gone (Tromsø at dusk, 28 Dec 2026). A soft shoulder that
+// ends just under the picture's white; only for snow, asphalt and gravel give back a tenth of the light and keep all of it.
+float3 RallyLampOnSnow(float3 lit) { return lit / (1 + _RallySnowLamp * max(lit.r, max(lit.g, lit.b))); }
 
 #if defined(_ADDITIONAL_LIGHTS)
 // One spot light shaped as a headlight: what positionWS receives before the (softened) Lambert term, per unit of the light colour,

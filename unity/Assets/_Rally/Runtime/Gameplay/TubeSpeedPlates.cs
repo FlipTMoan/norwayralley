@@ -22,7 +22,7 @@ namespace Rally.Gameplay
         public static int LimitPast(IReadOnlyList<SpeedLimitSegment> limits, SignPost at, double2 face, double wall)
         {
             var on = new double2(at.Position.E, at.Position.N) - at.Wall * wall - face * Ahead;
-            return SpeedLimitRule.KmhAt(limits, new Utm33(on.x, on.y), -face);
+            return SpeedLimitRule.KmhAt(limits, new Utm33(on.x, on.y), -face, tube: true);
         }
 
         /// <summary>
@@ -49,7 +49,7 @@ namespace Rally.Gameplay
                 pp.Plate = new SignPlate { Id = pp.Plate.Id, Number = number, Code = number, Size = pp.Plate.Size, Facing = pp.Plate.Facing, Side = pp.Plate.Side, Order = pp.Plate.Order, Position = pp.Plate.Position, Height = pp.Plate.Height };
                 pp.Design = SignCatalog.For(pp.Plate, holds); post.Plates[i] = pp;
             }
-            posts.RemoveAll(p => p.Plates.Count == 0);
+            posts.RemoveAll(p => p.Plates.Count == 0 && !p.Valve);
             return changed;
         }
 
