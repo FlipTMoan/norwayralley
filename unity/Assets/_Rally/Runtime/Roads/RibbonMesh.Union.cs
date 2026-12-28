@@ -33,7 +33,7 @@ namespace Rally.Roads
         /// <summary>... and at most this far (m) above or below it: slip roads side by side at 4.2 m were hung on the trunk road's junction beside them at 8.9 m, one surface over both (58.14764, 7.98747; 2026-12-28).</summary>
         const float UnionLevel = 2;
         /// <summary>A cut that is not on the outline is moved this far out (m), at most this many times (59.95218, 10.76111: two crossings 9 m apart lay over the road between them, its lane markings gone).</summary>
-        const float FurtherStep = 3; const int FurtherTries = 4;
+        const float FurtherStep = 5; const int FurtherTries = 2;
         /// <summary>A run is cut at most this far past its conflicts and member nodes (else the cluster stays as it was).</summary>
         const float UnionGrow = 45;
         /// <summary>A cut's cross-section and the 3 m of ribbon beyond it keep this clear of every other carriageway of the cluster.</summary>
@@ -1226,6 +1226,8 @@ namespace Rally.Roads
                     foreach (var (u, rows, _) in ct.M)
                     {
                         var sm = strips[u.Strip].Smp; bool a = math.abs(rows.S - u.A) < math.abs(rows.S - u.B); if (a ? u.EndCutA || !u.CutA : u.EndCutB || !u.CutB) continue;
+                        // Not where a road well above or below lies there: those two are not to be one surface.
+                        var (el, er) = EdgesAt(strips[u.Strip], rows.S); if (ClusterDist(strips, el, er, u, null, false, UnionClear + 0.01) < UnionClear && ClusterDist(strips, el, er, u, null, false, UnionClear + 0.01, YAt(strips[u.Strip], rows.S)) >= UnionClear) { c.Further = null; break; }
                         float to = math.clamp(a ? u.A - FurtherStep : u.B + FurtherStep, sm[0].S, sm[sm.Count - 1].S); c.Further.Add((u.Strip, to, to));
                     }
                     c.Fail = System.FormattableString.Invariant($"cut not on the outline (corners {dl:0.000} {dr:0.000} m off, members {ct.M.Count}, rings {rings.Count})"); yield break;
