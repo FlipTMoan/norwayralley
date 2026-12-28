@@ -3296,7 +3296,7 @@ namespace Rally.Gameplay
             BrowserDom.LoaderHide();
             DropBackdrop();   // GameController.StartChoice.cs
             status = "";
-            if (flow.StartWanted) { if (audio != null) audio.Started = true; RallyLog.Info("start: the engine starts (START ENGINE was pressed while loading)"); }
+            if (flow.StartWanted) { if (audio != null) audio.Started = true; RallyLog.Info("start: the engine starts (START ENGINE was pressed while loading)"); RallyLog.Info("start: texture formats " + TexturesText()); }
             flow.WorldReady();
             _ = RefreshCacheInfo();
             StartCacheSweep();   // GameController.Cache.cs: old versions' entries, once a session, in the background

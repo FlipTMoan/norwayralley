@@ -19,6 +19,23 @@ namespace Rally.Gameplay
     /// </summary>
     public sealed partial class GameController
     {
+        string textureKinds;
+        /// <summary>
+        /// The packed texture formats this device reads, the one ours are in, and the MB of all textures as Unity counts them (28 Dec 2026: many phones have no S3TC, and what it cannot read Unity unpacks to 4 to 8 times
+        /// the size, silently).
+        /// </summary>
+        string TexturesText()
+        {
+            if (textureKinds == null)
+            {
+                TextureFormat ours = 0;
+                foreach (var t in Resources.FindObjectsOfTypeAll<Texture2DArray>()) if (t.format == TextureFormat.DXT1 || t.format == TextureFormat.DXT5 || t.format.ToString().StartsWith("ASTC") || t.format.ToString().StartsWith("ETC2")) { ours = t.format; break; }
+                static string Has(string name, TextureFormat f) => name + (SystemInfo.SupportsTextureFormat(f) ? " yes" : " no");
+                textureKinds = $"{Has("S3TC", TextureFormat.DXT5)}, {Has("ASTC", TextureFormat.ASTC_6x6)}, {Has("ETC2", TextureFormat.ETC2_RGBA8)} · ours {(ours == 0 ? "not loaded yet" : ours + (SystemInfo.SupportsTextureFormat(ours) ? "" : " UNPACKED"))}";
+                if (ours == 0) { string now = textureKinds; textureKinds = null; return now; }
+            }
+            return $"{textureKinds} · {Texture.totalTextureMemory / 1e6:0} MB of textures";
+        }
         string debugPage, debugBuild, debugMachine;   // fixed for the visit (dom.jslib RallyPageInfo, SystemInfo)
         RoadWay debugWay; long debugWayId; float debugWayRetry;
         int debugLogVersion = -1; string debugProblems = "";
@@ -105,7 +122,7 @@ namespace Rally.Gameplay
             if (Rig != null) sb.Append(FormattableString.Invariant($"camera {Rig.CurrentMode} zoom {Rig.Zoom:0.00}   "));
             sb.Append(FormattableString.Invariant($"screen {Screen.width}×{Screen.height}, render {QualityLadder.RenderScale(QualityLadder.Current) * 100f:0} %\n"));
             sb.Append(QualityDebug());   // GameController.Quality.cs
-            sb.Append(debugMachine).Append('\n');
+            sb.Append(debugMachine).Append('\n').Append("texture formats ").Append(TexturesText()).Append('\n');
             if (world != null)
             {
                 var st = world.GetStats();
