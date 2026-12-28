@@ -12,6 +12,14 @@ Not published yet.
 - The depth of the sea bed over the tunnels is not known to the game; the register's floor is used as it is. Source: NVDB 67 (Statens vegvesen).
 - Tests: `TunnelTests.UnderTheSea_TheSurveyedFloor_TheMouthsAsBefore`.
 
+## 2026-12-28 — Unity: bridges go on over the border between two road regions
+
+Not published yet.
+
+- The roads are worked out in squares (6 km, on phones 2 km). A bridge that is several ways in the map and crosses the edge of a square was 7.5 m higher on one side than on the other in Trondheim (63.42335, 10.39424), and 13 m at one place on phones: one side did not know that the next bridge goes on, nor what passes under it.
+- Now each side reads on as far as the bridge goes. What is still left there is evened out over 30 m on each side.
+- Tests: `TubeBorderTests.BothRegionsGiveADeckTheSameHeightAtTheBorder`, `TubeBorderTests.AStepAtTheBorder_IsEvenedOut`.
+
 ## 2026-12-28 — Unity: less graphics memory for the ground on phones
 
 Not published yet.

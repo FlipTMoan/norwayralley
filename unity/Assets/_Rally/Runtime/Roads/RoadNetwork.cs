@@ -545,6 +545,18 @@ namespace Rally.Roads
                         if (!deckEnds.TryGetValue(k, out var l)) deckEnds[k] = l = new List<RoadWay>(2);
                         if (!l.Contains(w)) l.Add(w);
                     }
+            // … and the decks theirs go on into past the region's border (NeighbourTubes.DeckSteps), with the roads there: at their own nodes and under them.
+            if (tubeContext != null)
+            {
+                var own = new HashSet<long>(LongKeys.Comparer); foreach (var w in ways) if (w != null) own.Add(w.Id);
+                foreach (var w in tubeContext)
+                {
+                    if (w?.Nodes == null || w.Nodes.Count < 2 || ProfileGrader.LaneSpecFor(w.Tags) == null || Tunnels.KindOf(w.Tags) == TunnelKind.Tube || !own.Add(w.Id)) continue;
+                    foreach (var p in w.Nodes) { var k = RoadGraph.NodeKey(p); nodeCount[k] = nodeCount.TryGetValue(k, out var c) ? c + 1 : 1; }
+                    if (!Bridges.IsBridgeTag(w.Tags)) { if (underGrid != null) IntoGrid(underGrid, w); continue; }
+                    foreach (var k in new[] { RoadGraph.NodeKey(w.Nodes[0]), RoadGraph.NodeKey(w.Nodes[w.Nodes.Count - 1]) }) { if (!deckEnds.TryGetValue(k, out var l)) deckEnds[k] = l = new List<RoadWay>(2); if (!l.Contains(w)) l.Add(w); }
+                }
+            }
             var tubeJoints = new HashSet<long>(LongKeys.Comparer);
             // Roads crossing over a tube without a shared node at its ends (an underpass): Tunnels.NetworkProfiles keeps the roof under them.
             Dictionary<long, List<(double s, double ground, double reach)>> overTubes = null;
