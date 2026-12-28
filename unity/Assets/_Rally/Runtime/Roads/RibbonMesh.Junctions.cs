@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Rally.Core;
 using Unity.Mathematics;
 
@@ -109,6 +110,12 @@ namespace Rally.Roads
             /// <summary>Only its surface inside the kerb is the car's ground (a paved area: its shoulder ring is left to the carve, which is
             /// flattened there by the kerb line; registering it cost a town tile tens of MB).</summary>
             public bool SurfaceOnly;
+            /// <summary>Its kerb lines, one after the other, are its whole outline (mouths and crossings; not merged pieces and areas).</summary>
+            public bool Outline;
+            /// <summary>The ground under a shaped junction: lines along its roads, and the most the ground may reach there and at the kerbs.</summary>
+            /// <summary>A crossing's shape, for the markings laid over it.</summary>
+            public JunctionShape Shape;
+            public double2[][] LineP; public float[][] LineY, LowY;
             /// <summary>Closed to cars (learner mode: <see cref="JunctionPatch.NoCars"/>): a path, a railway bed or a pedestrian square.</summary>
             public bool NoCars;
             /// <summary>A path's or railway bed's outline: its kerb lines are carved flat this far (its own half width + apron), not
@@ -654,7 +661,7 @@ namespace Rally.Roads
             for (int i = 1; i < wb.N; i++) { float d = math.abs(wb.S[i] - wb.S[0]); if (d < dB - 0.05f) Station(wb, 1, wb.S[i], d, codeB, halfB); }
             Station(wb, 1, sCutB, dB, codeB, halfB);
             poly.VN = jvN - poly.V0; poly.TN = jtN - poly.T0;
-            if (poly.TN > 0) plan.Decals.Add(poly);
+            DrapeDecal(poly, piece); if (poly.TN > 0) plan.Decals.Add(poly);
             // Give-way quads on the side arms.
             double2 tdir = math.normalizesafe(j.Arms[order[kB]].Dir - j.Arms[order[kA]].Dir);
             float halfM = math.max(halfA, halfB);
@@ -686,7 +693,7 @@ namespace Rally.Roads
                     foreach (var x in new[] { -xw, 0f, xw })
                         DecalVertex(piece, xe + o * ((g - RoadConstants.EdgeInset(halfM)) / sinT) + tx * x, new float2(halfS, 0), uv1, new float2(g, x));
                 QuadGrid(q.V0, (tx.x * o.y - tx.y * o.x) > 0);
-                q.VN = 6; q.TN = 12;
+                q.VN = 6; q.TN = 12; DrapeDecal(q, piece);
                 plan.Decals.Add(q);
             }
         }
@@ -958,6 +965,7 @@ namespace Rally.Roads
                 bool fullWidth = one < 0 || !RoadConstants.IsTwoLane(halfS);
                 plan.Poly = MouthPolygon(strips, node, arm, w, corner, cut, o, nL, nOut, RoadMarkings.JunctionCode(ctl, RoadMarkings.Wide(arm.Kmh, halfS), fullWidth) | st.Line.Style | DeckCode(st.Line, node.J.P), out fail);
                 if (plan.Poly == null) continue;
+                ShapeMouth(plan.Poly, node, arm, w, cut, strips);
                 fail = null;
                 return plan;
             }
@@ -1266,7 +1274,7 @@ namespace Rally.Roads
                 plan.Poly = CrossPolygon(walks, corners, straight, cuts, j.P, topLine.Paved, topLine.Lanes.Half, RoadMarkings.JunctionCode(JunctionControl.None, wide, false) | topLine.Style | DeckCode(topLine, j.P), out var why);
                 if (plan.Poly == null) { node.Fail = why; continue; }
                 var goesOn = new bool[n]; for (int k = 0; k < n; k++) goesOn[k] = j.Arms[order[k]].Through;
-                LevelThrough(plan.Poly, walks, goesOn, top, cuts, strips);
+                ShapeCrossing(plan.Poly, walks, goesOn, top, cuts, strips);
                 node.Fail = null;
                 node.Cross = plan;
                 if (j.Kind == JunctionKind.Priority && Owns(planOwn, j.P)) PieceDecals(strips, node, order, walks, corners, straight, cuts, kmh, zone, plan);
@@ -1538,6 +1546,9 @@ namespace Rally.Roads
                     var dir = math.normalizesafe(qb.RowP[eb] - qa.RowP[e]);
                     var inward = new double2(-dir.y, dir.x);   // the road lies left of the kerb (the polygon runs counter-clockwise)
                     PutKerb(qa.RowP[e], qa.RowY[e], qa.RowP[sh], qa.RowY[sh], qa.RowP[sk], qa.RowY[sk], inward, WalkV(wa, qa.S));
+                    // Points between, where the junction's shape bends (JunctionShape): one straight piece ran 25 m across a dip of 2 m (60.46168, 5.27534).
+                    int more = KeepThrough ? (int)(math.distance(qa.RowP[e], qb.RowP[eb]) / 3) : 0; float va = WalkV(wa, qa.S), vb = WalkV(wb, qb.S);
+                    for (int i = 1; i <= more; i++) { float t = i / (more + 1f); PutKerb(math.lerp(qa.RowP[e], qb.RowP[eb], t), math.lerp(qa.RowY[e], qb.RowY[eb], t), math.lerp(qa.RowP[sh], qb.RowP[shb], t), math.lerp(qa.RowY[sh], qb.RowY[shb], t), math.lerp(qa.RowP[sk], qb.RowP[skb], t), math.lerp(qa.RowY[sk], qb.RowY[skb], t), inward, math.lerp(va, vb, t)); }
                     PutKerb(qb.RowP[eb], qb.RowY[eb], qb.RowP[shb], qb.RowY[shb], qb.RowP[skb], qb.RowY[skb], inward, WalkV(wb, qb.S));
                 }
                 else
@@ -1677,6 +1688,7 @@ namespace Rally.Roads
                 ringMap[i] = jvN; V(ring[i], ringY[i], ringD[i], ringV[i]);
             }
             if (!EarClip()) { fail = "polygon not triangulated"; jvN = poly.V0; jtN = poly.T0; return null; }
+            poly.Outline = true;
             // The kerb lines (fillets and straight pieces), for the carve under the fillets.
             poly.KerbP = new double2[chains.Count][]; poly.KerbY = new float[chains.Count][];
             for (int c = 0; c < chains.Count; c++)
@@ -1917,7 +1929,8 @@ namespace Rally.Roads
             // Markings over a piece or a cluster (decals, DecalLift over it) are the ground too: they are drawn opaque over the whole
             // carriageway of a through run, and with the piece under them as the ground the tyres stood 3 cm inside them (owner 2026-12-12).
             // The car's ground: the drawn triangles but the skirts (UV0.x = metres inside the kerb, the skirt ring at −2), each corner once.
-            var patch = new JunctionPatch { At = p.At, Paved = p.Paved, KerbP = p.KerbP, KerbY = p.KerbY, Area = tag == AreaTag, NoCars = p.NoCars, KerbFlat = p.KerbFlat };
+            var patch = new JunctionPatch { Rim = p.Outline ? p.KerbP.Length : 0, RimY = p.KerbY, At = p.At, Paved = p.Paved, KerbP = p.KerbP, KerbY = p.LowY ?? p.KerbY, Area = tag == AreaTag, NoCars = p.NoCars, KerbFlat = p.KerbFlat };
+            if (p.LineP != null) { patch.KerbP = patch.KerbP.Concat(p.LineP).ToArray(); patch.KerbY = patch.KerbY.Concat(p.LineY).ToArray(); }
             if (patchCorner.Length < p.VN) patchCorner = new int[math.max(p.VN, patchCorner.Length * 2)];
             for (int i = 0; i < p.VN; i++) patchCorner[i] = -1;
             int kept = 0, corners = 0;
