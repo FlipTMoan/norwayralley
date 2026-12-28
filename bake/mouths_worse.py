@@ -7,7 +7,7 @@ for k in('Slope','Break','Twin','Clearance','Under3m'):
     if not b: continue
     t=cKDTree(P(a)) if a else None
     for v,p in zip(b,P(b)):
-        val,lim=float(v[7]),float(v[8]); near=t.query_ball_point(p,60) if t else []; was=max([float(a[i][7]) for i in near],default=lim)   # the worst within 60 m before, else the limit
+        val,lim=float(v[7]),float(v[8]); near=t.query_ball_point(p,60) if t else []; was=(min if k in('Clearance','Under3m') else max)([float(a[i][7]) for i in near],default=lim)   # the worst within 60 m before, else the limit
         worse=val<was-0.3 if k in('Clearance','Under3m') else val>was+(0.015 if k=='Twin' else 0.1*lim)
         if worse or k in('Clearance','Under3m') and not near: add.append((p,'%s %s way %s %.3f, before %.3f'%(k,v[1],v[3],val,was)))
 L=[]
