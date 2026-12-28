@@ -188,6 +188,9 @@ namespace Rally.Tests.World
             var h = new double[41]; var s = new List<float>(); for (int i = 0; i < h.Length; i++) { s.Add(i * 5); h[i] = i <= 20 ? 10 : 11; }
             RoadGraph.MeetAtBorder(h, s, new List<(long, int)> { (7, 30) }, 20, 1);
             Assert.AreEqual(10.5, h[20], 1e-9); Assert.AreEqual(10, h[10], 1e-9); Assert.AreEqual(11, h[30], 1e-9, "the shared node stays"); for (int i = 1; i < h.Length; i++) Assert.LessOrEqual(math.abs(h[i] - h[i - 1]), 0.15, $"no step at {i}");
+            // A shared node 5 m from the border on one side: the other side takes nearly all of it.
+            for (int i = 0; i < h.Length; i++) h[i] = i <= 20 ? 10 : 13; RoadGraph.MeetAtBorder(h, s, new List<(long, int)> { (7, 19), (8, 30) }, 20, 3);
+            Assert.AreEqual(10, h[19], 1e-9); Assert.AreEqual(13, h[30], 1e-9); for (int i = 1; i < h.Length; i++) Assert.LessOrEqual(math.abs(h[i] - h[i - 1]), 0.5, $"no step at {i}, with a node close by");
         }
 
         /// <summary>A tunnel that goes on into a region that is not known is not shared: what it is there cannot be said here.</summary>
