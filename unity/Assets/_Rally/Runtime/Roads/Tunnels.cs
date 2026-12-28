@@ -345,6 +345,7 @@ namespace Rally.Roads
             // Under the sea once more: a split's common floor ended in a step of 2 m at the next joint, and the branches of a junction down there reach different depths from their mouths (Finnfast, 59.11583, 5.79471).
             if (deep != null)
                 for (int sweep = 0; sweep < 3 * CurveSweeps; sweep++) { if (sweep % 10 == 0) { EvenGrade(adj, h, deep); if (pause()) yield return null; } VerticalCurves(adj, isPortal, h, spare); for (int i = 0; i < total; i++) if (deep[i]) h[i] = math.min(spare[i], math.max(h[i], shallow[i])); }
+            if (deep != null) LevelBranches(adj, h, deep, shallow);
             Tell("share");
             // Distance along the tubes to the nearest portal (Dijkstra from every portal).
             var zero = new double[total];
@@ -411,6 +412,22 @@ namespace Rally.Roads
             for (int i = 0; i < total; i++) { h[i] = math.min(h[i], to2[i]); sea[i] &= !held[i]; }   // (never higher than before: there the land over it was asked)
             EvenGrade(adj, h, sea); return sea;
         }
+
+        /// <summary>Where three tubes meet under the sea no line through the point is straight for all of them (Finnøytunnelen, 59.11583, 5.79471: 13 % of change on one arm): within <see cref="BranchRun"/> m each sample goes to the mean of its neighbours', so the change is shared by the arms and spread along them.</summary>
+        static void LevelBranches(List<List<(int to, double len)>> adj, double[] h, bool[] free, double[] most)
+        {
+            var from = new double[h.Length]; bool any = false; for (int i = 0; i < h.Length; i++) { bool b = free[i] && adj[i].Count > 2; from[i] = b ? 0 : double.PositiveInfinity; any |= b; }
+            if (!any) return;
+            from = Spread(adj, from, 1);
+            for (int sweep = 0; sweep < 150; sweep++)
+                for (int i = 0; i < h.Length; i++)
+                {
+                    if (!free[i] || !(from[i] < BranchRun)) continue; double sum = 0, weight = 0;
+                    foreach (var (to, len) in adj[i]) { double w = 1 / math.max(len, 0.5); sum += w * h[to]; weight += w; }
+                    if (weight > 0) h[i] = math.min(sum / weight, most[i]);
+                }
+        }
+        const double BranchRun = 80;
 
         /// <summary>No steeper than <see cref="SeaGrade"/> between two samples, also where the register ends in the middle of a network: half way between the highest such line under it and the lowest over it. Only <paramref name="free"/> samples move.</summary>
         static void EvenGrade(List<List<(int to, double len)>> adj, double[] h, bool[] free)
