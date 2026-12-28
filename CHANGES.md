@@ -101,6 +101,16 @@ Not published yet.
   beside its real place there was no limit at all. Limits that run on the register's own tunnel line now count in the tunnel, the others on the road above.
 - Calculated along 1,509 km of tunnel: another limit or none on 25.9 km before (171 tunnels), 2.8 km now, most of it where two limits meet or the register has two on one line. `TubeLimits`, `HudAssistTests`.
 
+## 2026-12-27 — Unity: tunnels under the sea go as deep as they are
+
+Not published yet.
+
+- Every tunnel under the sea stopped at 40 m below it. The ones the road register has deeper than 35 m now go down to their surveyed floor: Nordkapptunnelen 212 m, Ryfylketunnelen and Eiksundtunnelen almost 290 m.
+- The first 100 m from every mouth stay as they were, nothing outside the tunnels moves. From there the floor goes to the surveyed one at 9.8 % at most, so some reach it a little later than the real ones.
+- Where two mouths are at heights that no such road joins, the tunnel between them keeps the floor it had.
+- The depth of the sea bed over the tunnels is not known to the game; the register's floor is used as it is. Source: NVDB 67 (Statens vegvesen).
+- Tests: `TunnelTests.UnderTheSea_TheSurveyedFloor_TheMouthsAsBefore`.
+
 ## 2026-12-27 — Unity: no hill over the road beside another road
 
 Not published yet.
