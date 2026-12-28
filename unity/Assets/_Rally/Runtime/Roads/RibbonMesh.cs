@@ -111,6 +111,8 @@ namespace Rally.Roads
             /// the carriageway and shoulder taper to it over <see cref="WidthTaper"/> m instead of stepping. NaN: none.</summary>
             public float TaperStart = float.NaN, TaperEnd = float.NaN;
             public List<(int seg, int o, int oseg)> Near;
+            /// <summary>… and those of runs that lie lower (more than <see cref="SkirtLevel"/>) there: <see cref="OffLowerLanes"/>. Null: none.</summary>
+            public List<(int seg, int o, int oseg)> Lower;
             /// <summary>The samples' positions and graded heights (copies, for the hot loops).</summary>
             public double2[] P; public float[] Y;
             /// <summary>Its first / last sample is a road's blind end (<see cref="MarkBlindEnds"/>).</summary>
@@ -163,8 +165,14 @@ namespace Rally.Roads
                         float shA = RoadConstants.ShoulderOf(A.Line.Lanes.Half), shB = RoadConstants.ShoulderOf(B.Line.Lanes.Half), shMax = math.max(shA, shB);
                         double reach = A.Line.Lanes.Half + B.Line.Lanes.Half + math.max(shA + shB, GapPave);
                         if (math.any(math.min(b0, b1) > ahi + reach) || math.any(math.max(b0, b1) < alo - reach)) continue;
-                        if (math.abs(ay - (B.Y[ib] + B.Y[ib + 1])) * 0.5f > 1f) continue;
-                        double d2 = SegSegDist2(a0, a1, b0, b1);
+                        float up = (ay - (B.Y[ib] + B.Y[ib + 1])) * 0.5f; double d2 = -1;
+                        if (math.abs(up) > SkirtLevel)
+                        {
+                            double reachD = A.Line.Lanes.Half + B.Line.Lanes.Half + (up > 0 ? shA : shB) + SkirtOut + LaneClear; d2 = SegSegDist2(a0, a1, b0, b1);
+                            if (d2 <= reachD * reachD) { if (up > 0) (A.Lower ??= new List<(int, int, int)>(8)).Add((ia, sb, ib)); else (B.Lower ??= new List<(int, int, int)>(8)).Add((ib, sa, ia)); }
+                            if (math.abs(up) > 1f) continue;
+                        }
+                        if (d2 < 0) d2 = SegSegDist2(a0, a1, b0, b1);
                         if (d2 > reach * reach) continue;
                         // Two runs side by side with a narrow strip between their carriageways (GapPaving): noted per pair of runs.
                         double reachG = A.Line.Lanes.Half + B.Line.Lanes.Half + GapPave;
@@ -862,6 +870,7 @@ namespace Rally.Roads
             var on = st.Smp[wSeg]; var to = st.Smp[math.min(wSeg + 1, st.Smp.Count - 1)];
             bool deep = wLeft <= 0f && !on.Bridge && !to.Bridge && !on.Tunnel && !to.Tunnel;
             if (!deep) return;
+            OffLowerLanes(st, verts[v0 + 2].Pos, ref verts[v0 + 1].Pos, ref verts[v0].Pos, origin); OffLowerLanes(st, verts[v0 + 3].Pos, ref verts[v0 + 4].Pos, ref verts[v0 + 5].Pos, origin);
             FollowGround(verts[v0 + 1].Pos, ref verts[v0].Pos, origin); FollowGround(verts[v0 + 4].Pos, ref verts[v0 + 5].Pos, origin);
         }
 
@@ -871,6 +880,33 @@ namespace Rally.Roads
         const float SkirtUnder = 1f, SkirtMost = 4f, SkirtLevel = 0.45f, SkirtBank = 1.8f;
         /// <summary>A junction piece's, car park's or path's skirt follows the ground only so far down (m): higher up it is on a bridge.</summary>
         const float PolySkirtMost = 2f;
+
+        /// <summary>
+        /// Where a lower road runs close beside, the higher road's shoulder and skirt stay off its lanes: they reached 0.9 m over the edge line of the road below Ekeberg (59.89940, 10.75722: centre lines 7.1 m apart, 2 m between
+        /// their heights). The shoulder narrows down to nothing at most; the carriageway stays.
+        /// </summary>
+        static void OffLowerLanes(Strip st, float3 lane, ref float3 edge, ref float3 foot, Utm33 origin)
+        {
+            if (st.Lower == null || !LowerRoads.KeepDown) return;
+            float2 way = lane.xz - edge.xz; float room = math.length(way); if (room < 1e-3f) return; way /= room;
+            float top = edge.y; float In(float3 p) => InLowerLane(st, new double2(origin.E + p.x, origin.N + p.z), top);
+            float over = In(edge); if (over > 0f) { edge.xz += way * math.min(over, room); foot.xz = edge.xz; return; }
+            over = In(foot); if (over > 0f) foot.xz += way * math.min(over, math.max(0f, math.dot(edge.xz - foot.xz, way)));
+        }
+
+        /// <summary>How far (m) a point lies inside the lanes of a road on the ground that is lower than <paramref name="y"/> and runs beside it; 0: not.</summary>
+        static float InLowerLane(Strip st, double2 p, float y)
+        {
+            float most = 0f;
+            foreach (var (seg, oi, i) in st.Lower)
+            {
+                if (seg < wSeg - 1 || seg > wSeg + 1) continue; var o = wStrips[oi]; if (o.Smp[i].Bridge || o.Smp[i + 1].Bridge || o.Smp[i].Tunnel || o.Smp[i + 1].Tunnel) continue;
+                double2 ap = o.P[i], ab = o.P[i + 1] - ap; double t0 = math.dot(p - ap, ab) / math.max(1e-9, math.lengthsq(ab)), t = math.saturate(t0); if (math.abs(t0 - t) * math.length(ab) > 6 || math.lerp(o.Y[i], o.Y[i + 1], (float)t) > y - SkirtLevel) continue;   // (6 m past its end: a bend's outside, the tile's border)
+                most = math.max(most, o.Line.Lanes.Half + LaneClear - (float)math.distance(p, ap + ab * t));
+            }
+            return most;
+        }
+        const float LaneClear = 0.15f;
 
         /// <summary>A skirt's foot follows falling ground down: under a shoulder's edge that stands over a slope one saw below the road (Runde, 2026-12-26).</summary>
         static void FollowGround(float3 edge, ref float3 foot, Utm33 origin)

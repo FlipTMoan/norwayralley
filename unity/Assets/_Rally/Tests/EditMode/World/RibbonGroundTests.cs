@@ -77,6 +77,73 @@ namespace Rally.Tests.World
             return u + v <= 1 ? (float)(a + (b - a) * u + (c - a) * v) : (float)(d + (c - d) * (1 - u) + (b - d) * (1 - v));
         }
 
+        /// <summary>
+        /// A motorway in a cutting that ends in a tunnel, a slip road 6 m higher beside it, and a street over the tunnel just past its mouth (Tåsentunnelen, 59.95108, 10.73924):
+        /// the slip road's skirt goes down beside the approach, but no skirt stands in the mouth or on the lanes (2026-12-27 the street's hung there as a wall).
+        /// </summary>
+        [Test]
+        public void NoSkirtStandsInATunnelMouth()
+        {
+            const double Portal = 400, X = 200; const float Low = 100, High = 106;
+            RoadPolyline Line(long id, double2 a, double2 b, float y, double tunnelFrom)
+            {
+                var sm = new List<RoadSample>(); int n = (int)math.round(math.distance(a, b) / 5);
+                for (int i = 0; i <= n; i++) { var p = math.lerp(a, b, i / (double)n); sm.Add(new RoadSample { P = p, RoadY = y, S = i * 5, Tunnel = p.y >= tunnelFrom, Portal = p.y == tunnelFrom, WayEnd = i == 0 || i == n }); }
+                var tags = new Dictionary<string, string> { ["highway"] = "primary" };
+                return new RoadPolyline { Id = id, Kind = "primary", Lanes = LaneSpec.OfWidth(8), Paved = true, Samples = sm, Length = n * 5, WayLength = n * 5, Tags = tags, Style = RoadMarkings.StyleOf(tags, true) };
+            }
+            var lines = new List<RoadPolyline>
+            {
+                Line(1, new double2(X, 200), new double2(X, 480), Low, Portal),
+                Line(2, new double2(X + 12, 200), new double2(X + 12, 380), High, 1e9),
+                Line(3, new double2(X - 80, Portal + 7), new double2(X + 80, Portal + 7), High, 1e9),
+            };
+            var mesh = RibbonMesh.Build(lines, new Utm33(0, 0), ground: p => p.N < Portal && p.E < X + 6 ? Low : High);
+            try
+            {
+                var v = mesh.vertices; var t = mesh.triangles; float half = lines[0].Lanes.Half, lowest = High; string inTheWay = null;
+                for (int i = 0; i < t.Length && inTheWay == null; i += 3)
+                {
+                    Vector3 a = v[t[i]], b = v[t[i + 1]], c = v[t[i + 2]];
+                    foreach (var p in new[] { a, b, c }) if (p.z > 220 && p.z < 360 && p.x > X + half && p.x < X + 9) lowest = math.min(lowest, p.y);
+                    for (int j = 0; j <= 40 && inTheWay == null; j++)
+                        for (int k = 0; k + j <= 40; k++)
+                        {
+                            var p = a + (b - a) * (j / 40f) + (c - a) * (k / 40f);
+                            if (math.abs(p.x - X) < half - 0.1 && p.z > 210 && p.z < 470 && p.y > Low + 0.5f && p.y < Low + 4.2f) { inTheWay = $"{p}"; break; }
+                        }
+                }
+                Assert.IsNull(inTheWay, "a surface over the motorway's lanes, lower than a lorry");
+                Assert.Less(lowest, Low + 0.3f, "the slip road's skirt closes the side down to the motorway");
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
+        /// <summary>Two roads with 2 m between their heights and 7.1 m between their centre lines (below Ekeberg, 59.89940, 10.75722): the higher one's shoulder and skirt stay off the lower one's lanes, its own lanes keep their width.</summary>
+        [Test]
+        public void AHigherRoadsEdgeStaysOffTheLowerRoadsLanes()
+        {
+            RoadPolyline Line(long id, double x, float y, float width)
+            {
+                var sm = new List<RoadSample>(); for (int i = 0; i <= 40; i++) sm.Add(new RoadSample { P = new double2(x, 100 + i * 5), RoadY = y, S = i * 5, WayEnd = i == 0 || i == 40 });
+                var tags = new Dictionary<string, string> { ["highway"] = "primary" };
+                return new RoadPolyline { Id = id, Kind = "primary", Lanes = LaneSpec.OfWidth(width), Paved = true, Samples = sm, Length = 200, WayLength = 200, Tags = tags, Style = RoadMarkings.StyleOf(tags, true) };
+            }
+            var lines = new List<RoadPolyline> { Line(1, 200, 100, 5.5f), Line(2, 207.1, 102, 7.5f) };
+            var mesh = RibbonMesh.Build(lines, new Utm33(0, 0), ground: p => p.E < 203.5 ? 100 : 102);
+            try
+            {
+                float lanes = 0, over = 0; string at = "";
+                foreach (var p in mesh.vertices)
+                {
+                    if (p.z < 110 || p.z > 290 || p.y < 100.6f) continue; if (math.abs(p.x - 207.1f) < 3.76f) lanes = math.max(lanes, 207.1f - p.x);
+                    float inside = 2.75f - math.abs(p.x - 200); if (inside > over) { over = inside; at = $"{p}"; }
+                }
+                Assert.Less(over, 0.01f, "the higher road over the lower one's lanes at " + at); Assert.AreEqual(3.75f, lanes, 0.02f, "the higher road's own lanes");
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
         static void Check(bool withFineTiles)
         {
             FloatingOrigin.Set(new Utm33(0, 0));
