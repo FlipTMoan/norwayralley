@@ -85,6 +85,7 @@ namespace Rally.Gameplay
             // NEAR: road regions of 1 coarse tile (≈ 2 km) instead of 3 (≈ 6 km): the start decodes and builds ~1/4 of the roads
             // (the wasm heap keeps that peak). Set once here, before any region; a switch in SETTINGS takes it at the next start.
             RoadNetwork.RegionTiles = near ? NearRegionTiles : 3;
+            RoadGraph.Strips = near && !query.Contains("strips=0");
             RallyLog.Info($"detail range: {(near ? "NEAR" : "FULL")} ({why}), road regions {RoadNetwork.RegionTiles} tiles");
             if (Hud != null) ShowRaceChoice();   // OPPONENTS: at most 3 on this budget (GameController.Opponents.cs)
         }
