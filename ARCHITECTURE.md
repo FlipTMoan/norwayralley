@@ -1251,8 +1251,9 @@ P3/P5 (2026-11-24): `GameController.BuildRibbon` runs `RibbonMesh.BuildSteps` (p
 hands the tile's junction patches to the road graph and recarves; the car stands on the drawn fillet. Rings split into several
 untagged ways are found by a circle fit in `RoadGraph.FindRings` and treated as roundabouts. NVDB plates 204/202 near a side arm
 set its control through `RibbonMesh.NodeControl`.
-Build is main-thread only (Mesh API): it reuses its vertex, index, station and segment-grid buffers from one build to the
-next (static scratch, 2026-11-23), and each side arm's radius-independent lines (`SideArm`) are kept across the kerb-radius
+Build is main-thread only (Mesh API): it reuses its station and segment-grid buffers from one build to the next (static
+scratch, 2026-11-23); vertices, indices and polygons lie in blocks outside the managed heap and are given back after each build
+(`Blocks`, 2026-12-28); and each side arm's radius-independent lines (`SideArm`) are kept across the kerb-radius
 retries of its node (`NodePlan`). Polygons are built into static scratch too (`jv`, `jt`); a tile checks every polygon near
 it (so the tiles at a border cut alike) and writes only those of the nodes it owns. Markings: `RoadMarkings` holds the N302 /
 V121 values; the ribbon packs a per-station code into UV1.x (half + 16 × code) and the mouth's edge-line mode into UV2, and
