@@ -388,7 +388,7 @@ namespace Rally.Tests.World
             {
                 Vector3 d1 = v[k * 8 + 1] - v[k * 8], d2 = v[k * 8 + 5] - v[k * 8 + 4];
                 float angle = Vector2.Angle(new Vector2(d1.x, d1.z), new Vector2(d2.x, d2.z));
-                Assert.That(angle, Is.InRange(59.9f, 120.1f), $"herb {k}");
+                Assert.That(angle, Is.InRange(59.4f, 120.6f), $"herb {k} (corners lie on 4 mm steps)");
                 angles.Add((int)angle);
             }
             Assert.Greater(angles.Count, 30, "the angle varies from clump to clump");
