@@ -8,8 +8,8 @@ namespace Rally.Core
     /// <summary>
     /// Every real frame's time and, for slow frames, what ran in it: the streaming code wraps its heavy steps in
     /// <see cref="Start"/> / <see cref="Stop"/> (DEM decode, carve, scatter, overlay stages, collider bakes, uploads),
-    /// GameController calls <see cref="EndFrame"/> once per frame. Off (the default) it costs one bool test per call
-    /// and never allocates; on (the editor bench, <c>?bench</c>) a frame over <see cref="SpikeMs"/> keeps a line with
+    /// GameController calls <see cref="EndFrame"/> once per frame. The same sections feed <see cref="FrameTimes"/>, which is always on in the
+    /// game; this one is for finding things: off (the default) it never allocates; on (the editor bench, <c>?bench</c>) a frame over <see cref="SpikeMs"/> keeps a line with
     /// its sections, so a hitch is attributed instead of averaged away.
     /// </summary>
     public static class FrameProbe
@@ -42,9 +42,9 @@ namespace Rally.Core
 
         public static long Start()
         {
-            if (!Enabled) return 0;
+            if (!Enabled && !FrameTimes.On) return 0;
             long t = Stopwatch.GetTimestamp();
-            if (AllocBytes != null) allocAt[t] = AllocBytes();
+            if (Enabled && AllocBytes != null) allocAt[t] = AllocBytes();
             return t;
         }
 
@@ -60,8 +60,11 @@ namespace Rally.Core
         /// <summary>Add the time since <paramref name="t0"/> to the section <paramref name="name"/> of this frame (a literal: compared by reference).</summary>
         public static void Stop(string name, long t0)
         {
-            if (!Enabled || t0 == 0) return;
-            double ms = (Stopwatch.GetTimestamp() - t0) * tickMs;
+            if (t0 == 0) return;
+            long now = Stopwatch.GetTimestamp();
+            if (FrameTimes.On) FrameTimes.Stop(name, t0, now);
+            if (!Enabled) return;
+            double ms = (now - t0) * tickMs;
             if (TrackAlloc && allocAt.TryGetValue(t0, out var a0))
             {
                 allocAt.Remove(t0);
@@ -74,9 +77,20 @@ namespace Rally.Core
             names[sections] = name; sectionMs[sections] = ms; calls[sections] = 1; sections++;
         }
 
+        /// <summary><see cref="Stop"/> and <see cref="Start"/> for the next section in one, with one look at the clock.</summary>
+        public static void Next(string name, ref long t0)
+        {
+            if (Enabled) { Stop(name, t0); t0 = Start(); return; }
+            if (t0 == 0) return;
+            long now = Stopwatch.GetTimestamp();
+            if (FrameTimes.On) FrameTimes.Stop(name, t0, now);
+            t0 = now;
+        }
+
         /// <summary>Once per frame with the frame's real duration: record it, keep the sections of a slow frame, start the next.</summary>
         public static void EndFrame(float seconds)
         {
+            FrameTimes.EndFrame(seconds);
             if (!Enabled) return;
             float ms = seconds * 1000f;
             Frames.Add(ms);

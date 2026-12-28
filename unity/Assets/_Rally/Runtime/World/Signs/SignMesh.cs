@@ -70,7 +70,7 @@ namespace Rally.World
             List<int> pagesUsed, Action<Mesh> done, List<(float3 foot, float height, float radius)> postFeet = null, List<PlateInfo> plates = null)
         {
             var b = new Builder();
-            int postPage = -1, built = 0;
+            int postPage = -1, built = 0; List<SignPost> valves = null;
             foreach (var post in posts)
             {
                 if (built++ > 0 && built % PostsPerStep == 0) yield return null;
@@ -85,7 +85,11 @@ namespace Rally.World
                     if (gi < 0) { groups.Add((pp.Face, new List<(PostPlate, SignAtlas.Face)>())); gi = groups.Count - 1; }
                     groups[gi].items.Add((pp, f));
                 }
-                if (groups.Count == 0) continue;
+                if (groups.Count == 0)
+                {
+                    if (post.Valve) (valves ??= new List<SignPost>()).Add(post);
+                    continue;
+                }
                 float y0 = ground(post.Position, post.Level);
                 float3 basePos = new float3((float)(post.Position.E - origin.E), y0, (float)(post.Position.N - origin.N));
                 if (post.OnWall) { OnWall(b, faceOf, post, groups, basePos, plates); continue; }
@@ -173,6 +177,12 @@ namespace Rally.World
                     postFeet?.Add((basePos, postTop, radius));
                 }
             }
+            // A hydrant has no plate and no face of its own: with any page the others use (its colours are its own), the distances' strip where there is none.
+            // Until 2026-12-28 it always asked for that strip, which the layer had not taken for it: 1 100 hydrants were placed and none was drawn.
+            int page = -1; foreach (var k in b.Tris.Keys) page = page < 0 ? k : math.min(page, k); if (page < 0) page = faceOf(SignCatalog.Digits)?.Page ?? -1;
+            if (page >= 0 && valves != null)
+                foreach (var post in valves)
+                    Fitting(b, page, new float3((float)(post.Position.E - origin.E), ground(post.Position, post.Level), (float)(post.Position.N - origin.N)), -new float3((float)post.Wall.x, 0, (float)post.Wall.y), new float3(0, 1, 0), post);
             if (b.V.Count == 0) { done(null); yield break; }
             var mesh = new Mesh { name = "Signs", indexFormat = b.V.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(b.V); mesh.SetNormals(b.N); mesh.SetColors(b.C); mesh.SetUVs(0, b.UV);
@@ -193,6 +203,7 @@ namespace Rally.World
         static void OnWall(Builder b, Func<SignDesign, SignAtlas.Face> faceOf, SignPost post, List<(double2 face, List<(PostPlate p, SignAtlas.Face f)> items)> groups, float3 at, List<PlateInfo> plates)
         {
             var room = -new float3((float)post.Wall.x, 0, (float)post.Wall.y); var up = new float3(0, 1, 0);
+            if (post.Cabinet || post.Door) Fitting(b, groups[0].items[0].f.Page, at, room, up, post);
             foreach (var g in groups)
             {
                 bool flat = math.abs(math.dot(g.face, post.RoadTangent)) < 0.7;
@@ -212,7 +223,7 @@ namespace Rally.World
                         // A pair: the arrow to the left on the left, tail to tail.
                         float beside = m == 1 ? 0 : (w / 2 + 0.01f) * (d.Key.EndsWith("V", StringComparison.Ordinal) ? -1 : 1);
                         var c = at + up * (y - h / 2) + (flat ? n * (Standoff + Thickness / 2) + math.cross(up, -n) * beside : room * (gap + w / 2));
-                        Plate(b, it.f, d, c, n, !flat && it.p.TwoSided, s, d.Letters != null ? faceOf(SignCatalog.Digits) : null, InTube);
+                        Plate(b, it.f, d, c, n, !flat && it.p.TwoSided, s, d.Letters != null ? faceOf(SignCatalog.Digits) : null, InTube, flat);
                         if (!flat && !marker) foreach (float dy in new[] { -0.25f, 0.25f }) Box(b, it.f.Page, at + up * (y - h / 2 + dy * h) + room * (gap / 2 + 0.02f), room * (gap / 2 + 0.02f), up * 0.02f, n * 0.004f, BracketColour);
                         plates?.Add(new PlateInfo { Centre = c + n * Thickness / 2, Normal = n, Width = w, Height = d.HeightMm / 1000f * s, Key = d.Key });
                     }
@@ -221,14 +232,36 @@ namespace Rally.World
             }
         }
 
+        /// <summary>
+        /// Flat on the wall, <see cref="Proud"/> m proud at most, so nothing reaches towards the lane: an emergency station's cabinet, signal red round a pale door, its handle 1.1 to 1.2 m up; or an
+        /// exit's green double door, 1.4 m wide (N500: at least 1.2 m) from the floor; a kiosk's door with a window; a hydrant's plain cabinet. The register names the kinds only: shapes and colours
+        /// are ours. 24 corners a box, in the signs' own mesh: no draw call of its own.
+        /// </summary>
+        static void Fitting(Builder b, int page, float3 at, float3 room, float3 up, SignPost post)
+        {
+            var along = math.cross(up, room);
+            void Panel(float x, float y, float w, float h, float proud, Color c) => Box(b, page, at + along * x + up * (y + h / 2) + room * (proud / 2), along * (w / 2), up * (h / 2), room * (proud / 2), c);
+            if (post.Door) { Panel(0, 0.02f, 1.6f, 2.1f, 0.03f, DoorFrame); foreach (float x in new[] { -0.36f, 0.36f }) Panel(x, 0.04f, 0.68f, 2f, 0.045f, DoorGreen); Panel(0, 1.0f, 1.2f, 0.06f, Proud, DoorBar); return; }
+            if (post.Kiosk) { Panel(0, 0.02f, 1.1f, 2.1f, 0.03f, CabinetRed); Panel(0, 0.04f, 0.94f, 1.98f, 0.04f, CabinetDoor); Panel(0, 1.05f, 0.66f, 0.8f, 0.05f, Glass); Panel(0.38f, 0.95f, 0.04f, 0.16f, Proud, DoorBar); return; }
+            if (post.Valve) { Panel(0, 0.5f, 0.8f, 0.8f, 0.05f, ValveGrey); Panel(0, 0.54f, 0.72f, 0.72f, 0.06f, DoorFrame); Panel(0.28f, 0.86f, 0.04f, 0.1f, Proud, CabinetRed); return; }
+            Panel(0, 0.7f, 0.8f, 1f, 0.04f, CabinetRed); Panel(0, 0.76f, 0.66f, 0.88f, 0.05f, CabinetDoor); Panel(0.25f, 1.1f, 0.03f, 0.12f, Proud, DoorBar);
+        }
+        /// <summary>The furthest anything on a tunnel's wall under 1.9 m stands out from it (m).</summary>
+        public const float Proud = 0.07f;
+        /// <summary>The colour that only this kind of fitting has, to find it in a finished mesh (surveys, tests).</summary>
+        public static Color Mark(SignPost p) => p.Door ? DoorGreen : p.Kiosk ? Glass : p.Valve ? ValveGrey : CabinetRed;
+        static readonly Color Glass = new Color(0.1f, 0.13f, 0.15f, FittingInTube), ValveGrey = new Color(0.42f, 0.44f, 0.45f, FittingInTube), DoorGreen = new Color(0.05f, 0.42f, 0.22f, FittingInTube), DoorFrame = new Color(0.72f, 0.74f, 0.72f, FittingInTube), DoorBar = new Color(0.3f, 0.31f, 0.32f, FittingInTube), CabinetRed = new Color(0.72f, 0.05f, 0.05f, FittingInTube), CabinetDoor = new Color(0.78f, 0.77f, 0.72f, FittingInTube);
+
         static float Scaled(in PostPlate p) => p.Scale > 0 ? p.Scale : 1;
         /// <summary>Vertex alpha of a painted face on a tunnel's wall: Rally/Sign lights it evenly day and night, as the tunnel's lamps light the wall, and not by the sun and the sky (N500: signs in tunnels are lit
         /// from inside or fully reflective). Taken: 1 a face in the open, 0 metal, 0.75 and 0.85 the shops' signs.</summary>
         public const float InTube = 0.65f;
+        /// <summary>The same light on a fitting's own colour (no texture): the cabinets and doors.</summary>
+        public const float FittingInTube = 0.4f;
         /// <summary>The lower edge of a tunnel's plates over the road: across it, flat on the wall, the way to the exit, and a marker (914).</summary>
         public const float AcrossBottom = 2f, FlatBottom = 1.5f, ExitBottom = 1.1f, MarkerOnWall = 0.5f, StackTop = 4.1f;
 
-        static void Plate(Builder b, SignAtlas.Face f, SignDesign d, float3 centre, float3 n, bool twoSided, float scale = 1, SignAtlas.Face digits = null, float light = 1)
+        static void Plate(Builder b, SignAtlas.Face f, SignDesign d, float3 centre, float3 n, bool twoSided, float scale = 1, SignAtlas.Face digits = null, float light = 1, bool onlyFront = false)
         {
             var painted = new Color(1, 1, 1, light);
             var outline = d.Outline();
@@ -252,16 +285,20 @@ namespace Rally.World
                 int a = start + i, c = start + (i + 1) % outline.Count;
                 if (ccw) { tris.Add(c0); tris.Add(c); tris.Add(a); } else { tris.Add(c0); tris.Add(a); tris.Add(c); }
             }
-            // back: aluminium, or the same face again on a two-sided plate (mirrored so it reads right from behind)
-            var backCol = twoSided ? painted : BackColour;
-            int c1 = b.Add(Pos(mid, -1), -n, backCol, Uv(mid, true));   // (the middle: the same either way)
-            start = b.V.Count;
-            bool mirror = !SignCatalog.HasWallSide(d);   // an exit's figure runs towards its door from either side
-            foreach (var p in outline) b.Add(Pos(p, -1), -n, backCol, Uv(p, mirror));
-            for (int i = 0; i < outline.Count; i++)
+            // (flat on a wall: a tunnel has a pair every 25 m, and a back and a rim nobody sees were 150 of a plate's 180 corners)
+            if (!onlyFront)
             {
-                int a = start + i, c = start + (i + 1) % outline.Count;
-                if (ccw) { tris.Add(c1); tris.Add(a); tris.Add(c); } else { tris.Add(c1); tris.Add(c); tris.Add(a); }
+                // back: aluminium, or the same face again on a two-sided plate (mirrored so it reads right from behind)
+                var backCol = twoSided ? painted : BackColour;
+                int c1 = b.Add(Pos(mid, -1), -n, backCol, Uv(mid, true));   // (the middle: the same either way)
+                start = b.V.Count;
+                bool mirror = !SignCatalog.HasWallSide(d);   // an exit's figure runs towards its door from either side
+                foreach (var p in outline) b.Add(Pos(p, -1), -n, backCol, Uv(p, mirror));
+                for (int i = 0; i < outline.Count; i++)
+                {
+                    int a = start + i, c = start + (i + 1) % outline.Count;
+                    if (ccw) { tris.Add(c1); tris.Add(a); tris.Add(c); } else { tris.Add(c1); tris.Add(c); tris.Add(a); }
+                }
             }
             if (digits != null)
             {
@@ -284,7 +321,7 @@ namespace Rally.World
                 }
             }
             // rim
-            for (int i = 0; i < outline.Count; i++)
+            for (int i = 0; !onlyFront && i < outline.Count; i++)
             {
                 var p = outline[i]; var q = outline[(i + 1) % outline.Count];
                 float3 pf = Pos(p, 1), qf = Pos(q, 1), pb = Pos(p, -1), qb = Pos(q, -1);

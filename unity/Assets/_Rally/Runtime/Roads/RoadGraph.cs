@@ -821,12 +821,12 @@ namespace Rally.Roads
                     }
                     bool anyTwoLane = false;
                     foreach (var wv in width) anyTwoLane |= RoadConstants.IsTwoLane(LaneSpec.OfWidth(wv).Half);
-                    FrameProbe.Stop(".grade.surface", tr); tr = FrameProbe.Start();
+                    FrameProbe.Next(".grade.surface", ref tr);
                     string name = way.Tags != null && way.Tags.TryGetValue("name", out var nm) ? nm : null;
                     string kind = way.Tags["highway"];
                     // Links per piece (the same links in every tile), the material from this tile's samples.
                     for (int k = 0, off = 0; k < group.Count; off += group[k].Points.Count - 1, k++) AddLinks(group[k], paved, width, off, tileLinks);
-                    FrameProbe.Stop(".grade.links", tr); tr = FrameProbe.Start();
+                    FrameProbe.Next(".grade.links", ref tr);
                     float wayLength = pc.WayLength;
                     List<(long, float)> shared = null;
                     foreach (var (nk, smp) in pc.Shared) (shared ??= new List<(long, float)>()).Add((nk, pc.S[smp]));
@@ -1939,6 +1939,20 @@ namespace Rally.Roads
                     }
                 }
             return low;
+        }
+
+        /// <summary>A tile's tube pieces with their distance from the mouths, for the signs a tunnel must have (Rally.World.TubeEquipment).</summary>
+        public void TubesIn(TileKey key, List<TubeStretch> output)
+        {
+            if (!byTile.TryGetValue(key, out var list)) return;
+            foreach (int i in list)
+            {
+                ref var s = ref SegAt(i); if (!s.Tunnel) continue;
+                var way = WayOf(s.Id); if (way == null) continue;
+                string one = way.Tag("oneway"), kind = way.Kind ?? "";
+                bool all = !(kind == "service" || kind == "track" || kind == "pedestrian" || kind == "busway" || kind == "residential" || kind == "living_street");
+                output.Add(new TubeStretch { A = s.A, B = s.B, Ya = s.Ya, Yb = s.Yb, Da = s.Da, Db = s.Db, Oneway = one == "yes" || one == "1" || one == "true" ? 1 : one == "-1" ? -1 : 0, NoStation = all && way.Tag(TubeTags.StationTag) == "none" });
+            }
         }
 
         /// <summary><see cref="ITubeLevels"/>: the nearest tunnel road that is not way <paramref name="exclude"/> (TileWorld.TubeAtLevel).</summary>

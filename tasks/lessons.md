@@ -2703,6 +2703,17 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - Rule: a list by type says how much, not who. Add up by owner on real data before promising a number.
 - Rule: "keep fewer" gets a count of what is then made twice, on simulated drives (straight, winding, town blocks, to and fro over a border), before the number is chosen. 16 ground tiles looked fine and fetched the same ground
   twice on a straight road: the networks round one tile read 5 x 5.
+
+## 2026-12-27 — signs in tunnels: placed, painted, built, and behind the wall
+
+- 69,000 registered signs hung 0.4 m inside the rock for as long as the game has had tunnels and signs. A rule for posts in the open (0.9 m behind the band) was reused for tunnels, and a later test wrote it down as wanted: "the post in the wall stays". Every
+  count said "drawn". Rule: for a thing that must be SEEN, the test asks from the viewer's place (in front of the wall, facing him, clear of what covers it), not whether it was made.
+- A test that states a side effect ("stays in the wall") as the goal hides the fault it causes. Rule: say in the test what the player gets from it.
+- The register's own letter was wrong for a third of the exit signs (V and H against the plate's side). Rule: where geometry decides, take it from the geometry and count how often the register disagrees.
+- After a merge a cache of sign designs gave every distance sign the first one's number: the key did not hold a field that was new on my branch. Rule: after merging run the tests again, and look for caches by key when adding
+  a field to what is cached.
+
+
 ## 2026-12-27 — drivability: measure the way the car makes, not only its speed
 - Two faults had been in every drive and in no test: beside a bridge's railing the car was pulled and braked (the slope under it was measured 1.8 m to each side, over the edge of the deck), and LEARNER's car stood
   still at a notch with its speed on the clock. The tests of "the roadside never takes the speed" read the speedometer. Rule: a test about being stopped checks the position, frame by frame.
@@ -2749,3 +2760,14 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   that replaces NaN and infinite colours, a colour per shader, in half of the shaders at a time (six runs of two minutes), then the one line of the guilty shader that cures it.
 - Rule: before naming a shader, look up the material the object is drawn with (the `.mat` file's guid). A cause is a cause when switching it off alone takes the fault away.
 - Rule: `math.normalizesafe` hides a face without a normal: 0 goes to the shader, and `normalize(0)` there is NaN. Mesh code gives such a face a direction.
+
+## 2026-12-27 — A line in the register is not where a tube is (tunnel equipment)
+- **Mistake pattern:** stations were matched to tunnels by distance to the tunnel's line. Twin tubes often share one line in the middle, 12 to 15 m from either: hundreds of real stations fell out, and 26 long tunnels that
+  have stations passed for tunnels without any, so the rule hung a second row beside the real one. "0 doubles" was true of the count over the register's lines and false of the tubes the game draws.
+- **Rule:** use the register's own ties (a station's parent tube) before geometry, count over the tubes as they are drawn, and set registered against drawn for a few places by name: the table showed in a minute what
+  the totals hid.
+- The bundle's line layers are thinned in plan (`bake_nvdb.py`, 0.5 m rounding): heights between the points left are wrong by up to 60 m on straight undersea tunnels. Read heights from raw/nvdb.
+
+## 2026-12-28 — Placed is not drawn (hydrants)
+- **Mistake pattern:** 1,102 hydrants were reported as drawn. The count was of posts placed; the mesh left every one out, because a post without a plate has no sign page. All 633 tests passed.
+- **Rule:** a new kind of object gets one test of the finished mesh and one close picture before its number is told to anybody. `-previewInsideAt` writes drawn.txt: every kind placed against drawn, from the finished meshes.

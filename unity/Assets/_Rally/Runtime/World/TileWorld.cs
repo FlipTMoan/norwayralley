@@ -354,11 +354,11 @@ namespace Rally.World
             UpdateHouseColliders(carWorld);
             long tp = FrameProbe.Start();
             GatherRoadPoints(TileScheduler.LedPoint(focus, velocity));
-            FrameProbe.Stop(".w.points", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.points", ref tp);
             Scheduler.Update(focus, velocity, roadPoints, roadPointsStamp);
-            FrameProbe.Stop(".w.sched", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.sched", ref tp);
             if (Scheduler.TryDequeue(out var key)) TileNeeded?.Invoke(key);
-            FrameProbe.Stop(".w.dequeue", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.dequeue", ref tp);
             CountLead(focus);
             var c = TileKey.At(TileKind.Coarse, focus);
             if (tablesDirty || !TileKey.At(TileKind.Fine, lastTableFocus).Equals(TileKey.At(TileKind.Fine, focus)) || !TileKey.At(TileKind.Coarse, lastTableFocus).Equals(c))
@@ -366,19 +366,18 @@ namespace Rally.World
                 Binding.RebuildTables(focus, Tiles);
                 lastTableFocus = focus; tablesDirty = false;
             }
-            FrameProbe.Stop(".w.tables", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.tables", ref tp);
             if (sea != null) sea.transform.position = new Vector3(carWorld.x, Water.SeaLevel, carWorld.z);
             tp = FrameProbe.Start();
             Far?.Update(focus);
-            FrameProbe.Stop(".w.far", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.far", ref tp);
             Wake?.Update(carWorld.xz, dt);
-            FrameProbe.Stop(".w.wake", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.wake", ref tp);
             TreeColliders?.Update(carWorld);
             FrameProbe.Stop(".w.treecol", tp);
             long t0 = FrameProbe.Start();
             RecarveQueued(focus);
-            FrameProbe.Stop(".recarve", t0);
-            t0 = FrameProbe.Start();
+            FrameProbe.Next(".recarve", ref t0);
             ScatterNext(focus);
             FrameProbe.Stop(".scatter", t0);
             tp = FrameProbe.Start();
@@ -388,7 +387,7 @@ namespace Rally.World
             {
                 tp = FrameProbe.Start();
                 UpdateTunnelHoles((float3)camera.transform.position);
-                FrameProbe.Stop(".w.tunnel", tp); tp = FrameProbe.Start();
+                FrameProbe.Next(".w.tunnel", ref tp);
                 Clipmap?.ShareView((float3)camera.transform.position);
                 Clipmap?.Render((float3)camera.transform.position);
                 Wings.Render();
@@ -1541,7 +1540,7 @@ namespace Rally.World
         /// Junction and area polygons higher than this (<see cref="OverHead"/> m over it) pass over the asker (<see cref="ReferenceY"/>; none without a level). One up on a bridge was the ground of the road under it too: the car on the main road at
         /// 59.92262, 10.80753 (Oslo) was lifted 7.3 m in one frame, onto the bridge (27 Dec 2026, Tools/drivescan).
         /// </summary>
-        const float OverHead = 2f;
+        const float OverHead = 1.2f;   // (2 m left nine places in the country where a junction 2 to 2.3 m up still lifted the car; 28 Dec 2026)
         float Over => float.IsNaN(ReferenceY) ? float.PositiveInfinity : ReferenceY + OverHead;
 
         float lakeIceFrom = float.PositiveInfinity;

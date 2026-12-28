@@ -192,6 +192,13 @@ build file missing while starting (a 404, the wasm "magic word" error, the loade
 failure shows its reason and a RELOAD button on the loading screen. Offline (no answer) the page starts what it has.
 `publish-web.sh` keeps the previous build's files on Pages for one more publish, so a page from before this check still starts.
 
+What takes time on a device is always in the LOG, and in the debug text (F10, COPY or F9; on a phone tap the speedometer) under `[timings]`: every 10 s of driving a
+`timings:` line, a `slow frame:` line for one over 0.1 s (at most one in 5 s), and a `start-up:` line per step of the start. In a `timings:` line "the game" is our own
+code, "drawing calls" the engine's drawing step (sorting what is seen and sending the calls; it also waits there when the graphics chip is behind), "the engine" the rest of Unity's loop, and "outside the
+game" everything between two loops: the browser, the graphics chip or the wait for the screen, which cannot be told apart from here. The graphics chip has a number only where
+the browser offers its timer (WebGL 2, `EXT_disjoint_timer_query_webgl2`); else the line says why not. The five things that took most are own times: what runs inside another
+section is not counted twice. "Memory" is the managed heap in use and its size, and the used part of the page's wasm memory.
+
 Frame-rate check: add `bench` to the query (`?seed=beef;59.6501,6.34968&bench`): the car drives the stage for 60 s
 with the ScriptedDriver and the console gets a `bench:` line every 10 s (frame time average / p95, trees drawn). The
 debug window (F10 / F3) shows the same frame-time numbers while you play. Add `probe` too (`&bench&probe`) and every frame

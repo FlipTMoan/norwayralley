@@ -351,7 +351,7 @@ namespace Rally.Geo
                 return (await tt).Dict(name) ?? throw new InvalidDataException($"dictionary {name} not in dict/{table}.gtsd");
             }
             var bytes = await Load("dict/" + name + ".json", built, true);
-            var d = Json.ParseObject(Encoding.UTF8.GetString(bytes));
+            long t0 = FrameProbe.Start(); var d = Json.ParseObject(Encoding.UTF8.GetString(bytes)); FrameProbe.Stop("bundle.open", t0);
             return key => d.Arr(key);
         }
 
@@ -359,7 +359,8 @@ namespace Rally.Geo
         {
             var bytes = await Load("dict/" + table + ".gtsd", built, false);
             await ParseBudget.Take(bytes.Length * 4L);
-            return new GtsdTable(bytes);
+            long t0 = FrameProbe.Start(); var table1 = new GtsdTable(bytes); FrameProbe.Stop("bundle.open", t0);
+            return table1;
         }
 
         Task<GtndCell> Cell(string path, string built) => Cached(state.Cells, state.Order, CellsKept, path, built, b => new GtndCell(b));
@@ -394,7 +395,8 @@ namespace Rally.Geo
         {
             var bytes = await Load(path, built, false);
             if (!Unpacker.On || (typeof(T) != typeof(GtdmCell) && typeof(T) != typeof(FineBlock))) await ParseBudget.Take(bytes.Length * 4L);   // inflated and decoded in a frame with room for it (~4× the packed size)
-            return parse(bytes);
+            long t0 = FrameProbe.Start(); var cell = parse(bytes); FrameProbe.Stop("bundle.open", t0);
+            return cell;
         }
 
         /// <summary>
@@ -681,12 +683,14 @@ namespace Rally.Geo
         {
             var layers = await Layers("nvdb", new[] { "nvdb" + type.ToString(CultureInfo.InvariantCulture) }, "25833", b.MinE, b.MinN, b.MaxE, b.MaxN);
             if (layers == null) return -1;
+            long t0 = FrameProbe.Start();
             var found = new SortedDictionary<long, (GtndLayer layer, int k)>();
             foreach (var l in layers)
                 for (int k = 0; k < l.Count; k++)
                     if (l.Meets(k, b.MinE, b.MinN, b.MaxE, b.MaxN) && !found.ContainsKey(l.Ids[k])) found[l.Ids[k]] = (l, k);
+            FrameProbe.Stop("bundle.find", t0);
             int n = 0;
-            long t0 = FrameProbe.Start();
+            t0 = FrameProbe.Start();
             foreach (var f in found.Values)
             {
                 use(NvdbObject(f.layer, f.k));
@@ -757,6 +761,7 @@ namespace Rally.Geo
             if (m != null && m.Groups.TryGetValue("osm", out var g)) foreach (var x in FeatureExtraLayers) if (g.layers.Contains(x)) names.Add(x);
             (a.Objects, a.Counts) = await Find("osm", names.ToArray(), b);
             if (a.Objects == null) return a;
+            long t0 = FrameProbe.Start();
             var houses = new HashSet<long>();
             GtndLayer last = null; GtndLayer.Column building = null;
             foreach (var (l, k) in a.Objects)
@@ -764,6 +769,7 @@ namespace Rally.Geo
                 if (l != last) { last = l; int c = Array.IndexOf(l.Props, "building"); building = c >= 0 ? l.Attrs[c] : null; }
                 if (building?[k] != null) houses.Add(l.GTypes[k] == GtndLayer.Relation ? -l.Ids[k] : l.Ids[k]);
             }
+            FrameProbe.Stop("bundle.tags", t0);
             if (MeasuredBuildings) { a.Measured = await LayerTags(b, MeasuredLayer, MeasuredKeys, houses); if (a.Measured != null) a.Counts += " " + MeasuredLayer + " " + a.Measured.Count; }
             a.Types = await LayerTags(b, TypeLayer, TypeKeys, houses); if (a.Types != null) a.Counts += " " + TypeLayer + " " + a.Types.Count;
             return a;
@@ -799,6 +805,7 @@ namespace Rally.Geo
             var env = b.ToUtmEnvelope();
             var layers = await Layers("osm", new[] { layer }, "4326", env.MinE - LatLonMarginM, env.MinN - LatLonMarginM, env.MaxE + LatLonMarginM, env.MaxN + LatLonMarginM);
             if (layers == null) return null;
+            long t0 = FrameProbe.Start();
             var by = new Dictionary<long, string>();
             var one = new Dictionary<string, string>();
             var v = new string[keys.Length];
@@ -820,6 +827,7 @@ namespace Rally.Geo
                     by[l.Ids[k]] = t;
                 }
             }
+            FrameProbe.Stop("bundle.tags", t0);
             return by;
         }
 
@@ -923,6 +931,7 @@ namespace Rally.Geo
             var layers = await Layers(group, layerNames, "4326", env.MinE - LatLonMarginM, env.MinN - LatLonMarginM, env.MaxE + LatLonMarginM, env.MaxN + LatLonMarginM);
             if (layers == null) return (null, null);
             // Overpass lists ways before relations, each by id (OverpassSource.MaxBuildings keeps the first 6 000 houses of that order).
+            long t0 = FrameProbe.Start();
             var found = new SortedDictionary<(bool relation, long id), (GtndLayer layer, int k)>();
             var counts = new Dictionary<string, int>();
             foreach (var l in layers)
@@ -937,6 +946,7 @@ namespace Rally.Geo
             var list = new List<(GtndLayer layer, int k)>(found.Values);
             var sb = new StringBuilder();
             foreach (var name in layerNames) sb.Append(sb.Length > 0 ? " " : "").Append(name).Append(' ').Append(counts.TryGetValue(name, out var c) ? c : 0);
+            FrameProbe.Stop("bundle.find", t0);
             return (list, sb.ToString());
         }
 
