@@ -240,7 +240,7 @@ namespace Rally.World
         {
             var page = pages[f.Page];
             int w = Mathf.Min(c.Width, f.Cell.width), h = Mathf.Min(c.Height, f.Cell.height);
-            var pixels = new Color32[f.Cell.width * f.Cell.height];
+            var pixels = new Unity.Collections.NativeArray<Color32>(f.Cell.width * f.Cell.height, Unity.Collections.Allocator.Temp);
             for (int row = 0; row < h; row++)
             {
                 int dst = (f.Cell.height - 1 - row) * f.Cell.width;
@@ -250,16 +250,17 @@ namespace Rally.World
                     pixels[dst + col] = new Color32((byte)(Mathf.Clamp01(v.r) * 255f + 0.5f), (byte)(Mathf.Clamp01(v.g) * 255f + 0.5f), (byte)(Mathf.Clamp01(v.b) * 255f + 0.5f), 255);
                 }
             }
-            if (page.Texture is Texture2D tex) tex.SetPixels32(f.Cell.x, f.Cell.y, f.Cell.width, f.Cell.height, pixels);
+            if (page.Texture is Texture2D tex) tex.SetPixels32(f.Cell.x, f.Cell.y, f.Cell.width, f.Cell.height, pixels.ToArray());
             else
             {
                 var face = new Texture2D(f.Cell.width, f.Cell.height, TextureFormat.RGBA32, false, false) { filterMode = FilterMode.Point };
-                face.SetPixels32(pixels);
+                face.SetPixelData(pixels, 0);
                 face.Apply(false, true);
                 cellCopy.SetVector(CellId, new Vector4(f.Cell.x, f.Cell.y, f.Cell.width, f.Cell.height));
                 Graphics.Blit(face, (RenderTexture)page.Texture, cellCopy);
                 RallyObjects.Destroy(face);
             }
+            pixels.Dispose();
             page.Dirty = true;
             f.Painted = true;
             Painted++;
