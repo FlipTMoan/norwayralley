@@ -120,7 +120,7 @@ namespace Rally.Roads
         /// <summary>A flat face that looks along <paramref name="outward"/> (a portal's frame).</summary>
         static Patch Flat(float3 a, float3 bb, float3 c, float3 d, float3 outward, Color32 col)
         {
-            float3 n = math.normalizesafe(math.cross(bb - a, c - a));
+            float3 n = math.normalizesafe(math.cross(bb - a, c - a)); if (math.lengthsq(n) < 0.5f) n = math.normalizesafe(math.cross(c - a, d - a), math.normalizesafe(outward, new float3(0, 1, 0)));   // (as BridgeMesh.Buf.Quad)
             if (math.dot(n, outward) < 0) n = -n;
             return new Patch { A = a, B = bb, C = c, D = d, Na = n, Nb = n, Nc = n, Nd = n, Ca = col, Cb = col, Cc = col, Cd = col, RoadA = float.PositiveInfinity, RoadD = float.PositiveInfinity };
         }
