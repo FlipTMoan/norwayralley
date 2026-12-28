@@ -6,8 +6,8 @@ _Updated 2026-12-28 (Unity: what takes time is in the LOG); 2026-12-27 (Unity: t
 
 Not published yet.
 
-- Owner: "We need more timings on what takes time on phones. Add timers in code, and show timings in the log." Every 10 s of driving the LOG gets one line: pictures a second, how much of a picture is the game, how much is
-  handing it to the graphics chip, how much passes outside the game, and the five things that took most. A picture over 0.1 s is named with its cause, at most once in 5 s, and each step of the start gets a line.
+- Owner: "We need more timings on what takes time on phones. Add timers in code, and show timings in the log." Every 10 s of driving the LOG gets one line: frames a second, how much of a frame is the game, how much is
+  drawing calls, how much passes outside the game, the memory in use, and the five things that took most. A frame over 0.1 s is named with its cause, at most once in 5 s, and each step of the start gets a line.
 - The same lines are in the debug text (tap the speedometer, COPY), so a report from a phone brings them along.
 - The graphics chip's own time is shown only where the browser measures it.
 

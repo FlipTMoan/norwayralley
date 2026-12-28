@@ -39,7 +39,7 @@ namespace Rally.Tests.Core
         {
             var s = FrameTimes.Into = new FrameTimes.Sum(); FrameTimes.Stop(".veg.render", 0, 8 * Ms); FrameTimes.EndFrame(0.040f);
             string line = FrameTimes.Line(s, float.NaN, "this browser does not offer it");
-            StringAssert.Contains("25 pictures a second, 40.0 ms each", line); StringAssert.Contains("graphics chip not measured: this browser does not offer it", line); StringAssert.Contains("most: trees 8.0", line);
+            StringAssert.Contains("25 frames a second, 40.0 ms each", line); StringAssert.Contains("graphics chip not measured: this browser does not offer it", line); StringAssert.Contains("most: trees 8.0", line);
             StringAssert.Contains("graphics chip 12.5 ms, measured", FrameTimes.Line(s, 12.5f, null));
         }
 

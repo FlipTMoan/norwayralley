@@ -10,7 +10,7 @@ namespace Rally.Core
     /// What takes time on the player's own device (owner 2026-12-27: "add timers in code, and show timings in the log"): the sections the game wraps in
     /// <see cref="FrameProbe.Start"/> / <see cref="FrameProbe.Stop"/>, always on in the game, summed per section without allocating. A section counts its own time only, what
     /// runs inside it counts for itself, so the parts add up to the whole. The report is in plain words: how long a picture takes, how much of that the game works, how much
-    /// goes to handing the picture over, and how much passes outside the game. That last part is the browser, the graphics chip or the wait for the screen; which of them only
+    /// goes to drawing calls, and how much passes outside the game. That last part is the browser, the graphics chip or the wait for the screen; which of them only
     /// the graphics chip's own timer can say (Gameplay/GpuTimer.cs), so nothing here is called graphics time.
     /// </summary>
     public static class FrameTimes
@@ -121,7 +121,7 @@ namespace Rally.Core
         public static string TakeSlow()
         {
             if (slow == 0) return null;
-            string s = FormattableString.Invariant($"slow picture: {slowMs:0} ms");
+            string s = FormattableString.Invariant($"slow frame: {slowMs:0} ms");
             if (slowLoop > 0 && slowMs - slowLoop > slowLoop) s += FormattableString.Invariant($", {slowMs - slowLoop:0} of them outside the game (browser, graphics chip or screen)");
             if (slowName != null && slowOwn >= 5) s += FormattableString.Invariant($", most of the game's part in {Words(slowName)}, {slowOwn:0} ms");
             if (slow > 1) s += $"; {slow - 1} more over {SlowMs:0} ms since the last such line";
@@ -130,15 +130,15 @@ namespace Rally.Core
         }
 
         /// <summary>Driving, in one line. <paramref name="gpuMs"/>: the graphics chip's time a picture by its own timer; NaN: not measured, <paramref name="gpuWhy"/> says why.</summary>
-        public static string Line(Sum s, float gpuMs, string gpuWhy)
+        public static string Line(Sum s, float gpuMs, string gpuWhy, string memory = null)
         {
-            if (s.Frames == 0) return "timings: no pictures yet";
+            if (s.Frames == 0) return "timings: no frames yet";
             double n = s.Frames, avg = s.AvgMs, loop = s.LoopMs / n, draw = s.Of(Draw) / n, engine = 0;
             for (int i = 0; i < count; i++) if (Engine(names[i]) && names[i] != Draw) engine += s.Ms[i] / n;
             double game = Math.Max(0, loop - draw - engine);
-            return FormattableString.Invariant($"timings: {1000 / Math.Max(avg, 0.01):0} pictures a second, {avg:0.0} ms each, one in twenty over {s.P95Ms:0} ms | the game {game:0.0}, handing the picture over {draw:0.0}, the engine {engine:0.0}, outside the game {Math.Max(0, avg - loop):0.0} (browser, graphics chip or screen)")
+            return FormattableString.Invariant($"timings: {1000 / Math.Max(avg, 0.01):0} frames a second, {avg:0.0} ms each, one in twenty over {s.P95Ms:0} ms | the game {game:0.0}, drawing calls {draw:0.0}, the engine {engine:0.0}, outside the game {Math.Max(0, avg - loop):0.0} (browser, graphics chip or screen)")
                  + (float.IsNaN(gpuMs) ? $" | graphics chip not measured: {gpuWhy}" : FormattableString.Invariant($" | graphics chip {gpuMs:0.0} ms, measured"))
-                 + $" | most: {s.Most(5, n, 0.05, "", false)}";
+                 + (memory != null ? " | " + memory : "") + $" | most: {s.Most(5, n, 0.05, "", false)}";
         }
 
         // ---- What the timers themselves cost ----
@@ -154,27 +154,27 @@ namespace Rally.Core
         const string CalibrateName = "calibrate";
         /// <summary>The timers' own cost a picture, ms: each start and stop as <see cref="Calibrate"/> timed it, and the sums at the end.</summary>
         public static double CostMs => costFrames == 0 ? 0 : costCalls / (double)costFrames * pairMs + costMs / costFrames;
-        public static string CostLine => FormattableString.Invariant($"timers: {(costFrames == 0 ? 0 : costCalls / (double)costFrames):0} a picture, they cost {CostMs:0.000} ms");
+        public static string CostLine => FormattableString.Invariant($"timers: {(costFrames == 0 ? 0 : costCalls / (double)costFrames):0} a frame, they cost {CostMs:0.000} ms");
 
         public static void Reset() { count = 0; hint = 0; ended = 0; calls = 0; loopMs = 0; slow = 0; slowMs = 0; slowName = null; costFrames = 0; costCalls = 0; costMs = 0; Into = null; Array.Clear(own, 0, own.Length); }
 
         // ---- Plain words ----
 
-        /// <summary>The step in which the engine draws and hands the picture to the graphics chip; it also waits there when the chip is behind.</summary>
+        /// <summary>The step in which the engine draws: it sorts what is seen and sends the drawing calls; it also waits there when the chip is behind.</summary>
         public const string Draw = ".loop.draw";
         static bool Engine(string name) => name.StartsWith(".loop.", StringComparison.Ordinal) && name != Late && name != Tasks && name != Scripts;
         public const string Late = ".loop.late", Tasks = ".loop.tasks", Scripts = ".loop.scripts", Physics = ".loop.physics";
 
         static readonly Dictionary<string, string> words = new Dictionary<string, string>
         {
-            [Draw] = "handing the picture over", [Late] = "the car, camera and people", [Tasks] = "loading steps", [Scripts] = "the rest of the game's code", [Physics] = "collisions",
-            [".loop.FixedUpdate"] = "the car's physics", [".loop.PostLateUpdate"] = "the engine's end of the picture", [".loop.PreLateUpdate"] = "the engine's animations", [".loop.EarlyUpdate"] = "the engine's input", [".loop.Update"] = "the engine's updates",
+            [Draw] = "drawing calls", [Late] = "the car, camera and people", [Tasks] = "loading steps", [Scripts] = "the rest of the game's code", [Physics] = "collisions",
+            [".loop.FixedUpdate"] = "the car's physics", [".loop.PostLateUpdate"] = "the engine's end of the frame", [".loop.PreLateUpdate"] = "the engine's animations", [".loop.EarlyUpdate"] = "the engine's input", [".loop.Update"] = "the engine's updates",
             ["ui"] = "buttons, texts and maps", ["markers"] = "arrows, flags and gates", [".m.gate"] = "the finish gate", ["precar"] = "the start view",
             ["world.update"] = "the landscape", [".w.clipmap"] = "the landscape's rings", [".w.far"] = "the far mountains", [".w.dequeue"] = "new map squares", [".w.sched"] = "which map squares to load", [".w.points"] = "which map squares to load", [".w.tables"] = "the landscape's tables",
             [".w.tunnel"] = "the ground round tunnels", [".w.treecol"] = "trees to hit", [".w.fades"] = "fading in", [".w.wake"] = "waves behind the car", [".veg.render"] = "trees", [".gpu.veg.setdata"] = "trees", [".gpu.veg.cull"] = "trees", [".scatter"] = "planting trees",
             [".gpu.carve"] = "roads cut into the ground", [".carve.coarse"] = "roads cut into the ground", [".carve.fine"] = "roads cut into the ground", [".roadside.banks"] = "snow banks", [".roadside.poles"] = "snow poles", [".recarve"] = "roads cut into the ground", [".tile.upload"] = "heights to the graphics chip", ["apply.coarse"] = "putting a map square in", ["apply.fine"] = "putting a fine map square in",
             ["dem.fine"] = "heights", ["dem.detail"] = "heights", ["dem.bundle"] = "heights", ["dem.decode"] = "heights", ["dem.resample"] = "heights", ["sr16.decode"] = "the forest map",
-            ["osm.parse"] = "reading the map", ["osm.parse.roads"] = "reading the map's roads", ["bundle.osm"] = "reading the map", ["bundle.nvdb"] = "reading the road data", ["bundle.decode"] = "unpacking map data", ["unpack.take"] = "unpacking map data",
+            ["osm.parse"] = "reading the map", ["osm.parse.roads"] = "reading the map's roads", ["bundle.osm"] = "reading the map", ["bundle.open"] = "opening map files", ["bundle.find"] = "finding what lies in a map square", ["bundle.tags"] = "the houses' heights and kinds", ["roads.region"] = "putting road regions together", ["overlay.in"] = "putting a map square in", ["bundle.nvdb"] = "reading the road data", ["bundle.decode"] = "unpacking map data", ["unpack.take"] = "unpacking map data",
             [".ov.roads"] = "building roads", [".ov.network"] = "the road network's heights", [".ov.ribbon"] = "road surfaces", [".rb.junctions"] = "junctions", [".rb.rails"] = "rails", [".rb.kerbs"] = "kerbs", [".rb.roadside"] = "snow poles and banks",
             [".grade.runs"] = "building roads", [".grade.links"] = "building roads", [".grade.surface"] = "road surfaces' materials", [".ov.tunnels"] = "tunnels", [".ov.bridges"] = "bridges", [".ov.medians"] = "crash barriers", ["bridges.update"] = "bridges",
             [".ov.buildings"] = "houses", [".ov.collider"] = "houses to hit", [".ov.water"] = "lakes and rivers", [".ov.splat"] = "the ground's colours", [".ov.signs"] = "road signs", [".ov.signals"] = "traffic lights", [".ov.lights"] = "street lamps",
