@@ -20,7 +20,7 @@ namespace Rally.World
         /// <summary>A water surface this near under a tube's floor or over its crown counts as in it (m: the swell, a lake against the DTM).</summary>
         public const float Margin = 1f;
         /// <summary>A run is this much wider and higher than the tube inside (m): its wall, and what a tube that changes width differs from its piece; only rock is there.</summary>
-        const float Rock = RoadConstants.TunnelWallThick + 1f;
+        public const float Rock = RoadConstants.TunnelWallThick + 1f;
         /// <summary>Pieces are one run while every joint lies within this of its straight line (m, sideways and up).</summary>
         const float RunSide = 0.4f, RunUp = 0.2f;
 
@@ -41,7 +41,7 @@ namespace Rally.World
             => level > math.min(p.Ya, p.Yb) - Margin && level < math.max(p.Ya, p.Yb) + RoadConstants.TunnelCrown(p.Half, p.Tube) + Margin;
 
         /// <summary>The pieces joined end to end to straight runs; every piece is in one run.</summary>
-        public static void Join(List<TunnelPiece> pieces, List<Run> output)
+        public static void Join(List<TunnelPiece> pieces, List<Run> output, float side = RunSide)
         {
             output.Clear();
             var from = new Dictionary<double2, int>(pieces.Count);
@@ -62,7 +62,7 @@ namespace Rally.World
                         while (from.TryGetValue(run.B, out next) && !used[next])
                         {
                             var q = pieces[next];
-                            if (math.abs(q.Ya - run.Yb) > 0.05f || !Straight(run, q, mids)) break;
+                            if (math.abs(q.Ya - run.Yb) > 0.05f || !Straight(run, q, mids, side)) break;
                             mids.Add(new double3(run.B, run.Yb));
                             run.B = q.B; run.Yb = q.Yb; used[next] = true;
                             run.Half = math.max(run.Half, RoadConstants.TunnelHalf(q.Half, q.Tube) + Rock);
@@ -75,7 +75,7 @@ namespace Rally.World
                 }
         }
 
-        static bool Straight(Run run, TunnelPiece q, List<double3> mids)
+        static bool Straight(Run run, TunnelPiece q, List<double3> mids, float side)
         {
             double2 d = q.B - run.A; double len = math.length(d);
             if (len < 1e-3) return false;
@@ -83,7 +83,7 @@ namespace Rally.World
             bool On(double2 p, double y)
             {
                 double2 r = p - run.A; double t = math.dot(r, d);
-                return t > -0.1 && t < len + 0.1 && math.abs(r.x * d.y - r.y * d.x) <= RunSide && math.abs(math.lerp(run.Ya, q.Yb, t / len) - y) <= RunUp;
+                return t > -0.1 && t < len + 0.1 && math.abs(r.x * d.y - r.y * d.x) <= side && math.abs(math.lerp(run.Ya, q.Yb, t / len) - y) <= RunUp;
             }
             if (!On(run.B, run.Yb)) return false;
             foreach (var m in mids) if (!On(m.xy, m.z)) return false;
