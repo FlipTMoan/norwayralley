@@ -218,6 +218,8 @@ namespace Rally.Gameplay
         /// <summary>Class pointer → objects and bytes (open addressing; nothing may be allocated while the collector walks).</summary>
         static readonly int[] heapClass = new int[1 << 14], heapCount = new int[1 << 14]; static readonly long[] heapBytes = new long[1 << 14];
         static readonly long[] heapBySize = new long[24];
+        /// <summary>The arrays over 128 kB: class and bytes.</summary>
+        static readonly int[] bigClass = new int[1024]; static readonly uint[] bigBytes = new uint[1024]; static int bigs;
 
         [AOT.MonoPInvokeCallback(typeof(HeapProc))]
         static void HeapObject(System.IntPtr obj, uint bytes, System.IntPtr data)
@@ -226,6 +228,7 @@ namespace Rally.Gameplay
             while (heapClass[n] != k && heapClass[n] != 0) n = n + 1 & (1 << 14) - 1;
             heapClass[n] = k; heapCount[n]++; heapBytes[n] += bytes;
             int b = 0; while (1u << b < bytes) b++; heapBySize[b] += bytes;
+            if (bytes > 1 << 17 && bigs < bigClass.Length) { bigClass[bigs] = k; bigBytes[bigs++] = bytes; }
         }
 
         static string HeapName(int k)
@@ -259,7 +262,7 @@ namespace Rally.Gameplay
                 return;
             }
             heapAsked = false;
-            System.Array.Clear(heapClass, 0, heapClass.Length); System.Array.Clear(heapCount, 0, heapCount.Length); System.Array.Clear(heapBytes, 0, heapBytes.Length); System.Array.Clear(heapBySize, 0, heapBySize.Length);
+            System.Array.Clear(heapClass, 0, heapClass.Length); System.Array.Clear(heapCount, 0, heapCount.Length); System.Array.Clear(heapBytes, 0, heapBytes.Length); System.Array.Clear(heapBySize, 0, heapBySize.Length); bigs = 0;
             GC_enumerate_reachable_objects_inner(HeapObject, System.IntPtr.Zero);
             var by = new Dictionary<string, (long b, long n)>(); long all = 0, count = 0;
             var each = new List<(string name, long b, long n)>();
@@ -275,6 +278,8 @@ namespace Rally.Gameplay
             foreach (var part in each.OrderByDescending(x => x.b).Take(60).Select((x, i) => (x, i)).GroupBy(x => x.i / 15))
                 RallyLog.Info("mem: alive " + string.Join(" ", part.Select(x => $"{x.x.name}:{x.x.b / 1048576.0:0.0}/{x.x.n}")));
             RallyLog.Info("mem: alive by size " + string.Join(" ", heapBySize.Select((b, i) => (b, i)).Where(x => x.b > 0).Select(x => $"<={(x.i < 10 ? (1 << x.i) + "" : (1 << x.i - 10) + "k")}:{x.b / 1048576.0:0.0}")));
+            RallyLog.Info("mem: alive over 128 kB, kB: " + string.Join(" ", Enumerable.Range(0, bigs).GroupBy(x => HeapName(bigClass[x])).OrderByDescending(g => g.Sum(x => (long)bigBytes[x])).Take(24)
+                .Select(g => $"{g.Key}={string.Join(",", g.OrderByDescending(x => bigBytes[x]).Take(16).Select(x => bigBytes[x] >> 10))}")));
         }
 
         long gcBefore; float gcAsked;
