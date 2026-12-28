@@ -81,7 +81,7 @@ namespace Rally.Editor
                 {
                     gos[l] = new GameObject("LOD" + l);
                     gos[l].AddComponent<MeshFilter>().sharedMesh = piece.Lods[l];
-                    var mr = gos[l].AddComponent<MeshRenderer>(); mr.sharedMaterial = mat; mr.shadowCastingMode = ShadowCastingMode.On;
+                    var mr = gos[l].AddComponent<MeshRenderer>(); mr.sharedMaterial = piece.Faces[l].With(mat); mr.shadowCastingMode = ShadowCastingMode.On;
                     gos[l].SetActive(false);
                 }
                 var b = piece.Lods[0].bounds;
@@ -115,6 +115,7 @@ namespace Rally.Editor
                 first = false;
                 foreach (var go in gos) Object.DestroyImmediate(go);
                 foreach (var m in piece.Lods) Object.DestroyImmediate(m);
+                piece.DestroyFaces();
             }
             File.WriteAllText(Path.Combine(outDir, "stats.json"), stats.Append("\n]\n").ToString());
             Debug.Log("[stave] preview done: " + outDir);
