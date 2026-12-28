@@ -2722,6 +2722,12 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   the build script went on to a build that could not work.
 - **Rule:** nothing `internal` is used across the folders of two asmdefs; after a new class, look which assembly its callers are in.
 
+## 2026-12-27 — every surface asks at which height the car is
+- Decks and tubes asked for the car's height, junction surfaces did not: a flat question ("is there a polygon here?") in a world with floors. The car on a main road was lifted 7.3 m onto the bridge over it. Rule: a new kind of
+  ground takes the asker's height from the first day, and its test has two floors.
+- The same at a tunnel's mouth: "am I in the tube" and "am I on the road before it" asked for the nearest road in two ways, and at one spot both said no. Rule: two questions that share a border use one and the same answer
+  for it; and a survey drives all lanes, not only the one the car kept to last week (the fault showed when LEARNER moved to the right).
+
 ## 2026-12-27 — The web heap keeps every peak
 - **Mistake pattern:** memory was judged by what the game holds. The web player's managed heap never shrinks, so it is as large as the worst second since the start: one array of megabytes that
   did not fit a hole, or lists that double, set the page's size for good (300 MB in use lay in 563-811).
@@ -2730,3 +2736,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Rule:** a value that must reach the shader is read back from the finished mesh in a test (road-sand's edge value rode on the normals' length and RecalculateNormals wiped it; its pictures
   looked right for another reason).
 - **Rule:** an "it frees X" fix is measured (the start files' fix of 26 Dec gave back a copy, not the original).
+
+## 2026-12-27 — a white glare is found by patching the shaders in the browser, not by reading them
+- I read the shaders for the glare, found a `normalize` without a guard in House.shader and called it the likely cause. It was not: bridges are drawn with another shader than I had assumed. What found it: a hook on `shaderSource`
+  that replaces NaN and infinite colours, a colour per shader, in half of the shaders at a time (six runs of two minutes), then the one line of the guilty shader that cures it.
+- Rule: before naming a shader, look up the material the object is drawn with (the `.mat` file's guid). A cause is a cause when switching it off alone takes the fault away.
+- Rule: `math.normalizesafe` hides a face without a normal: 0 goes to the shader, and `normalize(0)` there is NaN. Mesh code gives such a face a direction.

@@ -13,6 +13,52 @@ Not published yet.
 - Counted within 300 m, ground over the lanes up to 64 m from the camera: Ring 1 338 -> 14 m2, Tåsen 356 -> 0, Bergen 120 -> 2, Trollstigen 68 -> 0, Geiranger 120 -> 6. From 128 m on much is still left: the triangles there are wider than the gap
   between the roads.
 - Test: `CarveJobTests.ALowerRoadBesideAHigherLine_KeepsTheGroundDownOverItsBand`.
+## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
+
+Not published yet.
+
+- Owner's phone, Ring 1: blue patches in the Ekeberg slope 200 to 400 m off. The ground was cut open for a tunnel as soon as the game knew of it, but the tunnel itself is drawn later, and far ones on a phone not at all.
+  Ground (and water) is left out only for tunnels that are on screen, from the frame they come. Test in `TunnelTests`.
+
+## 2026-12-27 — Unity: no slits of sky in the hillsides on phones
+
+Not published yet.
+
+- The ground is drawn in rings round the car, each twice as coarse as the one inside it. On phones the rings do not go over to each other, and where a hillside stood higher in the outer ring thin slits of sky showed between the
+  two (Ekeberg, seen from Ring 1). Each ring now hangs a curtain down round its hole as well as round its outer edge (`Clipmap.BuildGrid`): 132 more points a ring.
+
+## 2026-12-27 — Unity: no white glare from a bridge ahead
+
+Not published yet.
+
+- Now and then a large white glare with a black speck in it flashed over the road ahead (E18 by Tønsberg, 6 to 13 of 30 pictures). It came from the underside of a bridge: where the slab between two decks narrows to a
+  point its face had no direction, the shader made an invalid number of that, and the bloom spread it. In the game since before 27 December. The face has its direction now (`BridgeMesh.Buf.Quad`).
+
+## 2026-12-27 — Unity: LEARNER stays behind the car ahead and out of the way of oncoming cars
+
+Not published yet.
+
+- With the gas held LEARNER drove head-on into oncoming cars, once at 178 km/h, and into the ones ahead. Now it stays behind a car ahead in its lane, moves to the right of the middle when one comes and nobody steers, and
+  slows for one where there is no room for two. A driver who steers may still overtake.
+- In a survey with NORMAL traffic (40 drives, 40 km, gas held, no steering): hits 57 to 11, harder than 60 km/h 34 to 2. A car that pulls out close ahead is still hit, and after a hard hit the two can stand nose to nose.
+- Going back to its own lane also while nobody comes is built and switched off (`LearnerBends.OwnLane`), until the owner has decided.
+
+## 2026-12-27 — Unity: the road stays the road under a bridge, at a bridge's end, at a tunnel's mouth and in a tunnel
+
+Not published yet.
+
+- Where streets meet up on a bridge, their junction was the ground of the road below as well: the car under it was thrown up onto the bridge for a moment, into its railing and down again (59.92262, 10.80753 in Oslo:
+  7.3 m, from 64 to 17 km/h). All cars, for a long time. Now a junction or a car park more than 2 m above the car passes over it (`TileWorld.Over`), and what lies on the lower road there counts as before.
+- **Tunnel mouths**: where a slip road ends at the portal, the mountain stood across the right lane for half a metre, 2.7 m up (E18 59.31435, 10.37010: thrown up and out at 200 km/h). The tunnel has that point now.
+- **Under a road at a tunnel's mouth**: a road that crosses just over the mouth was taken for the road into it: mountain across the lane, 9 m up (60.42679, 5.59230). A car on the flat of a road at its own height is on that road.
+- **Tunnels over tunnels**: with two roads of a loop below it a car in the upper tunnel stood on the mountain, 34 m up (Baneheia, Kristiansand, 58.15327, 7.99323). It keeps the floor at its own height.
+- **Where a road meets its bridge** at a small angle there was a slot across the outer part of the lane, up to 6.5 m deep at Hardangerbrua (60.47300, 6.83700). A road's end reaches 0.75 m further where no other road is.
+- Counted over the country's 1,866 km of road tunnel: places where the car would not stand on the road 461 to 65; more than 2.5 m off 353 to 7. What is left are steps in the roads' own heights, at the eight looked at.
+- **LEARNER at a notch in the road's edge**: where two carriageways run together or a slip road ends beside the road it joins, the car could still stand for seconds with 160 km/h on the clock (Hamar 60.80127, 11.13063). It
+  goes on along the road read ahead.
+- **Crossings as before 27 December for now** (`RibbonMesh.KeepThrough` off): keeping the through road's height split some crossings into hundreds of thin triangles, the wheels sank 11-20 cm into small spots
+  (59.92675, 10.73761 and three more in Oslo), and a dense Oslo tile took about a second longer. The edge across the lane at Ring 3 is back until the repair.
+- **Paths and squares end at a junction's surface** again (`RibbonMesh.PathsLeaveRoadsWhole`), now cut at its outline: the longest step of a tile's paths at Fetsund 62-70 ms to 19-28 ms in the browser.
 
 ## 2026-12-27 — Unity: the Royal Palace and its square
 

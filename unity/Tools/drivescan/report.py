@@ -4,7 +4,7 @@
 import sys, collections, random
 S = '/media/pc/SSD2/rally-build/drive1-runs/out/'
 names = [a for a in sys.argv[1:] if a[0] != '-']; random.seed(1)
-KINDS = [('left', ['left']), ('out', ['out']), ('stuck', ['stuck']), ('stuckend', ['stuckend']), ('lost', ['lost']), ('speedlost', ['speedlost']), ('slide', ['slide']), ('yaw', ['yaw']), ('shift', ['shift']), ('jolt', ['jolt']), ('air', ['air']), ('rail', ['rail'])]
+KINDS = [('left', ['left']), ('out', ['out']), ('stuck', ['stuck']), ('stuckend', ['stuckend']), ('lost', ['lost']), ('speedlost', ['speedlost']), ('slide', ['slide']), ('yaw', ['yaw']), ('shift', ['shift']), ('jolt', ['jolt']), ('air', ['air']), ('rail', ['rail']), ('hit', ['hit'])]
 def read(n):
     runs = {}; ev = collections.defaultdict(list)
     for l in open(S + n + '.txt'):
@@ -32,6 +32,10 @@ def table(label, ks, spread):
 spread = True
 print(f"{'events per km driven':24s} {'run':12s} {'runs':>4s} {'km':>6s} {'km/h':>5s}  " + ' '.join(f"{n:>14s}"[:14].ljust(14) for n, _ in KINDS))
 for g in sorted({(k[1], k[2]) for k in keys}): table(f"{g[0]} {g[1]} fps", [k for k in keys if k[1:] == g], True)
+for n, (r, _) in zip(names, data):
+    for w in sorted({k[1] for k in r}):
+        ks = [k for k in r if k[1] == w]; b, sl, d, h, t, wr = (sum(r[k].get(x, 0) for k in ks) for x in ('bends', 'slowed', 'drop', 'held', 's', 'wrong'))
+        if b: print(f"{n} {w}: LEARNER slowed for {sl:.0f} of {b:.0f} bends ({100 * sl / b:.0f} %), by {d / max(sl, 1):.0f} km/h on average; held back {100 * h / t:.0f} % of the time; left of the middle of a two-way road {100 * wr / t:.1f} %")
 if '-v' in sys.argv:
     print()
     for p in sorted({k[0].split('/')[0] for k in keys}):

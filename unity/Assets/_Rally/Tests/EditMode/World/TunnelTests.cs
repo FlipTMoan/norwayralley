@@ -295,6 +295,9 @@ namespace Rally.Tests.World
                 world.UpdateTunnelHoles(new float3(inside.x, inside.y, inside.z));
                 Assert.IsTrue(world.CameraInTube);
                 Assert.GreaterOrEqual(world.TunnelHoleCount, near);
+                // A tube that is not on screen: no hole for it, or one sees through the hill (Ekeberg, 2026-12-27). It comes on screen: its holes at once, not with the next half-second's turn.
+                int whole = world.TunnelHoleCount; bool shown = false; world.TubeDrawn = _ => shown; world.TubesChanged(); Assert.AreEqual(0, world.TunnelHoleCount, "not drawn: not cut");
+                shown = true; world.TubesChanged(); Assert.AreEqual(whole, world.TunnelHoleCount, "drawn: cut in the same frame"); Assert.IsTrue(world.CameraInTube);
             }
             finally { world.Dispose(); }
         }

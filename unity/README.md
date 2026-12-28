@@ -1799,6 +1799,7 @@ run by `Vehicle/CarController` around `CarSim.Step` (static `LearnerInput` / `Le
 - **LEARNER slows the car before sharp bends** (2026-12-27, owner: "Yes slow cars in learner"), T-junctions and roundabouts, as late as is safe, with full gas again straight after; straights and gentle bends are
   left alone. `Core/LearnerBends` holds the road's middle line ahead (the route's own on a route, else read along the road, `GameController.Learner.cs` `ReadRoadAhead`, ten times a second, at most 150 m) and gives
   the most speed for it to `CarState.Governor`: 0.9 of the tyres' grip, all of it when the driver steers; 6 m/s² of braking. With the steering let go the pull follows that line round a bend, not the edge.
+  Other cars of the traffic count too (`TrafficCapAhead`, `LearnerBends.Behind`): behind one ahead in its lane, right of the middle of a two-way road when one comes (always, with `LearnerBends.OwnLane`: off), slow for one that comes where two have no room.
 - **Off the road at walking pace** (2026-12-26, owner: "for turning car around etc"): under `LearnerGuide.TurnSpeed` (5 km/h), or under 10 km/h and more than 37° across the road or past its end, no pull, cushion or kerb;
   a wheel that leaves sets `LearnerGuide.Out`: at most 5 km/h until all four wheels are on a road. `MayLeave` (`GameController.LearnerMayLeave`) keeps the wheels out of water over 0.3 m, off drops over 2.5 m and out of a
   closed lane. A car half on the road that wants to drive on along it is moved in. Against a wall at that pace the car is led along the road only after 1.5 s.

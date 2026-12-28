@@ -1943,8 +1943,12 @@ namespace Rally.Roads
 
         /// <summary><see cref="ITubeLevels"/>: the nearest tunnel road that is not way <paramref name="exclude"/> (TileWorld.TubeAtLevel).</summary>
         public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit) => Nearest(p, limit, RoadLayer.Tunnel, exclude, out hit);
+        public bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit) => Nearest(p, limit, layer, 0, null, out hit, level);
 
-        bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit)
+        /// <summary>How far (m) past its end a way still answers for a point no other road's band covers (27 Dec 2026).</summary>
+        const double EndReach = 0.75;
+
+        bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float level = float.NaN)
         {
             var q = new double2(p.E, p.N);
             // Only the buckets a segment within the limit can be in (by its middle: SegReach past the limit). It scanned ±1 bucket
@@ -1954,7 +1958,7 @@ namespace Rally.Roads
             // Ranked by the distance past the road's flat band, not to its centre line: where two roads overlap (a
             // junction) the point belongs to the road whose flat surface it is on, so a wide road's shoulder is not
             // handed to a narrow side road's falling verge. Away from junctions this is the nearest road as before.
-            int best = -1; double bestD = double.PositiveInfinity, bestT = 0, bestScore = double.PositiveInfinity;
+            int best = -1, bestEnd = -1; double bestD = double.PositiveInfinity, bestT = 0, bestScore = double.PositiveInfinity, bestEndD = double.PositiveInfinity, bestEndT = 0;
             var index = layer == RoadLayer.Deck ? deckBuckets : layer == RoadLayer.Tunnel ? tunnelBuckets : buckets;
             for (int bz = bz0; bz <= bz1; bz++)
                 for (int bx = bx0; bx <= bx1; bx++)
@@ -1970,16 +1974,20 @@ namespace Rally.Roads
                         double l2 = math.lengthsq(ab); if (l2 == 0) l2 = 1;
                         double tRaw = math.dot(q - seg.A, ab) / l2, t = math.clamp(tRaw, 0, 1);
                         double d = math.distance(q, seg.A + ab * t);
-                        if (d > limit) continue;
+                        if (d > limit || math.abs(math.lerp(seg.Ya, seg.Yb, t) - level) > RoadConstants.PassOver) continue;   // (no level: never)
                         // Past a way's end the road is not under the point (the next way's is, or none): no flat-band head start. A wide
                         // road's end cap won 2 m along a narrower way going on from it, at its end's height (Vallaviktunnelen, Granvin:
                         // the car 17 cm over the drawn carriageway, 2026-12-10). Nor strictly past a run's end where the way goes on in another run (RunA / RunB;
                         // on the joint itself both runs keep it, or the segment before the joint won there by its head start).
                         double score = t <= 0 && seg.EndA || t >= 1 && seg.EndB || tRaw < -Seg.RunPast / math.sqrt(l2) && seg.RunA || tRaw > 1 + Seg.RunPast / math.sqrt(l2) && seg.RunB ? d : d - RoadConstants.FlatHalf(seg.Lanes.Half);
                         if (score < bestScore) { bestScore = score; bestD = d; best = list[i]; bestT = t; }
+                        // At a joint of two ways that are asked for apart (ground and deck, ground and tube) or that meet at a small angle the point may lie a hand's breadth past the end of both. No road is under it
+                        // then by the rank above (a farther segment wins by its head start and is too far off): a slot across the outer part of the lane, metres deep at Hardangerbrua. The end reaches so far.
+                        if (d < bestEndD && d <= RoadConstants.FlatHalf(seg.Lanes.Half) && math.max(-tRaw, tRaw - 1) * math.sqrt(l2) < EndReach) { bestEndD = d; bestEnd = list[i]; bestEndT = t; }
                     }
                 }
             if (best < 0 || bestD > limit) { hit = default; return false; }
+            if (bestEnd >= 0 && bestD > RoadConstants.FlatHalf(SegAt(best).Lanes.Half)) return Hit(bestEnd, q, bestEndD, bestEndT, out hit);
             return Hit(best, q, bestD, bestT, out hit);
         }
 
@@ -2241,11 +2249,13 @@ namespace Rally.Roads
 
         public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface) => JunctionSurfaceAt(p, out y, out surface, out _);
 
-        public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface, out bool area)
+        public bool JunctionSurfaceAt(Utm33 p, out float y, out Surface surface, out bool area) => JunctionSurfaceAt(p, float.PositiveInfinity, out y, out surface, out area, out _);
+
+        public bool JunctionSurfaceAt(Utm33 p, float below, out float y, out Surface surface, out bool area, out bool closed)
         {
-            var top = TopPatchAt(p, out y);
+            var top = TopPatchAt(p, false, below, out y);
             surface = top == null ? Surface.Offroad : top.Paved ? Surface.Asphalt : Surface.Gravel;
-            area = top != null && top.Area;
+            area = top != null && top.Area; closed = top != null && top.NoCars;
             return top != null;
         }
 
@@ -2277,12 +2287,13 @@ namespace Rally.Roads
         public static bool IsStreet(RoadWay w) => w != null && RoadMarkings.IsTownStreet(w.Tags);
 
         /// <summary>The junction or area polygon drawn on top at a point (the higher where two lie on each other), with its height; null outside every one.</summary>
-        JunctionPatch TopPatchAt(Utm33 p, out float y) => TopPatchAt(p, false, out y);
+        JunctionPatch TopPatchAt(Utm33 p, out float y) => TopPatchAt(p, false, float.PositiveInfinity, out y);
 
         /// <summary>IRoadOverlaps.</summary>
-        public bool OverlapTop(Utm33 p, out float y) => TopPatchAt(p, true, out y) != null;
+        public bool OverlapTop(Utm33 p, float below, out float y) => TopPatchAt(p, true, below, out y) != null;
+        public bool OverlapTop(Utm33 p, out float y) => OverlapTop(p, float.PositiveInfinity, out y);
 
-        JunctionPatch TopPatchAt(Utm33 p, bool road, out float y)
+        JunctionPatch TopPatchAt(Utm33 p, bool road, float below, out float y)
         {
             y = 0;
             if (patchTiles.Count == 0) return null;
@@ -2307,6 +2318,7 @@ namespace Rally.Roads
                     // Where two polygons lie on each other (a car park over a junction piece's shoulder ring), the higher one is the one drawn
                     // (tasks/road_types_20261211.md): the car takes that one. Before the paved areas the first hit was returned.
                     float yt = (float)(w0 * jp.TriY[c0] + w1 * jp.TriY[c1] + w2 * jp.TriY[c2]);
+                    if (yt > below) continue;
                     // A polygon open to cars wins over one closed to them (a pedestrian square, a path or a bed lying on a junction piece or car
                     // park: owner 2026-12-17, tracks never block a car), whatever their heights; else the higher.
                     if (found != null && (RibbonMesh.RoadWinsOverBeds && found.NoCars != jp.NoCars ? jp.NoCars : yt <= y)) continue;

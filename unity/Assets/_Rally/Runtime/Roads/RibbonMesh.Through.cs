@@ -5,8 +5,9 @@ namespace Rally.Roads
 {
     public static partial class RibbonMesh
     {
-        /// <summary>A/B switch: false leaves a crossing's polygon stretched between its rim points.</summary>
-        public static bool KeepThrough = true;
+        /// <summary>False leaves a crossing's polygon stretched between its rim points. Off since 2026-12-28, until the junction surfaces' repair: it split some crossings into hundreds of thin triangles
+        /// with the asphalt 11-20 cm over the car's ground in small spots (59.92675, 10.73761), and took 0.9-1.3 s more for a dense Oslo tile.</summary>
+        public static bool KeepThrough = false;
         /// <summary>Vertices added to keep a through road's surface even (<see cref="LevelThrough"/>), since the last reset.</summary>
         public static int LastThroughVerts;
         /// <summary>A crossing's surface may differ this much (m) from the road's before its triangles are split; the shortest edge that is split; the most vertices one crossing gets.</summary>
