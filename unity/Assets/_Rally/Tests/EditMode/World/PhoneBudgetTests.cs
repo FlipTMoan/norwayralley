@@ -76,14 +76,21 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void TheFirstHiddenPicturesHoldLittleAndTheLaterOnesAll()
+        public void EveryHiddenPictureHoldsOneLayerAndFiveOfThemTheWorld()
         {
             const int world = ~0;
             Assert.AreEqual(0, GameController.HiddenMask(0, world), "the sky alone");
-            int seen = 0;
-            for (int n = 1; n <= 4; n++) { int m = GameController.HiddenMask(n, world); Assert.AreEqual(1, math.countbits(m), $"picture {n}: one layer"); seen |= m; }
-            Assert.AreEqual(4, math.countbits(seen), "a new layer every time");
-            Assert.AreEqual(world, GameController.HiddenMask(5, world));
+            for (int round = 0; round < 3; round++)
+            {
+                int seen = 0;
+                for (int k = 1; k <= GameController.HiddenLayers; k++)
+                {
+                    int m = GameController.HiddenMask(round * GameController.HiddenLayers + k, world);
+                    if (k < GameController.HiddenLayers) Assert.AreEqual(1, math.countbits(m), $"round {round}, picture {k}: one layer");
+                    Assert.AreEqual(0, seen & m, "a new layer every time"); seen |= m;
+                }
+                Assert.AreEqual(world, seen, "nothing left out");
+            }
             Assert.AreEqual(0, GameController.HiddenMask(4, 0), "a layer the camera leaves out stays out");
         }
 

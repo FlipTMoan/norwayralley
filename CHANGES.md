@@ -26,6 +26,13 @@ Not published yet. The fault has been in the game since 2026-12-09.
   over a hundred frames; every 2,048 m driven the scene's centre moves to the car, and when that fell in between, they were put 2 km off. The place is now taken when they are put up (`TileWorld.BuildFeatures`).
 - `&memlog` in a link logs every 10 s whether all houses stand on the ground ("houses check").
 
+## 2026-12-28 — Unity: phones make the shaders in smaller portions
+
+Not published yet.
+
+- While a stage loads, a phone draws the world behind the start picture so that its shaders are made before the drive. From the sixth drawing on that was the whole world at once, and with the car up to 18 shaders in one frame. Every
+  drawing holds one layer now, and once more with the car. `HiddenMask`.
+
 ## 2026-12-28 — Unity: power lines can be seen against the sky
 
 Not published yet.
