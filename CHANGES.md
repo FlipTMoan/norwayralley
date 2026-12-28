@@ -17,6 +17,8 @@ Not published yet. The browser part is not measured yet.
 - The managed heap of the web player never shrinks, and one large list in one piece can make it grow several times in one frame. The builder of road surfaces kept some 30 MB in it between builds; its blocks now
   lie outside and are given back after each build (`RibbonMesh.Blocks`). Lamps, light pools and water are built in blocks too (`ChunkList`), and lamp colours take 4 bytes a vertex, not 16.
 - The page let the engine's type table (9.6 MB, read once at the start) hold on to the whole 36 MB data file: it is let go of (`RallyForgetTypes`; `&types=1` keeps it).
+- **Trial, off (`&farroads=1`, phones): the roads of far tiles as plain strips** (`Roads/FarRoadMesh.cs`): beyond 400 m from the car and from where it is in half a minute, and more than 1.5 km ahead on the
+  route, a tile's roads have asphalt and centre line but no kerbs, shoulders or car parks; the full surface takes their place before the car comes near. Not looked at yet.
 - Trials by link, off: `&gcroom=240` takes the managed heap in one piece at the start, `&gcint=0` keeps only what is pointed to at its start. `&memlog=native` counts the engine's own memory by section.
 
 ## 2026-12-28 — Unity: phones work out the roads' heights once, not nine times round

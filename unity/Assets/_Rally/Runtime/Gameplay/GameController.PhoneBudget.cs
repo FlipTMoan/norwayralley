@@ -79,6 +79,7 @@ namespace Rally.Gameplay
             safeStart = BrowserDom.LocalGet("rally.safeStart") == "1";
             var (near, why) = DetailFor(query, UserAgent(), BrowserDom.TouchUi(), safeStart, BrowserDom.LocalGet(DetailKey));
             nearDetail = near;
+            farRoads = query.Contains("farroads=1");
             if (query.Contains("gcint=0")) WebHeap.StartsOnly();
             if (int.TryParse(QueryValue(query, "gcroom"), out int room) && room <= 600) RallyLog.Info($"heap: {room} MB in one piece: {(WebHeap.Room(room) ? "yes" : "refused")}");
             if (near) WebHeap.SmallSteps();
@@ -111,6 +112,32 @@ namespace Rally.Gameplay
             if (roadGround != null) roadGround.KeepTiles = nearDetail ? RoadGround.NearKeep : RoadGround.Keep;
             if (roadRegions != null) roadRegions.KeepRegions = nearDetail ? (RoadRegions.Tiles == 1 ? 16 : 6) : RoadRegions.Keep;
             if (safeStart && !safeSaid) { safeSaid = true; Say("SAFE START: THE LAST START STOPPED, SO DETAIL RANGE IS NEAR", 10f); }
+        }
+
+        /// <summary>NEAR: beyond this from the car (m), and from where it is within half a minute at its speed, a tile's roads are strips (<see cref="FarRoadMesh"/>); on the route they are in full this far ahead.</summary>
+        const double FarRoadsFrom = 400, FullOnRoute = 1500;
+        /// <summary><c>&amp;farroads=1</c> in a link, a trial until it has been looked at (2026-12-28).</summary>
+        bool farRoads;
+        float nextFarRoads;
+
+        bool FarRoads(TileKey key)
+        {
+            if (!nearDetail || !farRoads) return false;
+            var at = CarOrStart;
+            if (key.RectDistance(at) < FarRoadsFrom || world.Scheduler.RouteDistance(key) < FullOnRoute) return false;   // no route: NaN
+            if (car == null) return true;
+            var ahead = StreamGovernor.AheadPoint(at, car.State.Yaw, car.State.Speed).Minus(at);
+            for (double t = 0.5; t <= 2; t += 0.5) if (key.RectDistance(at + ahead * t) < FarRoadsFrom) return false;
+            return true;
+        }
+
+        /// <summary>Twice a second: tiles the car comes near get their road surface in full.</summary>
+        void FarRoadsTick()
+        {
+            if (!farRoads || world == null || Time.unscaledTime < nextFarRoads) return;
+            nextFarRoads = Time.unscaledTime + 0.5f;
+            foreach (var kv in overlays)
+                if (kv.Value.FarRuns != null && kv.Value.RoadsIn && (kv.Value.Pending & OverlayData.Surface) == 0 && !FarRoads(kv.Key)) { kv.Value.Pending |= OverlayData.Surface; QueueOverlay(kv.Key, kv.Value); }
         }
 
         /// <summary>Every second: NEAR's rings by the managed heap in use, with a wide gap between closing and opening (no tile comes and goes).</summary>
