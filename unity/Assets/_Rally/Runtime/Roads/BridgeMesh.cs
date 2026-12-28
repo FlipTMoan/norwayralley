@@ -93,8 +93,16 @@ namespace Rally.Roads
         public static Mesh Build(List<RoadPolyline> lines, Utm33 origin, Func<Utm33, float> ground, out Mesh collider, Bounds25833? own = null)
         {
             var draw = new Buf(); var solid = new Buf();
+            Fill(lines, origin, ground, draw, solid, own);
+            collider = solid.V.Count > 0 ? ToSolid(solid, "BridgeSolids") : null;
+            return draw.V.Count > 0 ? ToMesh(draw, "Bridges") : null;
+        }
+
+        /// <summary><see cref="Build"/> without Unity's meshes. <paramref name="parts"/> (surveys, tests): each piece's first drawn vertex, what it is and its way.</summary>
+        internal static void Fill(List<RoadPolyline> lines, Utm33 origin, Func<Utm33, float> ground, Buf draw, Buf solid, Bounds25833? own = null, List<(int v0, string kind, long way)> parts = null)
+        {
             var o = new double2(origin.E, origin.N);
-            DeckRails rails = null;
+            DeckRails rails = null; RoadRoom room = null; var clear = new List<float2>(4);
             bool DeckGoesOn(int me, double2 p)
             {
                 for (int li = 0; li < lines.Count; li++)
@@ -150,6 +158,7 @@ namespace Rally.Roads
                         for (int i = deep.Length - 2; i >= 0; i--) deep[i] = math.min(deep[i], deep[i + 1] + 0.5f);
                     }
                     float Bottom(int i) => deep == null || deep[i - sp.I0] < RoadConstants.DeckThickness + 0.05f ? Under(i) : math.max(Top(i) - deep[i - sp.I0], tubes.Count == 0 ? float.MinValue : RoofUnder(L(i), W, Top(i)));
+                    parts?.Add((draw.V.Count, "deck", line.Id));
                     // Deck slab: top, bottom and both faces between consecutive cross-sections, end caps at the abutments.
                     for (int i = sp.I0; i < sp.I1; i++)
                     {
@@ -179,7 +188,17 @@ namespace Rally.Roads
                     // Nor does an end where the next way's deck begins (a deck split into OSM ways stood on a wall in the fjord at every split:
                     // Hardangerbrua 2026-12-24, 222 m from its north end).
                     bool Cut(int i) => (i == 0 || i == s.Count - 1) && (!s[i].WayEnd || DeckGoesOn(lineIndex, s[i].P));
-                    foreach (var r in (rails ??= new DeckRails(lines, o)).Of(lineIndex, sp, !Cut(sp.I0), !Cut(sp.I1))) DrawRail(r, draw, solid);
+                    parts?.Add((draw.V.Count, "rail", line.Id));
+                    // A piece of railing in a lane of another road at its own height (decks that fork, a road that joins). A road under the deck is not asked: there the slab is over it.
+                    bool InLane(in DeckRails.Piece q)
+                    {
+                        int m = math.max(1, (int)math.ceil(math.distance(q.A, q.B) / 0.5f));
+                        for (int k = 0; k <= m; k++) { float f = k / (float)m, y = math.lerp(q.Ya, q.Yb, f); if ((room ??= new RoadRoom(lines, o)).Taken(math.lerp(q.A, q.B, f), y, y + RailHeight * math.lerp(q.Ha, q.Hb, f), 0.1f, true, lineIndex, 2f)) return true; }
+                        return false;
+                    }
+                    foreach (var r in (rails ??= new DeckRails(lines, o)).Of(lineIndex, sp, !Cut(sp.I0), !Cut(sp.I1)))
+                        if (!InLane(r)) DrawRail(r, draw, solid);
+                    parts?.Add((draw.V.Count, "end face", line.Id));
                     for (int end = 0; end < 2; end++)
                     {
                         int i = end == 0 ? sp.I0 : sp.I1;
@@ -209,14 +228,19 @@ namespace Rally.Roads
                             hw = (float)Bridges.PierLength(axis, t, hw);
                             t = new float2(axis.y, -axis.x);   // Box's width runs along (-t.y, t.x) = axis
                         }
-                        var c = new float3(p.x, (bottom + g) / 2, p.y);
-                        draw.Box(c, t, hl, hw, (bottom - g) / 2, Concrete, ConcreteDark);
-                        solid.Box(c, t, hl, hw, (bottom - g) / 2, Concrete, Concrete);
+                        // Never in a road's room: an end wall is cut where a road passes, a pier left out (RoadRoom).
+                        var across = new float2(-t.y, t.x); (room ??= new RoadRoom(lines, o)).Clear(p, across, hw, hl, g, bottom, clear);
+                        if (!isEnd && (clear.Count != 1 || clear[0].x > -hw + 0.01f || clear[0].y < hw - 0.01f)) continue;
+                        parts?.Add((draw.V.Count, isEnd ? "end wall" : "pier", line.Id));
+                        foreach (var u in clear)
+                        {
+                            var m = p + across * ((u.x + u.y) / 2); var c = new float3(m.x, (bottom + g) / 2, m.y);
+                            draw.Box(c, t, hl, (u.y - u.x) / 2, (bottom - g) / 2, Concrete, ConcreteDark);
+                            solid.Box(c, t, hl, (u.y - u.x) / 2, (bottom - g) / 2, Concrete, Concrete);
+                        }
                     }
                 }
             }
-            collider = solid.V.Count > 0 ? ToSolid(solid, "BridgeSolids") : null;
-            return draw.V.Count > 0 ? ToMesh(draw, "Bridges") : null;
         }
 
         /// <summary>One piece of railing: kerb beam (on a deck), rail, post and the solid band, all along the road's slope.</summary>
