@@ -188,6 +188,8 @@ namespace Rally.Editor
             Debug.Log("PreviewShots " + sb.ToString().Split('\n')[0]);
 
             BandReport();   // PreviewBands.cs
+            // A graphics chip that cannot blend 32-bit float textures (no OES_texture_float_linear) reads the ground's heights at the nearest 8 m point: imitated.
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-previewPointHeights") >= 0) { world.CoarseAtlas.Heights.filterMode = FilterMode.Point; world.FineAtlas.Heights.filterMode = FilterMode.Point; }
 
             // The pictures: the ground 8 m past the end against the end's own height says how steep it is there.
             var list = new List<(int i, float fall)>();
