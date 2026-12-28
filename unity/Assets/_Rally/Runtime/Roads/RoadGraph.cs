@@ -1604,6 +1604,20 @@ namespace Rally.Roads
             return Bridges.MarkSpans(along, core, bridge, pier, blocked);
         }
 
+        /// <summary>
+        /// Two regions gave a way two heights where it crosses their border (they take the same pin, but a deck's heights hang on the roads and decks around it, and neither region knows all of them: Drammensbrua on a phone, 0.8 m): the
+        /// car fell or jumped there. Each side comes half the way, fading over <see cref="BorderRun"/> m or at <see cref="BorderGrade"/>, not past the first node shared with another road. Both tiles at the border see both sides, so they agree.
+        /// </summary>
+        public static void MeetAtBorder(double[] h, List<float> s, List<(long key, int sample)> shared, int at, double up)
+        {
+            if (!(math.abs(up) < 20)) return; double run = math.min(TilePad, math.max(BorderRun, math.abs(up) / 2 / BorderGrade)); int lo = 0, hi = h.Length - 1;
+            foreach (var (_, smp) in shared) { if (smp < at) lo = math.max(lo, smp); if (smp > at) hi = math.min(hi, smp); }
+            double before = math.min(run, s[at] - s[lo]), after = math.min(run, s[hi] - s[at]);
+            for (int i = at; i >= lo && s[at] - s[i] < before; i--) { double f = 1 - (s[at] - s[i]) / before; h[i] += up / 2 * f * f * (3 - 2 * f); }
+            for (int i = at + 1; i <= hi && s[i] - s[at] < after; i++) { double f = 1 - (s[i] - s[at]) / after; h[i] -= up / 2 * f * f * (3 - 2 * f); }
+        }
+        const double BorderRun = 30, BorderGrade = 0.03;
+
         /// <summary>A way's consecutive pieces (meeting where it crosses a region border) as one piece: one line through the border.</summary>
         static NetPiece Joined(List<NetPiece> parts)
         {
@@ -1615,10 +1629,11 @@ namespace Rally.Roads
                 Points = new List<double2>(), Nodes = new List<(long, int)>(), Shared = new List<(long, int)>(), Min = first.Min, Max = first.Max,
             };
             var h = new List<double>(); var s = new List<float>(); var cov = new List<bool>(); var br = new List<bool>(); var pr = new List<bool>(); var sight = new List<bool>(); var bank = new List<float>(); var axis = new List<double2>(); bool anyAxis = false;
-            bool allSight = true;
+            bool allSight = true; List<(int at, double step)> steps = null;
             foreach (var pc in parts)
             {
                 int skip = j.Points.Count > 0 ? 1 : 0, off = j.Points.Count - skip;
+                if (skip > 0) { double up = pc.Heights[0] - h[h.Count - 1]; if (math.abs(up) > 0.05) (steps ??= new List<(int, double)>(1)).Add((off, up)); }
                 for (int i = skip; i < pc.Points.Count; i++)
                 {
                     j.Points.Add(pc.Points[i]); h.Add(pc.Heights[i]); s.Add(pc.S[i]); cov.Add(pc.Covered[i]); br.Add(pc.Bridge[i]); pr.Add(pc.Pier[i]);
@@ -1631,7 +1646,8 @@ namespace Rally.Roads
                 foreach (var (node, smp) in pc.Shared) if (smp >= skip) j.Shared.Add((node, off + smp));
                 j.Min = math.min(j.Min, pc.Min); j.Max = math.max(j.Max, pc.Max);
             }
-            j.Heights = h.ToArray(); j.S = s.ToArray(); j.Covered = cov.ToArray(); j.Bridge = br.ToArray(); j.Pier = pr.ToArray();
+            j.Heights = h.ToArray(); if (steps != null) foreach (var (at, up) in steps) MeetAtBorder(j.Heights, s, j.Shared, at, up);
+            j.S = s.ToArray(); j.Covered = cov.ToArray(); j.Bridge = br.ToArray(); j.Pier = pr.ToArray();
             j.Sight = allSight ? sight.ToArray() : null;
             j.Bank = bank.ToArray();
             j.PierAxis = anyAxis ? axis.ToArray() : null;

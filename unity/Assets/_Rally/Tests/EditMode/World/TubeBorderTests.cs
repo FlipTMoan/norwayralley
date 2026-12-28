@@ -155,6 +155,41 @@ namespace Rally.Tests.World
             finally { ground.Dispose(); }
         }
 
+        /// <summary>A bridge in two ways: the first ends 17 m past the border, the second is in the north's answer only, and a road the south has not passes under it. Both regions give the deck one height at the border (Trondheim, 63.42335, 10.39424: 7.5 m apart; the south took the deck's end for an abutment down on the ground).</summary>
+        [Test]
+        public void BothRegionsGiveADeckTheSameHeightAtTheBorder([Values(false, true)] bool northFirst)
+        {
+            double b = Border; const double x = 3000;
+            Task<RoadGraphData> Ask(Bounds25833 o, CancellationToken ct)
+            {
+                RoadWay Line(long id, bool deck, params double2[] pts) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "primary"; if (deck) { w.Tags["bridge"] = "yes"; w.Tags["layer"] = "1"; } foreach (var p in pts) w.Nodes.Add(new Utm33(p.x, p.y)); return w; }
+                var d = new RoadGraphData();
+                foreach (var w in new[] { Line(1, false, new double2(x, b - 400), new double2(x, b - 60)), Line(2, true, new double2(x, b - 60), new double2(x, b + 17)), Line(3, true, new double2(x, b + 17), new double2(x, b + 160)), Line(4, false, new double2(x, b + 160), new double2(x, b + 500)),
+                    Line(5, false, new double2(x - 200, b + 60), new double2(x + 200, b + 60)) })
+                    if (w.Nodes.Exists(p => p.E >= o.MinE && p.E < o.MaxE && p.N >= o.MinN && p.N < o.MaxN)) d.Ways.Add(w);
+                return Task.FromResult(d);
+            }
+            // A valley: 30 m on the banks, 18 m under the deck.
+            Task<HeightGrid> Valley(Bounds25833 o, float cell, CancellationToken ct) { var g = new HeightGrid(TileScheduler.Samples, cell, new Utm33(o.MinE, o.MinN)); for (int row = 0; row < g.N; row++) for (int col = 0; col < g.N; col++) { double n = o.MinN + row * cell - b; g.Heights[row * g.N + col] = n > -50 && n < 150 ? 18 : 30; } return Task.FromResult(g); }
+            var regions = new RoadRegions(Ask); var ground = new RoadGround(Valley); var tubes = new NeighbourTubes();
+            try
+            {
+                double At(RegionKey r) { foreach (var pc in Net(r, regions, ground, tubes, true).Pieces) if (pc.Way == 2) foreach (int i in new[] { 0, pc.Points.Count - 1 }) if (math.abs(pc.Points[i].y - b) < 0.5) return pc.Heights[i]; Assert.Fail($"{r}: no piece of the deck ends at the border"); return 0; }
+                var south = RegionKey.Of(new double2(x, b - 100)); var north = RegionKey.Of(new double2(x, b + 100)); double first = At(northFirst ? north : south), then = At(northFirst ? south : north);
+                Assert.AreEqual(first, then, 0.05); Assert.Greater(first, 27, "up on the bridge, not down in the valley");
+            }
+            finally { ground.Dispose(); }
+        }
+
+        /// <summary>What two regions still differ by at the border is evened out where a tile joins the way's parts: half on each side, not past a node shared with another road.</summary>
+        [Test]
+        public void AStepAtTheBorder_IsEvenedOut()
+        {
+            var h = new double[41]; var s = new List<float>(); for (int i = 0; i < h.Length; i++) { s.Add(i * 5); h[i] = i <= 20 ? 10 : 11; }
+            RoadGraph.MeetAtBorder(h, s, new List<(long, int)> { (7, 30) }, 20, 1);
+            Assert.AreEqual(10.5, h[20], 1e-9); Assert.AreEqual(10, h[10], 1e-9); Assert.AreEqual(11, h[30], 1e-9, "the shared node stays"); for (int i = 1; i < h.Length; i++) Assert.LessOrEqual(math.abs(h[i] - h[i - 1]), 0.15, $"no step at {i}");
+        }
+
         /// <summary>A tunnel that goes on into a region that is not known is not shared: what it is there cannot be said here.</summary>
         [Test]
         public void ATunnelWhoseOtherRegionIsNotKnown_IsNotShared()
