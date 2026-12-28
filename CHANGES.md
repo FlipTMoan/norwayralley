@@ -9,6 +9,34 @@ Not published yet.
 - The water asks how high the ground is drawn (streams lie on it), and that question stood in its program eighteen times over. Now it is one loop with one lookup (`DrawnGround.hlsl`): 465 to 63 KB in WebGL 2, 745 to 265 KB in WebGPU,
   built in 7 seconds instead of 155. The heights are the same; streams, falls and lakes look as before (Låtefossen, Breiddalsvatnet).
 
+## 2026-12-28 — Unity: textures in the format phones read
+
+Not published yet.
+
+- The data file's textures are in ASTC instead of DXT. Many phones cannot read DXT, and every texture was unpacked there to 4 to 8 times its size: by calculation 70 to 90 MB less on those. The download is a fifth smaller (22.3 -> 17.4 MB in
+  the test build). A PC unpacks them now, about 75 MB more, and starts as fast as before. The cars' files stay in DXT: in ASTC they would be half as large again.
+- The build reads its finished files and fails if a texture is in the other format (`TextureFormatCheck`).
+
+## 2026-12-28 — Unity: less graphics memory for the screen
+
+Not published yet.
+
+- The camera's depth carried a stencil beside it that nothing in the game draws with: up to 4 bytes a dot less, on every device. The depth is as fine as before. Test in `LakeWaterDrawnTests`.
+- WebGL 2: the page's canvas had a depth and a stencil of its own that nothing is drawn into: gone, about 4 bytes a dot.
+
+## 2026-12-28 — Unity: bark and leaves at half size on phones
+
+Not published yet.
+
+- Under the phone budget the trees' bark and leaves (18 pictures of 512 × 512) are loaded at 256: about 5 MB less, about 19 where the phone has to unpack them. PCs as before; the far trees' pictures as before. Mipmap limit group "Trees", set by `TreeBuilder`.
+
+## 2026-12-28 — Unity: LEARNER turns round at a road's end while it still rolls
+
+Not published yet.
+
+- With the gas held and nobody steering, LEARNER crept over a road's end at 5 km/h and on over the grass: it only turned a car that stood still. Now it is turned after three seconds past the end when nobody has steered. Who steers off
+  the road may still creep on there. `DeadEnd`.
+
 ## 2026-12-28 — Unity: less graphics memory for the ground on phones
 
 Not published yet.

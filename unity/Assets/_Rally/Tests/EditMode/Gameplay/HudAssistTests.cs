@@ -212,7 +212,13 @@ namespace Rally.Tests.Edit.Gameplay
         public void LearnerIsTurnedRoundAtARoadsEnd()
         {
             int Turns(bool learner = true, float speed = 0.3f, float gas = 1f, float brake = 0f, bool steered = false, bool on = false) { var d = new Rally.Gameplay.DeadEnd(); int n = 0; for (float t = 0f; t < 4f; t += 0.05f) if (d.Update(0.05f, learner, speed, gas, brake, steered, () => on)) n++; return n; }
-            Assert.AreEqual(1, Turns()); Assert.AreEqual(0, Turns(learner: false)); Assert.AreEqual(0, Turns(speed: 1.4f), "creeping off the road is allowed"); Assert.AreEqual(0, Turns(gas: 0f)); Assert.AreEqual(0, Turns(brake: 1f)); Assert.AreEqual(0, Turns(steered: true)); Assert.AreEqual(0, Turns(on: true));
+            Assert.AreEqual(1, Turns()); Assert.AreEqual(0, Turns(learner: false)); Assert.AreEqual(1, Turns(speed: 1.4f), "nobody steers: over the end at 5 km/h"); Assert.AreEqual(0, Turns(speed: 3f)); Assert.AreEqual(0, Turns(gas: 0f)); Assert.AreEqual(0, Turns(brake: 1f)); Assert.AreEqual(0, Turns(steered: true)); Assert.AreEqual(0, Turns(on: true));
+            // Steered off the road, then straight on over the grass: the driver's own way, for as long as it creeps. Standing there it is turned; back on the road it is forgotten.
+            var own = new Rally.Gameplay.DeadEnd(); int turns = 0;
+            void Drive(float seconds, float speed, bool steered, bool on) { for (float t = 0f; t < seconds; t += 0.05f) if (own.Update(0.05f, true, speed, 1f, 0f, steered, () => on)) turns++; }
+            Drive(1f, 1.4f, true, true); Drive(10f, 1.4f, false, false); Assert.AreEqual(0, turns, "steered off, creeping on");
+            Drive(4f, 0.3f, false, false); Assert.AreEqual(1, turns, "stands there");
+            Drive(25f, 1.4f, false, true); Drive(4f, 1.4f, false, false); Assert.AreEqual(2, turns, "the next end, nobody steering");
         }
     }
 }
