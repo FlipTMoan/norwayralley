@@ -20,6 +20,7 @@ namespace Rally.Tests.World
     {
         static void Check(string name, IReadOnlyList<Vector3> v, IReadOnlyList<Vector3> n, IReadOnlyList<int> t, List<string> bad)
         {
+            if (n.Count == 0) return;   // drawn without normals (a glow)
             Assert.AreEqual(v.Count, n.Count, name + ": a normal for every corner"); int count = 0; string first = null;
             for (int i = 0; i < t.Count; i += 3)
             {
@@ -50,7 +51,7 @@ namespace Rally.Tests.World
             foreach (var k in All<BoatKind>()) foreach (var s in All<BoatState>()) Check($"boat {k} {s}", BoatMesh.Build(k, s, 1, -1), bad);
             Check("pier", BoatMesh.BuildPier(), bad); Check("cradle", BoatMesh.BuildCradle(), bad);
             foreach (var k in All<ShipKind>()) Check("ship " + k, ShipMesh.Hull(k, 1), bad);
-            foreach (var p in All<FarmPart>()) if (p != FarmPart.Lamps && p != FarmPart.CombineLamps) Check("farm " + p, FarmMesh.Make(p), bad);
+            foreach (var p in All<FarmPart>()) Check("farm " + p, FarmMesh.Make(p), bad);
             foreach (var t in VehicleSheet.All) { Check(t.Id + " near", VehicleMesh.Near(t), bad); Check(t.Id + " body", VehicleMesh.Body(t), bad); Check(t.Id + " mid", VehicleMesh.Mid(t), bad); Check(t.Id + " far", VehicleMesh.Far(t), bad); }
             Check("wheel", VehicleMesh.Wheel(true), bad); Check("wheel far", VehicleMesh.Wheel(false), bad);
             foreach (var k in All<PersonKind>()) for (int lod = 0; lod < 3; lod++) Check($"person {k} {lod}", PersonMesh.Build(PersonLook.Of(k, 1, false, false), lod), bad);

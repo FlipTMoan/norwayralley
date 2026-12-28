@@ -109,9 +109,9 @@ namespace Rally.Core
 
         /// <summary>
         /// Another vehicle (its middle, velocity and half its size): the most speed (m/s) now to stay behind it when it is in the car's way along the road, or to be slow where two cannot pass; infinite otherwise. Sets
-        /// <see cref="Meets"/> for one that comes towards the car. <paramref name="front"/>: from the car's origin to its nose; <paramref name="wide"/>: half its width (m); <paramref name="steered"/>: the driver steers, and it stays where he has it.
+        /// <see cref="Meets"/> for one that comes towards the car. <paramref name="front"/>: from the car's origin to its nose; <paramref name="wide"/>: half its width (m); <paramref name="steered"/>: the driver steers, and it stays where he has it; <paramref name="faces"/>: the other one points towards the car.
         /// </summary>
-        public float Behind(in LearnerCar c, float2 at, float2 vel, float halfLength, float halfWidth, float front, float wide, float plan, bool steered)
+        public float Behind(in LearnerCar c, float2 at, float2 vel, float halfLength, float halfWidth, float front, float wide, float plan, bool steered, bool faces = false)
         {
             for (int i = 0; i + 1 < Count; i++)
             {
@@ -121,7 +121,7 @@ namespace Rally.Core
                 float aside = math.dot(at - Line[i], new float2(dir.y, -dir.x)), ahead = i * Step + s, speed = math.dot(vel, dir), mine = math.length(c.Vel);
                 if (math.abs(aside) > Half[i] + 1.5f || ahead < front) return float.PositiveInfinity;   // on another road, or beside the car
                 float need = wide + halfWidth + 0.3f;
-                bool comes = speed < -1f;
+                bool comes = speed < -1f || faces && speed < 1f && ahead - front < 25f;   // one that stands facing the car (they have touched) is passed like one that comes, not waited for
                 if (comes && ahead < 8f * (mine - speed)) Meets = true;
                 // Where it will be when they meet: where the driver has it, or in its lane if there is time to get there. Behind somebody neither may be in the way.
                 float lane = InLane(c, out float has); bool there = !steered && ahead / math.max(mine - speed, 1f) > math.abs(lane - has) / AsideSpeed;

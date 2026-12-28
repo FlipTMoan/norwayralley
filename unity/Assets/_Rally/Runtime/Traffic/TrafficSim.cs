@@ -28,6 +28,8 @@ namespace Rally.Traffic
         public float HitCooldown;
         /// <summary>Seconds it has stood after a contact between the lights of a roadworks site, where it would block the one lane for good.</summary>
         public float StoodInWorks;
+        /// <summary>Seconds it has stood after a contact, and how fast it backs away from the player now (m/s): <see cref="TrafficSim.GiveWay"/>.</summary>
+        public float StoodHit, Back;
         /// <summary>Going round somebody at the road's edge: m left of the lane's centre now, where it wants to be, and the crab angle's tangent.</summary>
         public float Dodge, DodgeTo, DodgeSlip;
         /// <summary>In contact with the player at the last step: one event per contact, not one per frame.</summary>
@@ -552,9 +554,11 @@ namespace Rally.Traffic
             if (c.State == CarState.Crashed)
             {
                 c.A = -0.7f * 9.81f;
-                if (Works.Count == 0 || c.V > 0f || c.Touching) return;
-                Pose(i, out var at, out _, out _);
-                if (!InWorks(at, 5f) || (c.StoodInWorks += dt) < WorksClearS) return;
+                c.Back = 0f;
+                if (c.V > 0f) return;
+                Pose(i, out var at, out var along, out _);
+                if (Works.Count == 0 || !InWorks(at, 5f)) { GiveWay(ref c, i, at, along, dt, obstacles); return; }
+                if (c.Touching || (c.StoodInWorks += dt) < WorksClearS) return;
                 c.State = CarState.Driving; c.StoodInWorks = 0f;
             }
             float toEnd = l.Length - c.S;
@@ -753,9 +757,37 @@ namespace Rally.Traffic
             return best;
         }
 
+        /// <summary>A vehicle the player hit or touched waits so long (s), backs away at this speed (m/s) to this distance (m), and lets him by.</summary>
+        public const float GiveWayS = 3f, BackSpeed = 1.5f, BackGap = 8f;
+
+        /// <summary>
+        /// After a contact a vehicle stood where it was for good: nose to nose with the player who held the gas, or beside him after a touch at 7 km/h by a traffic light (28 Dec 2026). Now it drives on once he is out of
+        /// its way; while he is in it, it backs off along its lane and a little to its right, as far as nobody is behind it, and waits there.
+        /// </summary>
+        void GiveWay(ref TrafficCar c, int i, double2 at, double2 way, float dt, IReadOnlyList<TrafficObstacle> obstacles)
+        {
+            if ((c.StoodHit += dt) < GiveWayS || obstacles == null || obstacles.Count == 0) return;
+            var me = obstacles[0]; var type = VehicleSheet.All[c.Type]; var d = me.Position - at; var left = new double2(-way.y, way.x);
+            double turn = math.abs(math.dot(me.Forward, way)), across = math.sqrt(math.max(0.0, 1 - turn * turn));
+            double gap = math.dot(d, way) - type.Length * 0.5 - me.HalfLength * turn - me.HalfWidth * across, aside = math.abs(math.dot(d, left)) - type.Width * 0.5 - me.HalfWidth * turn - me.HalfLength * across;
+            if (math.dot(d, way) < 0 || gap > BackGap + 4f || aside > 0.3) { c.State = CarState.Driving; c.StoodHit = 0f; return; }
+            if (gap < BackGap && c.S > type.Length * 0.5f + 1f && !AnyoneBehind(i, at, way, type, obstacles)) c.Back = BackSpeed;
+        }
+
+        /// <summary>A vehicle, a friend, an animal or a walker within a car's length and a half behind it.</summary>
+        bool AnyoneBehind(int i, double2 at, double2 way, VehicleType type, IReadOnlyList<TrafficObstacle> obstacles)
+        {
+            bool There(double2 p, float half) { var d = p - at; double behind = -math.dot(d, way) - type.Length * 0.5 - half; return behind > -half - 1 && behind < 3 && math.abs(d.x * -way.y + d.y * way.x) < type.Width * 0.5 + 1.2; }
+            for (int j = 0; j < Capacity; j++) if (j != i && Cars[j].Alive) { Pose(j, out var p, out _, out _); if (There(p, VehicleSheet.All[Cars[j].Type].Length * 0.5f)) return true; }
+            for (int k = 1; k < obstacles.Count; k++) if (There(obstacles[k].Position, obstacles[k].HalfLength)) return true;
+            foreach (var p in People) if (There(p.Position, p.HalfLength)) return true;
+            return false;
+        }
+
         void Move(int i, float dt)
         {
             ref var c = ref Cars[i];
+            if (c.State == CarState.Crashed && c.Back > 0f) { c.S -= c.Back * dt; c.Dodge = math.max(c.Dodge - 0.3f * dt, math.min(c.Dodge, -0.5f)); return; }
             c.V = math.max(0f, c.V + c.A * dt);
             if (c.State == CarState.Parked) c.V = 0f;
             c.S += c.V * dt;
@@ -831,6 +863,7 @@ namespace Rally.Traffic
                 float closing = (float)math.max(0, -math.dot(rel, normal));
                 Hits.Add(new TrafficHit { Car = i, Normal = normal, ClosingSpeed = closing, Mass = type.Mass });
                 c.HitCooldown = 2f;
+                if (closing > 2f || c.State != CarState.Crashed) c.StoodHit = 0f;   // (nudged while it backs away it goes on backing)
                 c.State = CarState.Crashed;
                 c.Indicator = 0;
                 ReleaseBox(i);
