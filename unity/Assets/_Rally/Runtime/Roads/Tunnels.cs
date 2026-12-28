@@ -305,6 +305,22 @@ namespace Rally.Roads
             // F1 (owner 2026-12-14, "NVDB wins"): where NVDB 67 has the tube, its surveyed road height is the floor; between and beyond
             // the matched samples the model is shifted by the interpolated difference (portals held), so the floor joins it smoothly.
             if (NetworkTubes && (RegisterFloors || nvdb != null && nvdb.Runs.Count > 0)) ApplyNvdb(nvdb, wayParts, pos, isPortal, portalY, ground, h, adj, RegisterFloors ? PortalEase : 0);
+            if (twins != null && twins.Count > 0)
+            {
+                // Each goes half the way to the other, no more than SplitGrade per metre from its own mouth, and the change fades as gently beyond.
+                var may = new double[total]; for (int i = 0; i < total; i++) may[i] = isPortal[i] ? 0 : double.PositiveInfinity; may = Spread(adj, may, SplitGrade * TwinPart);
+                for (int round = 0; round < 6; round++)
+                {
+                    var up = new double[total]; var down = new double[total]; bool any = false; for (int i = 0; i < total; i++) up[i] = down[i] = double.PositiveInfinity;
+                    foreach (var (i, a, b, t) in twins)
+                    {
+                        double off = (math.lerp(h[a], h[b], t) - h[i]) / 2; if (math.abs(off) < 0.02 || math.abs(off) > TwinMost / 2) continue; off = math.sign(off) * math.min(math.abs(off), may[i]); any = true;
+                        if (off > 0) up[i] = math.min(up[i], -off); else down[i] = math.min(down[i], off);
+                    }
+                    if (!any) break; up = Spread(adj, up, SplitGrade * TwinPart); down = Spread(adj, down, SplitGrade * TwinPart);
+                    for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] += math.max(0, double.IsInfinity(up[i]) ? 0 : -up[i]) - math.max(0, double.IsInfinity(down[i]) ? 0 : -down[i]);
+                }
+            }
             double[] shallow = NetworkTubes && SeaFloors && !RegisterFloors ? (double[])h.Clone() : null; bool[] deep = shallow != null ? DeepFloors(wayParts, isPortal, h, adj) : null;
             // Under a road crossing over the tube (over: per tube way, Bridges.UnderPasses of the roads crossing it): the crown at least
             // UnderpassRoof under that road's ground over the road's width, reached at SubseaGrade from there; portals too (the ground at
@@ -334,22 +350,6 @@ namespace Rally.Roads
                 {
                     var e = Spread(adj, cap, SubseaGrade);
                     for (int i = 0; i < total; i++) if (e[i] < h[i]) { h[i] = math.max(minY, e[i]); if (isPortal[i]) portalY[i] = h[i]; }
-                }
-            }
-            if (twins != null && twins.Count > 0)
-            {
-                // Each goes half the way to the other, no more than SplitGrade per metre from its own mouth, and the change fades as gently beyond.
-                var may = new double[total]; for (int i = 0; i < total; i++) may[i] = isPortal[i] ? 0 : double.PositiveInfinity; may = Spread(adj, may, SplitGrade * TwinPart);
-                for (int round = 0; round < 6; round++)
-                {
-                    var up = new double[total]; var down = new double[total]; bool any = false; for (int i = 0; i < total; i++) up[i] = down[i] = double.PositiveInfinity;
-                    foreach (var (i, a, b, t) in twins)
-                    {
-                        double off = (math.lerp(h[a], h[b], t) - h[i]) / 2; if (math.abs(off) < 0.02 || math.abs(off) > TwinMost / 2) continue; off = math.sign(off) * math.min(math.abs(off), may[i]); any = true;
-                        if (off > 0) up[i] = math.min(up[i], -off); else down[i] = math.min(down[i], off);
-                    }
-                    if (!any) break; up = Spread(adj, up, SplitGrade * TwinPart); down = Spread(adj, down, SplitGrade * TwinPart);
-                    for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] += math.max(0, double.IsInfinity(up[i]) ? 0 : -up[i]) - math.max(0, double.IsInfinity(down[i]) ? 0 : -down[i]);
                 }
             }
             void Tell(string at) { if (Trace != null) foreach (var (w, idx, st) in wayParts) Trace(at + " " + w.Id + " " + string.Join(" ", idx.ConvertAll(k => h[k].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + (isPortal[k] ? "P" : "")))); }
