@@ -34,7 +34,7 @@ namespace Rally.Tests.World
         [Test]
         public void WithComputeTheCarveHasItsBaseTexture()
         {
-            Assume.That(SystemInfo.supportsComputeShaders && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null);
+            if (!SystemInfo.supportsComputeShaders || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) Assert.Ignore("no compute here (-nographics)");
             var atlas = new TileAtlas(TileScheduler.Samples, 1, 0, true);
             try { Assert.IsNotNull(atlas.Base); } finally { atlas.Dispose(); }
         }
