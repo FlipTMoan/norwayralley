@@ -56,6 +56,8 @@ namespace Rally.Roads
         public float[] Depth;
         /// <summary>Per sample with a pier: the direction of its wall (Bridges.PierAxis); null: across the deck.</summary>
         public double2[] PierAxis;
+        /// <summary>Per sample: a pier there would stand on a road, railway or path (at the roads' own widths; the drawn ones are asked in BridgeMesh); null: nowhere.</summary>
+        public bool[] NoPier;
         /// <summary>The first / last sample is the OSM way's end (else the point where the way crosses into the next region).</summary>
         public bool StartsWayEnd, EndsWayEnd;
         /// <summary>The way's first / last node is a joint inside a tube or gallery: only ways of the same kind meet there (no portal).</summary>
@@ -998,16 +1000,16 @@ namespace Rally.Roads
                             Bridges.MarkSpans(arc, core, piece.Bridge, piece.Pier, blocked);
                             if (BridgePiers.For(way.Id, out var register)) BridgePiers.Place(register, S, piece.Pier, blocked);   // as many as the register's longest span leaves room for
                             if (BridgeTable.Of(samples, out int b0, out int b1) != null) Array.Clear(piece.Pier, b0, b1 - b0 + 1);   // a large bridge: its towers and piers are BridgeShapes'
-                            piece.PierAxis = PierAxes(samples, piece.Pier, lines);
+                            piece.PierAxis = PierAxes(samples, piece.Pier, lines); piece.NoPier = Taken(piece.Pier, blocked);
                             for (int i = 0; i < n; i++) piece.Bridge[i] = true;
                         }
                         for (int i = 0; i < n; i++) lay[i] = !(i == 0 && startEnd || i == n - 1 && endEnd);
                     }
                     else
                     {
-                        var spans = RoadGraph.FindBridges(stand, spec, samples, ground, wet, piece.Bridge, piece.Pier, out _, out var wetAt, al => DryCore(way, samples, al, Near(samples), ground),
-                            PierBlocked(way, samples, spec.Half, piece.Min, piece.Max, out var lines));
-                        if (spans.Count > 0) piece.PierAxis = PierAxes(samples, piece.Pier, lines);
+                        var blocked = PierBlocked(way, samples, spec.Half, piece.Min, piece.Max, out var lines);
+                        var spans = RoadGraph.FindBridges(stand, spec, samples, ground, wet, piece.Bridge, piece.Pier, out _, out var wetAt, al => DryCore(way, samples, al, Near(samples), ground), blocked);
+                        if (spans.Count > 0) { piece.PierAxis = PierAxes(samples, piece.Pier, lines); piece.NoPier = Taken(piece.Pier, blocked); }
                         // Way ends: the fitted end ground (a portal's rock face, an abutment's slope); not at a region border.
                         if (spans.Count == 0 || !piece.Bridge[0] && !piece.Bridge[n - 1])
                         {
@@ -1679,6 +1681,13 @@ namespace Rally.Roads
             var list = new List<(int, double)>(need.Count);
             foreach (var kv in need) list.Add((kv.Key, kv.Value));
             return list;
+        }
+
+        /// <summary>Where no pier may stand, for a deck that has piers to move (null: none, or nothing under it).</summary>
+        static bool[] Taken(bool[] pier, Func<int, bool> blocked)
+        {
+            if (blocked == null || Array.IndexOf(pier, true) < 0) return null;
+            var no = new bool[pier.Length]; for (int i = 0; i < no.Length; i++) no[i] = blocked(i); return no;
         }
 
         /// <summary>Per sample, the direction of the pier wall there (Bridges.PierAxis; null without piers or lines under the deck).</summary>

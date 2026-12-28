@@ -384,7 +384,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   bank stood up to 1.3 m on the deck near its NE end. `BridgeAbutmentTests` (real ways, bundle cells and 1 m DTM).
 - **Drawn:** the ribbon as before on top of `BridgeMesh` (one mesh per tile, house material, casts shadows): concrete
   slab `DeckThickness` 0.9 m out to `DeckHalf` = carriageway + shoulder + 0.6 m (the ribbon skirts end inside it),
-  piers and abutment walls into the ground. **Railings** (`DeckRails`, 2026-12-27; owner: "Bridge at point is a mess", Ring 3 over
+  piers and abutment walls into the ground, never in the free room of another road (`RoadRoom`: band and shoulders, 0.2–4.5 m over it; a wall is cut there, a pier moves to the nearest free sample, `RoadSample.NoPier` keeping it off railways and paths, or is left out). **Railings** (`DeckRails`, 2026-12-27; owner: "Bridge at point is a mess", Ring 3 over
   Gjerdrums vei): one along each outer edge, on the deck's slope, and 12 m on past the abutment down into the ground, not
   across a side road; two decks beside each other (edges within 1.5 m, heights within 1 m) share one rail midway and the slab goes on
   to it; none where it would stand on a lane. A paved deck is asphalt from railing to railing (`RoadMarkings.DeckBit` 1024 in

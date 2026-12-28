@@ -9,6 +9,14 @@ Not published yet.
 - Every 2,048 m the game moves its coordinate origin. The car did it at the end of its own step, after the game's, so that one frame was drawn with the ground looked up far off: no ground beside the road and the road ahead on end. An old fault, on
   every device; found in a picture of a 12 km drive through Oslo. The origin now moves at the start of the game's frame (`GameController.Update`). Test: `OriginJumpTests` (play mode; on the code before it says "the ground 793 m off its tiles").
 
+## 2026-12-28 — Unity: no bridge walls, pillars or railings across a road
+
+Not published yet.
+
+- At the Kværner bridges in Oslo a concrete wall stood across the lanes of the E6 (59.90345, 10.78325): a bridge's end wall is as wide as its deck and stood where the bridge ends, also when another road passes there. Every road now has
+  free room over its lanes and shoulders, from its surface to 4.5 m (`RoadRoom`): an end wall is cut where a road passes, a pillar there moves along the deck to the nearest free place, stands narrower where a road runs along the deck's edge, and is left out only when neither fits, and so is a piece of railing in another road's lane. The same for what the car hits.
+- Over the whole country (pairs of bridge and road, by the walls' own footprints): end walls in lanes 577 -> 4, each less than 0.3 m over the road's surface; pillars 156 -> 0. 171 pillars moved, 68 left out (longest new span 85 m). Test `RoadRoomTests`.
+
 ## 2026-12-28 — Unity: less graphics memory for roads, houses, kerbs and tunnels
 
 Not published yet.

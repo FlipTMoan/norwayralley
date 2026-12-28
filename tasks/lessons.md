@@ -2809,3 +2809,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Mistake pattern:** something every script reads (the coordinate origin) was changed in the middle of the frame by one of them; whoever had already run drew with the old one. **Rule:** such a change happens once, first in the game's frame.
 - **Mistake pattern:** a new test failed on the old code for another reason than the fault (in batch mode no camera draws: 0 frames), which looks like a proof. **Rule:** read why a test fails before calling the fault shown.
 - **Rule:** look at every picture of a run. All numbers of that drive were good; one picture of eighteen showed the fault.
+## 2026-12-28 — a wall across the E6 at Kværner
+- A bridge's end wall was drawn from the bridge alone: its own deck, its own ground. It had stood across other roads since 20 November, 227 times in the country, and no survey asked. Rule: whatever is built from one road asks the others first
+  (`RoadRoom`), and a count drives a straight line along every lane through everything that is drawn, instead of asking each kind of object about itself.
+- I stopped a waiting job by ending its `flock`: the shell behind it took that as its turn and ran on, in the wrong folder. Rule: end the shell first, then what it started.
