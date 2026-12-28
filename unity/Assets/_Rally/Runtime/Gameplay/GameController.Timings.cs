@@ -28,7 +28,7 @@ namespace Rally.Gameplay
         {
             if (name == stepName) return;
             float now = Time.realtimeSinceStartup;
-            if (stepName != null)
+            if (stepName != null && now - stepAt >= 0.05f)   // a step that did not wait has no line
             {
                 string most = startStep.Most(4, 1000, 0.1, " s");
                 string line = FormattableString.Invariant($"{now - stepAt:0.0} s {stepName}") + (startStep.TotalMs > 0 ? FormattableString.Invariant($" (the game at work {startStep.LoopMs / 1000:0.0} s") + (most.Length > 0 ? ", most: " + most : "") + ")" : "");

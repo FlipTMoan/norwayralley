@@ -122,7 +122,7 @@ namespace Rally.Core
         {
             if (slow == 0) return null;
             string s = FormattableString.Invariant($"slow picture: {slowMs:0} ms");
-            if (slowMs - slowLoop > slowLoop) s += FormattableString.Invariant($", {slowMs - slowLoop:0} of them outside the game (browser, graphics chip or screen)");
+            if (slowLoop > 0 && slowMs - slowLoop > slowLoop) s += FormattableString.Invariant($", {slowMs - slowLoop:0} of them outside the game (browser, graphics chip or screen)");
             if (slowName != null && slowOwn >= 5) s += FormattableString.Invariant($", most of the game's part in {Words(slowName)}, {slowOwn:0} ms");
             if (slow > 1) s += $"; {slow - 1} more over {SlowMs:0} ms since the last such line";
             slow = 0; slowMs = 0; slowName = null; slowOwn = slowLoop = 0;
