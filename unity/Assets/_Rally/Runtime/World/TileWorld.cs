@@ -204,6 +204,7 @@ namespace Rally.World
             carver = Carvers.Create(carveShader);
             Binding = new TerrainBinding(CoarseAtlas, FineAtlas);
             Binding.Bind();
+            RallyLog.Info($"graphics: 32-bit float textures blended by the device: {GpuCaps.BlendText}");
             segsNative = new NativeArray<CarveSegment>(4096, Allocator.Persistent);
             splatScratch = new NativeArray<Color32>(SplatRes * SplatRes, Allocator.Persistent);
             splat2Scratch = new NativeArray<Color32>(SplatRes * SplatRes, Allocator.Persistent);

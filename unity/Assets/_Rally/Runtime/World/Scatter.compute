@@ -104,9 +104,17 @@ uint Hash3(uint3 v)
 }
 float Rand(uint i, uint j, uint k) { return Hash3(uint3(i, j, k ^ _Seed)) * (1.0 / 4294967296.0); }
 
-float HeightAt(float2 local) { return _HeightsCoarse.SampleLevel(sampler_linear_clamp, float3((local / _CellM + 0.5) / _N, _Slice), 0); }
+float _HeightsByHand;   // a device that cannot blend 32-bit float textures (TerrainGround.hlsl)
+float ByHand(Texture2DArray<float> atlas, float2 local)
+{
+    float2 p = clamp(local / _CellM, 0, _N - 1), f = frac(p);
+    int2 a = (int2)p, b = min(a + 1, (int)_N - 1);
+    return lerp(lerp(atlas[uint3(a, _Slice)], atlas[uint3(b.x, a.y, _Slice)], f.x), lerp(atlas[uint3(a.x, b.y, _Slice)], atlas[uint3(b, _Slice)], f.x), f.y);
+}
 
-float MaskAt(float2 local) { return _MaskCoarse.SampleLevel(sampler_linear_clamp, float3((local / _CellM + 0.5) / _N, _Slice), 0); }
+float HeightAt(float2 local) { return _HeightsByHand > 0.5 ? ByHand(_HeightsCoarse, local) : _HeightsCoarse.SampleLevel(sampler_linear_clamp, float3((local / _CellM + 0.5) / _N, _Slice), 0); }
+
+float MaskAt(float2 local) { return _HeightsByHand > 0.5 ? ByHand(_MaskCoarse, local) : _MaskCoarse.SampleLevel(sampler_linear_clamp, float3((local / _CellM + 0.5) / _N, _Slice), 0); }
 
 // A road or pad band within FRINGE metres (two rings of 12 directions): the GPU twin of ScatterJob.EdgeField's test for the birch fringe.
 bool AtRoad(float2 local)
