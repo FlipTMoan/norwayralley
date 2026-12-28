@@ -211,13 +211,13 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 
 | Lat, lon | Place | What to see | Status |
 |---|---|---|---|
-| 59.0967, 11.2511 | E6 Svinesund, before the new bridge | a boom on each carriageway, on the ground before the bridge | table and tests; not seen yet |
+| 59.0967, 11.2511 | E6 Svinesund, before the new bridge | a boom on each carriageway, on the ground before the bridge | seen 2026-12-28, 80 and 20 m |
 | 59.0990, 11.2696 | the old Svinesund bridge | one boom before the bridge | not seen yet |
-| 59.4872, 11.7490 | E18 Ørje, the customs yard | five roads side by side: the hardest place for posts | one post has no free side by the class's widths |
-| 59.9309, 12.2405 | Rv 2 Magnor | one boom | not seen yet |
-| 63.3363, 12.0592 | E14 Storlien | one boom, a side road beside it has its own | not seen yet |
-| 69.1119, 20.7495 | E8 at the Finnish border | one boom | not seen yet |
-| 69.6577, 30.2042 | E105 Storskog | one boom | not seen yet |
-| 60.4280, 12.6060 | a small forest road in Finnskogen | one boom of about 5 m | not seen yet |
+| 59.4872, 11.7490 | E18 Ørje, the customs yard | five roads side by side: the hardest place for posts | seen 2026-12-28: every lane in view has its boom |
+| 59.9309, 12.2405 | Rv 2 Magnor | one boom | seen 2026-12-28, by night, on a phone, driven against at 134 km/h, with LEARNER, and through it on a route |
+| 63.3363, 12.0592 | E14 Storlien | one boom, a side road beside it has its own | seen 2026-12-28, and in winter |
+| 69.1119, 20.7495 | E8 at the Finnish border | one boom | seen 2026-12-28 |
+| 69.6577, 30.2042 | E105 Storskog | one boom | seen 2026-12-28 |
+| 60.4280, 12.6060 | a small forest road in Finnskogen | one boom of about 5 m | seen 2026-12-28 |
 | 60.2815, 12.5043 | Rotnemovegen, Grue | the road goes over the border and back: closed where it leaves | not seen yet |
 | 68.7193, 22.6403 | a track along the reindeer fence, Kautokeino | five booms on 6 km where it goes far into Finland | not seen yet |
