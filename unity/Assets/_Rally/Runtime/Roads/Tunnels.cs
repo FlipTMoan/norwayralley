@@ -246,6 +246,8 @@ namespace Rally.Roads
                 var reach = Spread(adj, src, MaxPortalGrade);
                 foreach (int v in roadPortal) if (!pinned.Contains(v)) portalY[v] = math.min(portalY[v], math.max(minY, reach[v]));
             }
+            var twins = TwinFloors && NetworkTubes ? TwinSamples(wayParts, pos, Find) : null;
+            if (twins != null) LevelMouths(twins, isPortal, pinned, portalY);
             foreach (int v in verts)
                 if (!hasPortal.Contains(Find(v))) { isPortal[v] = true; portalY[v] = math.max(minY, ground(new Utm33(pos[v].x, pos[v].y))); }
             // Joint heights: the harmonic (Laplace) solve over the segments, Gauss–Seidel with over-relaxation.
@@ -332,6 +334,22 @@ namespace Rally.Roads
                 {
                     var e = Spread(adj, cap, SubseaGrade);
                     for (int i = 0; i < total; i++) if (e[i] < h[i]) { h[i] = math.max(minY, e[i]); if (isPortal[i]) portalY[i] = h[i]; }
+                }
+            }
+            if (twins != null && twins.Count > 0)
+            {
+                // Each goes half the way to the other, no more than SplitGrade per metre from its own mouth, and the change fades as gently beyond.
+                var may = new double[total]; for (int i = 0; i < total; i++) may[i] = isPortal[i] ? 0 : double.PositiveInfinity; may = Spread(adj, may, SplitGrade * TwinPart);
+                for (int round = 0; round < 6; round++)
+                {
+                    var up = new double[total]; var down = new double[total]; bool any = false; for (int i = 0; i < total; i++) up[i] = down[i] = double.PositiveInfinity;
+                    foreach (var (i, a, b, t) in twins)
+                    {
+                        double off = (math.lerp(h[a], h[b], t) - h[i]) / 2; if (math.abs(off) < 0.02 || math.abs(off) > TwinMost / 2) continue; off = math.sign(off) * math.min(math.abs(off), may[i]); any = true;
+                        if (off > 0) up[i] = math.min(up[i], -off); else down[i] = math.min(down[i], off);
+                    }
+                    if (!any) break; up = Spread(adj, up, SplitGrade * TwinPart); down = Spread(adj, down, SplitGrade * TwinPart);
+                    for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] += math.max(0, double.IsInfinity(up[i]) ? 0 : -up[i]) - math.max(0, double.IsInfinity(down[i]) ? 0 : -down[i]);
                 }
             }
             void Tell(string at) { if (Trace != null) foreach (var (w, idx, st) in wayParts) Trace(at + " " + w.Id + " " + string.Join(" ", idx.ConvertAll(k => h[k].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + (isPortal[k] ? "P" : "")))); }
@@ -615,6 +633,62 @@ namespace Rally.Roads
 
         /// <summary>A floor followed by <see cref="ShareFloors"/> climbs or falls at most this much (m per m) from one sample to the next: more is another road's.</summary>
         const double FloorGoesOn = 0.12;
+
+        /// <summary>
+        /// Two tubes of separate networks that run side by side without a wall's width between their carriageways (<see cref="TubeWalls.FloorGap"/>) are one room and have one floor, at the mouths too: half way between the two. Each had its own
+        /// from the terrain over its own mouth, 0.6 to 3.4 m apart, and a car at the edge of its lane stepped up or down (tunnel_steps_20261227: 27 of the 44 places with data). In the register both have one height wherever it knows
+        /// them, below the game's.
+        /// </summary>
+        public static bool TwinFloors = true;
+        /// <summary>Two floors further apart than this (m) are on two levels.</summary>
+        const double TwinMost = 4;
+        /// <summary>Their floors come together at this part of <see cref="SplitGrade"/>: at the whole of it more tubes were too steep.</summary>
+        const double TwinPart = 0.5;
+
+        /// <summary>Per sample beside such a tube: the two samples of that tube it lies between, and where.</summary>
+        static List<(int i, int a, int b, double t)> TwinSamples(List<(RoadWay way, List<int> idx, List<double> st)> wayParts, List<double2> pos, Func<int, int> network)
+        {
+            const double cell = 25; var grid = new Dictionary<int2, List<(int a, int b, int w)>>(); var half = new double[wayParts.Count]; var list = new List<(int, int, int, double)>();
+            for (int w = 0; w < wayParts.Count; w++) half[w] = TubeOf(wayParts[w].way).half;
+            for (int w = 0; w < wayParts.Count; w++)
+                for (int k = 0; k + 1 < wayParts[w].idx.Count; k++)
+                {
+                    int a = wayParts[w].idx[k], b = wayParts[w].idx[k + 1]; var c = (int2)math.floor((pos[a] + pos[b]) / 2 / cell);
+                    if (!grid.TryGetValue(c, out var l)) grid[c] = l = new List<(int, int, int)>(); l.Add((a, b, w));
+                }
+            for (int w = 0; w < wayParts.Count; w++)
+            {
+                var idx = wayParts[w].idx; int mine = network(idx[0]);
+                for (int k = 0; k < idx.Count; k++)
+                {
+                    double2 p = pos[idx[k]], dir = math.normalizesafe(pos[idx[math.min(k + 1, idx.Count - 1)]] - pos[idx[math.max(k - 1, 0)]]); var c = (int2)math.floor(p / cell);
+                    double best = double.MaxValue; (int a, int b, double t) at = default;
+                    for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++)
+                        if (grid.TryGetValue(c + new int2(dx, dy), out var l))
+                            foreach (var (a, b, other) in l)
+                            {
+                                if (other == w || network(a) == mine) continue; double2 q = pos[b] - pos[a]; double len = math.length(q); if (len < 1e-3 || math.abs(math.dot(q, dir)) < 0.9 * len) continue;
+                                double t = math.dot(p - pos[a], q) / (len * len), past = math.max(-t, t - 1) * len; if (past > MouthsBeside) continue; t = math.saturate(t);
+                                double d = math.abs(q.x * (p.y - pos[a].y) - q.y * (p.x - pos[a].x)) / len + math.max(0, past) * 0.01; if (d < best && d < half[w] + half[other] + TubeWalls.FloorGap) { best = d; at = (a, b, t); }
+                            }
+                    if (best < double.MaxValue) list.Add((idx[k], at.a, at.b, at.t));
+                }
+            }
+            return list;
+        }
+        /// <summary>A mouth this far (m) past the other tube's lies beside it too.</summary>
+        const double MouthsBeside = 15;
+
+        /// <summary>The mouths of such tubes: both half way, or at the one a bridge or the survey holds.</summary>
+        static void LevelMouths(List<(int i, int a, int b, double t)> twins, List<bool> isPortal, HashSet<int> pinned, List<double> portalY)
+        {
+            for (int round = 0; round < 3; round++)
+                foreach (var (i, a, b, _) in twins)
+                {
+                    int j = isPortal[a] ? a : b; if (!isPortal[i] || !isPortal[j]) continue; double apart = portalY[i] - portalY[j]; if (math.abs(apart) < 0.02 || !(math.abs(apart) < TwinMost)) continue;
+                    bool hi = pinned.Contains(i), hj = pinned.Contains(j); if (hi && hj) continue; double y = hi ? portalY[i] : hj ? portalY[j] : (portalY[i] + portalY[j]) / 2; portalY[i] = portalY[j] = y;
+                }
+        }
 
         /// <summary>
         /// Where two tubes part (or meet) underground their carriageways lie side by side in one open room until there is a wall's width between them
