@@ -52,6 +52,13 @@ Not published yet.
 - Now and then a large white glare with a black speck in it flashed over the road ahead (E18 by Tønsberg, 6 to 13 of 30 pictures). It came from the underside of a bridge: where the slab between two decks narrows to a
   point its face had no direction, the shader made an invalid number of that, and the bloom spread it. In the game since before 27 December. The face has its direction now (`BridgeMesh.Buf.Quad`).
 
+## 2026-12-27 — Unity: memory: signs built again use the same room
+
+Not published yet. Not measured in a browser yet.
+
+- When the ground under a group of signs changed, the group was built again with new lists, some 7 MB asked for in one frame. In central Oslo at phone size the game's memory grew from 288 to 352 MB in that frame, with 223 in
+  use, and the web heap keeps what it once took. The lists are now kept from build to build (`World/Signs/SignMesh.cs`).
+
 ## 2026-12-27 — Unity: LEARNER stays behind the car ahead and out of the way of oncoming cars
 
 Not published yet.
