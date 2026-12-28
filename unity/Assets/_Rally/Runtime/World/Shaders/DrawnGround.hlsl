@@ -35,34 +35,37 @@ bool FarSurface(float2 wxz, out float h)
     return true;
 }
 
-// One ring's plain surface at any point: straight lines between its vertices.
-float ClipSurface(float2 wxz, float cell, out float found)
-{
-    float2 g = wxz / cell, c = floor(g), f = g - c;
-    float fa, fb, fc;
-    float hb = GroundHeight((c + float2(1, 0)) * cell, fa), hc = GroundHeight((c + float2(0, 1)) * cell, fb), h;
-    if (f.x + f.y <= 1) { float ha = GroundHeight(c * cell, fc); h = ha + (hb - ha) * f.x + (hc - ha) * f.y; }
-    else { float hd = GroundHeight((c + 1) * cell, fc); h = hd + (hc - hd) * (1 - f.x) + (hb - hd) * (1 - f.y); }
-    found = min(fa, min(fb, fc));
-    return h;
-}
-
 // The drawn ground at a point (without the rings' care for a road's band: nothing that asks here lies on one); the true ground beyond the rings.
+// A ring's plain surface is straight lines between its vertices: a weighted mean of the three round the point, and where the ring goes over to the one
+// outside it, of that one's three as well. One loop over them, so the ground's lookup stands in the program once: written out it stood there nine times a
+// call, and the water's vertex program was the largest of all (2026-12-28).
 float DrawnGround(float2 wxz, out float found)
 {
-    float cell = _ClipView.z;
-    int levels = (int)_ClipView.w;
+    float cell = _ClipView.z, a = 0;
+    int levels = (int)_ClipView.w, points = 1;   // 1: no ring here
     [loop] for (int k = 0; k < levels; k++)
     {
-        float2 o = floor(_ClipView.xy / (2 * cell)) * (2 * cell), d = abs(wxz - o);
-        if (max(d.x, d.y) < 32 * cell)
-        {
-            float h = ClipSurface(wxz, cell, found), a = ClipMorph(wxz, cell);
-            if (a > 0) { float f; h = lerp(h, ClipSurface(wxz, 2 * cell, f), a); found = min(found, f); }
-            return h;
-        }
+        float2 d = abs(wxz - floor(_ClipView.xy / (2 * cell)) * (2 * cell));
+        if (max(d.x, d.y) < 32 * cell) { a = ClipMorph(wxz, cell); points = a > 0 ? 6 : 3; break; }
         cell *= 2;
     }
-    return GroundHeight(wxz, found);
+    float h = 0; found = 1;
+    [loop] for (int i = 0; i < points; i++)
+    {
+        float2 at = wxz; float w = 1;
+        if (points > 1)
+        {
+            float size = i < 3 ? cell : 2 * cell; int v = i % 3;
+            float2 g = wxz / size, c = floor(g), f = g - c;
+            bool under = f.x + f.y <= 1;   // the triangle on this side of the split diagonal
+            at = (c + (v == 0 ? float2(1, 0) : v == 1 ? float2(0, 1) : under ? 0 : 1)) * size;
+            w = v == 0 ? (under ? f.x : 1 - f.y) : v == 1 ? (under ? f.y : 1 - f.x) : abs(1 - f.x - f.y);
+            w *= i < 3 ? 1 - a : a;
+        }
+        float there;
+        h += w * GroundHeight(at, there);
+        found = min(found, there);
+    }
+    return h;
 }
 #endif
