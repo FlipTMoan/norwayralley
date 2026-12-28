@@ -107,7 +107,7 @@ namespace Rally.Gameplay
             // NEAR: at most this much managed garbage per frame from the streaming (WorkBudget.FrameAllocBytes; the start's heap peak).
             WorkBudget.HeapUsed = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong;
             WorkBudget.FrameAllocBytes = nearDetail ? NearFrameAllocMB << 20 : 0;
-            ChunkRoom.Kept = nearDetail ? 12 : 64;
+            ChunkRoom.Kept = nearDetail ? 48 : 256;
             BundleSource.CellsKept = nearDetail ? 8 : BundleSource.MaxCells;
             if (roadGround != null) roadGround.KeepTiles = nearDetail ? RoadGround.NearKeep : RoadGround.Keep;
             if (roadRegions != null) roadRegions.KeepRegions = nearDetail ? (RoadRegions.Tiles == 1 ? 16 : 6) : RoadRegions.Keep;
