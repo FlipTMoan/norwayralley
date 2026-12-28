@@ -83,7 +83,7 @@ namespace Rally.Gameplay
             if (query.Contains("gcint=0")) WebHeap.StartsOnly();
             if (int.TryParse(QueryValue(query, "gcroom"), out int room) && room <= 600) RallyLog.Info($"heap: {room} MB in one piece: {(WebHeap.Room(room) ? "yes" : "refused")}");
             if (near) WebHeap.SmallSteps();
-            RibbonMesh.LetGo = SignMesh.KeepLists = !query.Contains("mem=0");
+            RibbonMesh.LetGo = !query.Contains("mem=0");
             Unpacker.Wanted = !near;   // the worker's memory
             SignAtlas.Density = near ? SignAtlas.PhoneDensity : 1f;   // like the road regions: a switch in SETTINGS takes it at the next start
             // NEAR: road regions of 1 coarse tile (≈ 2 km) instead of 3 (≈ 6 km): the start decodes and builds ~1/4 of the roads

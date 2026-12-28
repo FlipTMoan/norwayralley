@@ -399,6 +399,8 @@ namespace Rally.Roads
         /// Only where one build runs at a time (phones): another one's would go too.</summary>
         static void ForgetLookups()
         {
+            // The cells' lists too: their pool never got smaller (26 475 lists from the densest tile) and each grew to the fullest cell it ever stood for: 9 MB at the end of a drive into Oslo.
+            scratchGrid.Clear(); gridPool.Clear();
             stripBoxes.Clear(); surfCells.Clear(); latticeGround.Clear(); latticeMean.Clear(); runEnds.Clear(); armNodes.Clear();
             if (!Application.isEditor) { LastUnionRings.Clear(); LastUnionCuts.Clear(); LastUnionWhy.Clear(); }   // the editor's surveys read them
         }
