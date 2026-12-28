@@ -57,6 +57,7 @@ namespace Rally.Editor
         /// </summary>
         static string MouthRays(List<PortalWings.Mouth> mouths, StringBuilder rows, float3 near)
         {
+            var overs = new Dictionary<Collider, (int[] tris, List<Vector2> uv)>();
             const int layer = 31; var made = new List<GameObject>(); GameObject walls = null;
             GameObject Solid(Mesh mesh, Transform like, string name) { var g = new GameObject(name) { layer = layer }; if (like != null) g.transform.SetPositionAndRotation(like.position, like.rotation); g.AddComponent<MeshCollider>().sharedMesh = mesh; made.Add(g); return g; }
             foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
@@ -105,6 +106,13 @@ namespace Rally.Editor
             // In a tube's room: the hill is over it there, and nothing is cut deep in (until 2026-12-28 every look in through a mouth counted as one into the hill).
             bool InTube(float3 p) => world.Roads.Nearest(FloatingOrigin.ToUtm(p), 16, RoadLayer.Tunnel, out var h) && h.Distance < RoadConstants.TunnelHalf(h.Half, h.Tube) && p.y > h.RoadY - 0.3f && p.y < h.RoadY + RoadConstants.TunnelCrown(h.Half, h.Tube);
 
+            // The ground's height over a tube's face (UV0.x, one value a vertex: RaycastHit.textureCoord asks for two and takes Unity down with it).
+            float Over(RaycastHit h)
+            {
+                if (!overs.TryGetValue(h.collider, out var o)) { var m = ((MeshCollider)h.collider).sharedMesh; var uv = new List<Vector2>(); m.GetUVs(0, uv); overs[h.collider] = o = (m.triangles, uv); }
+                var b = h.barycentricCoordinate; int t = h.triangleIndex * 3; return o.uv[o.tris[t]].x * b.x + o.uv[o.tris[t + 1]].x * b.y + o.uv[o.tris[t + 2]].x * b.z;
+            }
+
             // The nearest drawn face ahead; a tube's face over the natural ground is not drawn for who stands outside (Rally/Tunnel _GroundClip; uv.x its ground).
             float Hit(float3 from, float3 dir, float max)
             {
@@ -112,7 +120,7 @@ namespace Rally.Editor
                 for (int k = 0; k < 12 && gone < max; k++)
                 {
                     if (!Physics.Raycast(from + dir * gone, dir, out var h, max - gone, 1 << layer, QueryTriggerInteraction.Ignore)) return float.PositiveInfinity;
-                    if (h.collider.name != "tube" || world.TubesWhole || h.point.y <= h.textureCoord.x) return gone + h.distance;
+                    if (h.collider.name != "tube" || world.TubesWhole || h.point.y <= Over(h)) return gone + h.distance;
                     gone += h.distance + 0.02f;
                 }
                 return float.PositiveInfinity;
