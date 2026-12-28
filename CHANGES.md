@@ -82,28 +82,26 @@ Not published yet.
 
 ## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
 
-Not published yet.
+**Published 2026-12-28, morning**: the game (release `unity-web`, build 894f5cb4), live 10:01 UTC, with all entries down to "the road stays the road under a bridge"; the map data is unchanged (surfaces-data). Rollback: build 50446e5d.
+Full suite on this build: 3,021 tests, 3,017 passed, 0 failed, 4 skipped. Site 943 MB of 1,000.
+White glare, every frame looked at: E6 Lillehammer 64 of 2,400 and 14 of 2,100 frames before, none now; E18 60 of 1,200 before, none now.
+RAM of the whole browser at phone size, the car standing (an empty browser takes 250 to 280 MB of it): central Oslo 58 and 69 MB more than 50446e5d in two series (means 1,294 to 1,352 and 1,320 to 1,389 MB), Fetsund 10 and 23 MB more, Grimstad about the same; the goal of 1,000 is not reached in Oslo.
+Frame time on the same road at phone size (GTX 1060): 32.8 and 32.5 ms against 32.2 and 32.2. Not tried on a real phone.
 
 - Owner's phone, Ring 1: blue patches in the Ekeberg slope 200 to 400 m off. The ground was cut open for a tunnel as soon as the game knew of it, but the tunnel itself is drawn later, and far ones on a phone not at all.
   Ground (and water) is left out only for tunnels that are on screen, from the frame they come. Test in `TunnelTests`.
 
 ## 2026-12-27 — Unity: no slits of sky in the hillsides on phones
 
-Not published yet.
-
 - The ground is drawn in rings round the car, each twice as coarse as the one inside it. On phones the rings do not go over to each other, and where a hillside stood higher in the outer ring thin slits of sky showed between the
   two (Ekeberg, seen from Ring 1). Each ring now hangs a curtain down round its hole as well as round its outer edge (`Clipmap.BuildGrid`): 132 more points a ring.
 
 ## 2026-12-27 — Unity: no white glare from a bridge ahead
 
-Not published yet.
-
 - Now and then a large white glare with a black speck in it flashed over the road ahead (E18 by Tønsberg, 6 to 13 of 30 pictures). It came from the underside of a bridge: where the slab between two decks narrows to a
   point its face had no direction, the shader made an invalid number of that, and the bloom spread it. In the game since before 27 December. The face has its direction now (`BridgeMesh.Buf.Quad`).
 
 ## 2026-12-27 — Unity: LEARNER stays behind the car ahead and out of the way of oncoming cars
-
-Not published yet.
 
 - With the gas held LEARNER drove head-on into oncoming cars, once at 178 km/h, and into the ones ahead. Now it stays behind a car ahead in its lane, moves to the right of the middle when one comes and nobody steers, and
   slows for one where there is no room for two. A driver who steers may still overtake.
@@ -111,8 +109,6 @@ Not published yet.
 - Going back to its own lane also while nobody comes is built and switched off (`LearnerBends.OwnLane`), until the owner has decided.
 
 ## 2026-12-27 — Unity: the road stays the road under a bridge, at a bridge's end, at a tunnel's mouth and in a tunnel
-
-Not published yet.
 
 - Where streets meet up on a bridge, their junction was the ground of the road below as well: the car under it was thrown up onto the bridge for a moment, into its railing and down again (59.92262, 10.80753 in Oslo:
   7.3 m, from 64 to 17 km/h). All cars, for a long time. Now a junction or a car park more than 2 m above the car passes over it (`TileWorld.Over`), and what lies on the lower road there counts as before.
