@@ -143,6 +143,89 @@ namespace Rally.Tests.World
             Assert.AreEqual(0, Rally.Gameplay.TubeSpeedPlates.Agree(posts, new List<SpeedLimitSegment>(), _ => 5)); Assert.AreEqual("362.50", posts[0].Plates[0].Design.Key);
         }
 
+        /// <summary>A straight tube of <paramref name="length"/> m in 5 m pieces, its mouths at both ends.</summary>
+        static List<TubeStretch> Straight(double length, int oneway = 0, bool noStation = true)
+        {
+            var l = new List<TubeStretch>();
+            for (double s = 0; s < length; s += 5) { float D(double x) => (float)math.min(x, length - x); l.Add(new TubeStretch { A = new double2(256500 + s, TubeN), B = new double2(256505 + s, TubeN), Ya = TubeY, Yb = TubeY, Da = D(s), Db = D(s + 5), Oneway = oneway, NoStation = noStation }); }
+            return l;
+        }
+
+        /// <summary>By rule: a station every 125 m from either mouth, on alternate walls, only where none is registered; never an exit, a hydrant or a ban on overtaking.</summary>
+        [Test]
+        public void StationsStandEvery125MetresWhereNoneIsRegistered()
+        {
+            var made = TubeEquipment.Plates(Straight(2000), new List<SignPlate>(), (_, __) => 80);
+            Assert.IsTrue(made.TrueForAll(p => p.Code == "600")); Assert.IsEmpty(TubeEquipment.Plates(Straight(2000, 0, false), new List<SignPlate>(), (_, __) => 80));
+            made.Sort((a, b) => a.Position.E.CompareTo(b.Position.E)); Assert.AreEqual(15, made.Count);
+            Assert.AreEqual(256625, made[0].Position.E, 1); int left = 0;
+            for (int i = 0; i + 1 < made.Count; i++) { double d = made[i + 1].Position.E - made[i].Position.E; Assert.Greater(d, TubeEquipment.StationClear); Assert.Less(d, 150, "N500: at most 150 m"); }
+            foreach (var p in made) if (p.Position.N > TubeN) left++; Assert.Greater(left, 5); Assert.Less(left, 10);
+            var posts = SignPlacement.Place(made, new OneTube(), x => SignCatalog.For(x), new Bounds25833(256000, 6780000, 260000, 6783000), out int skipped, out _); Assert.AreEqual(made.Count, posts.Count); Assert.AreEqual(0, skipped);
+            foreach (var p in posts) { Assert.IsTrue(p.OnWall && p.Cabinet && !p.Door); Assert.IsTrue(p.Plates[0].TwoSided, "605 and 606 are read from both sides"); }
+        }
+
+        /// <summary>70 and less every 500 m on the driver's right, each way he may drive, 90 and more every 5 km, 80 not; none near a registered one, and always the game's limit.</summary>
+        [Test]
+        public void TheLimitIsRepeatedByTheRule()
+        {
+            var made = TubeEquipment.Plates(Straight(2400, 0, false), new List<SignPlate>(), (_, __) => 60);
+            Assert.AreEqual(8, made.Count); Assert.IsTrue(made.TrueForAll(p => p.Code == "362.60")); Assert.AreEqual(4, made.FindAll(p => p.Position.N < TubeN).Count, "driving east the right is south");
+            Assert.AreEqual(4, TubeEquipment.Plates(Straight(2400, 1, false), new List<SignPlate>(), (_, __) => 60).Count, "one-way: one way");
+            Assert.IsEmpty(TubeEquipment.Plates(Straight(2400, 0, false), new List<SignPlate>(), (_, __) => 80)); Assert.IsEmpty(TubeEquipment.Plates(Straight(2400, 0, false), new List<SignPlate>(), (_, __) => 100));
+            Assert.AreEqual(4, TubeEquipment.Plates(Straight(12000, 0, false), new List<SignPlate>(), (_, __) => 100).Count);
+            var real = new List<SignPlate> { new SignPlate { Id = 1, Number = "362.60", Code = "362.60", Position = new Utm33(257010, TubeN + 3) } };
+            Assert.AreEqual(6, TubeEquipment.Plates(Straight(2400, 0, false), real, (_, __) => 60).Count, "one hangs there already");
+            var posts = SignPlacement.Place(made, new OneTube(), x => SignCatalog.For(x), new Bounds25833(256000, 6780000, 260000, 6783000), out _, out _);
+            foreach (var p in posts) { double driving = -p.Plates[0].Face.x; Assert.AreEqual(driving > 0 ? -1 : 1, math.sign(p.Position.N - TubeN), "on the reader's right"); }
+        }
+
+        /// <summary>The phone and the extinguisher of one station share a cabinet; an exit has a door. Nothing low on the wall stands out more than a hand's breadth.</summary>
+        [Test]
+        public void OneCabinetAStationOneDoorAnExit()
+        {
+            var a = Registered("605", SignFacing.Both, 4, SignSize.Medium, null, 1); var b = Registered("606", SignFacing.Both, 4, SignSize.Medium, null, 2); b.Position = new Utm33(257043, TubeN + 4);
+            var c = Registered("570.1H", SignFacing.Both, 4, SignSize.Medium, null, 3); c.Position = new Utm33(257080, TubeN + 4); var far = Registered("570.2H", SignFacing.TowardRoad, 4, SignSize.Medium, "50 m", 4); far.Position = new Utm33(257120, TubeN + 4);
+            var posts = SignPlacement.Place(new List<SignPlate> { a, b, c, far }, new OneTube(), x => SignCatalog.For(x), Tile, out _, out _);
+            Assert.AreEqual(4, posts.Count); Assert.AreEqual(1, posts.FindAll(p => p.Cabinet).Count); Assert.AreEqual(1, posts.FindAll(p => p.Door).Count); Assert.IsTrue(posts.Find(p => p.Id == 3).Door);
+            Assert.LessOrEqual(SignMesh.Proud, 0.1f);
+        }
+
+        /// <summary>The register's own stations, exits and hydrants (bake/gen_tube_objects.py): the table reads whole, and each kind hangs as what it is.</summary>
+        [Test]
+        public void TheRegistersObjectsHangOnTheWall()
+        {
+            // Lærdalstunnelen's tile and all the others: every object in its tile, at a height a road can have.
+            var kinds = new Dictionary<string, int>(); int n = 0;
+            for (int i = -40; i < 540; i++) for (int j = 3150; j < 3960; j++)
+                foreach (var p in TubeObjects.At(i, j))
+                {
+                    n++; string k = p.Label == TubeObjects.Kiosk ? "made kiosk" : p.Code; kinds[k] = kinds.TryGetValue(k, out int c) ? c + 1 : 1;
+                    Assert.IsTrue(p.Position.E >= i * 2048.0 && p.Position.E < (i + 1) * 2048.0 && p.Position.N >= j * 2048.0 && p.Position.N < (j + 1) * 2048.0 && p.Height > -400 && p.Height < 1400);
+                }
+            Assert.Greater(n, 4000); Assert.AreEqual(5, kinds.Count); Assert.Greater(kinds[TubeObjects.Valve], 1000); Assert.Greater(kinds[TubeObjects.Kiosk], 1500);
+            SignPlate At(long id, double e, string code, string label = null) => new SignPlate { Id = id, Number = code, Code = code, Label = label, Text = code == "600" ? "@605@@606@" : null, Facing = SignFacing.Both, Position = new Utm33(e, TubeN + 4) };
+            var phone = Registered("605", SignFacing.Both, 4, SignSize.Medium, null, 1);   // at 257040: its station is a kiosk 10 m on; a hydrant half a metre from it
+            var posts = SignPlacement.Place(new List<SignPlate> { phone, At(-2, 257050, TubeObjects.Kiosk), At(-3, 257040.5, TubeObjects.Valve), At(-4, 257100, "600", TubeObjects.Kiosk), At(-5, 257160, "600"), At(-6, 257200, "570.1V") },
+                new OneTube(), x => SignCatalog.For(x), Tile, out int skipped, out _);
+            Assert.AreEqual(0, skipped); Assert.AreEqual(5, posts.Count); SignPost Of(long id) => posts.Find(p => p.Id == id);
+            Assert.IsTrue(Of(1).Kiosk && Of(1).Cabinet && Of(-4).Kiosk && Of(-5).Cabinet && !Of(-5).Kiosk && Of(-6).Door);
+            var valve = Of(-3); Assert.IsTrue(valve.Valve && valve.Plates.Count == 0); Assert.Greater(math.abs(valve.Position.E - Of(1).Position.E), 1.7, "beside the kiosk"); Assert.Less(math.abs(valve.Position.E - 257040), 3);
+        }
+
+        /// <summary>A hydrant is drawn, beside a sign whose page it borrows and where there is no sign at all (28 December 2026: placed, counted and not drawn).</summary>
+        [Test]
+        public void AHydrantIsDrawnWithoutAnyPlate([Values(false, true)] bool alone)
+        {
+            var hydrant = new SignPlate { Id = -3, Number = TubeObjects.Valve, Code = TubeObjects.Valve, Facing = SignFacing.Both, Position = new Utm33(257100, TubeN + 4) };
+            var list = new List<SignPlate> { hydrant }; if (!alone) list.Add(Registered("362.80", SignFacing.Both)); var strip = SignAtlas.KeyOf(SignCatalog.Digits);
+            var posts = SignPlacement.Place(list, new OneTube(), x => SignCatalog.For(x), Tile, out _, out _);
+            // As the layer gives them: the strip only where a hydrant asked for it.
+            UnityEngine.Mesh Of(List<SignPost> p) => SignMesh.Build(p, new Utm33(257000, TubeN), (_, y) => y, d => alone == (SignAtlas.KeyOf(d) == strip) ? new SignAtlas.Face { Page = 0, UvPerMm = new UnityEngine.Vector2(1e-4f, -1e-4f) } : null, new List<int>());
+            var mesh = Of(posts); Assert.IsNotNull(mesh); int near = 0; foreach (var v in mesh.vertices) if (math.abs(v.x - 100) < 0.6f && v.y - TubeY > 0.4f && v.y - TubeY < 1.4f) near++;
+            Assert.AreEqual(72, near, "its three boxes"); UnityEngine.Object.DestroyImmediate(mesh);
+        }
+
         /// <summary>The light a face gets goes by its vertex alpha (Rally/Sign). On a tunnel's wall every painted face has <see cref="SignMesh.InTube"/>; a post in the open has 1 and 0 (metal) as always, so no sign outside
         /// changes by day or night.</summary>
         [Test]
@@ -152,9 +235,9 @@ namespace Rally.Tests.World
             var post = SignPlacement.Place(new List<SignPlate> { p }, new OneTube { From = outside ? 257050 : 0 }, x => SignCatalog.For(x), Tile, out _, out _);
             Assert.AreEqual(outside, !post[0].OnWall);
             var mesh = SignMesh.Build(post, new Utm33(257000, TubeN), (_, y) => y, _ => new SignAtlas.Face { UvPerMm = new UnityEngine.Vector2(1e-4f, -1e-4f) }, new List<int>());
-            int lit = 0; foreach (var c in mesh.colors) { if (UnityEngine.Mathf.Abs(c.a - SignMesh.InTube) < 0.01f) lit++; else Assert.IsTrue(c.a == 0f || outside && c.a == 1f, $"alpha {c.a}"); }
+            int lit = 0; foreach (var c in mesh.colors) { if (UnityEngine.Mathf.Abs(c.a - SignMesh.InTube) < 0.01f) lit++; else Assert.IsTrue(c.a == 0f || outside && c.a == 1f || !outside && UnityEngine.Mathf.Abs(c.a - SignMesh.FittingInTube) < 0.01f, $"alpha {c.a}"); }
             Assert.AreEqual(outside, lit == 0); UnityEngine.Object.DestroyImmediate(mesh);
-            foreach (float taken in new[] { 0f, 0.75f, 0.85f, 1f }) Assert.IsFalse(taken > 0.6f && taken < 0.7f, "the shader's range is its own");
+            foreach (float taken in new[] { 0f, 0.75f, 0.85f, 1f }) Assert.IsFalse(taken > 0.3f && taken < 0.7f, "the shader's range is its own");
         }
 
         /// <summary>One phone at a station, however often the register has it; the other wall, another reader and the next station have their own.</summary>
