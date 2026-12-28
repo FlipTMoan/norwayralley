@@ -11,6 +11,20 @@ namespace Rally.Tests.World
     /// </summary>
     public class ClipmapTests
     {
+        /// <summary>A hillside higher in the outer ring than in the finer one inside it left a slit of sky: the ring hangs a curtain down round its hole too (Ekeberg, 2026-12-27).</summary>
+        [Test]
+        public void ARingHasACurtainRoundItsHoleToo()
+        {
+            var ring = Clipmap.BuildGrid(64, 32, "ring", 1, 0); var centre = Clipmap.BuildGrid(64, 0, "centre");
+            try
+            {
+                Assert.AreEqual(65 * 65 + 4 * 65, centre.vertexCount, "the centre has only its outer edge");
+                Assert.AreEqual(65 * 65 + 4 * 65 + 4 * 33, ring.vertexCount);
+                Assert.AreEqual((64 * 64 - 32 * 32) * 6 + 4 * (64 + 32) * 12, (int)ring.GetIndexCount(0));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(ring); UnityEngine.Object.DestroyImmediate(centre); }
+        }
+
         [Test]
         public void EachRingsHoleIsWhereTheFinerLevelIs()
         {

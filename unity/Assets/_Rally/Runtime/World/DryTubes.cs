@@ -104,12 +104,13 @@ namespace Rally.World
         public const float Overlap = 2.5f;
 
         /// <summary>The runs around the camera, worked out and sent to the shaders.</summary>
-        public void Update(IRoadQuery roads, float3 camera, Func<Utm33, float> ground)
+        public void Update(IRoadQuery roads, float3 camera, Func<Utm33, float> ground, Predicate<TunnelPiece> not = null)
         {
             pieces.Clear(); runs.Clear(); seen.Clear();
             if (roads != null && roads.TunnelSegmentCount > 0)
             {
                 roads.TunnelSegmentsNear(FloatingOrigin.ToUtm(camera), Radius, pieces);
+                if (not != null) pieces.RemoveAll(not);   // tubes that are not drawn (yet): the water stays whole
                 var cam = FloatingOrigin.ToUtm(camera); var c = new double2(cam.E, cam.N);
                 for (int fresh = 0; fresh < 2; fresh++)   // the sea's first: a lake seldom stands in a tube
                 {

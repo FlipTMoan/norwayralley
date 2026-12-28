@@ -441,6 +441,18 @@ namespace Rally.World
         public int TunnelHoleCount => math.max(0, tunnelHoleCount);
 
         /// <summary>
+        /// Is the tunnel of a coarse tile on screen (null: all)? No ground is cut for one that is not: a tile's roads and tubes come after its ground, on a phone the far ones not at all, and until
+        /// 2026-12-27 the holes for them were there from the first moment: blue patches of sky in the Ekeberg hillside, 200 to 400 m from the road (owner's phone, Ring 1). Whoever shows or drops a tunnel
+        /// says so at once (<see cref="TubesChanged"/>): a tube on screen without its cut has grass across the road.
+        /// </summary>
+        public Func<TileKey, bool> TubeDrawn;
+        /// <summary>The tile that draws a piece holds its middle (Roads.RibbonMesh.Owns).</summary>
+        bool NotDrawn(TunnelPiece p) { var m = (p.A + p.B) / 2; return !TubeDrawn(TileKey.At(TileKind.Coarse, new Utm33(m.x, m.y))); }
+
+        /// <summary>A tunnel came on screen or went: its cut in the same frame, for the camera of the last one.</summary>
+        public void TubesChanged() { tunnelHoleSegs = -1; if (tunnelHoleCam.x < float.MaxValue) UpdateTunnelHoles(tunnelHoleCam); }
+
+        /// <summary>
         /// The clipmap is one height per point, so where a road enters a mountain its surface runs down the portal and across the
         /// tube, and where the rock over a tube is thin it cuts through the tube. The terrain shader discards its pixels inside a
         /// tube's plan (to the outside of the walls) between the tunnel floor and a metre above the crown; that only matters where
@@ -457,13 +469,14 @@ namespace Rally.World
             if (inTube != camInTube) { camInTube = inTube; Shader.SetGlobalFloat(TunnelCamInsideId, inTube ? 1f : 0f); tunnelHoleSegs = -1; }
             if (segCount == tunnelHoleSegs && math.distancesq(camera, tunnelHoleCam) < 400f && now - tunnelHoleTime < 0.5f) return;
             tunnelHoleSegs = segCount; tunnelHoleCam = camera; tunnelHoleTime = now;
-            Dry.Update(Roads, camera, BaseHeightAt);   // no water in the tubes (Rally/Water)
+            Dry.Update(Roads, camera, BaseHeightAt, TubeDrawn != null ? NotDrawn : (Predicate<TunnelPiece>)null);   // no water in the tubes (Rally/Water)
             tunnelHoles.Clear();
             if (segCount > 0)
             {
                 tunnelPieces.Clear();
                 var cam = FloatingOrigin.ToUtm(camera);
                 Roads.TunnelSegmentsNear(cam, TunnelHoleRadius, tunnelPieces);
+                if (TubeDrawn != null) tunnelPieces.RemoveAll(NotDrawn);
                 tunnelPortals.Clear();
                 foreach (var piece in tunnelPieces) { if (piece.PortalA) tunnelPortals.Add(piece.A); if (piece.PortalB) tunnelPortals.Add(piece.B); }
                 bool NearPortal(double2 q) { foreach (var p in tunnelPortals) if (math.distancesq(p, q) < PortalHoleIn * PortalHoleIn) return true; return false; }
@@ -1220,15 +1233,24 @@ namespace Rally.World
         /// </summary>
         bool GroundRoad(Utm33 p, double limit, out RoadHit q)
         {
+            if (!RoadOutside(p, limit, out q)) return false;
+            if (Roads.BridgeSegmentCount > 0 && Roads.Nearest(p, q.Distance, RoadLayer.Deck, out var b) && b.Distance < q.Distance
+                && b.Distance <= RoadConstants.DeckHalf(b.Half) + RoadConstants.MaxEarthwork && math.abs(b.RoadY - q.RoadY) < RoadConstants.PassOver) return false;
+            // The tube InTunnel has there: asked for within the road's distance it was another one where tubes fork at the mouth (Kristiansand 58.15395, 7.99543: neither had the point; 27 Dec 2026).
+            return Roads.TunnelSegmentCount == 0 || !Roads.Nearest(p, 16, RoadLayer.Tunnel, out var t) || (t = TubeAtLevel(p, t)).Distance >= q.Distance
+                || t.Distance > t.TubeHalf + RoadConstants.TunnelWallThick + RoadConstants.MaxEarthwork || math.abs(t.RoadY - q.RoadY) >= RoadConstants.PassOver;
+        }
+
+        /// <summary>The road on the ground at a point, whatever deck or tube is there too: <see cref="GroundRoad"/> and <see cref="InTunnel"/> ask for the same one, so that one of them has every point at a mouth.</summary>
+        bool RoadOutside(Utm33 p, double limit, out RoadHit q)
+        {
             if (Roads == null || !Roads.Nearest(p, limit, RoadLayer.Ground, out q)) { q = default; return false; }
             // A car road wins on its own carriageway (owner 2026-12-17, Solli plass): a busway with tram rails or a pedestrian street whose band
             // overlaps it was the nearest there, closed to cars (learner mode held the car) and graded up to 0.5 m higher (the car climbed it).
             if (CarRoadWins && Roads is IDrivableRoads dr && !dr.CarWay(q.Id) && Roads is ICarRoads cr && cr.NearestCarRoad(p, limit, RoadLayer.Ground, out var c)
                 && c.Distance <= c.Half && math.abs(c.RoadY - q.RoadY) < RoadConstants.PassOver) q = c;
-            if (Roads.BridgeSegmentCount > 0 && Roads.Nearest(p, q.Distance, RoadLayer.Deck, out var b) && b.Distance < q.Distance
-                && b.Distance <= RoadConstants.DeckHalf(b.Half) + RoadConstants.MaxEarthwork && math.abs(b.RoadY - q.RoadY) < RoadConstants.PassOver) return false;
-            if (Roads.TunnelSegmentCount > 0 && Roads.Nearest(p, q.Distance, RoadLayer.Tunnel, out var t) && t.Distance < q.Distance
-                && t.Distance <= t.TubeHalf + RoadConstants.TunnelWallThick + RoadConstants.MaxEarthwork && math.abs(t.RoadY - q.RoadY) < RoadConstants.PassOver) return false;
+            // Where a road runs over a tunnel's mouth it ranked first, 9 m up, and the road into the mouth had nothing to say: mountain across the lane (60.42679, 5.59230; 27 Dec 2026). A car on the flat of a road at its own height is on that one.
+            if (!float.IsNaN(ReferenceY) && math.abs(q.RoadY - ReferenceY) > RoadConstants.PassOver && Roads is ITubeLevels l && l.NearestAtLevel(p, limit, RoadLayer.Ground, ReferenceY, out var own) && own.Distance <= RoadConstants.FlatHalf(own.Half)) q = own;
             return true;
         }
 
@@ -1261,7 +1283,9 @@ namespace Rally.World
             // into it, and the learner guide held it).
             if (TubeRules && !float.IsNaN(ReferenceY) && Roads.Nearest(p, 16, RoadLayer.Ground, out var beside) && beside.Distance <= RoadConstants.FlatHalf(beside.Half)
                 && beside.RoadY - t.RoadY > RoadConstants.PassOver && math.abs(ReferenceY - beside.RoadY) < math.abs(ReferenceY - t.RoadY)) return false;
-            return !(Roads.Nearest(p, t.Distance, RoadLayer.Ground, out var g) && g.Distance < t.Distance && math.abs(g.RoadY - t.RoadY) < RoadConstants.PassOver);
+            // The road outside is the one GroundRoad has there, or neither would answer: a side road ending at the portal's node was nearer than the tube, the main road ranked first and was farther, and the
+            // mountain stood 2.7 m up across the right lane (E18 59.31435, 10.37010: the car thrown up and out at 200 km/h; 27 Dec 2026, Tools/drivescan).
+            return !(RoadOutside(p, 16, out var g) && g.Distance < t.Distance && math.abs(g.RoadY - t.RoadY) < RoadConstants.PassOver);
         }
 
         /// <summary>
@@ -1288,6 +1312,15 @@ namespace Rally.World
         /// camera, a car being placed): <paramref name="best"/>, as before.
         /// </summary>
         public RoadHit TubeAtLevel(Utm33 p, in RoadHit best)
+        {
+            var t = BestOfTwo(p, best);
+            // Three tubes over a point (an exit's loop under the fork it left, Kristiansand 58.15327, 7.99323: two ways of it 9 m below ranked first and second, and the car in the upper tube stood on
+            // the mountain, 34 m up; 27 Dec 2026, Tools/drivescan): with neither at the asker's level, the nearest that is.
+            if (!TubeRules || float.IsNaN(ReferenceY) || Roads.TunnelSegmentCount < 3 || math.abs(ReferenceY - t.RoadY) <= RoadConstants.TunnelWall || !(Roads is ITubeLevels tl)) return t;
+            return tl.NearestAtLevel(p, 16, RoadLayer.Tunnel, ReferenceY, out var own) && own.Distance <= own.TubeHalf ? own : t;
+        }
+
+        RoadHit BestOfTwo(Utm33 p, in RoadHit best)
         {
             if (!TubeRules || float.IsNaN(ReferenceY) || !(Roads is ITubeLevels tl) || Roads.TunnelSegmentCount < 2) return best;
             if (!tl.NearestTubeExcept(p, 16, best.Id, out var other) || other.Distance > other.TubeHalf) return best;
@@ -1350,7 +1383,7 @@ namespace Rally.World
             // A junction's fillets and mouth: the drawn polygon (RibbonMesh), so the car drives on the drawn corner, not on the carve under it.
             // Where a road's carriageway is drawn over the polygon (a car park's or a piece's shoulder ring lying on it), that carriageway.
             var js = Roads as IJunctionSurfaces;
-            if (js != null && js.JunctionSurfaceAt(p, out float jy, out _, out bool area))
+            if (js != null && js.JunctionSurfaceAt(p, Over, out float jy, out _, out bool area, out _))
                 return Drawn(p, TopSurface && (area || TopOverPieces) && GroundRoad(p, 24, out var jq) && OnCarriageway(jq, p) ? math.max(jy, CarriagewayTop(jq, jy)) : jy);
             if (GroundRoad(p, 24, out var q) && q.Distance <= RoadConstants.CorridorReach(q.Half, q.Cut))
             {
@@ -1421,7 +1454,7 @@ namespace Rally.World
         /// <summary>Another road's surface lies at most this far over the car's for it to be the one the car stands on (m); higher it passes over.</summary>
         const float OverlapMost = 1f;
 
-        float Drawn(Utm33 p, float y) => OverlapsCount && Roads is IRoadOverlaps o && o.OverlapTop(p, out float top) && top > y && top - y < OverlapMost ? top : y;
+        float Drawn(Utm33 p, float y) => OverlapsCount && Roads is IRoadOverlaps o && o.OverlapTop(p, y + OverlapMost, out float top) && top > y ? top : y;
 
         static float CarriagewayTop(in RoadHit r, float below)
         {
@@ -1429,6 +1462,13 @@ namespace Rally.World
             float y = r.RoadY + RoadConstants.RoadLift + RoadConstants.BankHeight(r.Bank, d * r.Side, RoadConstants.FlatHalf(r.Half)) + RoadConstants.SurfaceLift(d, r.Half);
             return math.abs(y - below) < RoadConstants.PassOver ? y : below;
         }
+
+        /// <summary>
+        /// Junction and area polygons higher than this (<see cref="OverHead"/> m over it) pass over the asker (<see cref="ReferenceY"/>; none without a level). One up on a bridge was the ground of the road under it too: the car on the main road at
+        /// 59.92262, 10.80753 (Oslo) was lifted 7.3 m in one frame, onto the bridge (27 Dec 2026, Tools/drivescan).
+        /// </summary>
+        const float OverHead = 2f;
+        float Over => float.IsNaN(ReferenceY) ? float.PositiveInfinity : ReferenceY + OverHead;
 
         float lakeIceFrom = float.PositiveInfinity;
         float4 lakeSnow;
@@ -1478,7 +1518,7 @@ namespace Rally.World
             var p = FloatingOrigin.ToUtm(xz);
             if (InTunnel(p, out var tn)) return tn.Distance <= tn.Flat ? tn.Surface : Surface.Offroad;
             if (OnDeck(p, out var b)) return b.Surface;
-            if (Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out var js0)) return js0;
+            if (Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, Over, out _, out var js0, out _, out _)) return js0;
             if (GroundRoad(p, 24, out var q) && q.Distance <= q.Flat) return q.Surface;
             if (FrozenLake(p, out float level)) return SnowCover.CoverFromParams(lakeSnow, level) * LakeIce.SnowShare(LakeIce.AgeFromParams(lakeAge, level)) >= 0.5f ? Surface.SnowyIce : Surface.Ice;
             return WaterAt(xz).Depth > 0.3f ? Surface.Water : Surface.Offroad;
@@ -1500,7 +1540,7 @@ namespace Rally.World
             if (GroundRoad(p, 24, out var q) && q.Distance <= q.Flat && (dr == null || dr.CarWay(q.Id))) return true;
             // On a car road's shoulder a bus / tram street's band reaches over (CarRoadWins covers its carriageway): still the car road's.
             if (CarRoadWins && Roads is ICarRoads cr && cr.NearestCarRoad(p, 24, RoadLayer.Ground, out var c) && c.Distance <= c.Half + RoadConstants.ShoulderOf(c.Half)) return true;
-            return dr != null && dr.PatchAt(p, out bool closed) ? !closed : Roads is IJunctionSurfaces js && js.JunctionSurfaceAt(p, out _, out _);
+            return Roads is IJunctionSurfaces js ? js.JunctionSurfaceAt(p, Over, out _, out _, out _, out bool closed) && !closed : dr != null && dr.PatchAt(p, out closed) && !closed;
         }
 
         /// <summary>

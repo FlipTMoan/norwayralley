@@ -36,5 +36,10 @@ monument, stairs, balustrade.
 - The gates: a measured wall opens wherever any of its body, from the leaning foot to the back of the crown, would stand on a carriageway (`Buildings.OpenAtRoads`).
 - A long landmark's ground is levelled along it (Stortinget, Rådhuset, Nidarosdomen, Vikingskipet, Ishavskatedralen looked at). Ordinary houses and stave churches still get a circle.
 - [ ] The main gate's road dives 4 m between the bridge and the passage (OSM 131444633): the road code's, older than this work.
-- [ ] The stones on a wall give way to a plain grey 40–70 m away, and one can see where.
+- [x] The stones on a wall gave way to a plain grey 40–70 m away, and one could see where: they now stay until a stone is two pixels, the joints fading first.
+- [ ] Slottsplassen: the ways over it are a little warmer in colour than the square, and where the way bends round its lower end a fold in the ground shows. The road's gravel and the ground's are two
+  textures; one square drawn whole needs `RibbonMesh.Areas` to draw an area that reaches past its tile.
 - [ ] Skarpenords kruttårn and the other old houses inside are still ordinary houses.
+- Cost of Rally/House with the old masonry in it, measured on a GTX 1060 (OpenGL, 24 walls over a 2532 x 1170 picture, median of 10): an ordinary boarded house 150.5 -> 153.1 ms, a rendered block 148.2 ->
+  150.2 ms, so 1.4-1.7 % more for every house wall; the stones further out add nothing to that. An old stone wall costs 147.5 ms, no more than a house. Not measured on a phone.
+- The stairs on Slottsplassen are solid; seen only in the test, no car has driven into them or down them.

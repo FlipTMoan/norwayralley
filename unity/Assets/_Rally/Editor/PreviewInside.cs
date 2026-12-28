@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using Rally.Core;
+using Rally.Gameplay;
 using Rally.Geo;
 using Rally.Roads;
 using Rally.World;
@@ -224,7 +225,30 @@ namespace Rally.Editor
                     }
                     inPoses.Enqueue((f[0], FloatingOrigin.ToWorld(new Utm33(at0.x, at0.y), y), yaw));
                 }
+            if (insideAt != null) FittingViews(at);
             Debug.Log($"PreviewShots inside: {inPieces.Count} pieces, {inViews.Count} views, {inSkipped} not drawn");
+        }
+
+        /// <summary>With -previewInsideAt: the nearest two of each thing low on the walls (cabinet, kiosk, door, hydrant), as the game placed them, from the lane 5 m and 14 m before them.</summary>
+        static void FittingViews(Utm33 at)
+        {
+            const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
+            var tiles = (System.Collections.IDictionary)typeof(SignLayer).GetField("tiles", Any).GetValue(typeof(GameController).GetField("signs", Any).GetValue(game));
+            var posts = new List<(double d, string kind, SignPost post)>();
+            foreach (var t in tiles.Values)
+                foreach (var p in (List<SignPost>)t.GetType().GetField("Posts", Any).GetValue(t))
+                    if (p.Cabinet || p.Door || p.Valve) posts.Add((math.distance(new double2(p.Position.E, p.Position.N), new double2(at.E, at.N)), p.Door ? "door" : p.Valve ? "hydrant" : p.Kiosk ? "kiosk" : "cabinet", p));
+            posts.Sort((x, y) => x.d.CompareTo(y.d)); var had = new Dictionary<string, int>();
+            foreach (var (d, kind, p) in posts)
+            {
+                had.TryGetValue(kind, out int n); if (n == 2 || d > insideRadius) continue; had[kind] = n + 1;
+                foreach (var (name, back, off) in new[] { ("near", 5.0, 3.0), ("lane", 14.0, 2.6) })
+                {
+                    var from = new double2(p.Position.E, p.Position.N) - p.RoadTangent * back - p.Wall * off; var to = new double2(p.Position.E, p.Position.N) - from;
+                    inPoses.Enqueue(($"fit_{kind}{n + 1}_{name}", FloatingOrigin.ToWorld(new Utm33(from.x, from.y), p.Level + RoadConstants.RoadLift + 1.4f), (float)math.degrees(math.atan2(to.x, to.y))));
+                }
+            }
+            Debug.Log($"PreviewShots inside: fittings {posts.Count} placed: {string.Join(", ", had.Keys)}");
         }
 
         static void View(in TunnelPiece p, Utm33 at)
