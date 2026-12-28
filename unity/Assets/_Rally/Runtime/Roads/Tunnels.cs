@@ -305,22 +305,7 @@ namespace Rally.Roads
             // F1 (owner 2026-12-14, "NVDB wins"): where NVDB 67 has the tube, its surveyed road height is the floor; between and beyond
             // the matched samples the model is shifted by the interpolated difference (portals held), so the floor joins it smoothly.
             if (NetworkTubes && (RegisterFloors || nvdb != null && nvdb.Runs.Count > 0)) ApplyNvdb(nvdb, wayParts, pos, isPortal, portalY, ground, h, adj, RegisterFloors ? PortalEase : 0);
-            if (twins != null && twins.Count > 0)
-            {
-                // Each goes half the way to the other, no more than SplitGrade per metre from its own mouth, and the change fades as gently beyond.
-                var may = new double[total]; for (int i = 0; i < total; i++) may[i] = isPortal[i] ? 0 : double.PositiveInfinity; may = Spread(adj, may, SplitGrade * TwinPart);
-                for (int round = 0; round < 6; round++)
-                {
-                    var up = new double[total]; var down = new double[total]; bool any = false; for (int i = 0; i < total; i++) up[i] = down[i] = double.PositiveInfinity;
-                    foreach (var (i, a, b, t) in twins)
-                    {
-                        double off = (math.lerp(h[a], h[b], t) - h[i]) / 2; if (math.abs(off) < 0.02 || math.abs(off) > TwinMost / 2) continue; off = math.sign(off) * math.min(math.abs(off), may[i]); any = true;
-                        if (off > 0) up[i] = math.min(up[i], -off); else down[i] = math.min(down[i], off);
-                    }
-                    if (!any) break; up = Spread(adj, up, SplitGrade * TwinPart); down = Spread(adj, down, SplitGrade * TwinPart);
-                    for (int i = 0; i < total; i++) if (!isPortal[i]) h[i] += math.max(0, double.IsInfinity(up[i]) ? 0 : -up[i]) - math.max(0, double.IsInfinity(down[i]) ? 0 : -down[i]);
-                }
-            }
+            if (twins != null) MeetTwins(adj, isPortal, h, twins, null);
             double[] shallow = NetworkTubes && SeaFloors && !RegisterFloors ? (double[])h.Clone() : null; bool[] deep = shallow != null ? DeepFloors(wayParts, isPortal, h, adj) : null;
             // Under a road crossing over the tube (over: per tube way, Bridges.UnderPasses of the roads crossing it): the crown at least
             // UnderpassRoof under that road's ground over the road's width, reached at SubseaGrade from there; portals too (the ground at
@@ -363,7 +348,12 @@ namespace Rally.Roads
             // Under the sea once more: a split's common floor ended in a step of 2 m at the next joint, and the branches of a junction down there reach different depths from their mouths (Finnfast, 59.11583, 5.79471).
             if (deep != null)
                 for (int sweep = 0; sweep < 3 * CurveSweeps; sweep++) { if (sweep % 10 == 0) { EvenGrade(adj, h, deep); if (pause()) yield return null; } VerticalCurves(adj, isPortal, h, spare); for (int i = 0; i < total; i++) if (deep[i]) h[i] = math.min(spare[i], math.max(h[i], shallow[i])); }
-            if (deep != null) LevelBranches(adj, h, deep, shallow);
+            if (deep != null)
+            {
+                LevelBranches(adj, h, deep, shallow);
+                // That moved each arm on its own: side by side, before there is a wall between them, they are one floor still (Eiganestunnelen, 58.96114, 5.72735: 1.4 m apart).
+                MeetTwins(adj, isPortal, h, TwinSamples(wayParts, pos, isPortal), deep);
+            }
             Tell("share");
             // Distance along the tubes to the nearest portal (Dijkstra from every portal).
             var zero = new double[total];
@@ -676,6 +666,23 @@ namespace Rally.Roads
                 }
             }
             return list;
+        }
+        /// <summary>Such tubes meet: each goes half the way to the other's floor, no more than <see cref="TwinPart"/> of <see cref="SplitGrade"/> per metre from its own mouth, and the change fades as gently beyond. <paramref name="only"/>: samples that may move (null: all).</summary>
+        static void MeetTwins(List<List<(int to, double len)>> adj, List<bool> isPortal, double[] h, List<(int i, int a, int b, double t)> twins, bool[] only)
+        {
+            if (twins.Count == 0) return; int total = h.Length; double grade = SplitGrade * TwinPart;
+            var may = new double[total]; for (int i = 0; i < total; i++) may[i] = isPortal[i] || only != null && !only[i] ? 0 : double.PositiveInfinity; may = Spread(adj, may, grade);
+            for (int round = 0; round < 6; round++)
+            {
+                var up = new double[total]; var down = new double[total]; bool any = false; for (int i = 0; i < total; i++) up[i] = down[i] = double.PositiveInfinity;
+                foreach (var (i, a, b, t) in twins)
+                {
+                    double off = (math.lerp(h[a], h[b], t) - h[i]) / 2; if (math.abs(off) < 0.02 || math.abs(off) > TwinMost / 2) continue; off = math.sign(off) * math.min(math.abs(off), may[i]); if (off == 0) continue; any = true;
+                    if (off > 0) up[i] = math.min(up[i], -off); else down[i] = math.min(down[i], off);
+                }
+                if (!any) return; up = Spread(adj, up, grade); down = Spread(adj, down, grade);
+                for (int i = 0; i < total; i++) if (may[i] > 0) h[i] += math.max(0, double.IsInfinity(up[i]) ? 0 : -up[i]) - math.max(0, double.IsInfinity(down[i]) ? 0 : -down[i]);
+            }
         }
         /// <summary>A mouth this far (m) past the other tube's lies beside it too.</summary>
         const double MouthsBeside = 15;
