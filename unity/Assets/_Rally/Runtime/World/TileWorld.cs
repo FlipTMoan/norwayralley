@@ -580,7 +580,8 @@ namespace Rally.World
                     foreach (var run in holeRuns)
                     {
                         float2 a = FloatingOrigin.ToWorldXZ(new Utm33(run.A.x, run.A.y)), b = FloatingOrigin.ToWorldXZ(new Utm33(run.B.x, run.B.y));
-                        float lift = RoadConstants.RoadLift - UnderFloor, half = run.Half - DryTubes.Rock + RoadConstants.TunnelWallThick, up = run.Top - DryTubes.Rock + (kind == 0 ? 1f : RoadConstants.TunnelRoofThick(new TubeShape(1f, 5f))) + UnderFloor;
+                        float lift = RoadConstants.RoadLift - UnderFloor, half = run.Half - DryTubes.Rock + RoadConstants.TunnelWallThick, up = run.Top - DryTubes.Rock + (kind != 0 ? RoadConstants.TunnelRoofThick(new TubeShape(1f, 5f)) : WholeTubes ? RoadConstants.TunnelWallThick : 1f) + UnderFloor;
+                        // (An arch is cut to its shell's outside and no higher, 2026-12-28: up to a metre over the crown one looked in between the roof and the grass from the hill.)
                         tunnelHoles.Add((math.sqrt(Geometry2D.PolylineDist2(camera.xz, new List<float2> { a, b })), new Vector4(a.x, a.y, b.x, b.y), new Vector4(run.Ya + lift, run.Yb + lift, half, WholeTubes && kind == 0 ? -up : up)));   // (an arch is cut as an arch, the shader's negative top: over the shoulders of a box one looked into the hill)
                     }
                 }

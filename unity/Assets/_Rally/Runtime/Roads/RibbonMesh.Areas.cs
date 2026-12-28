@@ -512,7 +512,7 @@ namespace Rally.Roads
                 if (shape.Count == 0) continue;
                 if (!rails)
                 {
-                    tubes ??= TubesInTheOpen(strips, ground, P64);
+                    tubes ??= TubesInTheOpen(strips, own, grid ?? AreaSegGrid(strips, segs), ground, P64);
                     if (tubes.Count > 0) shape = Clipper.Difference(shape, tubes, FillRule.NonZero);
                     if (shape.Count == 0) continue;
                 }
@@ -557,10 +557,11 @@ namespace Rally.Roads
         }
 
         /// <summary>
-        /// The plan of the road tubes where the ground over them lies lower than their roof: the shell stands out of the ground there and hides what lies on it, and from inside a path hung across the
-        /// tube under its ceiling (59.31435, 10.37010, Gulli miljøtunnel, 2026-12-27). No path is drawn there. Owner: "tunnels smooth and empty".
+        /// The plan of the road tubes where a path over them would lie lower than their roof: the shell stands out of the ground there and hides what lies on it, and from inside a path hung across the
+        /// tube under its ceiling (59.31435, 10.37010, Gulli miljøtunnel, 2026-12-27). No path is drawn there. Owner: "tunnels smooth and empty". The path's own height counts, not the ground's: near a
+        /// portal the road in front of it pulls a path down to 3 m under the ground (Gulli's western tube, 2026-12-28).
         /// </summary>
-        static Paths64 TubesInTheOpen(List<Strip> strips, System.Func<Utm33, float> ground, System.Func<double2, Point64> p64)
+        static Paths64 TubesInTheOpen(List<Strip> strips, Bounds25833 own, Dictionary<long, List<(int s, int i)>> grid, System.Func<Utm33, float> ground, System.Func<double2, Point64> p64)
         {
             var q = new Paths64();
             foreach (var st in strips)
@@ -568,9 +569,11 @@ namespace Rally.Roads
                 {
                     if (!st.Smp[i].Tunnel || !st.Smp[i + 1].Tunnel) continue;
                     var lanes = st.Line.Lanes; double2 p0 = st.P[i], p1 = st.P[i + 1], mid = (p0 + p1) / 2;
-                    float over = ground(new Utm33(mid.x, mid.y)) - 0.5f * (st.Smp[i].RoadY + st.Smp[i + 1].RoadY);
-                    if (over < 1f || over > RoadConstants.TunnelCrown(lanes.Half, lanes.Tube) + RoadConstants.TunnelRoofThick(lanes.Tube)) continue;
                     double half = RoadConstants.TunnelHalf(lanes.Half, lanes.Tube) + RoadConstants.TunnelWallThick; double2 n0 = st.N[i] * half, n1 = st.N[i + 1] * half;
+                    if (mid.x < own.MinE - 10 - half || mid.x > own.MaxE + 10 + half || mid.y < own.MinN - 10 - half || mid.y > own.MaxN + 10 + half) continue;
+                    float road = 0.5f * (st.Smp[i].RoadY + st.Smp[i + 1].RoadY), roof = RoadConstants.TunnelCrown(lanes.Half, lanes.Tube) + RoadConstants.TunnelRoofThick(lanes.Tube); bool low = false;
+                    for (int side = -1; side <= 1; side++) { float over = AreaSurfaceY(strips, grid, mid + n0 * side, ground, true) - road; low |= over > 1f && over < roof; }
+                    if (!low) continue;
                     q.Add(new Path64(4) { p64(p0 - n0), p64(p1 - n1), p64(p1 + n1), p64(p0 + n0) });
                 }
             return q.Count > 1 ? Clipper.Union(q, FillRule.NonZero) : q;
