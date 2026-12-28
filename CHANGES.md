@@ -9,6 +9,12 @@ Not published yet.
 - The camera's depth carried a stencil beside it that nothing in the game draws with: up to 4 bytes a dot less, on every device. The depth is as fine as before. Test in `LakeWaterDrawnTests`.
 - WebGL 2: the page's canvas had a depth and a stencil of its own that nothing is drawn into: gone, about 4 bytes a dot.
 
+## 2026-12-28 — Unity: bark and leaves at half size on phones
+
+Not published yet.
+
+- Under the phone budget the trees' bark and leaves (18 pictures of 512 × 512) are loaded at 256: about 5 MB less, about 19 where the phone has to unpack them. PCs as before; the far trees' pictures as before. Mipmap limit group "Trees", set by `TreeBuilder`.
+
 ## 2026-12-28 — Unity: less graphics memory for the ground on phones
 
 Not published yet.
