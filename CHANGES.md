@@ -10,6 +10,14 @@ Not published yet.
   table, `World/HouseFaces.cs`), kerbs, bridges and tunnels 20 instead of 28; two bytes instead of four an index for every mesh under 65,536 points. Nothing should look different: positions and the metres along a road are kept exact.
 - The solids of bridges, tunnels and median barriers hold places only, and median barriers and shop signs keep no second copy in the page's memory.
 
+## 2026-12-28 — Unity: no houses hanging in the air after a longer drive
+
+Not published yet. The fault has been in the game since 2026-12-09.
+
+- In central Oslo whole blocks could hang in the air over the street, and were missing where they belong. A map square's place in the scene was worked out before its houses and lakes were built,
+  over a hundred frames; every 2,048 m driven the scene's centre moves to the car, and when that fell in between, they were put 2 km off. The place is now taken when they are put up (`TileWorld.BuildFeatures`).
+- `&memlog` in a link logs every 10 s whether all houses stand on the ground ("houses check").
+
 ## 2026-12-28 — Unity: a smaller water program for the graphics chip
 
 Not published yet.

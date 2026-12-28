@@ -2006,6 +2006,7 @@ namespace Rally.Gameplay
             PhoneRingTick();         // GameController.PhoneBudget.cs
             FarRoadsTick();
             MemLogTick();            // GameController.MemLog.cs: &memlog, the heap and live objects every 10 s
+            HouseCheckTick();
             WebHeap.Tell();
             UpdateTeam();            // GameController.Team.cs: the TEAM button's count, the popup and overlay rows
             frames.Record(Time.unscaledDeltaTime);
