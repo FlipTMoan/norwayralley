@@ -207,7 +207,7 @@ namespace Rally.Roads
             foreach (float s in new[] { -1f, 1f })
             {
                 m.Face(plate, new float3(s * 0.054f, 0, mid), x * s, size.x, size.y, false);
-                foreach (float at in new[] { length * 0.12f, length * 0.88f }) m.Face(lamp, new float3(s * 0.045f, 0, at), x * s, 0.13f, 0.13f, true);
+                foreach (float at in new[] { length * 0.12f, length * 0.88f }) m.Face(lamp, new float3(s * 0.045f, 0, at), x * s, 0.22f, 0.22f, true);
             }
         }
 
