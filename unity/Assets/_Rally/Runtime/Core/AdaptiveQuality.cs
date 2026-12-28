@@ -36,6 +36,8 @@ namespace Rally.Core
         public static float ShadowDistance(float full) => IsOn(QualityFeature.LongShadows) ? full : Math.Min(full, 80f);
         /// <summary>The phone budget (GameController.PhoneBudget.cs).</summary>
         public static bool Phone;
+        /// <summary>SMAA for the edges; FXAA on phones and once QUALITY turns SMAA off. SMAA keeps four pictures of the screen's size more: 9 MB on a phone.</summary>
+        public static bool FineEdges => !Phone && IsOn(QualityFeature.Smaa);
         /// <summary>The shadow picture's side: on phones half once there are two cascades. It takes a quarter of the memory (6 MB less, with the colour picture Unity keeps beside it); the car's own shadow has a slightly coarser edge.</summary>
         public static int ShadowSide(int full, int cascades) => Phone && cascades <= 2 ? full / 2 : full;
         public static int ShadowCascades(int full) => IsOn(QualityFeature.LongShadows) ? full : Math.Min(full, 2);

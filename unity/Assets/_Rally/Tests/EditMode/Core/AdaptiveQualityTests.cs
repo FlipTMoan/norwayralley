@@ -104,6 +104,19 @@ namespace Rally.Tests.Edit.Core
         }
 
         [Test]
+        public void PhonesHaveTheCheaperEdgesFromTheStart()
+        {
+            bool was = QualityLadder.Phone; int step = QualityLadder.Current;
+            try
+            {
+                QualityLadder.Current = 0; QualityLadder.Phone = false; Assert.IsTrue(QualityLadder.FineEdges);
+                QualityLadder.Phone = true; Assert.IsFalse(QualityLadder.FineEdges);
+                QualityLadder.Phone = false; QualityLadder.Current = QualityLadder.StepOf(QualityChoice.Medium); Assert.IsFalse(QualityLadder.FineEdges);
+            }
+            finally { QualityLadder.Phone = was; QualityLadder.Current = step; }
+        }
+
+        [Test]
         public void OnlyPhonesHalveTheShadowPictureAndOnlyAtTwoCascades()
         {
             bool was = QualityLadder.Phone;

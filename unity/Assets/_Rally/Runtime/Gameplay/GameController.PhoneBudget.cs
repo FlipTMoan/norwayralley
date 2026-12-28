@@ -101,7 +101,7 @@ namespace Rally.Gameplay
         void ApplyPhoneBudget()
         {
             Clipmap.Rings = Clipmap.RingsFor(nearDetail, QualityLadder.Current);
-            NatureLook.Phone = nearDetail; NatureLook.Apply(); QualityLadder.Phone = nearDetail; Style?.ApplyShadows();
+            NatureLook.Phone = nearDetail; NatureLook.Apply(); QualityLadder.Phone = nearDetail; Style?.ApplyShadows(); Style?.ApplyAntialiasing(MainCamera);
             if (world != null) world.Scheduler.Budget = nearDetail ? ringTight ? NearTight : NearScale : world.CoarseAtlas.Slices < TileWorld.CoarseSlices ? SmallWorldScale : 1f;
             if (roads != null) { roads.KeepIdle = nearDetail ? NearNetworks : RoadGraph.KeepNetworks; roads.HoldBuilt = !nearDetail; }
             if (signs != null) { signs.RadiusScale = nearDetail ? SignScale : 1; signs.ChunkRadius = nearDetail ? SignChunkRadius : 0; }

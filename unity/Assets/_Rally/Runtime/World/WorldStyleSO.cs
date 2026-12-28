@@ -91,7 +91,7 @@ namespace Rally.World
         }
 
         /// <summary>
-        /// The camera's post anti-aliasing on the realistic preset: SMAA, or FXAA once QUALITY turns SMAA off (Core/QualityLadder);
+        /// The camera's post anti-aliasing on the realistic preset: SMAA, or FXAA on phones and once QUALITY turns SMAA off (Core/QualityLadder);
         /// none on the retro one. Also the camera's shadows, the last thing QUALITY turns off.
         /// </summary>
         public void ApplyAntialiasing(Camera cam)
@@ -100,7 +100,7 @@ namespace Rally.World
             var data = cam.GetUniversalAdditionalCameraData();
             data.renderShadows = Rally.Core.QualityLadder.IsOn(Rally.Core.QualityFeature.Shadows);
             data.antialiasing = Mode == Preset.Realistic
-                ? Rally.Core.QualityLadder.IsOn(Rally.Core.QualityFeature.Smaa) ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.FastApproximateAntialiasing
+                ? Rally.Core.QualityLadder.FineEdges ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.FastApproximateAntialiasing
                 : AntialiasingMode.None;
             data.antialiasingQuality = AntialiasingQuality;
         }
