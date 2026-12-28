@@ -29,7 +29,8 @@ namespace Rally.Editor
         static void EndSurveyArgs(string[] args)
         {
             endSurvey = Array.IndexOf(args, "-previewEnds") >= 0;
-            RibbonMesh.KeepThrough = Array.IndexOf(args, "-previewThroughOff") < 0;   // A/B: a crossing's surface follows the through road
+            if (Array.IndexOf(args, "-previewThinOff") >= 0) RibbonMesh.ThinStations = false;
+            if (Array.IndexOf(args, "-previewThroughOn") >= 0) RibbonMesh.KeepThrough = true;   // A/B: a crossing's surface follows the through road (off in the game)
             RibbonMesh.CloseEnds = Array.IndexOf(args, "-previewEndsOpen") < 0;
             if (!endSurvey) return;
             if (int.TryParse(Arg(args, "-previewEnds"), out int n)) endShots = n;
