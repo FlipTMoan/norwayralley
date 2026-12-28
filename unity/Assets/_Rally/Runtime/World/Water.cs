@@ -1112,9 +1112,9 @@ namespace Rally.World
     }
 
     /// <summary>
-    /// The car's wake: a small RFloat texture over a window around the car (256 texels over 128 m) that the
+    /// The car's wake: a small half-float texture (every device can blend those) over a window around the car (256 texels over 128 m) that the
     /// water shader adds foam from. <see cref="Add"/> queues a splat; <see cref="Update"/> decays the texture,
-    /// stamps the splats and re-uploads it (256 KB). The window follows the car in whole texels. Once the foam has
+    /// stamps the splats and re-uploads it (128 KB). The window follows the car in whole texels. Once the foam has
     /// decayed below <see cref="Quiet"/> the texture is cleared and left alone until the next splat: shifting, decaying and
     /// uploading an empty window every frame was ~2.8 ms a frame in the editor drives (2026-11-30), the car almost never in water.
     /// </summary>
@@ -1136,7 +1136,7 @@ namespace Rally.World
 
         public WaterWake()
         {
-            Texture = new Texture2D(Res, Res, TextureFormat.RFloat, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Wake" };
+            Texture = new Texture2D(Res, Res, TextureFormat.RHalf, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Wake" };
             Shader.SetGlobalTexture(TexId, Texture);
         }
 
@@ -1185,7 +1185,8 @@ namespace Rally.World
             splats.Clear();
             live = peak >= Quiet;
             if (!live) for (int i = 0; i < cells.Length; i++) cells[i] = 0f;   // uploaded once more as all zero, then left alone
-            Texture.SetPixelData(cells, 0);
+            var upload = Texture.GetPixelData<half>(0);
+            for (int i = 0; i < cells.Length; i++) upload[i] = (half)cells[i];
             Texture.Apply(false, false);
             Shader.SetGlobalVector(WindowId, new Vector4(origin.x, origin.y, SizeM, 0));
         }
