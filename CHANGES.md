@@ -8,6 +8,7 @@ Not published yet. Not measured in a browser yet.
 
 - When the ground under a group of signs changed, the group was built again with new lists, some 7 MB asked for in one frame. In central Oslo at phone size the game's memory grew from 288 to 352 MB in that frame, with 223 in
   use, and the web heap keeps what it once took. The lists are now kept from build to build (`World/Signs/SignMesh.cs`).
+
 ## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
 
 Not published yet.

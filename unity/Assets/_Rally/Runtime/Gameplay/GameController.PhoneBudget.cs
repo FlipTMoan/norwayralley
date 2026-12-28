@@ -79,7 +79,7 @@ namespace Rally.Gameplay
             safeStart = BrowserDom.LocalGet("rally.safeStart") == "1";
             var (near, why) = DetailFor(query, UserAgent(), BrowserDom.TouchUi(), safeStart, BrowserDom.LocalGet(DetailKey));
             nearDetail = near;
-            if (near) WebHeap.SmallSteps();
+            if (near) WebHeap.SmallSteps(uint.TryParse(QueryValue(query, "gcstep"), out uint step) && step >= 4 && step <= 256 ? step : 16);
             Unpacker.Wanted = !near;   // the worker's memory
             SignAtlas.Density = near ? SignAtlas.PhoneDensity : 1f;   // like the road regions: a switch in SETTINGS takes it at the next start
             // NEAR: road regions of 1 coarse tile (≈ 2 km) instead of 3 (≈ 6 km): the start decodes and builds ~1/4 of the roads
