@@ -274,7 +274,8 @@ namespace Rally.Gameplay
             ChristmasSeason.Override = ChristmasSeason.FromQuery(query);   // Core/ChristmasSeason: &xmas=1 window candles and lit garden spruces whatever the date, &xmas=0 none
             QualityFromLink(query);              // GameController.Quality.cs: &quality=auto|high|medium|low for this visit; &bench pins HIGH
             WildlifeFromLink(query);             // GameController.Wildlife.cs: &moose / &muskox / &reindeer / &bear / &wolf put animals standing in the road near the start, &rudolph red noses
-            if (query.Contains("probe")) { FrameProbe.Begin(); ProbeLoop.Install(); }   // ?probe: every frame over 33 ms with its sections, in the log ("probe:")
+            if (query.Contains("probe")) { FrameProbe.Begin(); ProbeLoop.EveryStep = true; }   // ?probe: every frame over 33 ms with its sections, in the log ("probe:")
+            StartTimings();                      // GameController.Timings.cs: what takes time on this device, in the LOG
             ChoosePhoneBudget(query);            // GameController.PhoneBudget.cs: iOS, a start that died, &budget=
             query = ResumeQuery(query);          // GameController.Resume.cs: a drive the phone dropped, carried on
             // GameController.StartChoice.cs: nothing loads before START ENGINE (owner 2026-12-19), but for a resumed drive, ?bench, &qsweep and the editor.
@@ -1917,6 +1918,7 @@ namespace Rally.Gameplay
         void Update()
         {
             FrameProbe.EndFrame(Time.unscaledDeltaTime);
+            TimingsTick();           // GameController.Timings.cs
             if (FrameProbe.Enabled) { for (; probeLogged < FrameProbe.Spikes.Count; probeLogged++) RallyLog.Info("probe: " + FrameProbe.Spikes[probeLogged]); }
             long tUi = FrameProbe.Start();
             ShowWheelPrompt();
@@ -2346,7 +2348,7 @@ namespace Rally.Gameplay
         string loaderLine;
         readonly HashSet<string> waitedFor = new HashSet<string>();
         /// <summary>The wait of the stage load now (LoadFromQuery), null when it does not wait; the next load line (realtime).</summary>
-        string loadWait;
+        string loadWait { get => stepName; set => StartStep(value); }   // GameController.Timings.cs: a line per step of the start
         float nextLoadLog;
 
         /// <summary>
@@ -3192,7 +3194,8 @@ namespace Rally.Gameplay
         {
             string named = here ? "free drive where you are" : query;   // a located start never puts its coordinates in the LOG
             RallyLog.Info($"stage: loading {named}");
-            loadStarted = Time.realtimeSinceStartup;
+            loadStarted = Time.realtimeSinceStartup; startSteps.Clear();
+            loadWait = "making the world";
             int gen = ++loadGeneration;
             if (!here) StopGps(null);              // another stage was picked (GameController.Gps.cs)
             pendingQuery = null;
@@ -3254,7 +3257,7 @@ namespace Rally.Gameplay
                 await WaitUntil(() => gen != loadGeneration || StartTileDrawn(), 240f);
             }
             waitingForBuffer = false;
-            loadWait = null;
+            loadWait = "the last things before the car";
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             RallyLog.Info(StartBufferMet() ? (readyAhead >= startBuffer ? $"stream: start buffer met after {Time.realtimeSinceStartup - loadStarted:0.0} s: {StreamReport()}"
                     : FormattableString.Invariant($"stream: starting after {Time.realtimeSinceStartup - loadStarted:0.0} s with {readyAhead:0} m of the {startBuffer:0} m buffer ready: nothing more was loading for {StreamIdleSeconds:0} s (the soft top speed keeps the car in the ready road): {StreamReport()}")): $"stream: start buffer not met in {StartBufferTimeout:0} s, starting anyway: {StreamReport()}");
@@ -3266,7 +3269,7 @@ namespace Rally.Gameplay
             await WaitUntil(() => gen != loadGeneration || OpponentCarsHere() || Time.realtimeSinceStartup - carsAsked > OpponentCarsWaitS);
             loadWait = "the snow banks at the start";
             await WaitUntil(() => gen != loadGeneration || roadside == null || !roadside.Lacks(startArea, 50), 5f);
-            loadWait = null;
+            loadWait = "the car put on the road";
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             SpawnCar();
             PlaceAtResume();
@@ -3277,6 +3280,7 @@ namespace Rally.Gameplay
             WireSystems();
             await DrawnWithTheCar();               // GameController.StartChoice.cs
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
+            StartDone();
             BrowserDom.LoaderHide();
             DropBackdrop();   // GameController.StartChoice.cs
             status = "";
