@@ -33,7 +33,7 @@ Material:
     - _MieG: 0.76
     - _Rayleigh: 1
     - _Stars: 0.5
-    - _SunSize: 0.004
+    - _SunRadius: 0.5
     m_Colors:
     - _CloudColor: {r: 1, g: 1, b: 1, a: 1}
     - _CloudShadow: {r: 0.54999995, g: 0.58, b: 0.65, a: 1}

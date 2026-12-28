@@ -357,12 +357,16 @@ namespace Rally.Roads
             activeBuilds = System.Math.Max(0, activeBuilds - 1);
             if (scratchPool.Count < KeepScratch) scratchPool.Push(mine);   // each grows to a town tile's buffers (~25 MB; iPhone 2026-12-16)
             LastJunctionSurfaces = mine.Surfaces;
-            done(bm.Value);
+            var mesh = bm.Value; if (!LetGo) { done(mesh); yield break; }
+            bp.Value = null; bm.Value = null; plan = null; make = null; mine = null;   // the strips and all that was planned: a finished iterator keeps its locals
+            done(mesh);
         }
 
         /// <summary>The longest a <see cref="BuildSteps"/> step runs before it yields (ms of planning nodes or writing runs; one node or run
         /// over it finishes first).</summary>
         public static double StepMs = 10;
+        /// <summary>A/B: <c>&amp;mem=0</c> in a link leaves a finished build to whoever holds it, as before 2026-12-28.</summary>
+        public static bool LetGo = true;
         static double stepBudget = double.PositiveInfinity;
         static readonly System.Diagnostics.Stopwatch stepWatch = new System.Diagnostics.Stopwatch();
         /// <summary>A path's or bed's share of the build, for the log.</summary>
@@ -660,6 +664,8 @@ namespace Rally.Roads
                 }
             foreach (var jp in LastJunctionSurfaces) jp.DropOutline();
             lowRoads?.Done(); lowRoads = null;
+            // Let go of by hand: a finished iterator keeps its locals for as long as somebody holds it (central Oslo on a phone: 14 MB of these lists alive after the start, 2026-12-28).
+            if (LetGo) areaGrid?.Clear();
             if (nv == 0 || tarmac.N + gravel.N == 0) { result.Value = null; yield break; }
             if (Over()) { scratchVerts = verts; yield return true; verts = scratchVerts; }
             // Straight into the mesh: a writable mesh data first was a second copy of the tile's ~23 MB in the wasm heap, which keeps its peak.

@@ -131,7 +131,7 @@ public class Drive
 
     [Test] public void Run()
     {
-        if (V("OVER_CHECK") != null || V("TUBES_LIST") != null || V("SPOT") != null) return; CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = Inv; if (V("DRIVE_LOG") != null) RallyLog.Written += Console.WriteLine;
+        if (V("OVER_CHECK") != null || V("TUBES_LIST") != null || V("SPOT") != null || V("LIFT") != null) return; CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = Inv; if (V("DRIVE_LOG") != null) RallyLog.Written += Console.WriteLine;
         var bundle = BundleSource.InDirectory(V("DRIVE_DATA")); double metres = double.Parse(V("DRIVE_M", "3000"), Inv); float limit = float.Parse(V("DRIVE_S", "50"), Inv); var drivers = V("DRIVE_WHO", "gas,touch,race").Split(','); var rates = V("DRIVE_FPS", "60,20").Split(',').Select(int.Parse).ToArray(); var only = V("DRIVE_ONLY");
         using var o = new StreamWriter(V("DRIVE_OUT")) { AutoFlush = true }; var shard = V("DRIVE_SHARD", "0/1").Split('/').Select(int.Parse).ToArray(); int index = 0;
         foreach (var line in File.ReadAllLines(V("DRIVE_LIST")))
@@ -194,6 +194,23 @@ public class Drive
             foreach (var layer in new[] { RoadLayer.Ground, RoadLayer.Deck, RoadLayer.Tunnel }) for (long not = 0; place.Roads.Nearest(u, 16, layer, not, out var h); not = h.Id) { Console.WriteLine(FormattableString.Invariant($"  {layer} {h.Id} {place.Roads.KindOf(h.Id)} d {h.Distance:0.00} half {h.Half:0.0} tube {h.TubeHalf:0.0} y {h.RoadY:0.0} dir {math.degrees(math.atan2(h.Tangent.x, h.Tangent.y)):0} along {math.dot(new double2(u.E, u.N) - h.Point, h.Tangent):0.00}")); if (not != 0) break; }
             if (!place.Roads.Nearest(u, 16, RoadLayer.Tunnel, out var t)) continue; w.ReferenceY = t.RoadY + 0.3f;
             for (float z = 8; z >= -8; z -= 1) { var l = ""; for (float x = -8; x <= 8; x += 1) { var c = new float2(x, z); l += FormattableString.Invariant($"{(w.TunnelAt(c, out _) ? 't' : ' ')}{w.HeightAt(c) - t.RoadY,5:0.0}"); } Console.WriteLine("  " + l); }
+        }
+    }
+
+    /// LIFT=lat,lon;...: round a junction on a bridge, the points of a road's carriageway where the ground is over 1 m above the road for a car on it: that height, and how steep the ground is there (rise in 1 m).
+    [Test] public void Lift()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = Inv; if (V("LIFT") == null) return; var bundle = BundleSource.InDirectory(V("DRIVE_DATA"));
+        foreach (var at in V("LIFT").Split(';'))
+        {
+            var f = at.Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var u = Proj.ToUtm(new LatLon(f[0], f[1])); FloatingOrigin.Set(u); var place = new Place(bundle); TileWorld.Bare = place.Bare; place.Ensure(u); var w = place.World; int n = 0; Console.WriteLine("LIFT " + at);
+            for (float x = -40; x <= 40; x += 0.5f) for (float z = -40; z <= 40; z += 0.5f)
+            {
+                var c = new float2(x, z); var p = FloatingOrigin.ToUtm(c); if (!place.Roads.Nearest(p, 16, RoadLayer.Ground, out var h) || h.Distance > h.Half || !place.Roads.CarWay(h.Id)) continue; w.ReferenceY = h.RoadY + 0.3f; float y = w.HeightAt(c); if (y - h.RoadY < 1f) continue; n++; if (n > 10) continue;
+                float G(float2 q) => w.HeightAt(q); bool on = place.Roads.JunctionSurfaceAt(p, w.ReferenceY + 1.2f, out float jy, out _, out _, out _); var steep = new float2(G(c + new float2(0.5f, 0)) - G(c - new float2(0.5f, 0)), G(c + new float2(0, 0.5f)) - G(c - new float2(0, 0.5f)));
+                Console.WriteLine(FormattableString.Invariant($"  {x},{z} way {h.Id} {place.Roads.KindOf(h.Id)} road y {h.RoadY:0.0} ground {y - h.RoadY:0.0} over it, junction {(on ? (jy - h.RoadY).ToString("0.0", Inv) : "none")}, slope {math.length(steep):0.00}, from the way's middle {h.Distance:0.0} of {h.Half:0.0}"));
+            }
+            Console.WriteLine($"  {n} points (0.25 m2 each)");
         }
     }
 
@@ -262,7 +279,7 @@ public class Drive
         void Put(float2 xz, float yaw) { guide.Disarm(); Level(float.NaN); CarSim.Reset(ref s, spec, world, xz, yaw, LevelOf(xz)); m.Placed(); }
         if (who == "race") { ai = new OpponentCar(CarKind.Porsche, stage); ai.Path.SetRoute(stage, road); ai.Path.Winter = winter; ai.Path.Tyres = tyres; ai.Path.SurfaceAt = world.SurfaceAt; ai.Path.HalfAt = xz => place.Roads.NearestCarRoad(FloatingOrigin.ToUtm(xz), 4, RoadLayer.Any, out var h) ? h.Half : 0f; ai.Path.LevelAt = place.Rules.RoadLevel; ai.Place(from, world, true); }
         else { var p = stage.SampleAtDistance(from + 1f); var at = p.XZ; var u = FloatingOrigin.ToUtm(at); float yaw = p.Yaw; if (StartSnap.InLane(place.Roads, u, (double2)CarSim.Forward(yaw), out var lane, out float y)) { at = FloatingOrigin.ToWorldXZ(new Utm33(lane.x, lane.y)); yaw = y; } Put(at, yaw); }
-        CarInput given = default; float keys = 0, key = 0, still = 0, away = 0, lastEnsure = 0, hold = 0; bool wasOff = false; float2 roadDir = CarSim.Forward(s.Yaw); var rnd = new System.Random(5); float decide = 0;
+        CarInput given = default; float keys = 0, key = 0, still = 0, away = 0, lastEnsure = 0, hold = 0; bool wasOff = false; float2 roadDir = CarSim.Forward(s.Yaw); var rnd = new System.Random(5); float decide = 0, patience = float.Parse(V("DRIVE_STUCK", "3"), Inv);
         // DRIVE_TRAFFIC=1: the game's traffic (NORMAL) round the car, its contacts by GameController.Traffic's rules (no flight, no roll).
         Rally.Traffic.TrafficNet net = null; Rally.Traffic.TrafficSim sim = null; var others = new List<Rally.Traffic.TrafficObstacle>(); float netAt = -9f; place.Rules.trafficSim = null;
         LearnerBends.OwnLane = V("DRIVE_OWNLANE") != null; if (V("DRIVE_TRAFFIC") != null && ai == null) { net = new Rally.Traffic.TrafficNet(); sim = new Rally.Traffic.TrafficSim(net) { Cap = 32, Reach = 700f }; if (V("DRIVE_BLIND") == null) place.Rules.trafficSim = sim; }
@@ -302,7 +319,7 @@ public class Drive
             }
             Level(s.Pos.y); place.Rules.car.State = s; LearnerCar before = default; bool on = place.Rules.LearnerRoad(s.Pos.xz, math.lengthsq(s.Vel) > 1 ? s.Vel : CarSim.Forward(s.Yaw), out _, out _);
 #if BENDS
-            if (learner && V("DRIVE_NOBENDS") == null) { var c = place.Rules.car; c.Spec = spec; c.Winter = winter; c.Tyres = tyres; c.Guide = guide; c.LastInput = given; float cap = place.Rules.BendCap(ref s, dt); s.Governor = cap < spec.TopSpeed / 3.6f ? cap : 0f; s.GovernorPull = place.Rules.bendPull; if (place.Rules.roadAhead.TwoWay && Aside(place, s) < -0.3f) m.Wrong += dt; m.Bend(place.Rules.roadAhead.Heading, place.Rules.roadAhead.Count, s, cap, dt); Level(s.Pos.y); }
+            if (learner && V("DRIVE_NOBENDS") == null) { var c = place.Rules.car; c.Spec = spec; c.Winter = winter; c.Tyres = tyres; c.Guide = guide; c.LastInput = given; float cap = place.Rules.BendCap(ref s, dt); s.Governor = cap < spec.TopSpeed / 3.6f ? math.max(cap, 0.01f) : 0f;   /* as UpdateGovernor: 0 is no cap */ s.GovernorPull = place.Rules.bendPull; if (place.Rules.roadAhead.TwoWay && Aside(place, s) < -0.3f) m.Wrong += dt; m.Bend(place.Rules.roadAhead.Heading, place.Rules.roadAhead.Count, s, cap, dt); Level(s.Pos.y); }
 #endif
             if (learner) input = CarController.LearnerInput(guide, ref s, spec, input, probe, dt, out before);
             CarSim.Step(ref s, spec, input, world, stage, ReadOnlySpan<WallBox>.Empty, dt); given = input;
@@ -311,11 +328,11 @@ public class Drive
             bool off = !OnRoad(world, s); m.Frame(s, input, dt, off, on, FormattableString.Invariant($"{(off ? "OFF " : "")}{(on ? "" : "road ends ")}{(guide.Out ? "out " : guide.Armed || !learner ? "" : "disarmed ")}steer {input.Steer:0.00}"));
             if (off && !wasOff) m.Event("left", s.SpeedKmh, s, FormattableString.Invariant($"{s.SpeedKmh:0} km/h {(on ? "" : "road ends")}")); wasOff = off;
             if (trace) { var u = FloatingOrigin.ToUtm(s.Pos); { var g = Proj.ToLatLon(u); Console.WriteLine(FormattableString.Invariant($"{t:0.000} {g.Lat:0.00000},{g.Lon:0.00000} E {u.E:0.00} N {u.N:0.00} y {s.VisualPos.y:0.00} v {s.SpeedKmh:0.0} vr {s.VR:0.0} yaw {math.degrees(s.Yaw):0.0} yv {s.YawVel:0.00} steer {input.Steer:0.00} brk {input.Brake:0.0} bias {guide.Bias:0.00} free {guide.Free:0.0} holds {guide.Holds} cap {s.Governor * 3.6f:0} side {Aside(place, s):0.0} {(guide.Armed ? "A" : "-")}{(guide.Out ? "O" : "-")}{(on ? "R" : "-")}{(off ? "X" : "-")}{(s.Grounded ? "" : " AIR")} {s.SurfaceKind}") + Heads(place) + Others(sim, s)); } }
-            if (!off && s.Speed > 2f) roadDir = CarSim.Forward(s.Yaw); still = s.Speed < 1.5f ? still + dt : 0; away = off ? away + dt : 0;
-            if (still > 3f || away > 6f)
+            if (!off && s.Speed > 2f) roadDir = CarSim.Forward(s.Yaw); still = s.Speed < 1.5f ? still + dt : 0; if (still > 1f) m.Stuck += dt; away = off ? away + dt : 0;
+            if (still > patience || away > 6f)
             {
                 // TO ROAD, as the player would press it, then 15 m further on along the route: the survey goes on.
-                m.Event(still > 3f ? on ? "stuck" : "stuckend" : "lost", 0, s, on ? "" : "road ends"); m.Stuck += still; still = away = 0; var near = stage.Nearest(s.Pos.xz, 400f); var p = stage.SampleAtDistance((near.Hit ? near.S : 0) + 15f); Put(p.XZ, p.Yaw);
+                m.Event(still > patience ? on ? "stuck" : "stuckend" : "lost", 0, s, on ? "" : "road ends"); still = away = 0; var near = stage.Nearest(s.Pos.xz, 400f); var p = stage.SampleAtDistance((near.Hit ? near.S : 0) + 15f); Put(p.XZ, p.Yaw);
             }
         }
         Level(float.NaN); return m;

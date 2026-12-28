@@ -29,6 +29,8 @@ namespace Rally.Editor
         static void EndSurveyArgs(string[] args)
         {
             endSurvey = Array.IndexOf(args, "-previewEnds") >= 0;
+            if (Array.IndexOf(args, "-previewThinOff") >= 0) RibbonMesh.ThinStations = false;
+            if (Array.IndexOf(args, "-previewThroughOn") >= 0) RibbonMesh.KeepThrough = true;   // A/B: a crossing's surface follows the through road (off in the game)
             RibbonMesh.CloseEnds = Array.IndexOf(args, "-previewEndsOpen") < 0;
             if (!endSurvey) return;
             if (int.TryParse(Arg(args, "-previewEnds"), out int n)) endShots = n;
@@ -186,6 +188,8 @@ namespace Rally.Editor
             Debug.Log("PreviewShots " + sb.ToString().Split('\n')[0]);
 
             BandReport();   // PreviewBands.cs
+            // A graphics chip that cannot blend 32-bit float textures (no OES_texture_float_linear) reads the ground's heights at the nearest 8 m point: imitated.
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-previewPointHeights") >= 0) { Rally.Core.GpuCaps.BlendsFloat = Array.IndexOf(Environment.GetCommandLineArgs(), "-previewByHand") < 0; Shader.SetGlobalFloat("_HeightsByHand", Rally.Core.GpuCaps.BlendsFloat ? 0 : 1); world.CoarseAtlas.Heights.filterMode = FilterMode.Point; world.FineAtlas.Heights.filterMode = FilterMode.Point; }
 
             // The pictures: the ground 8 m past the end against the end's own height says how steep it is there.
             var list = new List<(int i, float fall)>();

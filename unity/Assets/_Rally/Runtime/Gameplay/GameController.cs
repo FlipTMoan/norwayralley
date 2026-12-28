@@ -274,7 +274,8 @@ namespace Rally.Gameplay
             ChristmasSeason.Override = ChristmasSeason.FromQuery(query);   // Core/ChristmasSeason: &xmas=1 window candles and lit garden spruces whatever the date, &xmas=0 none
             QualityFromLink(query);              // GameController.Quality.cs: &quality=auto|high|medium|low for this visit; &bench pins HIGH
             WildlifeFromLink(query);             // GameController.Wildlife.cs: &moose / &muskox / &reindeer / &bear / &wolf put animals standing in the road near the start, &rudolph red noses
-            if (query.Contains("probe")) { FrameProbe.Begin(); ProbeLoop.Install(); }   // ?probe: every frame over 33 ms with its sections, in the log ("probe:")
+            if (query.Contains("probe")) { FrameProbe.Begin(); ProbeLoop.EveryStep = true; }   // ?probe: every frame over 33 ms with its sections, in the log ("probe:")
+            StartTimings();                      // GameController.Timings.cs: what takes time on this device, in the LOG
             ChoosePhoneBudget(query);            // GameController.PhoneBudget.cs: iOS, a start that died, &budget=
             query = ResumeQuery(query);          // GameController.Resume.cs: a drive the phone dropped, carried on
             // GameController.StartChoice.cs: nothing loads before START ENGINE (owner 2026-12-19), but for a resumed drive, ?bench, &qsweep and the editor.
@@ -366,7 +367,7 @@ namespace Rally.Gameplay
             long tc = FrameProbe.Start();
             world = nearDetail ? new TileWorld(CarveShader, Style, NearCoarseSlices, NearFineSlices) : new TileWorld(CarveShader, Style);
             WireFineGround();   // GameController.FineGround.cs
-            FrameProbe.Stop(".cw.tileworld", tc); tc = FrameProbe.Start();
+            FrameProbe.Next(".cw.tileworld", ref tc);
             roads = new RoadGraph { Shown = k => roadsShown.Contains(k) };
             world.Roads = roads;
             world.TubeDrawn = k => tunnelObjects.TryGetValue(k, out var tube) && tube.go.activeSelf;
@@ -379,13 +380,14 @@ namespace Rally.Gameplay
                     world.Far = new FarTerrain(bundle.FarHeights, bundle.FarIce, bundle.HasFar(), world.Clipmap, Style.TerrainMaterial, Style.TreeLineOffset);
                 if (Style.Vegetation != null) world.Vegetation = new VegetationRenderer(Style.Vegetation, Style.ScatterShader, world.CoarseAtlas, world.Trees, nearDetail);
             }
-            FrameProbe.Stop(".cw.clipveg", tc); tc = FrameProbe.Start();
+            FrameProbe.Next(".cw.clipveg", ref tc);
             world.TreeColliders = new TreeColliderPool(world.Trees);
             world.PropColliders = new PropColliderPool();
             signs = new SignLayer(world.Root, world.PropColliders, (p, level) => world.HeightAtLevel(FloatingOrigin.ToWorldXZ(p), level));   // the ground the car drives on, at the post's road's level
             world.GroundChanged += signs.GroundChanged;   // the posts are checked where the ground changed
             world.GroundChanged += WorksGroundChanged;    // and what stands at roadworks
             world.GroundChanged += b => crossings?.GroundChanged(b);   // and the barriers of level crossings
+            CreateBorder();   // GameController.Border.cs: the booms where a road leaves Norway
             world.GroundChanged += b => sights?.GroundChanged(b);   // where a waterfall begins and ends
             lights = new LightLayer(world.Root, world.PropColliders, PropHeight, TunnelMaterial());
             world.Lights = lights;
@@ -395,7 +397,7 @@ namespace Rally.Gameplay
             verges = new VergeLayer(world.Root, new TileVergeWorld(world, signs, lights));
             world.Trees.TileAdded += key => verges?.Invalidate(key.Bounds);   // the plants keep clear of the new trunks
             CreateScenery();   // GameController.Scenery.cs
-            FrameProbe.Stop(".cw.layers", tc); tc = FrameProbe.Start();
+            FrameProbe.Next(".cw.layers", ref tc);
             world.Wake = new WaterWake();
             Style?.Apply(world);
             FrameProbe.Stop(".cw.style", tc);
@@ -627,6 +629,8 @@ namespace Rally.Gameplay
                     foreach (var r in RoadGraph.RegionsFor(key))
                     {
                         if (roads.HasNetwork(r)) continue;
+                        bool strip = roads.StripFor(key, r);   // phones: a neighbour only as far as this tile looks into it
+                        if (strip && roads.HasStrip(key, r)) continue;
                         RoadGraphData regionData = null;
                         if (roadRegions != null)
                         {
@@ -669,7 +673,8 @@ namespace Rally.Gameplay
                         try
                         {
                             var sea = new WaterProbe(null, roadGround.HeightAt);
-                            for (var build = roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext, sharedTubes); ;)
+                            for (var build = strip ? roads.EnsureStripSteps(key, r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext, sharedTubes)
+                                                   : roads.EnsureNetworkSteps(r, () => regionData, roadGround.HeightAt, sea.Wet, tubeContext, sharedTubes); ;)
                             {
                                 bool more = build.MoveNext();
                                 FrameProbe.Stop(".ov.network", t0);
@@ -680,9 +685,9 @@ namespace Rally.Gameplay
                             }
                         }
                         finally { roadGround.Release(groundTiles); }
-                        var net = roads.NetworkOf(r);
+                        var net = strip ? roads.StripOf(key, r) : roads.NetworkOf(r);
                         if (net != null)
-                            RallyLog.Info(FormattableString.Invariant($"roads: {r} network {net.Pieces.Count} pieces, {net.Samples} samples, {net.Separators} separators, fit {net.FitMs:0} ms ({net.Iterations} CG iterations, residual {net.Residual:0.0e0}), work {net.WorkMs:0} ms in {net.Steps} steps (largest {net.WorstStepMs:0.0} ms; without a GC in it p95 {net.StepP95Ms:0.0}, largest {net.WorstStepNoGcMs:0.0} ms; {net.GcSteps} with a GC), ground {groundTiles.Count} tiles in {groundMs} ms, {netWatch.ElapsedMilliseconds} ms after asking"));
+                            RallyLog.Info(FormattableString.Invariant($"roads: {r} {(strip ? "strip for " + key : "network")} {net.Pieces.Count} pieces, {net.Samples} samples, {net.Separators} separators, fit {net.FitMs:0} ms ({net.Iterations} CG iterations, residual {net.Residual:0.0e0}), work {net.WorkMs:0} ms in {net.Steps} steps (largest {net.WorstStepMs:0.0} ms; without a GC in it p95 {net.StepP95Ms:0.0}, largest {net.WorstStepNoGcMs:0.0} ms; {net.GcSteps} with a GC), ground {groundTiles.Count} tiles in {groundMs} ms, {netWatch.ElapsedMilliseconds} ms after asking"));
                         t0 = FrameProbe.Start();
                     }
                     var lines = new List<RoadPolyline>();
@@ -857,6 +862,10 @@ namespace Rally.Gameplay
             var plates = new List<SignPlate>(set.Plates);
             var made = SignPlacement.SpeedChangePlates(set.SpeedLimits, set.Plates, key.Bounds);
             plates.AddRange(made);
+            if (overlays.TryGetValue(key, out var lines) && lines.Roads?.TaggedFrom != null) set.SpeedLimits = TubeLimits.Mark(set.SpeedLimits, lines.Roads.TaggedFrom);
+            plates.AddRange(TubeObjects.At(key.I, key.J));
+            var tubes = new List<TubeStretch>(); roads.TubesIn(key, tubes);
+            if (tubes.Count > 0) plates.AddRange(TubeEquipment.Plates(tubes, plates, (p, way) => SpeedLimitRule.KmhAt(set.SpeedLimits, new Utm33(p.x, p.y), way, tube: true)));
             yield return null;
             // The zone speed only for the zone plates (366 / 368) that use it: asked for every plate it scanned every speed-limit point of the
             // tile per plate, 0.4–0.7 s in one frame for a town tile (2026-11-28 stream survey).
@@ -1262,6 +1271,13 @@ namespace Rally.Gameplay
             RallyLog.Info(FormattableString.Invariant($"overlay: {key} kerbs: {metres:0} m of town street, {mesh.vertexCount} vertices"));
         }
 
+        /// <summary>
+        /// The kerbs' own: vertex colour in the game's lamp light (Rally/Boats). In Unity's particle material the headlights fall off with the square of the distance: a kerb a few metres ahead was a white bar across the
+        /// picture, many times brighter than the road beside it (28 Dec 2026).
+        /// </summary>
+        Material KerbMaterial { get { if (kerbMaterial == null) { var m = Resources.Load<Material>("Boats/Boats"); if (m != null && m.shader.isSupported) kerbMaterial = new Material(m) { name = "Kerbs" }; } return kerbMaterial; } }
+        Material kerbMaterial;
+
         /// <summary>A mesh in the house material as a child of the tile's ribbon: shown, hidden and dropped with it.</summary>
         void AddToRibbon(GameObject ribbon, string name, Mesh mesh, Material second = null)
         {
@@ -1271,7 +1287,7 @@ namespace Rally.Gameplay
             go.transform.SetParent(ribbon.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = world.Style != null ? world.Style.BuildingMaterial : null;
+            mr.sharedMaterial = second == null && KerbMaterial != null ? KerbMaterial : world.Style != null ? world.Style.BuildingMaterial : null;
             if (second != null) mr.sharedMaterials = new[] { mr.sharedMaterial, second };
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = true;
         }
@@ -1917,6 +1933,7 @@ namespace Rally.Gameplay
         void Update()
         {
             FrameProbe.EndFrame(Time.unscaledDeltaTime);
+            TimingsTick();           // GameController.Timings.cs
             if (FrameProbe.Enabled) { for (; probeLogged < FrameProbe.Spikes.Count; probeLogged++) RallyLog.Info("probe: " + FrameProbe.Spikes[probeLogged]); }
             long tUi = FrameProbe.Start();
             ShowWheelPrompt();
@@ -1987,6 +2004,7 @@ namespace Rally.Gameplay
             UpdateCarLamps(dt);   // GameController.CarLamps.cs: head, tail, brake and reversing lamps of the player's and the opponents' cars
             UpdateRoadworks(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Roadworks.cs
             UpdateTrains(MainCamera != null ? (float3)MainCamera.transform.position : carPos, carPos, dt);   // GameController.Trains.cs: before the signals, which show the crossings' lamps
+            UpdateBorder(MainCamera != null ? (float3)MainCamera.transform.position : carPos, dt);   // GameController.Border.cs
             long tSigns = FrameProbe.Start();
             signs?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             long tLights = FrameProbe.Start();
@@ -1994,15 +2012,14 @@ namespace Rally.Gameplay
             ChristmasDecor.Sync(Sky != null && ChristmasSeason.Amount(OsloTime.ToLocal(Sky.Utc)) > 0f);   // the garden spruces stand in the Christmas season
             Flagpoles.Sync(Sky != null && FlagDays.FlagUp(OsloTime.ToLocal(Sky.Utc), Sky.LatitudeDeg, Sky.LongitudeDeg));   // World/Flagpoles: the flag on flag days, in flag hours
             UpdateRoadside(carPos);   // GameController.RoadsideWinter.cs: snow poles, banks, the road's winter and wet globals
-            FrameProbe.Stop(".lights", tLights); tLights = FrameProbe.Start();
+            FrameProbe.Next(".lights", ref tLights);
             trafficSignals?.Update(FloatingOrigin.ToUtm(carPos), carPos);
             FrameProbe.Stop(".tsignals", tLights);
             FrameProbe.Stop("signs.update", tSigns);
             UpdateSpeedCameras(carPos, dt);   // GameController.SpeedCameras.cs
             long tVerges = FrameProbe.Start();
             verges?.Update(FloatingOrigin.ToUtm(MainCamera != null ? (float3)MainCamera.transform.position : carPos));   // what the camera sees
-            FrameProbe.Stop("verges.update", tVerges);
-            tVerges = FrameProbe.Start();
+            FrameProbe.Next("verges.update", ref tVerges);
             scenery?.Update(FloatingOrigin.ToUtm(MainCamera != null ? (float3)MainCamera.transform.position : carPos));   // GameController.Scenery.cs
             FrameProbe.Stop("scenery.update", tVerges);
             UpdateSights(MainCamera != null ? (float3)MainCamera.transform.position : carPos, carPos);   // GameController.Sights.cs
@@ -2346,7 +2363,7 @@ namespace Rally.Gameplay
         string loaderLine;
         readonly HashSet<string> waitedFor = new HashSet<string>();
         /// <summary>The wait of the stage load now (LoadFromQuery), null when it does not wait; the next load line (realtime).</summary>
-        string loadWait;
+        string loadWait { get => stepName; set => StartStep(value); }   // GameController.Timings.cs: a line per step of the start
         float nextLoadLog;
 
         /// <summary>
@@ -3192,7 +3209,8 @@ namespace Rally.Gameplay
         {
             string named = here ? "free drive where you are" : query;   // a located start never puts its coordinates in the LOG
             RallyLog.Info($"stage: loading {named}");
-            loadStarted = Time.realtimeSinceStartup;
+            loadStarted = Time.realtimeSinceStartup; startSteps.Clear();
+            loadWait = "making the world";
             int gen = ++loadGeneration;
             if (!here) StopGps(null);              // another stage was picked (GameController.Gps.cs)
             pendingQuery = null;
@@ -3217,9 +3235,9 @@ namespace Rally.Gameplay
             nextWinter = 0f;                       // the winter road of the new start at once (GameController.Settings.cs)
             long tLoad = FrameProbe.Start();
             CreateSources();
-            FrameProbe.Stop("load.sources", tLoad); tLoad = FrameProbe.Start();
+            FrameProbe.Next("load.sources", ref tLoad);
             PlaceWeather(query);                   // the WEATHER choice (a link's w= wins) and the forecast there, through the cache (GameController.Weather.cs)
-            FrameProbe.Stop("load.weather", tLoad); tLoad = FrameProbe.Start();
+            FrameProbe.Next("load.weather", ref tLoad);
             CreateWorld();
             ApplyPhoneBudget();                    // GameController.PhoneBudget.cs
             world.Scheduler.FineHold = StartFineRadius;   // 1 m terrain only round the start pin until the car is placed (the rest fades in after)
@@ -3254,7 +3272,7 @@ namespace Rally.Gameplay
                 await WaitUntil(() => gen != loadGeneration || StartTileDrawn(), 240f);
             }
             waitingForBuffer = false;
-            loadWait = null;
+            loadWait = "the last things before the car";
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             RallyLog.Info(StartBufferMet() ? (readyAhead >= startBuffer ? $"stream: start buffer met after {Time.realtimeSinceStartup - loadStarted:0.0} s: {StreamReport()}"
                     : FormattableString.Invariant($"stream: starting after {Time.realtimeSinceStartup - loadStarted:0.0} s with {readyAhead:0} m of the {startBuffer:0} m buffer ready: nothing more was loading for {StreamIdleSeconds:0} s (the soft top speed keeps the car in the ready road): {StreamReport()}")): $"stream: start buffer not met in {StartBufferTimeout:0} s, starting anyway: {StreamReport()}");
@@ -3266,7 +3284,7 @@ namespace Rally.Gameplay
             await WaitUntil(() => gen != loadGeneration || OpponentCarsHere() || Time.realtimeSinceStartup - carsAsked > OpponentCarsWaitS);
             loadWait = "the snow banks at the start";
             await WaitUntil(() => gen != loadGeneration || roadside == null || !roadside.Lacks(startArea, 50), 5f);
-            loadWait = null;
+            loadWait = "the car put on the road";
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
             SpawnCar();
             PlaceAtResume();
@@ -3277,6 +3295,7 @@ namespace Rally.Gameplay
             WireSystems();
             await DrawnWithTheCar();               // GameController.StartChoice.cs
             if (gen != loadGeneration) { RallyLog.Info($"stage: {named} superseded by a newer stage"); return; }
+            StartDone();
             BrowserDom.LoaderHide();
             DropBackdrop();   // GameController.StartChoice.cs
             status = "";
@@ -3341,6 +3360,7 @@ namespace Rally.Gameplay
             lights?.Dispose(); lights = null;
             DisposeSpeedCameras();   // GameController.SpeedCameras.cs
             DisposeTrains();   // GameController.Trains.cs
+            DisposeBorder();   // GameController.Border.cs
             trafficSignals?.Dispose(); trafficSignals = null;
             verges?.Dispose(); verges = null;
             DisposeScenery();

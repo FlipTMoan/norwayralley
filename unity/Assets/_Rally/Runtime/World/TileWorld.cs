@@ -74,7 +74,8 @@ namespace Rally.World
         }
 
         readonly ICarver carver;
-        readonly List<CarveSegment> segs = new List<CarveSegment>(4096), layerScratch = new List<CarveSegment>(256), streamScratch = new List<CarveSegment>(256);
+        // segs at its full size from the start (3 MB; a dense Oslo tile has over 32 000): doubling up to it in one frame of the drive left holes and cost the web heap a step of 37 to 47 MB (2026-12-27).
+        readonly List<CarveSegment> segs = new List<CarveSegment>(65536), layerScratch = new List<CarveSegment>(256), streamScratch = new List<CarveSegment>(256);
         /// <summary>A drawn stream keeps road faces off this far past its half width (its banks).</summary>
         public const float StreamBank = 1f;
         /// <summary>A/B switch (PreviewShots -previewNoStreams): drawn streams in the carve (always on in the game).</summary>
@@ -204,6 +205,7 @@ namespace Rally.World
             carver = Carvers.Create(carveShader);
             Binding = new TerrainBinding(CoarseAtlas, FineAtlas);
             Binding.Bind();
+            RallyLog.Info($"graphics: 32-bit float textures blended by the device: {GpuCaps.BlendText}");
             segsNative = new NativeArray<CarveSegment>(4096, Allocator.Persistent);
             splatScratch = new NativeArray<Color32>(SplatRes * SplatRes, Allocator.Persistent);
             splat2Scratch = new NativeArray<Color32>(SplatRes * SplatRes, Allocator.Persistent);
@@ -354,11 +356,11 @@ namespace Rally.World
             UpdateHouseColliders(carWorld);
             long tp = FrameProbe.Start();
             GatherRoadPoints(TileScheduler.LedPoint(focus, velocity));
-            FrameProbe.Stop(".w.points", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.points", ref tp);
             Scheduler.Update(focus, velocity, roadPoints, roadPointsStamp);
-            FrameProbe.Stop(".w.sched", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.sched", ref tp);
             if (Scheduler.TryDequeue(out var key)) TileNeeded?.Invoke(key);
-            FrameProbe.Stop(".w.dequeue", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.dequeue", ref tp);
             CountLead(focus);
             var c = TileKey.At(TileKind.Coarse, focus);
             if (tablesDirty || !TileKey.At(TileKind.Fine, lastTableFocus).Equals(TileKey.At(TileKind.Fine, focus)) || !TileKey.At(TileKind.Coarse, lastTableFocus).Equals(c))
@@ -366,19 +368,18 @@ namespace Rally.World
                 Binding.RebuildTables(focus, Tiles);
                 lastTableFocus = focus; tablesDirty = false;
             }
-            FrameProbe.Stop(".w.tables", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.tables", ref tp);
             if (sea != null) sea.transform.position = new Vector3(carWorld.x, Water.SeaLevel, carWorld.z);
             tp = FrameProbe.Start();
             Far?.Update(focus);
-            FrameProbe.Stop(".w.far", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.far", ref tp);
             Wake?.Update(carWorld.xz, dt);
-            FrameProbe.Stop(".w.wake", tp); tp = FrameProbe.Start();
+            FrameProbe.Next(".w.wake", ref tp);
             TreeColliders?.Update(carWorld);
             FrameProbe.Stop(".w.treecol", tp);
             long t0 = FrameProbe.Start();
             RecarveQueued(focus);
-            FrameProbe.Stop(".recarve", t0);
-            t0 = FrameProbe.Start();
+            FrameProbe.Next(".recarve", ref t0);
             ScatterNext(focus);
             FrameProbe.Stop(".scatter", t0);
             tp = FrameProbe.Start();
@@ -388,7 +389,7 @@ namespace Rally.World
             {
                 tp = FrameProbe.Start();
                 UpdateTunnelHoles((float3)camera.transform.position);
-                FrameProbe.Stop(".w.tunnel", tp); tp = FrameProbe.Start();
+                FrameProbe.Next(".w.tunnel", ref tp);
                 Clipmap?.ShareView((float3)camera.transform.position);
                 Clipmap?.Render((float3)camera.transform.position);
                 Far?.Render(camera);
@@ -437,6 +438,21 @@ namespace Rally.World
         int tunnelHoleCount = -1, tunnelHoleSegs = -1;
         /// <summary>The tubes the drawn water is left out of (<see cref="DryTubes"/>), renewed with the holes.</summary>
         public readonly DryTubes Dry = new DryTubes();
+        readonly List<TunnelPiece> holePieces = new List<TunnelPiece>(256), boxPieces = new List<TunnelPiece>(64);
+        readonly List<DryTubes.Run> holeRuns = new List<DryTubes.Run>(64);
+        readonly HashSet<double4> holeSeen = new HashSet<double4>();   // a piece across a bucket's edge comes twice
+        /// <summary>The terrain shader's own question (TunnelClip): is the ground at this point cut away now (tests)?</summary>
+        public bool GroundCut(float3 p)
+        {
+            for (int k = 0; k < tunnelHoleCount; k++)
+            {
+                Vector4 a = tunnelA[k], b = tunnelB[k]; float2 ab = new float2(a.z - a.x, a.w - a.y), rel = p.xz - new float2(a.x, a.y); float len = math.max(math.length(ab), 1e-3f); ab /= len;
+                float t = math.dot(rel, ab), lat = math.abs(math.dot(rel, new float2(-ab.y, ab.x))); if (t < -TunnelHoleOverlap || t > len + TunnelHoleOverlap || lat > b.z) continue;
+                float floor = math.lerp(b.x, b.y, math.saturate(t / len)), top = math.abs(b.w); if (p.y <= floor + 0.25f || p.y >= floor + top) continue;
+                float x = lat / b.z, u = (p.y - floor) / top; if (b.w >= 0 || x * x * x + u * u * u < 1) return true;
+            }
+            return false;
+        }
         /// <summary>The holes cut now (bench / tests).</summary>
         public int TunnelHoleCount => math.max(0, tunnelHoleCount);
 
@@ -477,7 +493,7 @@ namespace Rally.World
                 var cam = FloatingOrigin.ToUtm(camera);
                 Roads.TunnelSegmentsNear(cam, TunnelHoleRadius, tunnelPieces);
                 if (TubeDrawn != null) tunnelPieces.RemoveAll(NotDrawn);
-                tunnelPortals.Clear();
+                tunnelPortals.Clear(); holePieces.Clear(); boxPieces.Clear(); holeSeen.Clear();
                 foreach (var piece in tunnelPieces) { if (piece.PortalA) tunnelPortals.Add(piece.A); if (piece.PortalB) tunnelPortals.Add(piece.B); }
                 bool NearPortal(double2 q) { foreach (var p in tunnelPortals) if (math.distancesq(p, q) < PortalHoleIn * PortalHoleIn) return true; return false; }
                 foreach (var piece in tunnelPieces)
@@ -498,8 +514,7 @@ namespace Rally.World
                     float d = math.distance(camera.xz, (a + b) / 2);
                     if (low < top + ThinRock)
                     {
-                        if (camInTube)
-                            tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift - UnderFloor, piece.Yb + RoadConstants.RoadLift - UnderFloor, half, cut)));
+                        if (camInTube) { if (holeSeen.Add(new double4(piece.A, piece.B))) (piece.Tube.Box ? boxPieces : holePieces).Add(piece); }
                         else if (NearPortal(piece.A) || NearPortal(piece.B))   // outside: only the mouths
                             tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(piece.Ya + RoadConstants.RoadLift - UnderFloor, piece.Yb + RoadConstants.RoadLift - UnderFloor, half, cut)));
                     }
@@ -512,6 +527,18 @@ namespace Rally.World
                         float2 q = p + outward * PortalHoleOut;
                         float y = (end == 0 ? piece.Ya : piece.Yb) + RoadConstants.RoadLift;
                         tunnelHoles.Add((d, new Vector4(p.x, p.y, q.x, q.y), new Vector4(y, y, inside, cut - UnderFloor)));
+                    }
+                }
+                // In a tube its pieces are joined to straight runs (as DryTubes): a hole for every 5 m gave out 120 m into a twin tunnel, and the ground stood across it from there on (Tåsentunnelen, 2026-12-28).
+                for (int kind = 0; kind < 2; kind++)
+                {
+                    DryTubes.Join(kind == 0 ? holePieces : boxPieces, holeRuns, 0.15f);   // (straighter than for the water: beside a bend's shell one would look into the hill)
+                    foreach (var run in holeRuns)
+                    {
+                        float2 a = FloatingOrigin.ToWorldXZ(new Utm33(run.A.x, run.A.y)), b = FloatingOrigin.ToWorldXZ(new Utm33(run.B.x, run.B.y)), ab = b - a;
+                        float lift = RoadConstants.RoadLift - UnderFloor, half = run.Half - DryTubes.Rock + RoadConstants.TunnelWallThick, up = run.Top - DryTubes.Rock + (kind == 0 ? 1f : RoadConstants.TunnelRoofThick(new TubeShape(1f, 5f))) + UnderFloor;
+                        float d = math.distance(camera.xz, a + math.saturate(math.dot(camera.xz - a, ab) / math.max(math.lengthsq(ab), 1e-6f)) * ab);
+                        tunnelHoles.Add((d, new Vector4(a.x, a.y, b.x, b.y), new Vector4(run.Ya + lift, run.Yb + lift, half, up)));
                     }
                 }
                 tunnelHoles.Sort((x, y) => x.d.CompareTo(y.d));
@@ -1105,9 +1132,15 @@ namespace Rally.World
             var lines = PathsOf?.Invoke(tile.Key) ?? new List<PathMask.Line>();
             if (Roads == null || Roads.BridgeSegmentCount == 0) return lines;
             var b = tile.Key.Bounds; const float r = 12f;
-            clearScratch.Clear();
-            Roads.CollectCarveSegments(new Bounds25833(b.MinE - r, b.MinN - r, b.MaxE + r, b.MaxN + r), tile.Key.Origin, clearScratch);
-            PathMask.AddDecks(clearScratch, lines);
+            // In strips (2026-12-27): all segments of a dense Oslo tile at once were 6 MB of doubling arrays in one frame, only to find the few on bridges, and the web heap never gives such a step back.
+            const int Strips = 8; float strip = tile.Key.SizeM / (float)Strips;
+            for (int k = 0; k < Strips; k++)
+            {
+                float lo = k == 0 ? -r : k * strip, hi = k == Strips - 1 ? tile.Key.SizeM + r : (k + 1) * strip;
+                clearScratch.Clear();
+                Roads.CollectCarveSegments(new Bounds25833(b.MinE - r, b.MinN + lo, b.MaxE + r, b.MinN + hi), tile.Key.Origin, clearScratch);
+                PathMask.AddDecks(clearScratch, lines, k == 0 ? float.NegativeInfinity : lo, k == Strips - 1 ? float.PositiveInfinity : hi);
+            }
             return lines;
         }
 
@@ -1469,7 +1502,7 @@ namespace Rally.World
         /// Junction and area polygons higher than this (<see cref="OverHead"/> m over it) pass over the asker (<see cref="ReferenceY"/>; none without a level). One up on a bridge was the ground of the road under it too: the car on the main road at
         /// 59.92262, 10.80753 (Oslo) was lifted 7.3 m in one frame, onto the bridge (27 Dec 2026, Tools/drivescan).
         /// </summary>
-        const float OverHead = 2f;
+        const float OverHead = 1.2f;   // (2 m left nine places in the country where a junction 2 to 2.3 m up still lifted the car; 28 Dec 2026)
         float Over => float.IsNaN(ReferenceY) ? float.PositiveInfinity : ReferenceY + OverHead;
 
         float lakeIceFrom = float.PositiveInfinity;
@@ -1674,7 +1707,7 @@ namespace Rally.World
             var key = t.Key;
             var near = WaterNear(key.Origin + new double2(key.SizeM / 2, key.SizeM / 2));
             if (near.Count == 0 || Water.LowerBeds(near, t.Base, t.Grid.N, t.Grid.CellM, key.Origin) == 0) return false;
-            t.Atlas.UploadSlice(t.Atlas.Base, t.Base, t.Slice);
+            t.UploadBase();
             return true;
         }
 

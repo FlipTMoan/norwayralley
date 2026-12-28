@@ -601,6 +601,8 @@ A way takes the run within 8 m and 30° beside most of it; walkers' tunnels (GS-
   - *Height:* the arch springs at 4.2 m and rises 0.45 × the half width as before; its area is the registered one (1367, medians: T5,5
     28.4 m² against 29.4, T8,5 48.5 against 49.7, T9,5 55.8 against 53.6).
   - *One tube as two one-way halves* (Nibetunnelen) and tubes with no profile (≈ 395 of 1 563) keep the width from the road.
+- **Speed limits** (2026-12-27): NVDB 105 has no heights here. `Gameplay/TubeLimits.Mark` cuts the limit lines at the ends of the register's tunnel lines (67, from the tile's `RoadGraphData.TaggedFrom`) and
+  marks what lies on them; `SpeedLimitRule.KmhAt(tube:)` asks the car's own level first, in a tunnel up to 30 m off (OSM's tubes lie beside the real ones), then any.
 - **Boxes:** "Rektangulært tverrsnitt", Lokk and Senketunnel (135 tubes), and every tube network under 60 m that NVDB does not have (1 700 underpasses):
   vertical walls, a flat roof at 10883's height or 4.9 m, a 0.4 m slab, a portal frame 0.8 m over the roof. An underpass so needs 1–2 m less depth under
   its road; a long box keeps the floor the arch gave it (`Tunnels.NetworkProfiles`: raised with the roof, Bjørvika's ramps met other roads' levels). The terrain is cut open only to the slab's top, so grass lies on it. No trough walls: tried, but beside the game's sloped cuts (soil 1:2,
@@ -660,6 +662,14 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
   Surveys: `-previewTubeNets FILE` (regions "I J") builds each region as the game does and writes the heights, width and shape of every tube piece it draws and 40 m each way of every portal, inside and outside; the same
   height and shape must come from both sides of a border (`borders`), a mouth must meet its road, and `-previewTubeOrder SEED` shuffles the regions: nothing may change. A run that was stopped goes on where it was. `-previewTubeBorders FILE` compares chosen
   crossings. Test: `TubeBorderTests`.
+- **Signs in tubes** (2026-12-27, `SignPlacement`, `SignMesh.OnWall`): a plate whose road is a tube hangs on the wall's face (`SignPost.Wall`), the shared one between two tubes too (`RoadConstants.WallBetween`, one
+  formula with `TubeWalls`); where two tubes are one room there is no wall and no plate. Across the road from 2 m up (914 from 0.5 m), clear of the edge line or drawn smaller; 570.2 always flat, 1.1 m up, V and H
+  side by side. 570.1 and 914 take their hand from the wall, not from the register's letter. No posts and no colliders. Distances to exits are quads from one strip of digits (`SignDesign.Letters`): a face each needed
+  three sign pages in a long tunnel. Faces and fittings are lit as the tunnel's wall (vertex alpha `SignMesh.InTube`, `FittingInTube`). `TubeSpeedPlates`: a 362 / 366 in a tube names the game's limit there; the log lists what was registered.
+  `Geo/Signs/TubeObjects` (table by `bake/gen_tube_objects.py`: NVDB 500, 801, 209 in a tube: tied to it by the register and within 25 m of its line, or within 12 m; one within 30 m of its sign in the same tube is that sign's) gives the register's stations, exits
+  and hydrants as plates, so they find road and wall as signs do. `TubeEquipment` adds what the rules fix by length where nothing is registered (stations by `TubeStationTable`, repeated limits);
+  `SignPlacement.Fittings`: one cabinet or kiosk per station, one door per exit, none under a sign flat on the wall, a hydrant 1.75 m clear of them (`SignPost.Cabinet/Kiosk/Door/Valve`, `SignMesh.Fitting`).
+  Never made up: exits, hydrants, no overtaking, bays, kilometres.
 - **Survey** `-previewInside [R]` (`Editor/PreviewInside.cs`, inside.txt): the camera stands in every tube every 20 m, both ways, sees 50 m and never past a portal, and each view is rendered as the
   tubes alone, tubes and roads, and everything. HOLE (a ray leaves the tubes' common room), WALL_IN (a tunnel face over a carriageway), ROAD_IN (a ribbon over its road), FOREIGN (anything else,
   by kind) must be 0; STEP is a wall or roof that jumps more than 8 cm in half a metre. The line's CAR part drives a car's box along both
@@ -1947,6 +1957,7 @@ Chrome without WebGPU runs the build on WebGL 2 = GLES 3.0: no compute shaders, 
 | | WebGPU / desktop (`GpuCaps.Compute`) | WebGL 2 fallback |
 | --- | --- | --- |
 | Tile tables `_CoarseSlices` / `_FineSlices` | dim × dim RFloat `Texture2D`, `LOAD_TEXTURE2D_LOD` in the vertex shader (both paths; `TileTable`) | same |
+| Blending the 32-bit float heights | the device's filter with `float32-filterable`, else by hand (heights and carve masks) | the device's filter with `OES_texture_float_linear`, else by hand (heights; the masks are 8-bit): `GpuCaps.BlendsFloat`, `_HeightsByHand`, `AtlasHeight` / `AtlasMask`. Never read `_HeightsCoarse` / `_HeightsFine` with a plain filtered sample |
 | Height / mask atlas | random-write RenderTexture arrays, `Carve.compute`, `AsyncGPUReadback` into the `HeightGrid` | RenderTexture arrays (`TileAtlas.BlitSlices`, also base, splat and cover); `CpuCarver` runs the Burst `CarveJob` on the grid and `TerrainTile.UploadHeights` blits the slice from its staging texture |
 | Trees | `Scatter.compute` → instance buffer, GPU cull, `RenderMeshIndirect` (`_RALLY_INDIRECT`) | `ScatterJob` (Burst) → `RenderMeshInstanced` per (species, LOD) bucket from CPU-culled matrices; tint = position hash, snow from `_TreeSnowLine` |
 | Car dents | `_Impacts` StructuredBuffer in `Rally/CarBody` | `CarDamageVisual` rewrites the mesh vertices |
@@ -2921,6 +2932,10 @@ Owner: "In April may just after snow dissapears one should see tractors on some 
 - **Tracks** (`Roads/RailTracks`): a way of OSM that `RailLines.Carries` gets the table's height for its bed (`RibbonMesh.AreaSurfaceY`, still pulled to a road it crosses), a deck with piers over its bridges (no pier on a road)
   and a mouth at its tunnels; sidings, crossovers and dense tiles are drawn when trains use them. Other railways are as before.
 - **Level crossings** (`Roads/LevelCrossings`): put among the tile's signal plants by `PlaceSignals`; the plant is dark until a train comes. A RACE's opponents get the stop lines of closed crossings on the stage (`OpponentRace.Stops`, `RaceTraffic.StopAt`), as far as tiles are loaded, like red lights. NVDB's own plant at 37 of the crossings is left out: it has no stop lines and no red lamp.
+- **The border's booms** (2026-12-27, `Roads/BorderBooms`, `GameController.Border.cs`): 176 rows in `Resources/Border/Crossings.txt` (`bake/make_border_crossings.py`: what counts as leaving Norway is described there). Within
+  600 m of the eye (250 m on phones) a row's boom is placed on the drawn road (`Plan`: post right of the traffic out, or left where only that side is free; both ends off carriageway and shoulder of every road near by its drawn width, else farther back on the same way, else beyond the next lane: 0 of 174 on a road, counted 2026-12-28 with the live map data), 440 vertices for 9 m in the signs'
+  material and sheet, with box colliders on the boom itself. `LevelCrossings.Cap` brakes LEARNER; `TrafficNet.Shut` leaves out the road from the last junction with another way on, both directions. Raised where the stage goes
+  through it (`StageThrough`) and within 600 m with FOLLOW MY GPS.
 - **Sound** (`Traffic/TrainPass`, `Core/TrainNoise`, through `MoreOutside` to `OutsideChoir`): heard whole with the engine off, faintly beside an idling one. The nearest point of the train sounds; loudness by distance, speed
   and length, dull from afar, the tone falls as it goes by. Electric sets are steel wheels, a Di 4 its engine and rail joints; a crossing's bell rings within 160 m until the barriers are down. To listen: `RALLY_TRAIN_WAV=<file>` with `TrainPassTests`.
 - **Budget**: within 2 % of the frame (0.3 ms of 60 frames a second); not measured yet. `GameController.TrainLimits` by DETAIL RANGE and QUALITY's step (AUTO goes down the same ladder). Far cars are 60–420 triangles, near ones

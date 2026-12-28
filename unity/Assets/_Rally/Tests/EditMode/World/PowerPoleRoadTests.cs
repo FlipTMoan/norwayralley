@@ -113,5 +113,29 @@ namespace Rally.Tests.World
             Assert.AreEqual(0, pts.Count, "no free spot along the line: both poles left out");
             Assert.AreEqual(0, across.Count);
         }
+
+        /// <summary>The roads near the lines alone give the same poles and wires as all of a tile's, and are few (the web heap grew by 6 MB asked for in one frame, 2026-12-28).</summary>
+        [Test]
+        public void OnlyTheRoadsNearTheLines_GiveTheSameLines()
+        {
+            var r = new Random(7); var o = new Utm33(0, 0); var f = new Features();
+            foreach (var kind in new[] { "line", "minor_line", "minor_line" })
+            {
+                var line = new PowerLine { Id = f.PowerLines.Count + 1, Kind = kind }; var p = new float2(-300, r.NextFloat(200, 1800));
+                for (int k = 0; k < 12; k++) { line.Points.Add(new Utm33(p.x, p.y)); p += new float2(r.NextFloat(120, 320), r.NextFloat(-180, 180)); }
+                f.PowerLines.Add(line);
+            }
+            var all = new List<CarveSegment>();
+            for (int k = 0; k < 20000; k++)
+            {
+                var a = r.NextFloat2(-100, 2148); float deck = r.NextFloat();
+                all.Add(new CarveSegment { A = a, B = a + r.NextFloat2(-14, 14), Ha = 25, Hb = 25, HalfWidth = r.NextFloat(2, 9), Flags = deck < 0.005f ? CarveSegment.DeckOnly : 0u });
+            }
+            var near = new PowerLines.Near(f, o, 2048); var few = all.FindAll(s => near.Keeps(s)); Assert.Less(few.Count, all.Count / 2); Assert.Greater(few.Count, 1000);
+            var poles = new List<PowerPole>(); var wires = new List<WireSpan>(); PowerLines.Build(f, o, 2048, poles, wires, all, null, q => 20); var p0 = poles.ToArray(); var w0 = wires.ToArray();
+            PowerLines.Build(f, o, 2048, poles, wires, few, null, q => 20); Assert.Greater(p0.Length, 20); Assert.AreEqual(p0.Length, poles.Count); Assert.AreEqual(w0.Length, wires.Count);
+            for (int k = 0; k < p0.Length; k++) Assert.AreEqual(p0[k].Pos, poles[k].Pos);
+            for (int k = 0; k < w0.Length; k++) { Assert.AreEqual(w0[k].A, wires[k].A); Assert.AreEqual(w0[k].Sag, wires[k].Sag); }
+        }
     }
 }

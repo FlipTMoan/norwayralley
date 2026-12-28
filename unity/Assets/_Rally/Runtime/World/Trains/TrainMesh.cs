@@ -78,7 +78,7 @@ namespace Rally.World
             public readonly List<Vector3> P = new List<Vector3>(4000), N = new List<Vector3>(4000); public readonly List<Color32> C = new List<Color32>(4000); public readonly List<Vector2> U = new List<Vector2>(4000); public readonly List<int> I = new List<int>(8000);
             public void Quad(float3 a, float3 b, float3 c, float3 d, float3 outward, Color32 ca, Color32 cb, Color32 cc, Color32 cd, float channel = 0)
             {
-                float3 n = math.normalizesafe(math.cross(b - a, c - a)); if (math.lengthsq(n) < 0.5f) n = math.normalizesafe(math.cross(c - a, d - a), outward);
+                float3 n = math.normalizesafe(math.cross(b - a, c - a)); if (math.lengthsq(n) < 0.5f) n = math.normalizesafe(math.cross(c - a, d - a), math.normalizesafe(outward, new float3(0, 1, 0)));
                 if (math.dot(n, outward) < 0) { (b, d) = (d, b); (cb, cd) = (cd, cb); n = -n; }
                 int k = P.Count; V(a, n, ca, channel); V(b, n, cb, channel); V(c, n, cc, channel); V(d, n, cd, channel);
                 I.Add(k); I.Add(k + 1); I.Add(k + 2); I.Add(k); I.Add(k + 2); I.Add(k + 3);

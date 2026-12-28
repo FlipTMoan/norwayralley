@@ -269,6 +269,7 @@ namespace Rally.World
 
         public void Bind()
         {
+            Shader.SetGlobalFloat("_HeightsByHand", Rally.Core.GpuCaps.BlendsFloat ? 0 : coarseAtlas.Compute ? 2 : 1);   // (compute: the carve masks are float too)
             Shader.SetGlobalTexture("_HeightsCoarse", coarseAtlas.Heights);
             Shader.SetGlobalTexture("_HeightsFine", fineAtlas.Heights);
             Shader.SetGlobalTexture("_MaskCoarse", coarseAtlas.Mask);

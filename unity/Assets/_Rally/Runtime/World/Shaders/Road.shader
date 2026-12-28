@@ -305,7 +305,7 @@ Shader "Rally/Road"
                     int s = CoarseTile(q, local);
                     [branch] if (s >= 0)
                     {
-                        float h = SAMPLE_TEXTURE2D_ARRAY_LOD(_HeightsCoarse, sampler_HeightsCoarse, TileUV(local, _AtlasParams.y), s, 0).r;
+                        float h = AtlasHeight(TEXTURE2D_ARRAY_ARGS(_HeightsCoarse, sampler_HeightsCoarse), TileUV(local, _AtlasParams.y), s);
                         float crown = smoothstep(0.05, 0.6, SoftCrown(s, local));
                         float up = (h + 10 * crown * smoothstep(-6, 6, h - p.y) - p.y) / t;
                         float a = 0.8 * smoothstep(-0.05, 0.4, up - ray * 0.6);
@@ -675,7 +675,9 @@ Shader "Rally/Road"
                 #endif
                 ao *= lerp(0.75, 1, saturate(tex.a * 1.6));               // crevices between the stones
                 float3 lamps = RallyAdditionalLights(i.positionWS, n, i.positionCS);
-                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao + lamps);
+                float3 lampLit = albedo * lamps;
+                lampLit = lerp(lampLit, RallyLampOnSnow(lampLit), saturate(max(snowy, skirt * groundSnow)));
+                float3 color = albedo * (light.color * ndl * light.shadowAttenuation + SampleSH(n) * ao) + lampLit;
                 [branch] if (_RoadLook.x > 0.5)
                 {
                     float3 V = normalize(_WorldSpaceCameraPos - i.positionWS), nr = normalize(i.normalWS), L = light.direction;

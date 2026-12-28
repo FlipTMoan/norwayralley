@@ -45,7 +45,7 @@ namespace Rally.World
             public readonly List<int> I = new List<int>();
             public void Tri(float3 a, float3 b, float3 c, Color col)
             {
-                var n = math.normalizesafe(math.cross(b - a, c - a));
+                var n = math.normalizesafe(math.cross(b - a, c - a), new float3(0, 1, 0));
                 int i = P.Count;
                 P.Add(a); P.Add(b); P.Add(c);
                 for (int k = 0; k < 3; k++) { N.Add(n); C.Add(col); }

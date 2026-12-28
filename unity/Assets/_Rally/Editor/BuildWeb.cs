@@ -88,8 +88,13 @@ namespace Rally.Editor
                 assetBundleManifestPath = CarBundles.Manifest,   // what only the cars use is not stripped from the player
             };
             BuildReport report;
+            // Unity calls a build with a shader its compiler gave up on "Succeeded", and what that shader draws is missing (2026-12-28: holes in the ground). Not here.
+            string shaderError = null;
+            void Listen(string text, string stack, LogType type) { if (text.StartsWith("Shader error in") || text.Contains("Compiler timed out")) shaderError ??= text; }
+            Application.logMessageReceivedThreaded += Listen;
             try { CarBundles.Make(); report = BuildPipeline.BuildPlayer(options); }
-            finally { CarBundles.Done(); }
+            finally { CarBundles.Done(); Application.logMessageReceivedThreaded -= Listen; }
+            if (shaderError != null) throw new Exception("Web build: FAILED, a shader did not compile: " + shaderError);
             if (report.summary.result == BuildResult.Succeeded) { CarBundles.CopyTo(outputDir); StampBuild(outputDir); }
             Debug.Log($"Web build: {report.summary.result}, {report.summary.totalSize / 1048576} MB in {report.summary.totalTime.TotalSeconds:F0} s → {outputDir}");
             return report;
