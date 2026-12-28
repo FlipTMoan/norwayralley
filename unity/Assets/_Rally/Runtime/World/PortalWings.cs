@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Rally.Core;
-using Rally.Roads;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Rally.World
 {
@@ -95,7 +96,19 @@ namespace Rally.World
             for (float lat = edge - Step; lat > 0 && !float.IsNaN(into[into.Count - 1].top); lat -= Step) Add(Out, lat, m.Dir);
         }
 
-        readonly BridgeMesh.Buf buf = new BridgeMesh.Buf();
+        /// <summary>As the tubes' own mesh (Roads.BridgeMesh.ToMesh, which this assembly does not see): 20 bytes, the normal as SNorm8, and in a stream of its own the ground's height over the vertex.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        struct Packed { public float3 Pos; public uint Normal; public Color32 Color; }
+        static readonly VertexAttributeDescriptor[] Layout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 1, 1),
+        };
+        /// <summary>Never hidden by the ground (Roads.TunnelMesh.NeverHidden).</summary>
+        const float NeverHidden = 1e6f;
+        readonly List<Packed> v = new List<Packed>();
+        readonly List<float> over = new List<float>();
+        readonly List<ushort> tris = new List<ushort>();
         readonly List<(float2 at, float road, float top)> points = new List<(float2, float, float)>();
         Mesh mesh; Material material;
         /// <summary>The walls as drawn, world space; null for none (surveys).</summary>
@@ -107,7 +120,7 @@ namespace Rally.World
         public void Update(List<Mouth> mouths, Func<float2, float> ground, Func<float2, float> mask, Func<float2, float, float, float> onRoad)
         {
             if (mouths.Count == 0) { any = false; return; }
-            buf.V.Free(); buf.I.Free();
+            v.Clear(); over.Clear(); tris.Clear();
             foreach (var m in mouths)
                 for (int side = -1; side <= 1; side += 2)
                 {
@@ -125,23 +138,25 @@ namespace Rally.World
                         Quad(P(a + to * Thick, ta - 0.8f), P(b + to * Thick, tb - 0.8f), P(b + to * Thick, tb), P(a + to * Thick, ta), P(to, 0));
                     }
                 }
-            int nv = buf.V.Count; any = nv > 0; if (!any) return;
-            float now = nv; for (int i = 0; i < nv; i++) { var p = buf.V[i].Pos; now += p.x * 0.37f + p.y * 1.7f + p.z * 0.61f; }
+            int nv = v.Count; any = nv > 0; if (!any) return;
+            float now = nv; foreach (var q in v) now += q.Pos.x * 0.37f + q.Pos.y * 1.7f + q.Pos.z * 0.61f;
             if (now == sum && mesh != null) return;
             sum = now;
-            // As the tubes' own mesh: 20 bytes a vertex and the ground's height over it (never hidden).
-            var open = new Unity.Collections.NativeArray<float>(nv, Unity.Collections.Allocator.Temp); for (int i = 0; i < nv; i++) open[i] = TunnelMesh.NeverHidden;
-            if (mesh != null) RallyObjects.Destroy(mesh);
-            mesh = BridgeMesh.ToMesh(buf, null, "Portal wings", open); open.Dispose();
+            if (mesh == null) { mesh = new Mesh { name = "Portal wings" }; mesh.MarkDynamic(); }
+            mesh.Clear(); mesh.SetVertexBufferParams(nv, Layout); mesh.SetVertexBufferData(v, 0, 0, nv, 0); mesh.SetVertexBufferData(over, 0, 0, nv, 1);
+            mesh.SetTriangles(tris, 0); mesh.RecalculateBounds();
         }
 
+        static readonly int[] Two = { 0, 1, 2, 0, 2, 3 };
         void Quad(float3 a, float3 b, float3 d, float3 e, float3 outward)
         {
             float3 nr = math.normalizesafe(math.cross(b - a, d - a)); if (math.lengthsq(nr) < 0.5f) nr = math.normalizesafe(math.cross(d - a, e - a));
             if (math.dot(nr, outward) < 0) { (b, e) = (e, b); nr = -nr; }
-            int k = buf.V.Count; void Add(float3 p) => buf.V.Add(new BridgeMesh.Vertex { Pos = p, Normal = nr, Color = Concrete });
+            int k = v.Count; if (k + 4 > ushort.MaxValue) return;
+            var t = (int3)math.round(nr * 127f); uint n = (uint)(t.x & 255) | (uint)(t.y & 255) << 8 | (uint)(t.z & 255) << 16;
+            void Add(float3 p) { v.Add(new Packed { Pos = p, Normal = n, Color = Concrete }); over.Add(NeverHidden); }
             Add(a); Add(b); Add(d); Add(e);
-            buf.I.Add(k); buf.I.Add(k + 1); buf.I.Add(k + 2); buf.I.Add(k); buf.I.Add(k + 2); buf.I.Add(k + 3);
+            foreach (int i in Two) tris.Add((ushort)(k + i));
         }
 
         public void Render()

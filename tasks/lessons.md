@@ -2800,3 +2800,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-28 — Placed is not drawn (hydrants)
 - **Mistake pattern:** 1,102 hydrants were reported as drawn. The count was of posts placed; the mesh left every one out, because a post without a plate has no sign page. All 633 tests passed.
 - **Rule:** a new kind of object gets one test of the finished mesh and one close picture before its number is told to anybody. `-previewInsideAt` writes drawn.txt: every kind placed against drawn, from the finished meshes.
+
+## 2026-12-28 — The quick compile knows no assemblies
+- **Mistake pattern:** PortalWings (Runtime/World) was made to use BridgeMesh (Runtime/Roads). The compile outside Unity takes all of Runtime as one piece and gave 0 errors; Unity did not compile it (World does not refer to Roads), and a run was lost.
+- **Rule:** before a new `using Rally.X` in Runtime, look in that folder's .asmdef whether it refers to Rally.X.
