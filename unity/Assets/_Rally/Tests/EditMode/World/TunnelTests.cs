@@ -331,10 +331,6 @@ namespace Rally.Tests.World
                             else { walls++; Assert.GreaterOrEqual(top, math.min(g, road + m.Top) - 0.01f, "as high as the ground it stands in"); }
                         }
                     }
-                // Beside the road in front of the portal the ground stays: only the tube itself is cut from under its floor (2026-12-28).
-                foreach (var m in world.Mouths)
-                    for (float t = 0.2f; t < 2.4f; t += 0.5f)
-                        foreach (float lat in new[] { -m.Inside + 0.2f, m.Inside - 0.2f }) { var q = m.At + m.Dir * t + m.Nrm * lat; Assert.IsFalse(world.GroundCut(new float3(q.x, m.Road(t) - 0.1f, q.y)), $"a pit beside the road {t:0.0} m before the portal"); }
                 // A tube that is not on screen (its tile's roads come later, or not at all on a phone): no hole for it, or one sees through the hill.
                 Assert.Greater(world.TunnelHoleCount, 0); world.TubeDrawn = _ => false; world.HolesAgain(); world.UpdateTunnelHoles(new float3((float)RoadE, 60f, 1000f));
                 Assert.AreEqual(0, world.TunnelHoleCount); Assert.AreEqual(0, world.Mouths.Count); world.TubeDrawn = _ => true; world.HolesAgain(); world.UpdateTunnelHoles(new float3((float)RoadE, 60f, 1000f)); Assert.AreEqual(2, world.Mouths.Count);

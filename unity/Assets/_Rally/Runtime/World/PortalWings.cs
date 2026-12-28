@@ -36,7 +36,7 @@ namespace Rally.World
             public (Vector4 a, Vector4 b) MouthHole => (Piece(0, 0.01f, 0), new Vector4(Road(0), Road(0), Inside, Top));
             public (Vector4 a, Vector4 b) RoadHole => (Piece(2 * TileWorld.TunnelHoleOverlap, TileWorld.PortalHoleOut, (Left - Right) / 2), new Vector4(Road(2 * TileWorld.TunnelHoleOverlap) + Cut - ShaderCut, Road(TileWorld.PortalHoleOut) + Cut - ShaderCut, (Left + Right) / 2, Top + ShaderCut - Cut));
             /// <summary>Under the road's own surface out there, from well below it: the ground's last few centimetres over it showed as a green line across the lane.</summary>
-            public (Vector4 a, Vector4 b) UnderRoad => (Piece(TileWorld.TunnelHoleOverlap, TileWorld.PortalHoleOut, 0), new Vector4(Road(TileWorld.TunnelHoleOverlap) - 0.6f, Road(TileWorld.PortalHoleOut) - 0.6f, Ribbon, 1.2f));
+            public (Vector4 a, Vector4 b) UnderRoad => (Piece(2 * TileWorld.TunnelHoleOverlap, TileWorld.PortalHoleOut, 0), new Vector4(Road(2 * TileWorld.TunnelHoleOverlap) - 0.6f, Road(TileWorld.PortalHoleOut) - 0.6f, Ribbon, 1.2f));
             Vector4 Piece(float from, float to, float lat) { float2 a = At + Nrm * lat + Dir * from, b = At + Nrm * lat + Dir * to; return new Vector4(a.x, a.y, b.x, b.y); }
         }
 
