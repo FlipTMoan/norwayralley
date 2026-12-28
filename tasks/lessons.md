@@ -2793,3 +2793,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-28 — Placed is not drawn (hydrants)
 - **Mistake pattern:** 1,102 hydrants were reported as drawn. The count was of posts placed; the mesh left every one out, because a post without a plate has no sign page. All 633 tests passed.
 - **Rule:** a new kind of object gets one test of the finished mesh and one close picture before its number is told to anybody. `-previewInsideAt` writes drawn.txt: every kind placed against drawn, from the finished meshes.
+
+## 2026-12-28 — a wall across the E6 at Kværner
+- A bridge's end wall was drawn from the bridge alone: its own deck, its own ground. It had stood across other roads since 20 November, 227 times in the country, and no survey asked. Rule: whatever is built from one road asks the others first
+  (`RoadRoom`), and a count drives a straight line along every lane through everything that is drawn, instead of asking each kind of object about itself.
+- I stopped a waiting job by ending its `flock`: the shell behind it took that as its turn and ran on, in the wrong folder. Rule: end the shell first, then what it started.
