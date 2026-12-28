@@ -33,7 +33,7 @@ for d, _, fs in os.walk(R):
             if f == 'Unpacker.cs': t = re.sub(r'public static bool On => [^;]*;', 'public static bool On => false;', t)
             if t != s: open(p, 'w', encoding='utf-8').write(t)
 out = []
-for file, sig in [('Opponents', 'float RoadLevel('), ('Opponents', 'public static void TakeLevel(')] + [('Learner', x) for x in ('LearnerGround LearnerProbe(', 'const float LearnerClimb', 'bool MayDrive(', 'bool GoesOn(', 'bool CarRoadUnder(', 'bool LearnerRoad(', 'bool FollowRoad(', 'bool LearnerMayLeave(', 'float BendCap(', 'void ReadRoadAhead(', 'bool ReadRouteAhead(', 'float2 ringFrom', 'int Sense(', 'bool RingExit(')]:
+for file, sig in [('Opponents', 'float RoadLevel('), ('Opponents', 'public static void TakeLevel(')] + [('Learner', x) for x in ('LearnerGround LearnerProbe(', 'const float LearnerClimb', 'bool MayDrive(', 'bool GoesOn(', 'bool CarRoadUnder(', 'bool LearnerRoad(', 'bool FollowRoad(', 'bool LearnerMayLeave(', 'float BendCap(', 'float TrafficCapAhead(', 'void ReadRoadAhead(', 'bool ReadRouteAhead(', 'float2 ringFrom', 'int Sense(', 'bool RingExit(')]:
     s = open(os.path.join(R, 'Gameplay/GameController.%s.cs' % file), encoding='utf-8-sig').read()
     if '        ' + sig not in s and not os.path.exists(R + '/Core/LearnerBends.cs'): continue
     i = s.index('        ' + sig); j = i; depth = 0; brace = False
@@ -46,7 +46,7 @@ for file, sig in [('Opponents', 'float RoadLevel('), ('Opponents', 'public stati
         elif c == ';' and depth == 0: j += 1; break
         j += 1
     out.append(s[i:j].replace(sig, 'public ' + sig.replace('public ', ''), 1))
-bends = 'public StageRoute stage; public readonly LearnerBends roadAhead = new LearnerBends(); public float bendCap = float.PositiveInfinity, nextBendLook, bendsLost;' if os.path.exists(R + '/Core/LearnerBends.cs') else ''
+bends = 'public StageRoute stage; public Rally.Traffic.TrafficSim trafficSim; public readonly LearnerBends roadAhead = new LearnerBends(); public float bendCap = float.PositiveInfinity, nextBendLook, bendsLost, bendPull;' if os.path.exists(R + '/Core/LearnerBends.cs') else 'public Rally.Traffic.TrafficSim trafficSim;'
 open(sys.argv[2], 'w').write('''using System; using Rally; using Rally.Core; using Rally.Geo; using Rally.World; using Rally.Roads; using Rally.Vehicle; using Rally.Track; using Unity.Mathematics;
 /// The game's own LEARNER questions (GameController.Learner.cs), cut out by strip.py.
 namespace Rally {

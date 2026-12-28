@@ -1,0 +1,10 @@
+narrow_west 59.91581 10.60860
+oslo_storgata 59.91450 10.75270 turn=300
+fetsund 59.92480 11.15380
+trondheim_sluppen 63.39900 10.40000 turn=900
+stavanger 58.97000 5.73300 turn=400
+drammen 59.74400 10.20400 turn=500
+lillehammer 61.11500 10.46600 turn=500
+e6_lillehammer 61.14670 10.41350 class=0
+country_hamar 60.80000 11.15000 turn=1500
+winter_ice_lillehammer 61.11500 10.46600 turn=500 winter=Ice
