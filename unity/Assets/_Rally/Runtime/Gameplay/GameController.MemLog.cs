@@ -316,7 +316,8 @@ namespace Rally.Gameplay
             // &memlog=alloc: for five minutes, every 10 s, and a collection after each line, so the next one's "mono" is what is really held (the web collects between frames only).
             bool alloc = BrowserDom.UrlParams().Contains("memlog=alloc"); float until = alloc ? 300f : 40f;
             // The first 40 s every 2 s with the managed bytes allocated per FrameProbe section (where the start's heap peak comes from).
-            if (Time.unscaledTime < until && FrameProbe.AllocBytes == null) { FrameProbe.AllocBytes = Profiler.GetMonoUsedSizeLong; if (!FrameProbe.Enabled) FrameProbe.Begin(); }
+            if (Time.unscaledTime < until && FrameProbe.AllocBytes == null) { FrameProbe.AllocBytes = BrowserDom.UrlParams().Contains("memlog=native") ? Profiler.GetTotalAllocatedMemoryLong : Profiler.GetMonoUsedSizeLong;   // &memlog=native: the engine's own memory by section
+                if (!FrameProbe.Enabled) FrameProbe.Begin(); }
             if (Time.unscaledTime >= until) FrameProbe.AllocBytes = null;
             if (Time.unscaledTime < until)
             {
