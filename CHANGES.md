@@ -4,7 +4,11 @@ _Updated 2026-12-28 (Unity: mountain heath down to the shore in the far north; t
 
 ## 2026-12-30 — Unity: LEARNER keeps its own lane, two roads through Sweden are open
 
-Not published yet.
+**Published 2026-12-30**: the game (release `unity-web`, build 97341ae1), live 10:49 UTC, with all entries that were not out yet; the map data is unchanged (surfaces-data). Rollback: build 48e4acd3.
+Full suite on this build: 3,170 tests, 3,164 passed, 0 failed, 6 skipped. Site 938 MB of 1,000.
+Frame time on the same road at phone size, quiet PC (GTX 1060), three rounds: 33.0 ms against 33.6 for 48e4acd3.
+RAM of the whole browser at phone size, peak on the same Oslo drive, mean of three, measured the same day on d9af7609 (this build without LEARNER at roadworks): 1,523 MB against 1,608; the graphics process 404 against 471 on average; the web heap 598 against 557.
+Known: a wedge of ground on the road 50 m before Tåsentunnelen's east exit (59.95329, 10.76168); at Kværner LEARNER runs to the railing after the low bridge and is turned round; the car takes off at 63.46307, 9.44045 at 80 km/h on phones; single houses up to 5 m over the ground by railway cuts. The first and the last two were in 48e4acd3 too. Not tried on a real phone.
 
 - Owner: "Yes to both". **LEARNER** goes back to the right of the middle of a two-way road by itself when nobody steers, also while nobody comes (`LearnerBends.OwnLane`). In 40 test drives with traffic: hits 7
   instead of 10 or 11, left of the middle about 8 % of the time instead of 29. A driver who steers may still use the whole road.
@@ -13,22 +17,16 @@ Not published yet.
 
 ## 2026-12-28 — Unity: no wall of road every two kilometres
 
-Not published yet.
-
 - Every 2,048 m the game moves its coordinate origin. The car did it at the end of its own step, after the game's, so that one frame was drawn with the ground looked up far off: no ground beside the road and the road ahead on end. An old fault, on
   every device; found in a picture of a 12 km drive through Oslo. The origin now moves at the start of the game's frame (`GameController.Update`). Test: `OriginJumpTests` (play mode; on the code before it says "the ground 793 m off its tiles").
 
 ## 2026-12-28 — Unity: no bridge walls, pillars or railings across a road
-
-Not published yet.
 
 - At the Kværner bridges in Oslo a concrete wall stood across the lanes of the E6 (59.90345, 10.78325): a bridge's end wall is as wide as its deck and stood where the bridge ends, also when another road passes there. Every road now has
   free room over its lanes and shoulders, from its surface to 4.5 m (`RoadRoom`): an end wall is cut where a road passes, a pillar there moves along the deck to the nearest free place, stands narrower where a road runs along the deck's edge, and is left out only when neither fits, and so is a piece of railing in another road's lane. The same for what the car hits.
 - Over the whole country (pairs of bridge and road, by the walls' own footprints): end walls in lanes 577 -> 4, each less than 0.3 m over the road's surface; pillars 156 -> 0. 171 pillars moved, 68 left out (longest new span 85 m). Test `RoadRoomTests`.
 
 ## 2026-12-28 — Unity: less graphics memory for roads, houses, kerbs and tunnels
-
-Not published yet.
 
 - Owner: "Continue focusing on minimize memory usage." The same shapes in fewer bytes: a road vertex 32 bytes instead of 56 (`Roads/RoadVertex.cs`, the far strips too), a house vertex 24 instead of 48 (what is the same over a whole face lies once in a small
   table, `World/HouseFaces.cs`), kerbs, bridges and tunnels 20 instead of 28; two bytes instead of four an index for every mesh under 65,536 points. Nothing should look different: positions and the metres along a road are kept exact.
@@ -57,42 +55,30 @@ The fault has been in the game since 2026-12-09.
 
 ## 2026-12-28 — Unity: LEARNER turns round at a wall
 
-Not published yet.
-
 - With the gas held and nobody steering, LEARNER stood for good at a wall across the road (the E6 at Kværner in Oslo, a bridge's end wall over the lane) and at the border's closed boom. After three seconds it is turned round there, as at a road's end, not twice within
   20 s. Other cars, queues, red lights and closed level crossings do not count. `TurnAtWall`.
 
 ## 2026-12-28 — Unity: phones make the shaders in smaller portions
-
-Not published yet.
 
 - While a stage loads, a phone draws the world behind the start picture so that its shaders are made before the drive. From the sixth drawing on that was the whole world at once, and with the car up to 18 shaders in one frame. Every
   drawing holds one layer now, and once more with the car. `HiddenMask`.
 
 ## 2026-12-28 — Unity: power lines can be seen against the sky
 
-Not published yet.
-
 - A wire overhead had the light of its upper side and was paler than the sky, so it could hardly be seen by day. From below it now shows its shaded side: a thin dark line. All thin wires are drawn even
   now, where they came out dotted; they are no thicker than before.
 
 ## 2026-12-28 — Unity: a cheaper smoothing of the edges on phones
-
-Not published yet.
 
 - Phones smooth the edges with FXAA from the start instead of SMAA: 9 MB less at full quality. Standing still, distant posts and roof edges are a little softer; wires and guard rails stay whole. PCs as before. `QualityLadder.FineEdges`. QUALITY AUTO passes over its
   SMAA step on phones: it would change nothing there.
 
 ## 2026-12-28 — Unity: a smaller shadow picture on phones
 
-Not published yet.
-
 - On phones the picture the shadows are taken from is half as wide and high once QUALITY has the shorter shadows (80 m, two cascades): 6 MB less. Trees' and houses' shadows look the same, the car's own has a slightly coarser edge.
   PCs as before. `QualityLadder.ShadowSide`.
 
 ## 2026-12-28 — Unity: tunnels under the sea go as deep as they are
-
-Not published yet.
 
 - Every tunnel under the sea stopped at 40 m below it. The ones the road register has deeper than 35 m now go down to their surveyed floor: Nordkapptunnelen 212 m, Ryfylketunnelen and Eiksundtunnelen almost 290 m.
 - The first 100 m from every mouth stay as they were, nothing outside the tunnels moves. From there the floor goes to the surveyed one at 9.8 % at most, so some reach it a little later than the real ones.
@@ -101,8 +87,6 @@ Not published yet.
 - Tests: `TunnelTests.UnderTheSea_TheSurveyedFloor_TheMouthsAsBefore`.
 
 ## 2026-12-28 — Unity: bridges go on over the border between two road regions
-
-Not published yet.
 
 - The roads are worked out in squares (6 km, on phones 2 km). A bridge that is several ways in the map and crosses the edge of a square was 7.5 m higher on one side than on the other in Trondheim (63.42335, 10.39424), and 13 m at one place on phones: one side did not know that the next bridge goes on, nor what passes under it.
 - Now each side reads on as far as the bridge goes. What is still left there is evened out over 30 m on each side.
@@ -240,7 +224,7 @@ Not published yet.
 
 ## 2026-12-27 — Unity: mountain heath down to the shore in the far north
 
-Not published yet; seen in pictures of Gamvik and Vardø, frame time not measured.
+Seen in pictures of Gamvik and Vardø.
 
 - Owner: "Note that in the north the alpine flora goes down to sealevel, not so many flowers and lush grass".
 - **On the outer coast of Finnmark** (Nordkapp, Vardø, Hamningberg, Berlevåg, Sørøya) the open ground is heath from the sea up: crowberry, dwarf birch, creeping willow, bearberry, lichen, thin low grass and
@@ -254,7 +238,7 @@ Not published yet; seen in pictures of Gamvik and Vardø, frame time not measure
 
 ## 2026-12-27 — Unity: ten more kinds of trees, each where it grows in Norway
 
-Not published yet. Site +2.2 MB; frame time and real phones not measured yet. Group 1 of `tasks/plan_20261226_vegetation_types.md`; heather, bilberry, juniper, bog plants, ferns, beech and orchards come later.
+Site +2.2 MB; not tried on real phones. Group 1 of `tasks/plan_20261226_vegetation_types.md`; heather, bilberry, juniper, bog plants, ferns, beech and orchards come later.
 
 - Owner: "Work out more common tree and vegetation types in Norway. Render them in characteristic ways and include them accordingly in the right biotipes"
 - **New trees**, drawn in code: silver birch with hanging twigs, aspen, rowan with red berries from August, goat willow, grey alder, oak, ash, maple, the narrow spruce of the mountains and the
@@ -317,8 +301,6 @@ Frame time on the same road at phone size (GTX 1060): 32.8 and 32.5 ms against 3
 
 ## 2026-12-27 — Unity: no holes in the ground beside tunnel portals
 
-Not published yet.
-
 - Driving into Tåsentunnelen from the west one saw sky, water and houses through the ground beside the portal's walls. In front of a portal the ground was cut away over the road and the cut's
   sides stayed open. A concrete wing wall closes each side now, as high as the ground behind it and only where there is ground. Beside a slip road that runs up along the mouth the cut ends at that
   road's edge. Counted on
@@ -344,8 +326,6 @@ Known: LEARNER can still meet oncoming cars head on; paths and squares lie over 
 - Heights: Kartverket (CC BY 4.0). Estimated: the number of windows on the ends, the court side and the wings; the flagpole's height.
 
 ## 2026-12-27 — Unity: junctions are one even surface
-
-Not published yet.
 
 - Where a street meets a road on a slope the corner had an edge of up to 0.4 m in the middle of the lane: its surface was stretched between rim points that had either the one road's height or the other's.
 - **One surface per junction**: the road that goes on keeps its height, a side road has its own where the junction ends, and between them the surface turns evenly from one slope into the other. Where no road is
