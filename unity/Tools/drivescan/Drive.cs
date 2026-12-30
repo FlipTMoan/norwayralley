@@ -102,7 +102,7 @@ public class Drive
             N.TryGetValue(kind, out int c); N[kind] = c + 1; Events.Add((kind, value, Where(s.Pos.xz), note));
         }
         /// Bends driven (the road turns more than 6 degrees in 12 m), how many LEARNER slowed for (5 km/h or more) and by how much, and the seconds it held the car.
-        public int Bends, Slowed; public double Drop, Held, Wrong; bool inBend; float from, least = 999f; double since = -9;
+        public int Bends, Slowed; public double Drop, Held, Wrong, Two, Verge, Narrow, NarrowVerge; bool inBend; float from, least = 999f; double since = -9;
         public void Bend(float[] heading, int n, in CarState s, float cap, float dt)
         {
             if (s.Speed > cap - 0.3f) { Held += dt; if (Seconds - since > 0.5) { from = s.SpeedKmh; least = 999f; } since = Seconds; }
@@ -153,7 +153,7 @@ public class Drive
                 {
                     float from = stage.Length * k / starts; if (k > 0 && stage.Length - from < 250f) continue;
                     var m = One(place, stage, road, who, 1f / fps, limit, winter, tyres, from); string counts = string.Join(" ", m.N.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value}"));
-                    o.WriteLine(FormattableString.Invariant($"RUN {name}/{k} {who} {fps} km={m.Km:0.000} s={m.Seconds:0} top={m.Top:0} offm={m.OffM:0} stucks={m.Stuck:0} bends={m.Bends} slowed={m.Slowed} drop={m.Drop:0} held={m.Held:0.0} wrong={m.Wrong:0.0} {counts}"));
+                    o.WriteLine(FormattableString.Invariant($"RUN {name}/{k} {who} {fps} km={m.Km:0.000} s={m.Seconds:0} top={m.Top:0} offm={m.OffM:0} stucks={m.Stuck:0} bends={m.Bends} slowed={m.Slowed} drop={m.Drop:0} held={m.Held:0.0} wrong={m.Wrong:0.0} two={m.Two:0.0} verge={m.Verge:0.0} narrow={m.Narrow:0.0} nverge={m.NarrowVerge:0.0} {counts}"));
                     foreach (var e in m.Events) o.WriteLine(FormattableString.Invariant($"EV {name}/{k} {who} {fps} {e.kind} {e.v:0.0} {e.at} {e.note}"));
                 }
                 Console.WriteLine($"{name}: {sw.Elapsed.TotalSeconds:0} s");
@@ -319,7 +319,7 @@ public class Drive
             }
             Level(s.Pos.y); place.Rules.car.State = s; LearnerCar before = default; bool on = place.Rules.LearnerRoad(s.Pos.xz, math.lengthsq(s.Vel) > 1 ? s.Vel : CarSim.Forward(s.Yaw), out _, out _);
 #if BENDS
-            if (learner && V("DRIVE_NOBENDS") == null) { var c = place.Rules.car; c.Spec = spec; c.Winter = winter; c.Tyres = tyres; c.Guide = guide; c.LastInput = given; float cap = place.Rules.BendCap(ref s, dt); s.Governor = cap < spec.TopSpeed / 3.6f ? math.max(cap, 0.01f) : 0f;   /* as UpdateGovernor: 0 is no cap */ s.GovernorPull = place.Rules.bendPull; if (place.Rules.roadAhead.TwoWay && Aside(place, s) < -0.3f) m.Wrong += dt; m.Bend(place.Rules.roadAhead.Heading, place.Rules.roadAhead.Count, s, cap, dt); Level(s.Pos.y); }
+            if (learner && V("DRIVE_NOBENDS") == null) { var c = place.Rules.car; c.Spec = spec; c.Winter = winter; c.Tyres = tyres; c.Guide = guide; c.LastInput = given; float cap = place.Rules.BendCap(ref s, dt); s.Governor = cap < spec.TopSpeed / 3.6f ? math.max(cap, 0.01f) : 0f;   /* as UpdateGovernor: 0 is no cap */ s.GovernorPull = place.Rules.bendPull; if (place.Rules.roadAhead.TwoWay && Aside(place, s) < -0.3f) m.Wrong += dt; if (place.Rules.roadAhead.Count > 0 && s.Speed > 2f && math.abs(Aside(place, s)) < 20f) { float half = place.Rules.roadAhead.Half[0]; bool over = math.abs(Aside(place, s)) + spec.Track * 0.5f > half; if (place.Rules.roadAhead.TwoWay) m.Two += dt; if (over) m.Verge += dt; if (half < 2.3f) { m.Narrow += dt; if (over) m.NarrowVerge += dt; } } m.Bend(place.Rules.roadAhead.Heading, place.Rules.roadAhead.Count, s, cap, dt); Level(s.Pos.y); }
 #endif
             if (learner) input = CarController.LearnerInput(guide, ref s, spec, input, probe, dt, out before);
             CarSim.Step(ref s, spec, input, world, stage, ReadOnlySpan<WallBox>.Empty, dt); given = input;

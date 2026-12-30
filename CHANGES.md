@@ -8,6 +8,7 @@ Not published yet.
 
 - Owner: "Yes to both". **LEARNER** goes back to the right of the middle of a two-way road by itself when nobody steers, also while nobody comes (`LearnerBends.OwnLane`). In 40 test drives with traffic: hits 7
   instead of 10 or 11, left of the middle about 8 % of the time instead of 29. A driver who steers may still use the whole road.
+- At **roadworks** LEARNER is led into the lane that is open, slows to the site's limit and waits at its red light, as long as nobody steers. In its own lane it drove into the cones (`LearnerBends.Narrow`, `WorksCap`).
 - **Sylsjøvegen** (Tydal, 0.5 km abroad) and the mountain road south of Narvik (2.4 km), which go through Sweden and come back, have no closed booms any more (`BorderBooms.CloseThroughRoads`); 172 booms are left.
 
 ## 2026-12-28 — Unity: no wall of road every two kilometres
