@@ -35,9 +35,9 @@ namespace Rally.Roads
 
         /// <summary>
         /// Two roads go through Sweden for a short way and come back: Sylsjøvegen in Tydal (0.5 km) and a mountain road south of Narvik (2.4 km). True: closed at both ends like every other
-        /// crossing; false: open, so one can drive through. The owner is asked (2026-12-27). This is the one line to change.
+        /// crossing; false: open, so one can drive through. Open: the owner, 2026-12-30.
         /// </summary>
-        public static bool CloseThroughRoads = true;
+        public static bool CloseThroughRoads = false;
         /// <summary>Their ways in the table, one at each end; nothing else is reached by them abroad.</summary>
         public static readonly long[] ThroughRoads = { 740011265, 410369236, 1102902939, 1102902940 };
 

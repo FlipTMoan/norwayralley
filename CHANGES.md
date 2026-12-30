@@ -2,6 +2,14 @@
 
 _Updated 2026-12-28 (Unity: mountain heath down to the shore in the far north; ten more kinds of trees; emergency equipment in tunnels; what takes time is in the LOG); 2026-12-27 (Unity: the Royal Palace and its square; the signs in tunnels can be seen; small country roads are gravel, road ends closed, sand and dirt on the roads; passenger trains by the timetable, level crossings); 2026-12-26 (Unity: FOLLOW MY GPS; LEARNER lets you off the road at walking pace; Unity: natural colours of grass, trees and heath; Unity: HARD opponents drive flat out; roads shine, puddles after rain; no trees on cycle paths; the melt earlier in the hills; no scraps of river on the rock; waterfalls and streams on the drawn ground, famous lookouts, jump as a setting; jumping is a setting, off by default); 2026-12-25 (Unity: tunnels: no steps where two map pieces meet; the 25 best bird watching sites; no car against your green light at roadworks; birds you can hear with the engine off, owls hooting in early spring; every bird in its season and part of the country; five new owls, all owls and seabirds where they live; Norway's bridges as they are built; roadworks with temporary traffic lights; cyclists and pedestrians along smaller roads; MY BIRDS, a checklist; LEARNER's roadsides; stop the engine; birds of prey with finger feathers, females in the flocks; a short Help; RECOVER repairs the car and goes to the start); 2026-12-24 (map data: false hills out of the lakes; Unity: turf roofs and brown cabins in the mountains; more birds of prey; a hard crash throws the car over; tourist routes at once under their own tab, 50 sights; tunnels flat from wall to wall; the Oslo start on phones under 700 MB every time; traffic is on from the start; the tyres screech; no invisible stops in tunnels under houses; a switch for the northern lights; hold the speed; much less memory and no long standstills at the start on phones; tilt steering is the default on phones; room links ask first; safer friends' rooms, friends' cars where they are, a room server of your own; a failed route load says so and can be tried again, no page zoom on iPhone; no water in road tunnels; a chosen car stays; trees stop the car on WebGPU); earlier 2026-12-23 (Unity: five more cars: Lamborghini Aventador SVJ, Renault 5 Turbo, Audi Quattro S1, Ferrari Testarossa, Lancia Stratos; sheep, lynx and red foxes, new looks for all mammals; map data 100 MB smaller; cemeteries; a smaller first download, cars as files of their own); earlier 2026-12-22 (Unity: traffic cars that look like cars; RACE against AI competitors; petrol stations and shop signs, slow devices start sooner, road traffic P2; solid traffic cars, ships and the coastal express, New Year fireworks, wildlife in nature reserves, airport traffic); earlier 2026-12-21 (Unity: road traffic merged, off by default; the QUALITY ladder in the owner's order with traffic, birds and the opponents' physics slots); earlier 2026-12-20 (Unity: window rows by wall height, a window under the gable apex; no sign posts inside Tåsentunnelen; seasons in the quick TIME bar; free drive after a route's finish; the route's name on the start screen; start-up log filters and a WebGL probe; log files from local test runs; Data: building types for all of Norway; Unity: building types from Kartverket's register (Oslo test bundle), shopfronts, office ribbon windows and balconies; Unity: the houses round the car come first; Unity: TIME and WEATHER shortcuts on the HUD (U / V); snow poles October–February with snow; the LOG's X stays closed; Unity: the start screen stands on a view from your last drive; the engine deeper and louder in tunnels; Unity: the car is never stopped for loading — a soft top speed named as a passing car fault instead of the LOADING AHEAD hold, scenery waits behind the roads; Unity: nothing loads before START ENGINE — a generated start picture, START loads the chosen route or spot or where you are; a stale page reloads itself for the new build, the build stamp on screen; Unity: AI opponents P0, debug `&opp=1`; Unity: a tunnel mapped as two one-way halves is one tube, Nibetunnelen); earlier 2026-12-18 (Unity: Torghatten's real cliffs from Kartverket's 1 m DTM; Unity: bridges, tunnels and their roads join at one height, Hardangerbrua); earlier 2026-12-17 (Unity: birds — crows, pigeons, sparrows, tits, gulls, eagles and more, `&birds=0` off; Unity: TEAM — a TEAM button between SETTINGS and SHARE opens a popup with the room and every player's health; Y shows the team while driving); earlier 2026-12-15 (Unity: the L plate switches learner mode on the start screen and while driving, on for new players; Unity: route top 10 on every route stage, merged between friends, your own best learner run marked L; Unity: sights — Tryvann's TV tower drawn, red aviation lights glow at several km at night, bus shelters and sight signs are solid); earlier 2026-12-14 (Unity: tunnels follow NVDB, no fake portals, mines left out; no bridge legs or pylons on roads; one mast / post / pole / road per real one; Unity: light and air against photos of real places — overcast and twilight scenes lifted as an eye adapts, a deeper blue clear sky, no white haze band over fjords in clear weather, ground fog on some mornings only; Unity: sights from OpenStreetMap — wind turbines with turning blades, masts, towers, lighthouses, dams, waterfalls, bus stops and shelters, brown signs and open lookouts at viewpoints, cliffs as bare rock (new bundle group poi); Unity: no more bumps in the middle of roads — the wheels no longer stand still and drop where a road's width changes, banked bends run in and out without a kink, the drawn road follows the car's ground in run-offs and bends on hills; Unity: the underpass under the E18 at Nygård (Gjerstad) lies under the road instead of through it; Unity: Shift+K opens the 3D terrain map at the car and the game's day; Unity: Norway's famous landmarks look like themselves — Nidarosdomen, Akershus, Ishavskatedralen, the Opera, Holmenkollbakken and 19 more from OSM 3D parts and sources; Unity: start where you are — without a link free drive starts at the player's position on the nearest road a car may use, Oslo while the browser answers and when it cannot; every free-drive and `&at=` start lands on a car road clear of houses and other structures; Unity: planes in the sky — generated airliners on real routes with contrails on clear days, lights at night, `&planes=0|1|live`; live flight data researched and not usable from the browser); earlier 2026-12-13 (Unity: roads stand on a built road body — a 0.3–0.5 m mound on rural roads, planar fill and cut faces instead of the S-shaped blend, shallow ditches on rural roads, `&ditch=`; Unity: full screen on phones — the first tap on Android, a home-screen app on iPhone; Unity: steering-wheel force feedback and recentring for the Logitech G923 over WebHID — SETTINGS > WHEEL FORCE OFF / LIGHT / NORMAL / STRONG and CONNECT WHEEL FORCE; Unity: LEARNER mode on the start screen — the car is kept on the roads by a soft guide, slides less, shifts by itself, takes no damage and gets no time penalties, `&learner=`; Unity: a start-up diagnostics window on the loading screen — where the start stops, shown on iPhone; Unity: iPhone and iPad start on WebGL 2 — the start froze at ~90 % on Safari's WebGPU; Unity: SETTINGS closes with a click outside it, the red X stays in view on a phone; Unity: tilt steering on phones — SETTINGS > STEERING: TILT, big BRAKE left and GAS right; Unity: tyres no longer sink into the drawn road — the car stands on the top drawn surface where two lie on each other (the markings overlays of junctions, car parks and paths under a carriageway), `-previewTyres` survey; Unity: tunnel mouths where the road splits inside the mountain open and drivable, portals drawn on gentle ground — Steinbergtunnelen, Trondheim; Unity: houses that read as Norwegian wood — roof overhangs with white fascia and verge boards, standing boards with shadowed seams, window sills and 2–6 panes, panelled doors, chimneys on older houses, a little weathering; Unity: lakes, rivers and the sea no longer vanish when QUALITY turns ambient occlusion off; Unity: no more ground on bridge decks — the bank at a bridge end is cut under the deck (Eidfjordelv bru, Veig bru, Seltabrui); Unity: the traffic lights of one junction switch together; Unity: flagpoles at ~10 % of houses, the Norwegian flag on official flag days; Unity: the LOG bar at the bottom centre; Unity: a real sky — Hillaire atmosphere and aerial perspective, blue far hills, cloud shadows, slope mist, a warm/cool grade; Unity: no MIDDAY button in the TIME picker; Unity: an analogue speedometer dial on the HUD, SETTINGS > SPEEDOMETER DIAL / DIGITAL; Unity: simpler start screen — the car is chosen in SETTINGS and only shown on the start screen, duplicates removed; Unity: snow poles and plowed snowbanks along the roads in winter, winter, wet and worn asphalt, stones in the gravel shoulder, residential streets without lines; Unity: snow — an even white cover in proper winter, fine terrain-following patches and wet ground with puddles in the thaw, snow lit soft and blue in shade with glints, lowland snow gone by early May in the south, heavier snow on spruce and pine; Unity: no credits line on the loading splash; Unity: every tree its own shape, a broadleaf tree (aspen, grey alder, rowan, garden trees), airy birches in groups, meadow tussocks / moisture / stones, a clustered verge sward, a grey wolf that is not pale; Unity: shores, boulders, reeds, field fences and power lines; brighter water at a low sun; data bundle: glaciers from NVE's official 2018–19 inventory instead of OSM; Unity: reindeer, bear and wolf areas from the official open data in the map bundle, herds steered by the seasonal pastures; Unity: animals in free drive too — moose, muskox, reindeer (Rudolph), bears and wolves on the roads around and ahead of the car, seeded by the road, the stage rules and rates, no time penalty; Unity: distance fog on near terrain, roads and houses in WebGL 2, no frost smoke over frozen lakes; Unity: a little ground fog over lakes, bogs and valley floors when the weather allows; Unity: Christmas lights — candle bridges and stars in some windows of homes, lit spruces in a few gardens, from Advent to tjugendedagen, after dark; Unity: ✓ on saved routes fully in the cache; Unity: verge bushes and saplings no longer a fixed star of four leaf cards — each built from its own seed; Unity: seasonal snow line — Rondane bare in summer — and glaciers from OSM, white all year; Unity: more road types — pedestrian streets (setts where paved so), bus streets, car parks and squares, tram rails, cycle paths, railways with level crossings, race tracks; Unity: reindeer in the herding areas and on the wild reindeer fjell, Rudolph's red nose on 5 % of them in December, bears outside the den season and wolves in their areas, `&reindeer` / `&bear` / `&wolf` / `&rudolph`; Unity: culverted streams are no longer drawn across roads — a stream under a road with no bridge is cut under it; Unity: TIME is a graphical popup — the twelve months in their seasons, a day slider and a 24-hour strip showing the sun, sunrise and sunset, midnight sun and polar night, the scene following live; Unity: the local cache stays — no eviction, writing stops when full, version sweep, persistent storage asked at the first stage, CLEAR in SETTINGS; Unity: CHOOSE ROUTE map — the grey stops at Norway's land borders and economic zone, fjords and coastal waters stay clear; Unity: bare trees in winter — birches and other broadleaves lose every leaf when snow lies or the season says so, twigs instead, and snow on the spruce and pine; Unity: shadows lit by the sky again — black shadows in the web build fixed; Unity: far mountains on the horizon — Rondane from Venabygdsfjellet, the skyline out to ~57 km in a hazy blue; Unity: frozen lakes — in winter lakes carry ice you can drive on, studded / winter / summer tyres as the owner described; Unity: CHOOSE ROUTE — one route list right of the map: your own routes and the national tourist routes in one table with one search, ⇄ and DRIVE on every row, RENAME / DELETE on your own, a click draws any route on the map; Unity: share links — one set of URL params for the stage, position, car, tyres, time, weather, camera, gearbox and sliding, the address bar follows the setup, SHARE copies the link; Unity: a struck moose or muskox splats blood, dies and lies on the road, a herd scatters, the hit slows the car and damages its front; Unity: streets closed to cars end at a road barrier instead of a cut into the verge (Universitetsgata at Pilestredet, Oslo); Unity: debug window — COPY / F9 copies it with links for bug reports, more information, clear of the position map; Unity: CHOOSE ROUTE — ⇄ drives a route the other way, arrows on the map show which way; Unity: QUALITY AUTO — one graphics feature off at a time when the game runs slow; Unity: smooth tunnel mouths — no more jump at Vallaviktunnelen (Granvin) and other portals; Unity: tighter turning, a sudden steer at speed makes the car slide; Unity: each car has its own engine sound; Unity: landscape look — Norwegian water that mirrors its shores, forested far hills, darker valleys, streaked rock faces; Unity: snow flurry and gravel dust from the wheels; Unity: speed-limit sign on the HUD, RECOVER, first-drive welcome card; Unity: northern lights north of Trondheim on dark, clear winter nights; Unity: mouse-wheel zoom, touch buttons only on touch screens; Unity: sign atlas up to 12 pages; Unity: the headlights light the road about 200 m ahead on high beam, 90 m on dipped beam; Unity: winter look — snow on the ground, no plants on the verges, bare birches; Unity: START ENGINE while loading no longer looks like a reload; Unity: the loading-screen car starts, then revs; Unity: red X closes SETTINGS; Unity: longer drive-off on the loading screen, no headlights; link-less start at Karl Johans gate; Unity: faster, steadier start and smoother streaming in the browser; Unity: tunnels — no sun inside, no houses in the portals; Unity: the real night sky — stars from the Yale Bright Star Catalogue where they stand, the moon with its phase and moonlight; Unity: crossings at Buøy — tunnels split into several ways stay underground, bridges keep the headroom over roads under them; Unity: street lights switch on at dusk and light the road; Unity: clouds from the weather forecast (MET Norway), WEATHER setting; Unity: winter roads and summer / winter / studded tyres, one SETTINGS menu; Unity: white blobs over roads in the browser and an error per house collider fixed; Unity: towns show their houses — every house of a tile instead of at most 220; Unity: the real sun and time of day — TIME menu, dusk and night with headlights; bundle: terrain 31 % smaller (GTDM version 2); Unity: banked bends, the car rides on its four wheels; Unity: one CHOOSE ROUTE screen; moose on wildlife stretches and muskox herds on Dovrefjell instead of the capsule placeholders; roadside repair of a flat tyre and the radiator; big lakes (Jonsvatnet, Mjøsa) drawn as water; terrain no longer drawn over roads; no load-check window when all has loaded; bundle files cached per part; 2026-12-08: Unity: small bumps no longer throw the car into the air; bundle: all place names, bundle check script; Unity: coarse terrain from the bundle, 1 m terrain only along the route; Unity: the chase camera stays out of houses; JS game: live services again, no bundle; both versions: drive a National Tourist Route picked from a searchable list; Unity: moose, deer and reindeer cross three times as often on NVDB wildlife danger stretches; map data bundle: Norway's NVDB and OSM data baked per 8 km cell for Pages; JS game and Unity: map data bundle read first, NVDB and Overpass only where it has nothing; 2026-12-07: both versions: Logitech G923 and other steering wheels; Pages: choose the JS or the Unity (WebAssembly) version on the start screen; Unity: look around with the mouse (hold the left button and drag); Unity: tunnels stay under the ground (no more tubes lying on the surface in Lillehammer); short dead-end driveways and tracks left out; Unity: browser cache fixed — answers written in long sessions were stored damaged and their street lights, signs or road surfaces never loaded; damaged entries are fetched again; areas cached before the lake change load without Overpass; Unity: pitched roofs on L- and T-shaped houses (cross gables), flat roofs only on modern blocks, offices and shops; Unity: houses with boards, windows, doors, trim and roof coverings drawn by a shader, pitched roofs on notched footprints; Unity: Norwegian houses — colours, storeys and roof pitch from present-day distributions, the same on every visit; Unity: lakes mapped as multipolygons drawn (Kasfjordvatnet); Unity: roadside flowers at about real size; Unity: saved routes keep traffic lights and speed cameras too, and fetch only what is missing; Unity: baked tracks phase 1 (format, stores, terrain capture); Unity: baked tracks phase 1 — record format, stores and terrain capture/restore, no visible change yet; Unity: no gaps or flicker in the far terrain, a stopped car no longer creeps downhill; Unity: load check with RETRY, signs by tile borders no longer lost; Unity: position map on K; Unity: engine smoke and misfires, radiator steam, flat tyres you can see and feel; Unity: off-road driving costs 10 s per km and wears the car, car health panel, the reason the car is slow on screen; Unity: smoother driving, ~7 ms less work a frame (editor), shorter spikes; Unity: the route built as you drive, a measured start buffer, smoother frames; Unity: roads no longer cut off at road-region borders near the car; Unity: junction clusters drawn as one surface (Clipper2 union, medians kept); Unity: roads built once per region, heights fitted over the whole network; Unity: roads drawn as wide as they are, from NVDB widths; Unity: dual-carriageway crossings read as such (median islands), slip roads as taper pieces with the gore's V; Unity: clusters as one piece per node with shared seams (markings kept), ribbon build in ~10 ms steps with its own scratch; Unity: junction templates — one piece per junction for crossings, clusters and failed mouths, dual-carriageway crossings as one compound piece; Unity: joint gaps fixed (shoulder cut follows the other road's edge), give-way lines on under-drawn side roads, kerb carve as wide as a road's band, at most 7 depth levels; Unity: overlapping roads drawn one over the other instead of flickering, slip roads and clustered junctions drawn as tapers under the main road, kerb radii chosen per corner; Unity: crossings P3/P5 — the car drives on the round kerbs, roundabouts from their shape, warning line before junctions, stop lines from NVDB; Unity: junctions with round kerbs and Norwegian road markings — centre line by speed, give-way lines, dashed edge line across side roads; 2026-11-23: Unity: browser out-of-memory after loading stages fixed; Unity: traffic lights from NVDB on a simulated cycle, +10 s for running a red; Unity: speed cameras from NVDB flash and fine at the 2026 Norwegian rates, with a glimpse of the nearest road webcam; Unity: a town tile's road surface built in ~40 % less time, same mesh; Unity: junctions from the map's shared nodes — side roads end on the main road's edge wherever they join it, the main road drawn through; Unity: road joins 2 — no gaps after joints next to a junction, side roads end on the main road even when graded before it, round roundabouts; Unity: roads and their lines joined — one surface across every join, junction mouths with kerb radii and a broken edge line, no strips in the sky while loading, the car's roads sooner in town; Unity: OSM roads per 6 km road region from several Overpass servers at once, shown as a joined network; Unity: MY ROUTES — routes made from place names are kept, renamed and deleted in a list, and their 3D world is downloaded and kept for driving offline; Unity: roads continue where the map joins them — link roads, no lost roads in town tiles, short connectors and tunnel mouths drawn; each map service paused on its own; Unity: grass, wildflowers and bushes on the road verges, matched to Norway's bioclimatic regions; street lights from NVDB along the roads; JS game: small corner HUD on phones; Unity: direction arrow on the road ahead, checkered finish gate, ASPHALT / GRAVEL from the drawn road on stages; road tunnels and avalanche galleries from the map, roads under overpasses carved, ways meeting end to end at one height; the car stays outside houses, trees, posts and rails; full speed on minor roads, gravel max 120 km/h; game renamed Grand Tour Norway; tidy start screen, LOG bar with progress, Esc / MENU; tile seams and streaming frame budget; route map place search; bridges over water in the Unity game)._
 
+## 2026-12-30 — Unity: LEARNER keeps its own lane, two roads through Sweden are open
+
+Not published yet.
+
+- Owner: "Yes to both". **LEARNER** goes back to the right of the middle of a two-way road by itself when nobody steers, also while nobody comes (`LearnerBends.OwnLane`). In 40 test drives with traffic: hits 7
+  instead of 10 or 11, left of the middle about 8 % of the time instead of 29. A driver who steers may still use the whole road.
+- **Sylsjøvegen** (Tydal, 0.5 km abroad) and the mountain road south of Narvik (2.4 km), which go through Sweden and come back, have no closed booms any more (`BorderBooms.CloseThroughRoads`); 172 booms are left.
+
 ## 2026-12-28 — Unity: no wall of road every two kilometres
 
 Not published yet.
@@ -27,7 +35,12 @@ Not published yet.
 
 ## 2026-12-28 — Unity: the game says it plainly when the phone takes the graphics back
 
-Not published yet.
+**Published 2026-12-28, evening**: the game (release `unity-web`, build 48e4acd3 with the page of 71b3f999), live 20:50 UTC, with all entries down to "no sky through a hillside where a tunnel is not drawn" that were not out yet; the map data is unchanged (surfaces-data). Rollback: build 894f5cb4.
+Full suite on 48e4acd3: 3,069 tests, 3,063 passed, 0 failed, 6 skipped; the page's own tests 6 of 6. Site 933 MB of 1,000.
+Whole blocks of houses no longer hang in the air: 172 checks on five drives, none misplaced (894f5cb4 has the fault).
+RAM of the whole browser at phone size, peak on the same Oslo drive (an empty browser takes about 250 MB of it): 1,395 to 1,402 MB against 1,514 to 1,543 for 894f5cb4; on 12.5 km through Oslo 1,652 against 1,733; Fetsund 1,154 against 1,112 (one drive each). The goal of 1,000 is not reached in Oslo.
+Textures asked for at iPhone size, with ASTC imitated on a PC: Oslo 93 MB against 245. Not tried on a real iPhone.
+Known: a wall across the E6 at Kvaerner (59.90345, 10.78325), one frame every 2 km drawn with the ground off, single houses up to 5 m over the ground by railway cuts; all in 894f5cb4 too.
 
 - An iPhone took the graphics memory back on the start screen, and the browser's alert box showed forty lines of "wasm-function". Now a small window in the game's style says THE PHONE TOOK BACK THE GRAPHICS MEMORY, close other tabs and
   reload; the game and its sound stop. RELOAD starts light (near detail, fewer dots on a phone) and carries on the drive where the car stood; lost twice within five minutes, it starts without the drive.
@@ -35,7 +48,7 @@ Not published yet.
 
 ## 2026-12-28 — Unity: no houses hanging in the air after a longer drive
 
-Not published yet. The fault has been in the game since 2026-12-09.
+The fault has been in the game since 2026-12-09.
 
 - In central Oslo whole blocks could hang in the air over the street, and were missing where they belong. A map square's place in the scene was worked out before its houses and lakes were built,
   over a hundred frames; every 2,048 m driven the scene's centre moves to the car, and when that fell in between, they were put 2 km off. The place is now taken when they are put up (`TileWorld.BuildFeatures`).
@@ -96,14 +109,10 @@ Not published yet.
 
 ## 2026-12-28 — Unity: a smaller water program for the graphics chip
 
-Not published yet.
-
 - The water asks how high the ground is drawn (streams lie on it), and that question stood in its program eighteen times over. Now it is one loop with one lookup (`DrawnGround.hlsl`): 465 to 63 KB in WebGL 2, 745 to 265 KB in WebGPU,
   built in 7 seconds instead of 155. The heights are the same; streams, falls and lakes look as before (Låtefossen, Breiddalsvatnet).
 
 ## 2026-12-28 — Unity: textures in the format phones read
-
-Not published yet.
 
 - The data file's textures are in ASTC instead of DXT. Many phones cannot read DXT, and every texture was unpacked there to 4 to 8 times its size: by calculation 70 to 90 MB less on those. The download is a fifth smaller (22.3 -> 17.4 MB in
   the test build). A PC unpacks them now, about 75 MB more, and starts as fast as before. The cars' files stay in DXT: in ASTC they would be half as large again.
@@ -111,34 +120,24 @@ Not published yet.
 
 ## 2026-12-28 — Unity: less graphics memory for the screen
 
-Not published yet.
-
 - The camera's depth carried a stencil beside it that nothing in the game draws with: up to 4 bytes a dot less, on every device. The depth is as fine as before. Test in `LakeWaterDrawnTests`.
 - WebGL 2: the page's canvas had a depth and a stencil of its own that nothing is drawn into: gone, about 4 bytes a dot.
 
 ## 2026-12-28 — Unity: bark and leaves at half size on phones
 
-Not published yet.
-
 - Under the phone budget the trees' bark and leaves (18 pictures of 512 × 512) are loaded at 256: about 5 MB less, about 19 where the phone has to unpack them. PCs as before; the far trees' pictures as before. Mipmap limit group "Trees", set by `TreeBuilder`.
 
 ## 2026-12-28 — Unity: LEARNER turns round at a road's end while it still rolls
-
-Not published yet.
 
 - With the gas held and nobody steering, LEARNER crept over a road's end at 5 km/h and on over the grass: it only turned a car that stood still. Now it is turned after three seconds past the end when nobody has steered. Who steers off
   the road may still creep on there. `DeadEnd`.
 
 ## 2026-12-28 — Unity: less graphics memory for the ground on phones
 
-Not published yet.
-
 - The ground's heights lay on the graphics chip twice: as drawn, and as they were before the roads were cut in. Only the compute carve reads the second set, and WebGL 2 has no compute: it was uploaded there and never read. Not made there
   any more: 10.6 MB less on a phone (24 + 16 tiles of 257 × 257 points), 33.8 MB less on WebGL 2 with full detail. No height changes. `TileAtlas.Base`, `TerrainTile.UploadBase`, test `HeightTexturesTests`.
 
 ## 2026-12-28 — Unity: road signs and the car's paint take a quarter of the memory on phones
-
-Not published yet.
 
 - **Signs**: under the phone budget the pages the sign faces are painted on are half as high and take 2 bytes a dot instead of 4: 5.6 MB a page instead of 22.4, as many as the place needs. The faces are as sharp as before. PCs as before.
 - **The car**: skins of 2048 dots across are loaded at 1024 under the phone budget; the largest step is never made (`CarSkinTextures`).
@@ -146,15 +145,11 @@ Not published yet.
 
 ## 2026-12-28 — Unity: snow and kerbs in the headlights keep their shape
 
-Not published yet.
-
 - **Snow in the headlights** went pure white from dusk on, its ridges and wheel marks gone (Tromsø): the dark's exposure lifted it far over the picture's white. It stays bright, with its shape (`RallyLampOnSnow`; road, verge, banks).
   Asphalt, gravel and lamps as before.
 - **Kerbs** a few metres ahead no longer light up as white bars in the headlights: they take the lamp light the road takes.
 
 ## 2026-12-28 — Unity: memory: the builders' room lies outside the game's managed heap
-
-Not published yet. The browser part is not measured yet.
 
 - The managed heap of the web player never shrinks, and one large list in one piece can make it grow several times in one frame. The builder of road surfaces kept some 30 MB in it between builds; its blocks now
   lie outside and are given back after each build (`RibbonMesh.Blocks`). Lamps, light pools and water are built in blocks too (`ChunkList`), and lamp colours take 4 bytes a vertex, not 16.
@@ -170,15 +165,11 @@ Not published yet. The browser part is not measured yet.
 
 ## 2026-12-28 — Unity: phones work out the roads' heights once, not nine times round
 
-Not published yet. Not run in a browser yet.
-
 - A map square's roads reach 60 m past it, and on phones each of the eight squares round it had its whole road network worked out for that, nine for the first square. Now a neighbour gives only a strip until its own square is built.
   Counted outside the browser with the real map: the first square of central Oslo 0.9 s of work instead of 3.0, seven squares 9.0 instead of 10.5; every road point inside the squares is the same to the bit.
 - `&strips=0` in a link compares.
 
 ## 2026-12-28 — Unity: the LOG says what takes time
-
-Not published yet.
 
 - Owner: "We need more timings on what takes time on phones. Add timers in code, and show timings in the log." Every 10 s of driving the LOG gets one line: frames a second, how much of a frame is the game, how much is
   drawing calls, how much passes outside the game, the memory in use, and the five things that took most. A frame over 0.1 s is named with its cause, at most once in 5 s, and each step of the start gets a line.
@@ -186,8 +177,6 @@ Not published yet.
 - The graphics chip's own time is shown only where the browser measures it.
 
 ## 2026-12-28 — Unity: a small sun, cars that give way, LEARNER turns at a road's end
-
-Not published yet.
 
 - Owner: "There are some bright flashes when sun shines on windows and when meeting cars." Two causes near his place on the E6 at Lillehammer. **The bridge glare** of the next entry flashed there too: 64 and 14 frames in two
   drives of the live version, none in two drives with the fix. **The sun** was a flat white disc 14 degrees across, 27 times the real one, since the first Unity version; now 1 degree, with a glare round it that fades
@@ -203,8 +192,6 @@ Not published yet.
 
 ## 2026-12-28 — Unity: no grass across the road on phones that cannot blend the ground's heights
 
-Not published yet.
-
 - Owner's phone, Lienvegen by Mjøsa: "Gravel not continuous, there is grass at regular intervals". Some graphics chips cannot blend 32-bit float textures (WebGL 2 without `OES_texture_float_linear`). There the ground
   took the height of the nearest 8 m point, stood in steps, and came up through the road at every step. Seen on the PC with that ability hidden, gone with it back. That the owner's phone is one of them is not confirmed yet:
   the debug snapshot now says "float blend yes / no", and so does the LOG.
@@ -214,8 +201,6 @@ Not published yet.
   the loop the shader compiler gave up, and the web build came out with ground missing. A web build with a shader that did not compile now fails (`BuildWeb`), and `ShaderCost.Run` measures what a change to the shared file costs.
 
 ## 2026-12-27 — Unity: emergency stations, exits and hydrants in tunnels
-
-Not published yet.
 
 - **From the road register**: 10,926 emergency stations, 1,372 emergency exits and 2,121 hydrants (NVDB 500, 801, 209), those that stand in a tunnel. Under the phone and extinguisher signs a red cabinet, or, where the
   register says kiosk, a door with a window; under an exit sign a green double door; a hydrant as a plain grey cabinet. 1,166 stations and 224 exits had no sign of their own registered and get one.
@@ -231,15 +216,11 @@ Not published yet.
 
 ## 2026-12-27 — Unity: a tunnel keeps its own speed limit
 
-Not published yet.
-
 - In Tåsentunnelen the limit in the display dropped from 70 to 40 under a street with 40. The register's limits have no height, so the nearest line won, also the street's; and where the map draws a tunnel
   beside its real place there was no limit at all. Limits that run on the register's own tunnel line now count in the tunnel, the others on the road above.
 - Calculated along 1,509 km of tunnel: another limit or none on 25.9 km before (171 tunnels), 2.8 km now, most of it where two limits meet or the register has two on one line. `TubeLimits`, `HudAssistTests`.
 
 ## 2026-12-27 — Unity: no hill over the road beside another road
-
-Not published yet.
 
 - Owner: "Several places in map there is part of a sloping hill w grass or rock that goes into the road" (Ring 1 at 59.90216, 10.7598). The ground was shaped by the nearest road line alone: where a slip road had just left a higher
   road, that road's or the junction's line was the nearer one on part of its lane, and up to 2.4 m of ground lay on it.
@@ -250,8 +231,6 @@ Not published yet.
 - Test: `CarveJobTests.ALowerRoadBesideAHigherLine_KeepsTheGroundDownOverItsBand`.
 
 ## 2026-12-27 — Unity: the border is closed
-
-Not published yet.
 
 - Owner: "The border crossing roads should have closed barriers showing "Grense"". 176 closed booms stand where a road for cars leaves Norway: 128 towards Sweden, 43 towards Finland, 5 towards Russia, from the E6 at
   Svinesund to forest roads. Red and white, right across the road, with GRENSE on a white plate that both sides can read, and red lamps for the dark. The car stops at it, LEARNER brakes for it, no other car drives towards it.
@@ -287,9 +266,6 @@ Not published yet. Site +2.2 MB; frame time and real phones not measured yet. Gr
 - Far trees of all kinds are one draw: 30 draws for the trees of a lowland wood (24 before with six kinds; 52 with one a kind and level). What it does to the frame time is not measured.
 - Phones draw each new kind with the nearest of the six old trees, in the kind's own height, width, leaf colour and autumn, at the same places, the twisted pine as a bent, low form of the tall one, and do not load the others: these are a file of their own that only PCs fetch. The six's far pictures take a third of the memory they did.
 
-- When the ground under a group of signs changed, the group was built again with new lists, some 7 MB asked for in one frame. In central Oslo at phone size the game's memory grew from 288 to 352 MB in that frame, with 223 in
-  use, and the web heap keeps what it once took. The lists are now kept from build to build (`World/Signs/SignMesh.cs`).
-
 ## 2026-12-27 — Unity: no sky through a hillside where a tunnel is not drawn
 
 **Published 2026-12-28, morning**: the game (release `unity-web`, build 894f5cb4), live 10:01 UTC, with all entries down to "the road stays the road under a bridge"; the map data is unchanged (surfaces-data). Rollback: build 50446e5d.
@@ -312,8 +288,6 @@ Frame time on the same road at phone size (GTX 1060): 32.8 and 32.5 ms against 3
   point its face had no direction, the shader made an invalid number of that, and the bloom spread it. In the game since before 27 December. The face has its direction now (`BridgeMesh.Buf.Quad`).
 
 ## 2026-12-27 — Unity: memory: signs built again use the same room
-
-Not published yet. Not measured in a browser yet.
 
 - When the ground under a group of signs changed, the group was built again with new lists, some 7 MB asked for in one frame. In central Oslo at phone size the game's memory grew from 288 to 352 MB in that frame, with 223 in
   use, and the web heap keeps what it once took. The lists are now kept from build to build (`World/Signs/SignMesh.cs`).
