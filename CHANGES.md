@@ -107,6 +107,7 @@ Not published yet.
 - The level ground under a house was a circle as wide as the house is long, so beside a long block on a slope it dug a pit up to 7 m deep (Oslo, 59.93633, 10.71782). It now follows the house (`Buildings.PadOf`), at most 2.5 m under or over the natural ground, and a road's own band is never
   levelled to a house beside it (`CarveSegment.IsPad`, both carves).
 - A tunnel arm that ends inside the mountain has no height of its own: it goes on level and no longer draws the main tunnel up to the ground above it (Lærdal; Ålesund, 62.47257, 6.17635; `Tunnels.DeadEndsLow`).
+- Seen from a distance a road's end dug a pit of 10 m into the hill beside a tunnel's portal (Ring 3, 59.93602, 10.78960): on the coarse ground the road reached 12 m further than the tunnel (`TileWorld.CollectSegments`).
 - By Festningstunnelen's southern end (59.89961, 10.75749) the car was lifted 2.7 m for 3 m of road: a slip road 3 m higher lies so close that its height answered. A car in its own lane at its own level stays on its road (`TileWorld.RoadOutside`).
 - A long steep ramp from a bridge comes down nearer the ground before it ends: the crossing in Schweigaards gate in Oslo lay 1.7 m too high (59.91196, 10.75609, `RoadNetwork.DeckEndY`).
 - A bridge whose end lies in a gorge is raised as the road beyond needs (Sauda, 59.61305, 6.77246), up to 8 m; not one carriageway of two, nor before a tunnel (`RoadNetwork`, `Sag`).

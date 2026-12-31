@@ -1081,6 +1081,8 @@ namespace Rally.World
                 for (int i = 0; i < roadSegs; i++)
                 {
                     var c = segs[i];
+                    // A tunnel's claim reaches as far as the widened road's, though its footprint stays: past the portal, further from the tube than its own reach, the road's end dug a pit of 10 m beside it (59.93602, 10.78960; 31 Dec 2026).
+                    if ((c.Flags & CarveSegment.TunnelOnly) != 0) { c.Shoulder += tile.Key.CellM * 1.5f; segs[i] = c; }
                     if ((c.Flags & CarveSegment.Layer) != 0) continue;   // a bridge span's / tunnel's claim is its own, no more
                     c.HalfWidth += tile.Key.CellM * 1.5f; c.Ha -= RoadConstants.CarveMargin; c.Hb -= RoadConstants.CarveMargin;
                     segs[i] = c;

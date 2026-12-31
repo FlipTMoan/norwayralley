@@ -226,8 +226,8 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 59.947270, 10.769174 | 5, 4.2 m | 93.1 / 97.2 | no hole: a shallow hollow in the lawn between two buildings (picture of 31 December); its cause is not known |
 | 59.963060, 10.695926 and 59.967737, 10.682763 | 1 each, 7.7 and 4.2 m | 229.9 / 237.6 and 270.1 / 274.3 | seen only in the run without the changes; far from them, so perhaps loaded differently: look again |
 
-Counted again with the survey that waits for the finished ground (76d3f4dd): 190 holes round Ring 3 and 182 round Tåsen before, 41 and 45 after (part of the difference: cuttings of railways, paths and junctions are now counted apart). **Open:**
-59.93602, 10.78960 (10 m, beside a portal of tube 466609372), 59.90873, 10.79450 and 59.90640, 10.79472 (10 and 9 m, by Hovedbanen's tunnel), 59.90360, 10.76794 (6 m, tracks), and single points by steep service roads.
+Counted again with the survey that waits for the finished ground (76d3f4dd): 190 holes round Ring 3 and 182 round Tåsen before, 41 and 45 after, 35 round Ring 3 with the repair beside portals (59.93602, 10.78960; `TileWorld.CollectSegments`) (part of the difference: cuttings of railways, paths and junctions are now counted apart). **Open:**
+59.90873, 10.79450 and 59.90640, 10.79472 (10 and 9 m, by Hovedbanen's tunnel), 59.90360, 10.76794 (6 m, tracks), and single points by steep service roads.
 Houses that now run into the slope with their roof: a row of garages at 59.96431, 10.67575 and a wing of Svendstuen skole, 59.95904, 10.68849.
 
 **To do before the next release:** the rule that a road's band is not levelled to a house beside it is also in `Carve.compute` (branch house-pads), which has never been compiled or run: the tests and surveys use the processor's carve
