@@ -166,6 +166,7 @@ Shader "Rally/Road"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "AdditionalLights.hlsl"
             #include "SnowSeason.hlsl"
+            #include "SnowDrift.hlsl"
             #include "SkyClouds.hlsl"
             #include "AtmosphereCommon.hlsl"
             #define RALLY_SOFT_TOPS   // a puddle is a few metres from the eye: rounded tree tops, not 4 m steps
@@ -768,6 +769,10 @@ Shader "Rally/Road"
                     float glint = pow(saturate(dot(nw, normalize(light.direction + V))), 160) * 8;
                     color += wet * F * (SampleSH(reflect(-V, nw)) * 1.6 * ao + glint * light.color * light.shadowAttenuation);
                 }
+                // Snow running over the road in the wind (SnowDrift.hlsl); none in a tunnel.
+                float drift = RallySnowDrift(i.positionWS.xz, i.positionWS.y, dist) * open;
+                [branch] if (drift > 0.004)
+                    color = lerp(color, RallySnowDriftLit(light.color * light.shadowAttenuation, light.direction.y, SampleSH(float3(0, 1, 0)), RallyLampOnSnow(lamps)), drift);
                 color = lerp(color, albedo * float3(0.70, 0.66, 0.58) * ao, i.inside);   // Rally/Tunnel _TunnelLight
                 color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 if (abs(_RoadDebug - 4) < 0.5) color = float3(onCarriage, jn ? 1 : 0, tyre);

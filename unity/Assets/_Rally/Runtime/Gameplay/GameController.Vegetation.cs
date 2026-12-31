@@ -31,6 +31,7 @@ namespace Rally.Gameplay
             windDrift = WindField.Drift(windDrift, to, windNow, Time.deltaTime);
             Shader.SetGlobalVector(WindId, new Vector4(to.x, to.y, windNow, WindField.Strength(windNow)));
             Shader.SetGlobalVector(WindDriftId, new Vector4(windDrift.x, windDrift.y, 0f, 0f));
+            UpdateSnowDrift(to);   // GameController.SnowDrift.cs
             if (car != null && VegetationQuality.Current == VegetationLevel.High)
             {
                 var p = car.State.Pos;
