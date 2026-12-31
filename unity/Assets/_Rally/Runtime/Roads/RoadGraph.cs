@@ -2096,7 +2096,7 @@ namespace Rally.Roads
                         // on the joint itself both runs keep it, or the segment before the joint won there by its head start).
                         double score = t <= 0 && seg.EndA || t >= 1 && seg.EndB || tRaw < -Seg.RunPast / math.sqrt(l2) && seg.RunA || tRaw > 1 + Seg.RunPast / math.sqrt(l2) && seg.RunB ? d : d - RoadConstants.FlatHalf(seg.Lanes.Half);
                         if (score < bestScore) { bestScore = score; bestD = d; best = list[i]; bestT = t; }
-                        if (tRaw < 0 && seg.EndA || tRaw > 1 && seg.EndB) { if (past0 < 0) past0 = list[i]; else if (past1 < 0) past1 = list[i]; else past2 = list[i]; }
+                        if (t <= 0 && seg.EndA || t >= 1 && seg.EndB) { if (past0 < 0) past0 = list[i]; else if (past1 < 0) past1 = list[i]; else past2 = list[i]; }
                         // At a joint of two ways that are asked for apart (ground and deck, ground and tube) or that meet at a small angle the point may lie a hand's breadth past the end of both. No road is under it
                         // then by the rank above (a farther segment wins by its head start and is too far off): a slot across the outer part of the lane, metres deep at Hardangerbrua. The end reaches so far.
                         if (d < bestEndD && d <= RoadConstants.FlatHalf(seg.Lanes.Half) && math.max(-tRaw, tRaw - 1) * math.sqrt(l2) < EndReach) { bestEndD = d; bestEnd = list[i]; bestEndT = t; }
