@@ -90,7 +90,7 @@ namespace Rally.World
                     }
                     else
                     {
-                        if ((seg.Flags & CarveSegment.House) != 0) h = math.clamp(h, ground - CarveSegment.HouseMost, ground + CarveSegment.HouseMost);
+                        if ((seg.Flags & CarveSegment.House) != 0) h = math.clamp(h, ground - seg.BankA, ground + seg.BankA);
                         if (d > seg.HalfWidth + RoadProfile.EarthworkWidth(h, ground, seg.Shoulder)) continue;
                     }
                     bestD = d;

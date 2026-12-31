@@ -67,7 +67,6 @@ float _CellM;
 #define PATH_FLAG 512u        // CarveSegment.Path
 #define YIELDS_FLAG 1024u     // CarveSegment.Yields
 #define HOUSE_FLAG 2048u      // CarveSegment.House
-#define HOUSE_MOST 2.5        // CarveSegment.HouseMost
 #define KERB_KEEP 3.5         // CarveSegment.KerbKeep
 #define KEEP_PAST 0.5         // CarveSegment.KeepPast
 #define WIDE_FROM 0.6         // CarveSegment.WideFrom
@@ -150,7 +149,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
             mask = d <= seg.halfWidth ? 1.0 : 0.5;
             continue;
         }
-        if ((seg.flags & HOUSE_FLAG) != 0u) roadY = clamp(roadY, ground - HOUSE_MOST, ground + HOUSE_MOST);
+        if ((seg.flags & HOUSE_FLAG) != 0u) roadY = clamp(roadY, ground - seg.bankA, ground + seg.bankA);
         float w = EarthworkWidth(roadY, ground, seg.shoulder);
         if (d > seg.halfWidth + w) continue;
         bestD = d;
