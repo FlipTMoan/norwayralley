@@ -109,7 +109,7 @@ mergeInto(LibraryManager.library, {
       if (!db) { answer(null); return; }
       return RallyIdb.request(RallyIdb.store('readonly').get(key)).then(function (hit) {
         if (!hit) { answer(null); return; }
-        return RallyIdb.toBytes(hit.value).then(function (v) { v.hit = hit; answer(v); });
+        return RallyIdb.toBytes(hit.value).then(function (v) { if (window.rallyMade) rallyMade('map store, read', v.bytes.byteLength, v.bytes.buffer); v.hit = hit; answer(v); });
       });
     }).catch(function (e) { console.warn('rally-cache get failed', e); answer(null); });
   },
@@ -120,6 +120,7 @@ mergeInto(LibraryManager.library, {
     var kind = UTF8ToString(kindPtr);
     valuePtr >>>= 0;   // the heap may grow past 2 GB (4 GB build): a pointer above it arrives negative
     var bytes = HEAPU8.slice(valuePtr, valuePtr + length);
+    if (window.rallyMade) rallyMade('map store, written', length, bytes.buffer);
     var value;
     if (isText) {
       var text = new TextDecoder().decode(bytes);

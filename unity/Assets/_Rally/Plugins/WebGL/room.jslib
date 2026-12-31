@@ -84,6 +84,7 @@ mergeInto(LibraryManager.library, {
       ws.onopen = function () { ws.send(JSON.stringify({ t: 'hello', v: 1, game: RallyRoom.game })); };
       ws.onclose = ws.onerror = over;
       ws.onmessage = function (e) {
+        if (window.rallyMade && e.data) rallyMade('friends, messages', e.data.length || e.data.byteLength || 0);
         if (RallyRoom.ws !== ws || typeof e.data !== 'string') return;
         var msg;
         try { msg = JSON.parse(e.data); } catch (x) { return; }
@@ -136,6 +137,7 @@ mergeInto(LibraryManager.library, {
         if (!label) RallyPeer.watchPath(conn);
       };
       dc.onmessage = function (e) {
+        if (window.rallyMade && e.data) rallyMade('friends, messages', e.data.length || e.data.byteLength || 0);
         if (RallyRoom.links[id] !== link) return;
         var bytes = typeof e.data === 'string' ? e.data.length : RallyPeer.MAX_BYTES + 1, msg = null;
         if (bytes <= RallyPeer.MAX_BYTES) { try { msg = JSON.parse(e.data); } catch (x) {} }

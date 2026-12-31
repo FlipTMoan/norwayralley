@@ -8,7 +8,7 @@ mergeInto(LibraryManager.library, {
     worker: null, dead: false, waiting: null, timer: 0, cb: 0,
     answer: function (id, ok, buffer, ms, error) {
       var cb = RallyUnpack.cb, ptr = 0, length = 0, text = 0;
-      if (buffer) { length = buffer.byteLength; ptr = _malloc(Math.max(1, length)) >>> 0; HEAPU8.set(new Uint8Array(buffer), ptr); }
+      if (buffer) { length = buffer.byteLength; if (window.rallyMade) rallyMade('from the unpacking worker (handed over)', length, buffer); ptr = _malloc(Math.max(1, length)) >>> 0; HEAPU8.set(new Uint8Array(buffer), ptr); }
       if (error) { var n = lengthBytesUTF8(error) + 1; text = _malloc(n) >>> 0; stringToUTF8(error, text, n); }
       {{{ makeDynCall('viiiidi', 'cb') }}}(id, ok, ptr, length, ms, text);
       if (text) _free(text);
@@ -56,6 +56,7 @@ mergeInto(LibraryManager.library, {
     argsPtr >>>= 0; bytesPtr >>>= 0;
     var a = argCount ? Array.from(new Float64Array(HEAPU8.slice(argsPtr, argsPtr + 8 * argCount).buffer)) : [];
     var bytes = length ? HEAPU8.slice(bytesPtr, bytesPtr + length).buffer : null;
+    if (bytes && window.rallyMade) rallyMade('to the unpacking worker (handed over)', length, bytes);
     u.waiting.add(id);
     if (!u.timer) u.watch();
     u.worker.postMessage({ id: id, op: UTF8ToString(opPtr), a: a, bytes: bytes }, bytes ? [bytes] : []);

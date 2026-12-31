@@ -102,6 +102,10 @@ mergeInto(LibraryManager.library, {
     return RallyDom.cstr(page + '\t' + (window.rallyBuild || '') + '\t' + (navigator.userAgent || ''));
   },
 
+  /** What the page made outside the game's memory (lib/made.js): in one line, or every origin on its own; "" without that file. */
+  RallyMadeText__deps: ['$RallyDom'],
+  RallyMadeText: function (all) { return RallyDom.cstr(window.rallyMade ? rallyMade.text(!!all) : ''); },
+
   /** The wasm heap in bytes (it only grows). */
   RallyHeapBytes: function () { return HEAPU8.length; },
 

@@ -324,8 +324,21 @@ namespace Rally.Gameplay
             if (c.Hanging > 0 || c.MovedTiles > 0) RallyLog.Warn($"houses check: FAULT {c}"); else RallyLog.Info($"houses check: ok, {c}");
         }
 
+        float nextMade = 60f;
+
+        /// <summary>Every minute with <c>&amp;memlog</c>: what the page made outside the game's memory, by origin, and how much of it the browser has not cleared yet. <c>&amp;memlog=made</c>: these lines alone,
+        /// the other measurements make waste of their own.</summary>
+        void MadeTick()
+        {
+            if (!memLog || Time.unscaledTime < nextMade) return;
+            nextMade = Time.unscaledTime + 60f;
+            foreach (var s in BrowserDom.MadeText(true).Split('\n')) if (s.Length > 0) RallyLog.Info($"made: t {Time.unscaledTime:0} {s}");
+        }
+
         void MemLogTick()
         {
+            MadeTick();
+            if (memLog && BrowserDom.UrlParams().Contains("memlog=made")) return;
             if (memLog && BrowserDom.UrlParams().Contains("memlog=gc")) { GcTick(); return; }
             if (memLog && BrowserDom.UrlParams().Contains("memlog=heap")) { HeapTick(); return; }
             if (!memLog || Time.unscaledTime < nextMemLog) return;
