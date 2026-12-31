@@ -10,8 +10,6 @@ Not published yet.
 - Counted over all 938 squares with a tunnel: too steep 7,954 -> 7,663 places, sudden changes 1,285 -> 1,075, crossings under 3 m 6 -> 4. A car driven through 1,792 km of tunnels met 39 of the 65 steps known before, and one new one of 1 m.
 - Left as it was at 170 places, worked out by a script (`bake/mouths_left_out.txt`): there a road got worse, or ground would have hung over the tunnel's roof.
 
-## 2026-12-28 — Unity: tunnels under the sea go as deep as they are
-
 ## 2026-12-31 — Unity: a hydrant beside an open road no longer costs Bergen's map squares their signs
 
 Not published yet.
