@@ -692,6 +692,9 @@ namespace Rally.Gameplay
             float best = float.NaN; double least = double.MaxValue;
             for (int k = 0; k < 3; k++)
                 if (roads.Nearest(u, 12, k == 0 ? Rally.World.RoadLayer.Ground : k == 1 ? Rally.World.RoadLayer.Deck : Rally.World.RoadLayer.Tunnel, out var h)) TakeLevel(h, tangent, near, ref best, ref least);
+            // Decks or tubes over each other: the nearest in plan may be the other one.
+            if (!float.IsNaN(near) && least > RoadConstants.PassOver)
+                for (int k = 0; k < 2; k++) if (roads.NearestAtLevel(u, 12, k == 0 ? Rally.World.RoadLayer.Deck : Rally.World.RoadLayer.Tunnel, near, out var own)) TakeLevel(own, tangent, near, ref best, ref least);
             return best;
         }
 

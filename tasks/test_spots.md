@@ -213,6 +213,29 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 59.95108, 10.73924 (approach from the west) | Tåsentunnelen's western mouth | The grass bank covers the right shoulder and its white line: the slip road lies 8 m beside and 6 m higher, and the 8 m ground cannot make that step. Seen in the live frames too | (open: ground at steep steps between two roads) | – | **open** |
 | 71.07198, 28.24512 (`&t=2026-06-15T10:00&w=clear`) | By the sea near Gamvik | A row of tall spruces, a pine, full-grown broadleaved trees and knee-high lush grass on a treeless arctic coast | The mountain's plants come down to the shore where no wood stands on the low ground (`HeathLine`); no trees are made up there | `HeathLineTests.GamvikHasNoTallTreesByTheSea`; plantkinds-runs/north/survey.sh | Seen in pictures 2026-12-27 (July, 20 September, 5 October): bare heath, no trees, low willows by the house |
 
+## Holes round Ring 3 in Oslo (2026-12-31, `-previewPits 400`; old: the same places, sizes and depths with and without the changes of that day)
+
+| Lat, lon | Hole (points of 2 m, deepest) | Drawn / natural ground (m) | Status |
+|---|---|---|---|
+| 59.936330, 10.717817 | 3, 6.8 m | 68.4 / 75.2 | **open** |
+| 59.940790, 10.768997 | 8, 6.3 m | 75.2 / 81.6 | **open** |
+| 59.938562, 10.735592 | 4, 5.8 m | 79.5 / 85.3 | **open** |
+| 59.948716, 10.766049 | 2, 5.6 m | 90.1 / 95.6 | **open** |
+| 59.950983, 10.786267 | 1, 4.9 m | 164.7 / 169.6 | **open** |
+| 59.947270, 10.769174 | 5, 4.2 m | 93.1 / 97.2 | **open** |
+| 59.963060, 10.695926 and 59.967737, 10.682763 | 1 each, 7.7 and 4.2 m | 229.9 / 237.6 and 270.1 / 274.3 | seen only in the run without the changes; far from them, so perhaps loaded differently: look again |
+
+## Roads and bridge ends still at a wrong height (2026-12-31, a tenth of the country, `RoadNetwork` heights against the terrain)
+
+| Lat, lon | What | Status |
+|---|---|---|
+| 59.94733, 10.72237 | Ring 3 at Sognsveien 15 m under the ground: the last 3 m of the bridge fell 3.4 m and the road beyond took that slope over | fixed (`RoomUnderBridgesTests.ARoadBeyondAShortSteepDeckStaysByTheGround`) |
+| 67.28943, 14.43665; 60.86323, 7.30579; 59.61305, 6.77246 | A kink where a road meets a bridge or tunnel, sharper since that repair (0.61, 0.38, 0.31 m a metre) | **open** |
+| 62.41424, 8.32514 (by a tunnel); 60.86788, 7.29145; 58.75465, 6.24167; 63.62432, 11.07036; 59.44803, 8.75037; 60.87525, 7.26816 | Roads 34, 19, 17, 15, 11 and 10 m under the terrain | **open**, not looked at |
+| 59.95329, 10.76168 | Tåsentunnelen's east exit: the arm's side stood in the main road's lane (2.4 m) | fixed (`TubeInsideTests.AnArmThatHasToClimbAtOnce…`); splits left: 61.16196, 7.33769 (2.7 m), 59.70747, 10.73617 (2.4 m) and ten more |
+| 59.95332, 10.76276; 59.95333, 10.76364 | Pits of 0.3 to 0.5 m at bridge joints after the tunnel | fixed (`BridgeTests.ADriveOverABridgesJointsHasNoPit`) |
+| 60.47296, 6.83707 | Hardangerbrua's southern mouth: a corner of the cycle way over it hung into the lane, 1.4 m | fixed (`RibbonMesh.StripOver`), checked outside Unity |
+
 ## Closed booms at the border (2026-12-27, owner: "The border crossing roads should have closed barriers showing "Grense"")
 
 | Lat, lon | Place | What to see | Status |
@@ -243,3 +266,7 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 63.46307, 9.44045 | a cut between a tunnel's mouth and the border, phones | the road goes down evenly from the mouth | OPEN: evened out to some 15 % (53 % before); the region past the border still does not know the mouth |
 | 58.13696, 7.96156 | a trunk bridge into a tunnel, phones | 33 m down into the tunnel | OPEN: 22 %, 11 % on a PC |
 | 67.90733, 15.18260 | the approach to a large bridge, PC | no bump | OPEN: 1.4 m evened out over some 55 m; only one side knows the bridge |
+| 59.90342, 10.78315 (from 59.90321, 10.78280, heading 55: against the traffic) | two bridges over each other at Kværner | the car stays on the upper one, and LEARNER on its deck | 31 Dec 2026: it fell 7 m onto the lower one, and ten metres on over the side |
+| 60.79, 11.03 | pitches among streets in Hamar | no stutter when they are built | 31 Dec 2026: 387 ms in one frame, all in joining the road pieces |
+| 59.91235, 10.75838 | the bridge at Nylandsveien, a notch in the right-hand edge of its deck | LEARNER keeps the car on the deck, with or without a railing | OPEN, 31 Dec 2026 (drive survey, without the game's railings): it comes too fast into the notch, `LearnerGuide.Hold` lets it past, and it falls 6 m. Holding or slowing it there was tried three ways: it hung in the notch or fell a little later |
+| no place yet; test `TyreGroundTests.OnTwoDecksLyingPartlyOnEachOther_...` with `Apart = 7` | two roads or decks whose lanes overlap by less than some 1.3 m | the car stands on the one drawn on top | OPEN, 31 Dec 2026: `RibbonMesh.OverlapMask` asks at 0 and 0.8 of the half width and misses the strip at the edge, at most 0.65 m wide; there the car stands on the lower one |

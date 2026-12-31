@@ -82,9 +82,26 @@ namespace Rally.Gameplay
             float was = world.ReferenceY;
             if (float.IsNaN(was) || car == null) return MayDrive(xz) ? LearnerGround.Drivable : LearnerGround.Blocked;
             world.ReferenceY = was + LearnerClimb * math.min(30f, math.distance(xz, car.State.Pos.xz));
-            try { return MayDrive(xz) ? LearnerGround.Drivable : LearnerGround.Blocked; }
+            try { return MayDrive(xz) && !FarBelow(xz, was) ? LearnerGround.Drivable : LearnerGround.Blocked; }
             finally { world.ReferenceY = was; }
         }
+
+        /// <summary>
+        /// Near a bridge: a road that lies further under the car than a road can fall on the way there is the one below, over the deck's edge. It counted as ground to drive on, and
+        /// LEARNER let the car off the side of the upper bridge at Kværner (59.90353, 10.78331; 31 Dec 2026).
+        /// </summary>
+        bool FarBelow(float2 xz, float level)
+        {
+            if (world.Roads == null || world.Roads.BridgeSegmentCount == 0) return false;
+            float2 at = car.State.Pos.xz;
+            if (!(math.distance(at, deckAsked) <= 5f)) { deckAsked = at; deckNear = world.Roads.Nearest(FloatingOrigin.ToUtm(at), 40, RoadLayer.Deck, out _); }
+            return deckNear && world.RoadUnder(xz, 24, out var h) && h.RoadY < level - RoadConstants.PassOver - LearnerFall * math.distance(xz, at);
+        }
+
+        /// <summary>The steepest fall of a road ahead (rise over run).</summary>
+        const float LearnerFall = 0.15f;
+        float2 deckAsked = float.NaN;
+        bool deckNear;
 
         /// <summary>The steepest climb the look-ahead follows up a deck (rise over run).</summary>
         const float LearnerClimb = 0.09f;

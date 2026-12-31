@@ -11,6 +11,7 @@ using Unity.Mathematics;
 namespace Rally.Tests.Traffic
 {
     /// <summary>Traffic at a roadworks site: both ways get through for hours, one way at a time, round the closed lane.</summary>
+    [Timeout(1200000)]   // an hour of traffic a case: 60 to 390 s with other Unity jobs beside it; at the usual 180 s it went red three times on 2026-12-28 with nothing wrong
     public class RoadworksTrafficTests
     {
         static TrafficSim Sim(out RoadworksSite site, string width = "6.5", float length = 60f, float density = 6f, bool joints = false)

@@ -10,6 +10,35 @@ Not published yet.
 - A slip road that leaves a bridge at a small angle keeps the bridge's height while the two overlap, and the bridge keeps its railing there (E18 at Drammen).
 - In the whole country there are 39 such places. 28 are mended; 11 stay as they were, because another bridge lies close above (Kværner in Oslo is one: it needs the surveyed height).
 
+## 2026-12-31 — Unity: bridge railings only where they keep a car up
+
+Not published yet.
+
+- A railing on another road's shoulder at almost the same height separated nothing and stood in the way: it is left out where the two surfaces are within a metre. Where the other road lies lower, the railing stays, at its own road's edge
+  instead of over the other's shoulder (`DeckRails.Fit`).
+- Where two arms of a bridge part, the notch between them has railings right up to where the decks meet. A piece of about 5 m was left out whole when any part of it touched the other arm, and a car fell through (Nylandsveien, 59.91235, 10.75838,
+  5.6 m over the street). In that map square 203 m of deck edge with a drop had no railing, now 3 m.
+- Past a bridge's end the railing stops where it would stand in a lane of its own road: a sharp bend, or a path that comes round to itself (59.90954, 10.81230).
+- Where the road is wider than the bridge from its end on, the railing ends with the bridge. It ran slanting over the asphalt to the new edge (Kristiansand, 58.14764, 7.98747). Tests in `DeckRailsTests`.
+
+## 2026-12-31 — Unity: phones: the road builder asks for no large piece of the managed heap
+
+Not published yet.
+
+- What lies in each 16 m of a tile's roads is one flat store outside the managed heap, its index of cells too (`RibbonMesh.Cells.cs`). It was a list for every cell, up to 18,000 for a dense tile, and an index that doubles to 0.9 MB in one
+  piece at 17,519 cells, made anew with every tile.
+- What keeps bridge walls and piers off the roads (`RoadRoom`) reads the roads where they are, by the same store. It copied every piece of road of the tile, 11.7 MB in one frame in Oslo.
+
+## 2026-12-31 — Unity: no fall through a bridge, no stutter at sports grounds
+
+Not published yet.
+
+- Where two bridges lie over each other the car's ground was the deck whose middle is nearer, also when that is the one below: at Kværner in Oslo (59.90342, 10.78315) the car fell 7 m through the upper bridge. It now stands on the highest deck
+  it can be on, at most a metre above it; decks up to a metre apart that lie partly on one another (Bergen, Nygårdstangen and Puddefjordsbroen) as they are drawn, the top one (`TileWorld.OnDeck`, `RoadGraph.HighestDeck`).
+- LEARNER took a road deep under a bridge for ground to drive on and let the car off the deck's side. Near a bridge a road more than 2.5 m below, and lower than a road can fall on the way there, does not count (`FarBelow`).
+- Beside a sports ground among streets the game stood still for up to 0.4 s (Hamar, 60.79, 11.03): all road pieces near it were joined before they were cut out of it, 956 for one pitch. Now only those that reach it (`SportsMesh.Ground`);
+  in the browser the longest such picture went from 445 ms to 32 on the same drive.
+
 ## 2026-12-31 — Unity: a hydrant beside an open road no longer costs Bergen's map squares their signs
 
 Not published yet.

@@ -55,6 +55,15 @@ namespace Rally.World
             return p;
         }
 
+        /// <summary>Whether a path (local cm) comes within a metre of the frame's rectangle, its centre at <paramref name="centre"/> (local m): by its box along the frame's axes.</summary>
+        public static bool Reaches(Path64 path, in SportFrame f, float2 centre)
+        {
+            float2 lo = float.PositiveInfinity, hi = float.NegativeInfinity;
+            foreach (var q in path) { var d = new float2((float)(q.X / Cm), (float)(q.Y / Cm)) - centre; var p = new float2(math.dot(d, f.Axis), math.dot(d, f.Side)); lo = math.min(lo, p); hi = math.max(hi, p); }
+            var half = new float2(f.HalfL, f.HalfW) + 1f;
+            return math.all(hi >= -half) && math.all(lo <= half);
+        }
+
         /// <summary>
         /// The ground mesh: <paramref name="outline"/> minus <paramref name="cuts"/> (roads, smaller areas; local cm, any overlap), on a grid
         /// of <paramref name="step"/> m cells (whole cells as quads, the edge cells clipped and triangulated), every vertex carrying the frame
@@ -65,6 +74,8 @@ namespace Rally.World
         {
             stats = default;
             stats.Outline = math.abs(Clipper.Area(outline)) / (Cm * Cm);
+            // Only the cuts that reach the area: joining all 956 road pieces round a pitch in Hamar (60.79, 11.03) was the 387 ms its ground took in one frame in the browser (31 Dec 2026).
+            if (cuts != null) { var at = (float2)(f.Centre - new double2(origin.E, origin.N)); var near = new Paths64(); foreach (var cut in cuts) if (Reaches(cut, f, at)) near.Add(cut); cuts = near; }
             var shape = cuts != null && cuts.Count > 0 ? Clipper.Difference(outline, Clipper.Union(cuts, FillRule.NonZero), FillRule.NonZero) : outline;
             double area = math.abs(Clipper.Area(shape)) / (Cm * Cm);
             stats.Cut = stats.Outline - area;

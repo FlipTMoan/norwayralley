@@ -38,9 +38,10 @@ for d, _, fs in os.walk(R):
             if f == 'Unpacker.cs': t = re.sub(r'public static bool On => [^;]*;', 'public static bool On => false;', t)
             if t != s: open(p, 'w', encoding='utf-8').write(t)
 out = []
-for file, sig in [('Opponents', 'float RoadLevel('), ('Opponents', 'public static void TakeLevel(')] + [('Learner', x) for x in ('LearnerGround LearnerProbe(', 'const float LearnerClimb', 'bool MayDrive(', 'bool GoesOn(', 'bool CarRoadUnder(', 'bool LearnerRoad(', 'bool FollowRoad(', 'bool LearnerMayLeave(', 'float BendCap(', 'float TrafficCapAhead(', 'void ReadRoadAhead(', 'bool ReadRouteAhead(', 'float2 ringFrom', 'int Sense(', 'bool RingExit(')]:
+for file, sig in [('Opponents', 'float RoadLevel('), ('Opponents', 'public static void TakeLevel(')] + [('Learner', x) for x in ('LearnerGround LearnerProbe(', 'const float LearnerClimb', 'bool FarBelow(', 'const float LearnerFall', 'float2 deckAsked', 'bool deckNear', 'bool MayDrive(', 'bool GoesOn(', 'bool CarRoadUnder(', 'bool LearnerRoad(', 'bool FollowRoad(', 'bool LearnerMayLeave(', 'float BendCap(', 'float TrafficCapAhead(', 'void ReadRoadAhead(', 'bool ReadRouteAhead(', 'float2 ringFrom', 'int Sense(', 'bool RingExit(')]:
     s = open(os.path.join(R, 'Gameplay/GameController.%s.cs' % file), encoding='utf-8-sig').read()
     if '        ' + sig not in s and not os.path.exists(R + '/Core/LearnerBends.cs'): continue
+    if '        ' + sig not in s and sig.split()[-1].rstrip('(') in ('FarBelow', 'LearnerFall', 'deckAsked', 'deckNear'): continue   # (since 31 Dec 2026)
     i = s.index('        ' + sig); j = i; depth = 0; brace = False
     while True:
         c = s[j]

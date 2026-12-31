@@ -139,7 +139,7 @@ namespace Rally.Roads
         /// levels: a run that touches nothing stays at 0). Also lists per run the other runs' segments near enough that one of its shoulders
         /// may lie on their carriageway (<see cref="Strip.Near"/>). After the junctions are planned (what is drawn is known).
         /// </summary>
-        static void AssignLayers(List<Strip> strips, Dictionary<long, List<(int strip, int seg)>> grid, HashSet<int> sideArms)
+        static void AssignLayers(List<Strip> strips, SegCells grid, HashSet<int> sideArms)
         {
             var near = scratchNear; near.Clear(); scratchBeside.Clear();
             if (clsOf.Length < strips.Count) clsOf = new int[strips.Count * 2];
@@ -378,7 +378,7 @@ namespace Rally.Roads
 
         /// <summary>A scratch array in blocks outside the managed heap, given back after each build (<see cref="Free"/>). Kept from build to build in managed blocks of 200 kB they were 30 MB of central
         /// Oslo's 190 in use, and for a block of that size the web heap grows several times over when it is in pieces (2026-12-28, tasks/plan_20261227_phone_memory.md).</summary>
-        sealed class Blocks<T> where T : unmanaged
+        internal sealed class Blocks<T> where T : unmanaged
         {
             const int Bits = 12, Size = 1 << Bits;
             readonly List<NativeArray<T>> blocks = new List<NativeArray<T>>();
@@ -399,8 +399,6 @@ namespace Rally.Roads
         /// Only where one build runs at a time (phones): another one's would go too.</summary>
         static void ForgetLookups()
         {
-            // The cells' lists too: their pool never got smaller (26 475 lists from the densest tile) and each grew to the fullest cell it ever stood for: 9 MB at the end of a drive into Oslo.
-            scratchGrid.Clear(); gridPool.Clear();
             stripBoxes.Clear(); surfCells.Clear(); latticeGround.Clear(); latticeMean.Clear(); runEnds.Clear(); armNodes.Clear();
             if (!Application.isEditor) { LastUnionRings.Clear(); LastUnionCuts.Clear(); LastUnionWhy.Clear(); }   // the editor's surveys read them
         }
@@ -409,21 +407,21 @@ namespace Rally.Roads
         sealed class Scratch
         {
             public Blocks<JVert> Jv; public int JvN; public Blocks<int> Jt; public int JtN; public List<Walk> Walks; public int WalkN; public Bounds25833? Own;
-            public Dictionary<long, List<(int strip, int seg)>> Grid; public Stack<List<(int strip, int seg)>> GridPool;
+            public SegCells Grid;
             public Blocks<Vertex> Verts; public IndexBuffer Tarmac, Gravel; public List<JunctionPatch> Surfaces; public List<Strip> WStrips; public LowRoads Low; public KerbMap Kerbs;
             public static Scratch Fresh() => new Scratch
             {
-                Jv = new Blocks<JVert>(), Jt = new Blocks<int>(), Walks = new List<Walk>(), Grid = new Dictionary<long, List<(int, int)>>(LongKeys.Comparer),
-                GridPool = new Stack<List<(int, int)>>(), Verts = new Blocks<Vertex>(), Tarmac = new IndexBuffer(), Gravel = new IndexBuffer(), Surfaces = new List<JunctionPatch>(),
+                Jv = new Blocks<JVert>(), Jt = new Blocks<int>(), Walks = new List<Walk>(), Grid = new SegCells(),
+                Verts = new Blocks<Vertex>(), Tarmac = new IndexBuffer(), Gravel = new IndexBuffer(), Surfaces = new List<JunctionPatch>(),
             };
             public static Scratch Capture() => new Scratch
             {
-                Jv = jv, JvN = jvN, Jt = jt, JtN = jtN, Walks = walkPool, WalkN = walkN, Own = planOwn, Grid = scratchGrid, GridPool = gridPool,
+                Jv = jv, JvN = jvN, Jt = jt, JtN = jtN, Walks = walkPool, WalkN = walkN, Own = planOwn, Grid = scratchGrid,
                 Verts = scratchVerts, Tarmac = scratchTarmac, Gravel = scratchGravel, Surfaces = LastJunctionSurfaces, WStrips = wStrips, Low = lowRoads, Kerbs = kerbMap,
             };
             public void Restore()
             {
-                jv = Jv; jvN = JvN; jt = Jt; jtN = JtN; walkPool = Walks; walkN = WalkN; planOwn = Own; scratchGrid = Grid; gridPool = GridPool;
+                jv = Jv; jvN = JvN; jt = Jt; jtN = JtN; walkPool = Walks; walkN = WalkN; planOwn = Own; scratchGrid = Grid;
                 scratchVerts = Verts; scratchTarmac = Tarmac; scratchGravel = Gravel; LastJunctionSurfaces = Surfaces; wStrips = WStrips; lowRoads = Low; kerbMap = Kerbs;
             }
         }
@@ -637,7 +635,7 @@ namespace Rally.Roads
             LastAreas = LastAreasSkipped = 0; LastAreaMs = LastAreaMaxMs = LastLineMs = LastLineMaxMs = 0; LastAreaVerts = LastLineVerts = 0;
             latticeGround.Clear(); latticeMean.Clear(); stripBoxes.Clear();
             var areaWatch = new System.Diagnostics.Stopwatch();
-            Dictionary<long, List<(int s, int i)>> areaGrid = null;   // the runs' ground segments for every area's heights, made at first use
+            SegCells areaGrid = null;   // the runs' ground segments for every area's heights, made at first use
             if (bp.Areas != null)
                 foreach (var area in bp.Areas)
                 {
@@ -683,7 +681,7 @@ namespace Rally.Roads
             foreach (var jp in LastJunctionSurfaces) jp.DropOutline();
             lowRoads?.Done(); lowRoads = null; kerbMap = null;
             // Let go of by hand: a finished iterator keeps its locals for as long as somebody holds it (central Oslo on a phone: 14 MB of these lists alive after the start, 2026-12-28).
-            if (LetGo) { areaGrid?.Clear(); if (MaxActiveBuilds == 1) ForgetLookups(); }
+            areaGrid?.Clear(); scratchGrid.Clear(); if (LetGo && MaxActiveBuilds == 1) ForgetLookups();
             jv.Free(); jt.Free();   // all emitted
             if (nv == 0 || tarmac.N + gravel.N == 0) { verts.Free(); tarmac.Free(); gravel.Free(); result.Value = null; yield break; }
             // The normals from the triangles' areas, here and not by Mesh.RecalculateNormals: the packed vertex (RoadVertex) has no normal Unity knows.
@@ -1191,33 +1189,29 @@ namespace Rally.Roads
         /// </summary>
         /// <summary>Grid cell (m) of <see cref="Grid"/>.</summary>
         const double GridCell = 16;
-        static long GridKey(int x, int z) => ((long)x << 32) ^ (uint)z;
+        internal static long GridKey(int x, int z) => ((long)x << 32) ^ (uint)z;
 
-        static Dictionary<long, List<(int strip, int seg)>> scratchGrid = new Dictionary<long, List<(int strip, int seg)>>(LongKeys.Comparer);
-        static Stack<List<(int strip, int seg)>> gridPool = new Stack<List<(int strip, int seg)>>();
+        static SegCells scratchGrid = new SegCells();
 
-        /// <summary>Segments of every run in <see cref="GridCell"/> cells (the grid is reused by the next build: main thread only).</summary>
-        static Dictionary<long, List<(int strip, int seg)>> Grid(List<Strip> strips)
+        /// <summary>Segments of every run in <see cref="GridCell"/> cells (the store is the next build's too: main thread only).</summary>
+        static SegCells Grid(List<Strip> strips)
         {
             const double cell = GridCell;
-            // The previous build's grid is reused (cleared, its cell lists pooled): a town tile's grid is a few MB of garbage per build.
-            var grid = scratchGrid;
-            foreach (var l in grid.Values) { l.Clear(); gridPool.Push(l); }
-            grid.Clear();
-            for (int si = 0; si < strips.Count; si++)
+            var grid = scratchGrid; grid.Clear();
+            for (int round = 0; round < 2; round++)
             {
-                var s = strips[si].Smp;
-                for (int i = 0; i + 1 < s.Count; i++)
+                for (int si = 0; si < strips.Count; si++)
                 {
-                    double2 lo = math.min(s[i].P, s[i + 1].P), hi = math.max(s[i].P, s[i + 1].P);
-                    for (int x = (int)math.floor(lo.x / cell); x <= (int)math.floor(hi.x / cell); x++)
-                        for (int z = (int)math.floor(lo.y / cell); z <= (int)math.floor(hi.y / cell); z++)
-                        {
-                            long k = GridKey(x, z);
-                            if (!grid.TryGetValue(k, out var l)) grid[k] = l = gridPool.Count > 0 ? gridPool.Pop() : new List<(int, int)>(4);
-                            l.Add((si, i));
-                        }
+                    var s = strips[si].Smp;
+                    for (int i = 0; i + 1 < s.Count; i++)
+                    {
+                        double2 lo = math.min(s[i].P, s[i + 1].P), hi = math.max(s[i].P, s[i + 1].P);
+                        for (int x = (int)math.floor(lo.x / cell); x <= (int)math.floor(hi.x / cell); x++)
+                            for (int z = (int)math.floor(lo.y / cell); z <= (int)math.floor(hi.y / cell); z++)
+                                if (round == 0) grid.Count(GridKey(x, z)); else grid.Put(GridKey(x, z), si, i);
+                    }
                 }
+                if (round == 0) grid.Ready();
             }
             return grid;
         }
@@ -1234,7 +1228,7 @@ namespace Rally.Roads
         /// over the main road's (z-fight; 5 800 of 8 100 mouths in Lillehammer, 2026-11-22). Decided from the runs alone, so
         /// both tiles at a border decide the same.
         /// </summary>
-        static void EndsOnOtherRoads(List<Strip> strips, Dictionary<long, List<(int strip, int seg)>> grid, HashSet<(int, bool)> skip)
+        static void EndsOnOtherRoads(List<Strip> strips, SegCells grid, HashSet<(int, bool)> skip)
         {
             const double cell = GridCell;
             float maxHalf = MaxHalf(strips);
@@ -1279,7 +1273,7 @@ namespace Rally.Roads
         }
 
         /// <summary>Another way's run ends at <paramref name="p"/> too and goes on from it within 60° of <paramref name="into"/> (the way into p).</summary>
-        static bool GoesOn(List<Strip> strips, Dictionary<long, List<(int strip, int seg)>> grid, int si, double2 p, double2 into)
+        static bool GoesOn(List<Strip> strips, SegCells grid, int si, double2 p, double2 into)
         {
             if (!grid.TryGetValue(GridKey((int)math.floor(p.x / GridCell), (int)math.floor(p.y / GridCell)), out var near)) return false;
             foreach (var (oi, oseg) in near)
@@ -1331,7 +1325,7 @@ namespace Rally.Roads
             return m;
         }
 
-        static void Mouths(List<Strip> strips, Dictionary<long, List<(int strip, int seg)>> grid)
+        static void Mouths(List<Strip> strips, SegCells grid)
         {
             const double cell = GridCell;
             float maxHalf = MaxHalf(strips);

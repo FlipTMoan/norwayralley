@@ -2813,3 +2813,10 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - A bridge's end wall was drawn from the bridge alone: its own deck, its own ground. It had stood across other roads since 20 November, 227 times in the country, and no survey asked. Rule: whatever is built from one road asks the others first
   (`RoadRoom`), and a count drives a straight line along every lane through everything that is drawn, instead of asking each kind of object about itself.
 - I stopped a waiting job by ending its `flock`: the shell behind it took that as its turn and ran on, in the wrong folder. Rule: end the shell first, then what it started.
+
+## 2026-12-31 — a fall read as steering, and a slow loop that was not slow
+
+- From pictures I reported that LEARNER ran out to a railing at Kværner. The car had fallen 7 m through the bridge. When a car is somewhere it should not be, look at its height frame by frame first (Tools/drivescan, `DRIVE_FROM` and `DRIVE_TRACE=1`).
+- The sports grounds' stutter looked like the grid's many cells, and I had that split over frames before I had timed it: the time was in joining the road pieces before. Time the parts, then change one.
+- A test compared the car's ground with the road's mesh and I called the difference a fault of the game twice. The shader cuts away a shoulder that lies on another road's lane: what is in the mesh is not always drawn. Ask the shader's rule too.
+- The drive survey samples 20 times a second whatever the frame rate, and its "jolt" is an acceleration. I gave a height from it twice, both wrong. Read the height from the trace.

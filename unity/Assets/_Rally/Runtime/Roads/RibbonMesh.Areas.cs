@@ -40,6 +40,8 @@ namespace Rally.Roads
         /// pit into the mountain over the tunnel mouth. A road 20 m below or above a path is not a road the path meets.
         /// </summary>
         public const double StripReachGrade = 0.5, StripReachBase = 2, StripReachRamp = 2;
+        /// <summary>A path or railway bed whose own ground lies further than this (m) over or under a road runs over or under it, also where it crosses its carriageway.</summary>
+        public static float StripOver = 12;
         /// <summary>A/B switch for previews and tests: false pulls strips toward every road within <see cref="AreaBlend"/> (before 2026-12-18).</summary>
         public static bool StripReach = true;
         /// <summary>A strip's kerb lines are carved flat this far (m) past its half width (<see cref="JPoly.KerbFlat"/>; the junction kerb's
@@ -134,7 +136,7 @@ namespace Rally.Roads
         /// left out: a reason). <paramref name="layer"/>: one over the runs it touches.
         /// </summary>
         static JPoly AreaPoly(List<Strip> strips, RoadArea a, Bounds25833? own, System.Func<Utm33, float> ground, out float layer, out string why,
-            Dictionary<long, List<(int s, int i)>> grid = null)
+            SegCells grid = null)
         {
             layer = 1; why = null;
             if (a.Outer == null || a.Outer.Count < 4) { why = "no outline"; return null; }
@@ -200,7 +202,7 @@ namespace Rally.Roads
         /// sides are cuts between two tiles, not kerbs (no shoulder, no kerb line). <paramref name="at"/>: the tile that owns it.
         /// </summary>
         static JPoly WriteArea(List<Strip> strips, List<(int s, int i)> segs, Paths64 shape, double2 o, System.Func<Utm33, float> ground, bool paved, int code,
-            Rect64? clip, double2 at, out string why, bool strip = false, Dictionary<long, List<(int s, int i)>> grid = null, RailTracks.Bed rail = null, Paths64 under = null)
+            Rect64? clip, double2 at, out string why, bool strip = false, SegCells grid = null, RailTracks.Bed rail = null, Paths64 under = null)
         {
             why = null;
             var roads = new Paths64();
@@ -412,6 +414,7 @@ namespace Rally.Roads
             }
             poly.KerbP = kerbP.ToArray(); poly.KerbY = kerbY.ToArray();
             poly.VN = jvN - poly.V0; poly.TN = jtN - poly.T0;
+            if (grid == null) near.Clear();
             return poly;
         }
 
@@ -495,7 +498,7 @@ namespace Rally.Roads
         /// run side by side, less the carriageways (a tram bed less a carriageway widened by <see cref="TramStreetPad"/>: none in its street).
         /// </summary>
         static IEnumerable<(JPoly poly, float layer)> LinePolys(List<Strip> strips, List<LineArea> lines, bool rails, Bounds25833 own, System.Func<Utm33, float> ground,
-            Dictionary<long, List<(int s, int i)>> grid = null)
+            SegCells grid = null)
         {
             // One polygon per line (no union over all lines: a 512 m square of Oslo's paths as one ring with holes cost the ear clipping
             // hundreds of ms); where two lines cross, the same height function draws both at one height. Line by line, so the build can take a break after each (2026-12-27: a square's
@@ -568,7 +571,7 @@ namespace Rally.Roads
         /// tube under its ceiling (59.31435, 10.37010, Gulli miljøtunnel, 2026-12-27). No path is drawn there. Owner: "tunnels smooth and empty". The path's own height counts, not the ground's: near a
         /// portal the road in front of it pulls a path down to 3 m under the ground (Gulli's western tube, 2026-12-28).
         /// </summary>
-        static Paths64 TubesInTheOpen(List<Strip> strips, Bounds25833 own, Dictionary<long, List<(int s, int i)>> grid, System.Func<Utm33, float> ground, System.Func<double2, Point64> p64)
+        static Paths64 TubesInTheOpen(List<Strip> strips, Bounds25833 own, SegCells grid, System.Func<Utm33, float> ground, System.Func<double2, Point64> p64)
         {
             var q = new Paths64();
             foreach (var st in strips)
@@ -670,7 +673,7 @@ namespace Rally.Roads
 
         /// <summary>Every ground segment of the build's runs in the 16 m height grid, made once per build for all its areas and strips (one grid per
         /// area was a second of Oslo's load).</summary>
-        static Dictionary<long, List<(int s, int i)>> TileSegGrid(List<Strip> strips)
+        static SegCells TileSegGrid(List<Strip> strips)
         {
             var segs = new List<(int s, int i)>();
             for (int si = 0; si < strips.Count; si++)
@@ -683,27 +686,27 @@ namespace Rally.Roads
         }
 
         /// <summary>The runs' ground segments near an area in 16 m cells (the reach of a height question: the widest carriageway plus the blend).</summary>
-        static Dictionary<long, List<(int s, int i)>> AreaSegGrid(List<Strip> strips, List<(int s, int i)> segs)
+        static SegCells AreaSegGrid(List<Strip> strips, List<(int s, int i)> segs)
         {
-            var grid = new Dictionary<long, List<(int, int)>>(LongKeys.Comparer);
+            var grid = new SegCells();
             double reach = AreaBlend + RoadConstants.MaxHalf;
-            foreach (var (s, i) in segs)
+            for (int round = 0; round < 2; round++)
             {
-                double2 a = strips[s].P[i], b = strips[s].P[i + 1];
-                double2 lo = math.min(a, b) - reach, hi = math.max(a, b) + reach;
-                for (int x = (int)math.floor(lo.x / 16); x <= (int)math.floor(hi.x / 16); x++)
-                    for (int z = (int)math.floor(lo.y / 16); z <= (int)math.floor(hi.y / 16); z++)
-                    {
-                        long k = GridKey(x, z);
-                        if (!grid.TryGetValue(k, out var l)) grid[k] = l = new List<(int, int)>(8);
-                        l.Add((s, i));
-                    }
+                foreach (var (s, i) in segs)
+                {
+                    double2 a = strips[s].P[i], b = strips[s].P[i + 1];
+                    double2 lo = math.min(a, b) - reach, hi = math.max(a, b) + reach;
+                    for (int x = (int)math.floor(lo.x / 16); x <= (int)math.floor(hi.x / 16); x++)
+                        for (int z = (int)math.floor(lo.y / 16); z <= (int)math.floor(hi.y / 16); z++)
+                            if (round == 0) grid.Count(GridKey(x, z)); else grid.Put(GridKey(x, z), s, i);
+                }
+                if (round == 0) grid.Ready();
             }
             return grid;
         }
 
         /// <summary>The point lies on a run's carriageway (within its half width plus <paramref name="tol"/>).</summary>
-        static bool OnCarriageway(List<Strip> strips, Dictionary<long, List<(int s, int i)>> grid, double2 p, double tol)
+        static bool OnCarriageway(List<Strip> strips, SegCells grid, double2 p, double tol)
         {
             if (!grid.TryGetValue(GridKey((int)math.floor(p.x / 16), (int)math.floor(p.y / 16)), out var l)) return false;
             foreach (var (s, i) in l)
@@ -720,7 +723,7 @@ namespace Rally.Roads
         /// Continuous everywhere (every weight is), so the polygon has no step where the nearest road changes. A <paramref name="strip"/> (path,
         /// railway bed) is pulled only by roads it could reach from its own ground (<see cref="StripReachGrade"/>).
         /// </summary>
-        static float AreaSurfaceY(List<Strip> strips, Dictionary<long, List<(int s, int i)>> grid, double2 p, System.Func<Utm33, float> ground, bool strip = false, RailTracks.Bed rail = null)
+        static float AreaSurfaceY(List<Strip> strips, SegCells grid, double2 p, System.Func<Utm33, float> ground, bool strip = false, RailTracks.Bed rail = null)
         {
             float top = RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, 1);
             float bed = rail != null ? rail.Top(p) : float.NaN;   // a railway's even height, not the ground's
@@ -746,7 +749,9 @@ namespace Rally.Roads
                     float edge = RoadConstants.FlatHalf(half);
                     float dd = (float)math.min(d, half);
                     float y = roadY + RoadConstants.RoadLift + RoadConstants.BankHeight(bank, math.clamp(u, -half, half), edge) + RoadConstants.SurfaceLift(dd, half);
-                    if (e <= 0) { if (e < onDepth) { onDepth = e; onY = y; } continue; }
+                    // A path high over a road is not on it: where one ran over a tunnel's mouth, cut off at the open road's end, the corner on the centre line lay on the road and two triangles hung down into the lane, a ridge of
+                    // 1.4 m for the car (Hardangerbrua's southern mouth, 60.47296, 6.83707; 31 December 2026).
+                    if (e <= 0) { if (e < onDepth && !(math.abs(y - own) > StripOver)) { onDepth = e; onY = y; } continue; }
                     int k = 0; while (k < bestN && bestS[k] != s) k++;
                     if (k == bestN)
                     {
@@ -792,10 +797,10 @@ namespace Rally.Roads
         sealed class KerbMap
         {
             const double Reach = 5, Cell = 32;
-            readonly List<Strip> strips; readonly Dictionary<long, List<(int s, int i)>> grid; readonly System.Func<Utm33, float> ground;
+            readonly List<Strip> strips; readonly SegCells grid; readonly System.Func<Utm33, float> ground;
             readonly Dictionary<long, List<int>> cells = new Dictionary<long, List<int>>(LongKeys.Comparer); readonly List<JunctionPatch> junctions = new List<JunctionPatch>(); readonly List<float[][]> over = new List<float[][]>();
 
-            public KerbMap(List<Strip> strips, Dictionary<long, List<(int s, int i)>> grid, System.Func<Utm33, float> ground)
+            public KerbMap(List<Strip> strips, SegCells grid, System.Func<Utm33, float> ground)
             {
                 this.strips = strips; this.grid = grid; this.ground = ground;
                 foreach (var jp in LastJunctionSurfaces)
