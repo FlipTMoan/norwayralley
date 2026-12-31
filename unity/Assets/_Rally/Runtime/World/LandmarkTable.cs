@@ -293,14 +293,14 @@ namespace Rally.World
         static LandmarkSpec FredrikstenWalls() => new LandmarkSpec
         {
             Name = "Fredriksten festning", Slug = "fredriksten", Type = 'p', Anchor = FredrikstenWallsAnchor,
-            Asl = true, Stone = 0.32f, Walls = Ramparts(FredrikstenWallsLines, 2.2f, 4, FredrikstenWallsFoot(), FredrikstenWallsCrown()),
+            Deep = true, Asl = true, Stone = 0.32f, Walls = Ramparts(FredrikstenWallsLines, 2.2f, 4, FredrikstenWallsFoot(), FredrikstenWallsCrown()),
             Src = "OSM barrier=city_wall lines (8) of w228874452; foot and crown at every point from Kartverket's DTM/DOM (bake/measure_landmarks.py --walls, CC BY 4.0), w470191029 outside them est. 4 m; rough stone, turf on top: refs 32–33",
         };
 
         static LandmarkSpec VardohusWalls() => new LandmarkSpec
         {
             Name = "Vardøhus festning", Slug = "vardohus", Type = 'p', Anchor = VardohusWallsAnchor,
-            Asl = true, Stone = 0.32f, Walls = Ramparts(VardohusWallsLines, 2f, 2, VardohusWallsFoot(), VardohusWallsCrown()),
+            Deep = true, Asl = true, Stone = 0.32f, Walls = Ramparts(VardohusWallsLines, 2f, 2, VardohusWallsFoot(), VardohusWallsCrown()),
             Src = "OSM barrier=retaining_wall lines (6) of w653561700, the 8-pointed star; SNL/LHW: low ramparts, 1734–38; foot and crown "
                 + "at every point from Kartverket's DTM/DOM (bake/measure_landmarks.py --walls, CC BY 4.0)",
         };
@@ -325,7 +325,7 @@ namespace Rally.World
         static LandmarkSpec MunkholmenWalls() => new LandmarkSpec
         {
             Name = "Munkholmen festning", Slug = "munkholmen-festning", Type = 'p', Anchor = MunkholmenWallsAnchor,
-            Asl = true, Stone = 0.32f, Walls = Ramparts(MunkholmenWallsLines, 2.2f, 3.5f),
+            Deep = true, Asl = true, Stone = 0.32f, Walls = Ramparts(MunkholmenWallsLines, 2.2f, 3.5f),
             Src = "OSM barrier=city_wall + historic=castle outline w88196568 (on the islet w15954621, all of it on land); level with the ground inside, at least 3.5 m, est. "
                 + "(no published wall height; no.wiki: the 1800s sea-fort walls were cut down)",
         };
@@ -396,7 +396,7 @@ namespace Rally.World
             Stortinget(), Nordkapphallen(), NordkappGlobe(), LindesnesFyr(), StavangerDomkirke(), Hakonshallen(), Rosenkrantztarnet(),
             Stegastein(), FredrikstenWalls(), Vikingskipet(), RorosKirke(), VardohusWalls(), Domkirkeodden(), TheTwist(), Frammuseet(), Gjoa(),
             Munkholmen(), MunkholmenWalls(), OlavTryggvason(), Vigelandsparken(), Torghatten(), Espa(),
-            Margaretakirken(), Steinvikholm(), KongsvingerWalls(), Ureddplassen(),
+            Margaretakirken(), Steinvikholm(), KongsvingerWalls(), KongsvingerArsenal(), Ureddplassen(),
             Gulldassen(), Hellaga(), Flotane(), Akkarvikodden(), Strombu(), Tautra(), Lysekloster(),
         };
 
@@ -419,8 +419,7 @@ namespace Rally.World
                 case 17693566:   // Kristiansten's donjon: whitewashed stone, hipped stone roof (LHW, OSM)
                     s.Wall = HouseStyles.White; s.Trim = HouseStyles.TrimSame; s.Roof = HouseStyles.Slate; s.Shape = RoofShape.Hipped;
                     s.Cladding = Cladding.Render; s.PitchDeg = 35; s.Jitter = 0; return true;
-                // Kongsvinger festning (OSM names; colours and roofs from photos, no.wikipedia): the yellow arsenal, the white old barracks, the brick new barracks, the commandant's dark red house, the stone store.
-                case 547663195: return Old(ref s, HouseStyles.Ochre, HouseStyles.BrownGlazed, RoofShape.Hipped, 35, Cladding.Render, 5);
+                // Kongsvinger festning (OSM names; colours and roofs from photos, no.wikipedia): (the yellow arsenal: KongsvingerArsenal) the white old barracks, the brick new barracks, the commandant's dark red house, the stone store.
                 case 547663196: return Old(ref s, HouseStyles.White, HouseStyles.RedTile, RoofShape.Hipped, 38, Cladding.Render, 2);
                 case 547663197: return Old(ref s, HouseStyles.BrickRed, HouseStyles.RedTile, RoofShape.Gable, 40, Cladding.Brick, 5);
                 case 547663198: return Old(ref s, HouseStyles.Red, HouseStyles.DarkTile, RoofShape.Hipped, 38, Cladding.Horizontal, 2);

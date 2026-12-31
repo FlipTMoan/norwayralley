@@ -177,6 +177,11 @@ namespace Rally.World
         public float2[] Square;
         /// <summary>Grass strips in it, 9 m wide along these lines.</summary>
         public float2[][] Lawns = new float2[0][];
+        /// <summary>
+        /// Its walls go down past the lowest ground near it (<see cref="Buildings.FootReachM"/>): the ground far away is drawn in cells of up to 64 m, which cut across a slope and showed the walls' feet
+        /// in the air. Not where a road tunnel runs below: it would come through the roof.
+        /// </summary>
+        public bool Deep;
         /// <summary>The size of the stones in its old walls (m); under 0.35 they lie in courses.</summary>
         public float Stone = 0.42f;
         public string Src;

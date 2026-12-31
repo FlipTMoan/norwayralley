@@ -51,8 +51,10 @@ photo of the building looked at yet).
   away 10 to 510. They are drawn with the houses' material and only while their tile is loaded; the quality ladder treats them as every other landmark.
 - Heights est. at Margaretakirken, Steinvikholm, Kongsvinger, Tautra, Lysekloster, Gulldassen, Akkarvikodden.
 - Margaretakirken's choir ends 1 m further west than OSM's outline: the track beside it is drawn wider than it is.
-- [ ] Kongsvinger: the arsenal's roof is hipped, here it is a gable; its ramparts are hard to see from the car park. The upper wall's passage is lower than the raised path in front of it.
-- [ ] Tautra: the stones inside are still a little large.
+- [x] Kongsvinger: the arsenal with its hipped roof (`KongsvingerArsenal`; the yard's side est.).
+- [ ] Kongsvinger: its ramparts are hard to see from the car park. The upper wall's passage is lower than the raised path in front of it.
+- [x] Tautra: smaller stones.
+- [x] Every wall's foot under the ground as it is drawn far away (`LandmarkSpec.Deep`, test `EveryFootIsUnderTheDrawnGround`).
 - [ ] Ureddplassen: the steps to the shore.
 - [x] Ramparts of Fredriksten and Vardøhus with measured heights (`bake/measure_landmarks.py --walls`), Munkholmen by `LandmarkWall.Hold`: a commit of its own; before and after looked at beside the photos on no.wikipedia.
 - [ ] Hovedøya, Oscarsborg, Fredrikstad, Karljohansvern, Bukkekjerka, Selvika, Tyrvefjøra, Skjervsfossen, Hereiane, Stegastein's toilet.

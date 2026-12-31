@@ -370,10 +370,10 @@ namespace Rally.World
                 if (s.Asl)
                 {
                     y0 = p.MinH;
-                    if (p.StoneTo > 0) foreach (var q in r) y0 = math.min(y0, Gl(q) - 0.5f);   // stands on the ground: never a gap under it, however coarse the ground drawn there is
+                    if (p.StoneTo > 0 || s.Deep && p.MinH < Gl(c)) foreach (var q in r) y0 = math.min(y0, Foot(q, 0.5f));   // stands on the ground: never a gap under it, however coarse the ground drawn there is
                 }
                 else if (p.MinH > 0.3f) y0 = g + p.MinH;
-                else { y0 = g; foreach (var q in r) y0 = math.min(y0, Gl(q)); y0 -= p.StoneTo > 0 ? 3f : 0.5f; }   // old stone walls stand on slopes: deep, for the coarse ground far away too
+                else { y0 = g; foreach (var q in r) y0 = math.min(y0, Foot(q, p.StoneTo > 0 ? 3f : 0.5f)); if (!s.Deep) y0 = math.min(y0, g - (p.StoneTo > 0 ? 3f : 0.5f)); }
                 float yTop = g + p.H, rh = p.Roof == LandmarkRoof.Flat ? 0 : math.clamp(p.RoofH, 0, p.H - p.MinH), yE = yTop - rh;
                 int n = r.Length;
                 bool four = n == 4;

@@ -15,7 +15,7 @@ namespace Rally.World
         /// <summary>Margaretakirken in Maridalen: the west wall and the western half of the south wall stand about 4 m, the rest is low.</summary>
         static LandmarkSpec Margaretakirken() => new LandmarkSpec
         {
-            Name = "Margaretakirken", Slug = "margaretakirken", Stone = 0.24f, Clearing = new[] { new float3(0f, 0f, 16f) }, Type = 'p', Anchor = new double2(263865.91, 6658512.28), Cladding = Cladding.Render,
+            Name = "Margaretakirken", Slug = "margaretakirken", Stone = 0.24f, Deep = true, Clearing = new[] { new float3(0f, 0f, 16f) }, Type = 'p', Anchor = new double2(263865.91, 6658512.28), Cladding = Cladding.Render,
             Ruins = new[]
             {
                 Wall(-10.49f, -3.15f, 3.86f, -6.09f, 1.2f, new[] { 0, 3.7f, 0.7f, 4.1f, 3.1f, 3.9f, 5.3f, 3.4f, 6.1f, 2.3f, 7.6f, 1.6f, 9.2f, 1.1f, 12, 1.3f }, 2.1f, 0.4f, 1.9f, 1.1f, 3.9f, 1.05f, 0, 2.4f),   // south: a slit of a window, the doorway
@@ -43,7 +43,7 @@ namespace Rally.World
             foreach (float t in new[] { 0.35f, 0.58f, 0.8f }) { Slit(new float2(-18.06f, -30.87f), new float2(27.74f, -19.57f), t, 2.4f); Slit(new float2(16.54f, 31.63f), new float2(-26.06f, 21.03f), t, 2.4f); Slit(new float2(25.95f, -13.71f), new float2(27.55f, 25.59f), t, 1.6f); }
             var spec = new LandmarkSpec
             {
-                Name = "Steinvikholm slott", Slug = "steinvikholm", Stone = 0.3f, Clearing = new[] { new float3(0f, 0f, 52f) }, Type = 'p', Anchor = new double2(291995, 7052973), OneBase = true, Cladding = Cladding.Render, Cover = HouseStyles.MetalGrey,
+                Name = "Steinvikholm slott", Slug = "steinvikholm", Stone = 0.3f, Deep = true, Clearing = new[] { new float3(0f, 0f, 52f) }, Type = 'p', Anchor = new double2(291995, 7052973), OneBase = true, Cladding = Cladding.Render, Cover = HouseStyles.MetalGrey,
                 Hide = new long[] { 342256673, 342256674, 342256675, 342256676, 342256677, 342256678, 342256679 },
                 Pads = new[] { new LandmarkPad { A = new float2(-14, -14), B = new float2(12, 12), Half = 24, Shoulder = 16, Ha = float.NaN, Hb = float.NaN } },
                 Parts = new[]
@@ -65,7 +65,7 @@ namespace Rally.World
         /// <summary>Kongsvinger: the star of ramparts on the hill and the lower wall of the covered way round it. Its houses: <see cref="Restyle"/>.</summary>
         static LandmarkSpec KongsvingerWalls() => new LandmarkSpec
         {
-            Name = "Kongsvinger festning", Slug = "kongsvinger", Clearing = new[] { new float3(0f, 0f, 62f) }, Type = 'p', Anchor = new double2(334368.25, 6677369.98), Asl = true,
+            Name = "Kongsvinger festning", Slug = "kongsvinger", Deep = true, Clearing = new[] { new float3(0f, 0f, 62f) }, Type = 'p', Anchor = new double2(334368.25, 6677369.98), Asl = true,
             Walls = new[]
             {
                 new LandmarkWall { Hold = 4, Top = 1.8f, Line = Ring(new[] { -84.79f, 15.98f, -62.33f, -1.2f, -57.09f, -5.21f, -33.47f, -20.18f, -29.29f, -41.63f, -24.44f, -66.54f, 10f, -50.87f, 23f, -44.96f, 73.79f, -73.01f, 79.99f, -62.1f, 65.17f, -26.82f, 50.39f, -19.22f, 51.16f, 11.45f, 58.35f, 14.28f, 60.83f, 31.53f, 35.84f, 34.83f, 30.2f, 54.99f, 1.33f, 42.14f, -27.78f, 74.5f, -38.87f, 50.84f, -72.41f, 55.47f, -66.47f, 27.54f, -84.79f, 15.98f }) },
@@ -74,6 +74,51 @@ namespace Rally.World
             Gates = new[] { new LandmarkGate { At = new float2(-31.35f, -31), Dir = new float2(-0.98f, -0.19f), Width = 2.6f, Height = 3 } },   // OSM's passage w1198338429
             Src = "OSM w546540370 (the star), w603995208 (the outer wall); no.wikipedia Kongsvinger festning: walls 6-10 alen (3.8-6.3 m), the covered way's 3 alen; heights from the terrain by HoldsGround, est.; rough stone, turf on top: photos",
         };
+
+        /// <summary>Kongsvinger's yellow arsenal (1737): two high storeys nearly without windows under a hipped roof, the steep wing with its striped doors to the west.</summary>
+        static LandmarkSpec KongsvingerArsenal()
+        {
+            const uint Yellow = 0xdcae52, Tiles = 0x7d5644, Red = 0x9a3a30, Pale = 0xe9e2d2, Dark = 0x1d1a18; const float Eaves = 7, Ridge = 11.4f;
+            float2 n = new float2(4.1f, 11.2f), s = new float2(-7.3f, -13.7f), wn = new float2(-9.1f, 8.3f), ws = new float2(-10.6f, 1.2f); var bodies = new System.Collections.Generic.List<LandmarkBody>();
+            void On(float2 a, float2 b, float from, float to, float y0, float y1, uint rgb, float off = 0) { var d = math.normalize(b - a); var o = new float2(d.y, -d.x) * off; float2 p = a + d * from + o, q = a + d * to + o; bodies.Add(Pane(p.x, p.y, q.x, q.y, y0, y1, rgb)); }
+            // A gate of two leaves, red with pale stripes that meet in the middle.
+            void Striped(float2 a, float2 b, float mid, float wide, float y0, float y1)
+            {
+                On(a, b, mid - wide / 2 - 0.2f, mid + wide / 2 + 0.2f, y0, y1 + 0.2f, Pale); On(a, b, mid - wide / 2, mid + wide / 2, y0, y1, Red, 0.02f);
+                var d = math.normalize(b - a); var o = new float2(d.y, -d.x) * 0.1f; var p = new System.Collections.Generic.List<float3>(); float half = wide / 2, slope = 0.8f;
+                foreach (int side in new[] { -1, 1 })
+                    for (float y = y0 - half * slope; y < y1; y += 0.46f)
+                    {
+                        // from the middle (y) out and up, cut at the gate's edges
+                        float x0 = math.max(0, (y0 - y) / slope), x1 = math.min(half, (y1 - 0.2f - y) / slope); if (x1 < x0 + 0.05f) continue;
+                        foreach (var (x, up) in new[] { (x0, 0f), (x1, 0f), (x1, 0.2f), (x0, 0.2f) }) { var q = a + d * (mid + side * x) + o; p.Add(new float3(q.x, y + x * slope + up, q.y)); }
+                    }
+                var f = new int[p.Count / 4][]; var r = new uint[f.Length]; for (int i = 0; i < f.Length; i++) { f[i] = new[] { 4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 3 }; r[i] = Pale; }
+                bodies.Add(new LandmarkBody { P = p.ToArray(), F = f, Rgb = r, Thin = true, MaxLod = 1 });
+            }
+            Striped(wn, ws, 3.63f, 3.4f, 0, 3.1f); On(wn, ws, 3.1f, 4.2f, 3.6f, 5.4f, Red);
+            Striped(n, s, 24.6f, 2.6f, 2.1f, 4.4f);
+            foreach (float y in new[] { 2.3f, 5.1f }) On(n, s, 15.1f, 15.7f, y, y + 1.1f, Dark);
+            On(n, s, 20, 21.2f, 5.3f, 6.6f, Dark); On(n, s, 1.6f, 2.2f, 5.1f, 6.2f, Dark);
+            // The yard's side, in no photo found: est. in the same manner.
+            float2 es = new float2(5.4f, -18.7f), en = new float2(17.2f, 6.2f); Striped(es, en, 13.8f, 3, 0, 2.9f); On(es, en, 13.2f, 14.4f, 4.6f, 6.2f, Red);
+            foreach (float x in new[] { 3f, 7.5f, 20, 24.5f }) foreach (float y in new[] { 1.8f, 5 }) On(es, en, x, x + 0.9f, y, y + 1.1f, Dark);
+            var d0 = math.normalize(s - n); var step = n + d0 * 24.6f + new float2(d0.y, -d0.x) * 1.2f; var stack = (n + s) / 2 + new float2(6.3f, -2.6f) - d0 * 1.5f;
+            return new LandmarkSpec
+            {
+                Name = "Kongsvinger festning, Arsenalet", Slug = "kongsvinger-arsenal", Type = 'w', Id = 547663195, Anchor = new double2(334330.53, 6677378.3), OneBase = true, Deep = true, Cladding = Cladding.Render, Cover = HouseStyles.RedTile, Trim = Pale,
+                Clearing = new[] { new float3(2, -2, 17) }, Footprint = Ring(new[] { 4.1f, 11.2f, 1.4f, 6, -9.1f, 8.3f, -10.6f, 1.2f, -1.1f, -0.6f, -7.3f, -13.7f, 5.4f, -18.7f, 17.2f, 6.2f }), Bodies = bodies.ToArray(),
+                Parts = new[]
+                {
+                    P(LandmarkRoof.Hipped, 0, Ridge, Ridge - Eaves, -1, 0, Yellow, Tiles, 0, 2, 4.1f, 11.2f, -7.3f, -13.7f, 5.4f, -18.7f, 17.2f, 6.2f),
+                    P(LandmarkRoof.Gable, 0, 6.5f, 3.9f, -1, 0, Yellow, 0x9a5a44, 0, 2, 2, 5.9f, -9.1f, 8.3f, -10.6f, 1.2f, 0.5f, -1.2f),
+                    Block(stack.x, stack.y, 1.2f, 0.9f, 25, LandmarkRoof.Flat, Ridge - 1, Ridge + 0.9f, 0, 0x9c6a52, 0x5a4a44, 0, 1),
+                    Block(step.x, step.y, 3.4f, 2.4f, 25, LandmarkRoof.Flat, 0, 2.05f, 0, 0x8c877c, 0x8a7a66, 0, 1),   // the landing at the raised gate
+                },
+                Src = "OSM w547663195 (outline); colours, hipped tiled roof, wing, striped gates and openings of the west side from the photo commons File:Kongsvinger_festning_arsenal.JPG (1737); heights est. from it by the outline's length; "
+                    + "the openings to the yard are in no photo found and are est.",
+            };
+        }
 
         /// <summary>Ureddplassen on Fv17: the toilet under a wave of concrete, the terrace with benches of Fauske marble, the memorial to the submarine Uredd.</summary>
         static LandmarkSpec Ureddplassen()
@@ -87,7 +132,7 @@ namespace Rally.World
             ps.Add(Stone(199, 523, 1, 0.7f, 100, 8, 11.6f, FauskeMarble, 2)); ps.Add(Stone(199, 523, 1.1f, 0.12f, 100, 11.6f, 12.3f, 0x2b2c2c, 0));   // the memorial; its sculpture (an artwork) only as a dark shape
             return new LandmarkSpec
             {
-                Name = "Ureddplassen", Slug = "ureddplassen", Clearing = new[] { new float3(-4f, 3f, 13f), new float3(-20f, 9f, 13f), new float3(-36f, 13f, 13f), new float3(-46f, 14f, 9f) }, Type = 'w', Id = 653077898, Anchor = at, Footprint = Ring(new[] { 0.52f, 2.63f, -2.1f, 1.46f, -0.64f, -2.59f, 2.18f, -1.41f }), Asl = true, NoPad = true, Cladding = Cladding.Render, Parts = ps.ToArray(),
+                Name = "Ureddplassen", Slug = "ureddplassen", Deep = true, Clearing = new[] { new float3(-4f, 3f, 13f), new float3(-20f, 9f, 13f), new float3(-36f, 13f, 13f), new float3(-46f, 14f, 9f) }, Type = 'w', Id = 653077898, Anchor = at, Footprint = Ring(new[] { 0.52f, 2.63f, -2.1f, 1.46f, -0.64f, -2.59f, 2.18f, -1.41f }), Asl = true, NoPad = true, Cladding = Cladding.Render, Parts = ps.ToArray(),
                 Sweeps = new[] { new LandmarkSweep { At = new float2(0.07f, -0.62f), Az = 157.7f, Width = 3.6f, Thick = 0.28f, Rgb = Concrete, Glass = new float3(0, 4.35f, 0.45f), GlassRgb = FrostedGlass, FrameRgb = 0x2a2c2d,
                     Section = Up(-2.6f, -0.3f, -2.05f, 1.1f, -1.6f, 2.5f, -1.15f, 3.45f, -0.5f, 3.9f, 0.3f, 4, 1.5f, 3.75f, 3, 3.2f, 4.1f, 2.75f, 4.7f, 2.35f, 4.95f, 1.8f, 4.85f, 1.2f, 4.65f, 0.65f, 4.85f, 0.1f, 5.3f, -0.2f) } },
                 Paving = new[] { new LandmarkPaving { Rgb = 0xa19f98, Y = new[] { 8.5f, 8.45f, 8.55f, 8.55f, 8.5f, 8.42f, 8.4f, 8.35f },
@@ -106,7 +151,7 @@ namespace Rally.World
         /// <summary>Tautra kloster: thick ragged walls of the abbey church, up to some 6 m.</summary>
         static LandmarkSpec Tautra() => new LandmarkSpec
         {
-            Name = "Tautra kloster", Slug = "tautra", Stone = 0.27f, Clearing = new[] { new float3(4f, 1f, 27f) }, Type = 'p', Anchor = new double2(282815, 7058116), Cladding = Cladding.Render, Hide = new long[] { 342251858, 342251859, 342251860, 342251861 },
+            Name = "Tautra kloster", Slug = "tautra", Stone = 0.2f, Deep = true, Clearing = new[] { new float3(4f, 1f, 27f) }, Type = 'p', Anchor = new double2(282815, 7058116), Cladding = Cladding.Render, Hide = new long[] { 342251858, 342251859, 342251860, 342251861 },
             Ruins = new[]
             {
                 Wall(12.5f, 8.1f, -3.1f, 9.3f, 2.6f, new[] { 0, 2.6f, 1.6f, 4.4f, 3, 5.8f, 5.8f, 5.2f, 8.2f, 3.4f, 9.6f, 4.7f, 12.4f, 5.5f, 14.2f, 3.1f }, 3.6f, 1.3f, 1.6f, 2.6f, 10.6f, 1.3f, 1.6f, 2.4f),   // north, two windows
@@ -129,7 +174,7 @@ namespace Rally.World
             float[] Arches(float len) { int n = (int)((len - 0.35f) / 1.25f); var g = new float[4 * n]; for (int i = 0; i < n; i++) { g[4 * i] = 0.35f + 1.25f * i; g[4 * i + 1] = 0.9f; g[4 * i + 2] = 0.55f; g[4 * i + 3] = 1.55f; } return g; }
             return new LandmarkSpec
             {
-                Name = "Lysekloster", Slug = "lysekloster", Stone = 0.22f, Clearing = new[] { new float3(-1f, 0f, 36f) }, Type = 'p', Anchor = new double2(-30219, 6715416), Cladding = Cladding.Render, Cover = HouseStyles.Slate,
+                Name = "Lysekloster", Slug = "lysekloster", Stone = 0.22f, Deep = true, Clearing = new[] { new float3(-1f, 0f, 36f) }, Type = 'p', Anchor = new double2(-30219, 6715416), Cladding = Cladding.Render, Cover = HouseStyles.Slate,
                 Hide = new long[] { 914439696, 914439697, 914439698, 914439699, 914439700, 914439701, 914439702, 914439703, 914439704, 914439705, 914439706, 1040823133 },
                 Parts = new[]
                 {
