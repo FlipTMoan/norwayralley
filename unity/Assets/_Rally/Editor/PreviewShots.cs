@@ -249,6 +249,7 @@ namespace Rally.Editor
                         if (!settled && now - started < (live ? 200 : 40)) return;
                         if (forestSurvey && !ForestReady(now)) return;
                         if (mouthSurvey && !ContinuityReady(now)) return;   // (every tunnel built: on a busy PC 4 of 18 mouths were there after 25 s, none after 90 s)
+                        if (pitSurvey && !PitSettled(now)) return;
                         Debug.Log($"PreviewShots: {world.Trees.Count} trees indexed, shooting");
                         if (roadDebug) RoadReport();
                         if (hairpinProbe != null) { HairpinProbe(); Finish(0); return; }   // -previewHairpin: the take-off probe only

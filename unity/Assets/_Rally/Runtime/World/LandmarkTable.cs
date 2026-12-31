@@ -58,6 +58,14 @@ namespace Rally.World
             return w;
         }
 
+        /// <summary>Ramparts that hold the ground behind them: the measured foot and crown of each line (metres above the sea; null: not measured), else at least <paramref name="hold"/> m over the ground outside.</summary>
+        static LandmarkWall[] Ramparts(float[][] lines, float top, float hold, float[][] foot = null, float[][] crown = null)
+        {
+            var w = Walls(lines, 0, 0, top);
+            for (int i = 0; i < w.Length; i++) if (foot?[i] != null) { w[i].Foot = foot[i]; w[i].Crown = crown[i]; } else w[i].Hold = hold;
+            return w;
+        }
+
         const uint Soapstone = 0x80867c, Stone = 0xa9a497, Copper = 0x6c9a85, White = 0xeeece6, Slate = 0x4a4b50, Glass = 0x7f97a8;
 
         // ---- Records ----------------------------------------------------------------------------------------------------------
@@ -285,16 +293,16 @@ namespace Rally.World
         static LandmarkSpec FredrikstenWalls() => new LandmarkSpec
         {
             Name = "Fredriksten festning", Slug = "fredriksten", Type = 'p', Anchor = FredrikstenWallsAnchor,
-            Walls = Walls(FredrikstenWallsLines, 6f, 6f, 2.5f),
-            Src = "OSM barrier=city_wall lines (8) of w228874452; height 6 m est. from refs 32–33 (no published wall height)",
+            Asl = true, Stone = 0.32f, Walls = Ramparts(FredrikstenWallsLines, 2.2f, 4, FredrikstenWallsFoot(), FredrikstenWallsCrown()),
+            Src = "OSM barrier=city_wall lines (8) of w228874452; foot and crown at every point from Kartverket's DTM/DOM (bake/measure_landmarks.py --walls, CC BY 4.0), w470191029 outside them est. 4 m; rough stone, turf on top: refs 32–33",
         };
 
         static LandmarkSpec VardohusWalls() => new LandmarkSpec
         {
             Name = "Vardøhus festning", Slug = "vardohus", Type = 'p', Anchor = VardohusWallsAnchor,
-            Walls = Walls(VardohusWallsLines, 2.8f, 6f, 3f),
-            Src = "OSM barrier=retaining_wall lines (6) of w653561700, the 8-pointed star; SNL/LHW: low earth ramparts, 1734–38; height "
-                + "est. 2.8 m from refs 35–37",
+            Asl = true, Stone = 0.32f, Walls = Ramparts(VardohusWallsLines, 2f, 2, VardohusWallsFoot(), VardohusWallsCrown()),
+            Src = "OSM barrier=retaining_wall lines (6) of w653561700, the 8-pointed star; SNL/LHW: low ramparts, 1734–38; foot and crown "
+                + "at every point from Kartverket's DTM/DOM (bake/measure_landmarks.py --walls, CC BY 4.0)",
         };
 
         static LandmarkSpec Munkholmen() => new LandmarkSpec
@@ -317,8 +325,8 @@ namespace Rally.World
         static LandmarkSpec MunkholmenWalls() => new LandmarkSpec
         {
             Name = "Munkholmen festning", Slug = "munkholmen-festning", Type = 'p', Anchor = MunkholmenWallsAnchor,
-            Walls = Walls(MunkholmenWallsLines, 4f, 5f, 2.5f),
-            Src = "OSM barrier=city_wall + historic=castle outline w88196568 (on the islet w15954621, all of it on land); height 4 m est. "
+            Asl = true, Stone = 0.32f, Walls = Ramparts(MunkholmenWallsLines, 2.2f, 3.5f),
+            Src = "OSM barrier=city_wall + historic=castle outline w88196568 (on the islet w15954621, all of it on land); level with the ground inside, at least 3.5 m, est. "
                 + "(no published wall height; no.wiki: the 1800s sea-fort walls were cut down)",
         };
 
@@ -388,6 +396,8 @@ namespace Rally.World
             Stortinget(), Nordkapphallen(), NordkappGlobe(), LindesnesFyr(), StavangerDomkirke(), Hakonshallen(), Rosenkrantztarnet(),
             Stegastein(), FredrikstenWalls(), Vikingskipet(), RorosKirke(), VardohusWalls(), Domkirkeodden(), TheTwist(), Frammuseet(), Gjoa(),
             Munkholmen(), MunkholmenWalls(), OlavTryggvason(), Vigelandsparken(), Torghatten(), Espa(),
+            Margaretakirken(), Steinvikholm(), KongsvingerWalls(), Ureddplassen(),
+            Gulldassen(), Hellaga(), Flotane(), Akkarvikodden(), Strombu(), Tautra(), Lysekloster(),
         };
 
         // ---- Tier S: ordinary houses with their landmark's look -----------------------------------------------------------------
@@ -409,6 +419,19 @@ namespace Rally.World
                 case 17693566:   // Kristiansten's donjon: whitewashed stone, hipped stone roof (LHW, OSM)
                     s.Wall = HouseStyles.White; s.Trim = HouseStyles.TrimSame; s.Roof = HouseStyles.Slate; s.Shape = RoofShape.Hipped;
                     s.Cladding = Cladding.Render; s.PitchDeg = 35; s.Jitter = 0; return true;
+                // Kongsvinger festning (OSM names; colours and roofs from photos, no.wikipedia): the yellow arsenal, the white old barracks, the brick new barracks, the commandant's dark red house, the stone store.
+                case 547663195: return Old(ref s, HouseStyles.Ochre, HouseStyles.BrownGlazed, RoofShape.Hipped, 35, Cladding.Render, 5);
+                case 547663196: return Old(ref s, HouseStyles.White, HouseStyles.RedTile, RoofShape.Hipped, 38, Cladding.Render, 2);
+                case 547663197: return Old(ref s, HouseStyles.BrickRed, HouseStyles.RedTile, RoofShape.Gable, 40, Cladding.Brick, 5);
+                case 547663198: return Old(ref s, HouseStyles.Red, HouseStyles.DarkTile, RoofShape.Hipped, 38, Cladding.Horizontal, 2);
+                case 547663199: return Old(ref s, HouseStyles.MidGrey, HouseStyles.DarkTile, RoofShape.Gable, 50, Cladding.Render, 4);
+                case 547663200: return Old(ref s, HouseStyles.White, HouseStyles.BrownGlazed, RoofShape.Hipped, 35, Cladding.Render, 2);
+                case 640515736: case 640515737: case 640515738: case 640515739: case 678750080:   // the fortress's small houses: the colours the game picks, but an old house's windows
+                    s.Kind = HouseKind.Detached; s.Window = WindowStyle.Divided; return true;
+            }
+            static bool Old(ref HouseStyle h, int wall, int roof, RoofShape shape, int pitch, Cladding clad, int storeys2)
+            {
+                h.Wall = (byte)wall; h.Trim = HouseStyles.TrimWhite; h.Roof = (byte)roof; h.Shape = shape; h.PitchDeg = (byte)pitch; h.Cladding = clad; h.Storeys2 = (byte)storeys2; h.Jitter = 0; h.Kind = HouseKind.Detached; h.Window = WindowStyle.Divided; return true;
             }
             if (System.Array.IndexOf(BryggenWays, way) >= 0)
             {

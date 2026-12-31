@@ -72,7 +72,53 @@ namespace Rally.World
         /// <summary>Measured walls (metres above the sea at each point of <see cref="Line"/>): the foot outside and the crown. The line is the outer face, the outside on
         /// its right (OSM's rule for city walls), <see cref="Top"/> the crown's width. Null: <see cref="Height"/> over the ground, sloped on both sides.</summary>
         public float[] Foot, Crown;
+        /// <summary>Not 0: an unmeasured wall that holds the ground behind it (<see cref="Buildings.HoldsGround"/>): its crown is level with that ground and at least this far over the ground outside (m).</summary>
+        public float Hold;
     }
+
+    /// <summary>
+    /// A ruined wall that stands free: the outer face runs from A to B with the outside on its right, <see cref="Thick"/> m thick. Heights are over the record's ground (without OneBase: over the ground along the wall). <see cref="Top"/>: pairs (metres
+    /// along, height); each height holds for a while, then the wall breaks off to the next. <see cref="Gaps"/>: four numbers an opening: from, width, sill, height; it ends in a round arch.
+    /// </summary>
+    public struct LandmarkRuin
+    {
+        public float2 A, B;
+        public float Thick;
+        public float[] Top, Gaps;
+        /// <summary>Of flat cut stone, all of it (an arcade); else only round its openings.</summary>
+        public bool Ashlar;
+    }
+
+    /// <summary>A bent plate (a roof that rises from the ground): the outside of its section as (metres along, height) pairs, drawn <see cref="Width"/> m wide, <see cref="Thick"/> m thick.</summary>
+    public struct LandmarkSweep
+    {
+        /// <summary>The place of (0, 0) in the middle of the width.</summary>
+        public float2 At;
+        /// <summary>The direction of "along" (compass degrees).</summary>
+        public float Az;
+        public float Width, Thick;
+        public float[] Section;
+        public uint Rgb;
+        /// <summary>A frosted glass room under it from <see cref="Glass"/>.x to .y along, set back .z m from both sides (x = y: none).</summary>
+        public float3 Glass;
+        public uint GlassRgb, FrameRgb;
+        /// <summary>The underside and the edges (0: as the outside).</summary>
+        public uint Under;
+        /// <summary>Lines along it at the section's points, seen near by: the joints of its shingles (0: none).</summary>
+        public uint Joints;
+    }
+
+    /// <summary>A body of flat faces: corners (x east, y height, z north) and each face's corners and colour. A convex body is seen from outside; a <see cref="Thin"/> one has faces to both sides.</summary>
+    public struct LandmarkBody { public float3[] P; public int[][] F; public uint[] Rgb; public bool Thin; public byte MaxLod; }
+
+    /// <summary>Ground levelled for a record: a band from A to B (metres from the anchor), Half m to each side, at Ha and Hb above the sea (NaN: the ground at the anchor), Shoulder m out to the untouched ground.</summary>
+    public struct LandmarkPad { public float2 A, B; public float Half, Shoulder, Ha, Hb; }
+
+    /// <summary>A gateway in a wall: a frame of cut stone round a dark arch, standing on the ground at At, half a metre out from the wall; Dir = the outside (x east, y north).</summary>
+    public struct LandmarkGate { public float2 At, Dir; public float Width, Height; }
+
+    /// <summary>A paved strip on the ground between two lines, point by point; Y at each pair of points (above the sea).</summary>
+    public struct LandmarkPaving { public float2[] Left, Right; public float[] Y; public uint Rgb; }
 
     /// <summary>
     /// One landmark (plan_20261214_landmarks §3): what it replaces (an OSM building by type and id, or nothing for a point/wall record),
@@ -106,6 +152,14 @@ namespace Rally.World
         public bool Asl;
         public LandmarkTurn[] Turns = new LandmarkTurn[0];
         public LandmarkOpenings[] Openings = new LandmarkOpenings[0];
+        public LandmarkRuin[] Ruins = new LandmarkRuin[0];
+        public LandmarkSweep[] Sweeps = new LandmarkSweep[0];
+        public LandmarkPaving[] Paving = new LandmarkPaving[0];
+        public LandmarkBody[] Bodies = new LandmarkBody[0];
+        public LandmarkGate[] Gates = new LandmarkGate[0];
+        /// <summary>Open ground: circles (x, y, radius) no tree or bush grows in.</summary>
+        public float3[] Clearing = new float3[0];
+        public LandmarkPad[] Pads = new LandmarkPad[0];
         /// <summary>A point record whose elements reach this far (m) from the anchor: every tile within it builds the ones it holds (the
         /// Vigeland park, World/VigelandPark); 0: only the anchor's tile.</summary>
         public float Reach;
@@ -123,6 +177,8 @@ namespace Rally.World
         public float2[] Square;
         /// <summary>Grass strips in it, 9 m wide along these lines.</summary>
         public float2[][] Lawns = new float2[0][];
+        /// <summary>The size of the stones in its old walls (m); under 0.35 they lie in courses.</summary>
+        public float Stone = 0.42f;
         public string Src;
         public bool IsPoint => Type == 'p';
     }
@@ -162,6 +218,57 @@ namespace Rally.World
 
         /// <summary>True for a building drawn as part of a landmark (a way inside it), not as a house.</summary>
         public static bool Hidden(char type, long id) { Init(); return type == 'w' && hidden.Contains(id); }
+
+        /// <summary>The records' open ground (<see cref="LandmarkSpec.Clearing"/>) on the square at <paramref name="origin"/>, in its metres.</summary>
+        public static void AddClearings(double2 origin, double size, List<PathMask.Line> into)
+        {
+            foreach (var s in LandmarkTable.All)
+                foreach (var c in s.Clearing)
+                {
+                    var p = s.Anchor + (double2)c.xy - origin;
+                    if (p.x < -c.z || p.y < -c.z || p.x > size + c.z || p.y > size + c.z) continue;
+                    into.Add(new PathMask.Line { Points = new List<float2> { (float2)p, (float2)p + new float2(0.1f, 0) }, Width = 2 * c.z });
+                }
+        }
+
+        /// <summary>The walls of the ruins whose middle lies in the bounds, as boxes: no verge plant grows through them.</summary>
+        public static void WallsIn(Rally.Core.Bounds25833 b, List<FootprintBox> into)
+        {
+            foreach (var s in LandmarkTable.All)
+                foreach (var r in s.Ruins)
+                {
+                    var d = math.normalizesafe(r.B - r.A); var c = s.Anchor + (double2)((r.A + r.B) / 2 + new float2(-d.y, d.x) * r.Thick / 2);
+                    if (c.x > b.MinE && c.x < b.MaxE && c.y > b.MinN && c.y < b.MaxN) into.Add(new FootprintBox { Centre = c, Yaw = math.atan2(d.x, d.y), HalfLength = math.distance(r.A, r.B) / 2, HalfWidth = r.Thick / 2, Height = 3 });
+                }
+        }
+
+        /// <summary>
+        /// What stands on the ground at the ruins, fortresses and rest stops (the records with a <see cref="LandmarkSpec.Clearing"/>) near the box: the edges of walls, houses, roofs and terraces as lines
+        /// with half a width. Parked cars keep clear of them (Traffic/ParkedPlanner).
+        /// </summary>
+        public static void OutlinesIn(double2 lo, double2 hi, System.Action<double2, double2, double> line)
+        {
+            foreach (var s in LandmarkTable.All)
+            {
+                if (s.Clearing.Length == 0 || math.any(s.Anchor < lo - 200) || math.any(s.Anchor > hi + 200)) continue;
+                void Add(float2 a, float2 b, double half)
+                {
+                    double2 p = s.Anchor + (double2)a, q = s.Anchor + (double2)b;
+                    if (math.all(math.max(p, q) > lo - half - 5) && math.all(math.min(p, q) < hi + half + 5)) line(p, q, half);
+                }
+                foreach (var r in s.Ruins) { var d = math.normalizesafe(r.B - r.A); var o = new float2(-d.y, d.x) * r.Thick / 2; Add(r.A + o, r.B + o, r.Thick / 2); }
+                foreach (var p in s.Parts) for (int i = 0; i < p.Ring.Length; i++) Add(p.Ring[i], p.Ring[(i + 1) % p.Ring.Length], 0);
+                foreach (var w in s.Walls) for (int i = 0; i + 1 < w.Line.Length; i++) Add(w.Line[i], w.Line[i + 1], w.Top);
+                foreach (var b in s.Bodies)
+                    if (!b.Thin) foreach (var f in b.F) for (int i = 0; i < f.Length; i++) { float3 p = b.P[f[i]], q = b.P[f[(i + 1) % f.Length]]; if (math.min(p.y, q.y) < 2) Add(p.xz, q.xz, 0); }
+                foreach (var w in s.Sweeps)
+                {
+                    float az = math.radians(w.Az), x0 = float.MaxValue, x1 = float.MinValue; for (int i = 0; i < w.Section.Length; i += 2) { x0 = math.min(x0, w.Section[i]); x1 = math.max(x1, w.Section[i]); }
+                    var d = new float2(math.sin(az), math.cos(az)); Add(w.At + d * x0, w.At + d * x1, w.Width / 2);
+                }
+                foreach (var v in s.Paving) for (int i = 0; i + 1 < v.Left.Length; i++) { Add(v.Left[i], v.Left[i + 1], 0); Add(v.Right[i], v.Right[i + 1], 0); Add((v.Left[i] + v.Right[i]) / 2, (v.Left[i + 1] + v.Right[i + 1]) / 2, 0.5); }
+            }
+        }
 
         /// <summary>The point and wall records whose anchor lies in the square [origin, origin + size).</summary>
         public static void PointsIn(double2 origin, double size, List<LandmarkSpec> into)

@@ -104,6 +104,26 @@ namespace Rally.Tests.World
             Assert.GreaterOrEqual(posts[0].Position.N - TubeN, RoadConstants.FlatHalf(3.5f) + SignPlacement.PostSetback - 1e-3);
         }
 
+        /// <summary>The register's objects are known by their numbers, in Bergen's tiles too: west of E = 0 a number came out above FirstId, and the object passed for one of NVDB's own plates.</summary>
+        [Test]
+        public void EveryRegisteredObjectIsKnownByItsNumber()
+        {
+            int west = 0; var ids = new HashSet<long>();
+            for (int i = -40; i < 560; i++) for (int j = 3190; j < 3950; j++)
+                foreach (var p in TubeObjects.At(i, j)) { Assert.LessOrEqual(p.Id, TubeObjects.FirstId, $"tile {i},{j}"); ids.Add(p.Id); if (i < 0) west++; }
+            Assert.Greater(west, 500); Assert.Greater(ids.Count, 4000);
+        }
+
+        /// <summary>A hydrant or a station that lies by an open road (the tunnel's mouth is drawn further in) is left out, and the tile's other signs are placed (Bergen, 2026-12-31: a hydrant without a plate broke off the whole step).</summary>
+        [Test]
+        public void ARegisteredObjectBesideAnOpenRoadIsLeftOut_TheOtherSignsStand([Values(-7_000_000_001L, -6_999_999_999L)] long id)
+        {
+            var valve = Registered(TubeObjects.Valve, SignFacing.Both); valve.Id = id; valve.Position = new Utm33(257040, TubeN + 5);
+            var sign = Registered("362.80", SignFacing.With); sign.Position = new Utm33(257030, TubeN + 5);
+            var posts = SignPlacement.Place(new List<SignPlate> { valve, sign }, new OneTube { From = 257050 }, x => SignCatalog.For(x), Tile, out int skipped, out _);
+            Assert.AreEqual(1, posts.Count); Assert.AreEqual("362.80", posts[0].Plates[0].Design.Key); Assert.AreEqual(1, skipped);
+        }
+
         [Test]
         public void AServiceSignWithoutATextIsAStationInATunnelOnly()
         {

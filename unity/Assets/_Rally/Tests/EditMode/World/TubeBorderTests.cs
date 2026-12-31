@@ -155,6 +155,16 @@ namespace Rally.Tests.World
             finally { ground.Dispose(); }
         }
 
+        /// <summary>Which service tubes are left out is decided for all the regions of a tunnel system together: a mine's tube over the border is left out in both, the road tunnel in neither (Ålesund, 62.48380, 6.18358: each by itself kept what the other left out, and the tunnel had two floors).</summary>
+        [Test]
+        public void TheRegionsLeaveOutTheSameServiceTubes()
+        {
+            RoadWay Mine() { var w = new RoadWay { Id = 20 }; w.Tags["highway"] = "service"; w.Tags["tunnel"] = "yes"; for (int i = 0; i <= 20; i++) w.Nodes.Add(new Utm33(E + 900, Border - 500 + i * 50)); return w; }
+            (RegionKey, RoadGraphData, SharedTubes.Structures) Of(RegionKey k) { var d = Answer(k.Bounds, default).Result; d.Ways.Add(Mine()); return (k, d, new SharedTubes.Structures(d)); }
+            var both = Array.ConvertAll(new[] { South, North }, Of); var shared = new SharedTubes(); for (var steps = shared.FindSteps(both, () => false); steps.MoveNext();) { }
+            CollectionAssert.AreEquivalent(new long[] { 20 }, shared.Dropped); CollectionAssert.AreEquivalent(new long[] { 4, 5, 20 }, shared.Judged);
+        }
+
         /// <summary>A bridge in two ways: the first ends 17 m past the border, the second is in the north's answer only, and a road the south has not passes under it. Both regions give the deck one height at the border (Trondheim, 63.42335, 10.39424: 7.5 m apart; the south took the deck's end for an abutment down on the ground).</summary>
         [Test]
         public void BothRegionsGiveADeckTheSameHeightAtTheBorder([Values(false, true)] bool northFirst)

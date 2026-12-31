@@ -1192,11 +1192,12 @@ namespace Rally.World
         readonly List<CarveSegment> clearScratch = new List<CarveSegment>();
         System.Func<TerrainTile, List<PathMask.Line>> keepClear;
 
-        /// <summary>What no tree may grow through besides the carve mask: the tile's paths (<see cref="PathsOf"/>), the clearings under its power lines and its bridge decks.</summary>
+        /// <summary>What no tree may grow through besides the carve mask: the tile's paths (<see cref="PathsOf"/>), the clearings under its power lines, the open ground of the landmarks and its bridge decks.</summary>
         List<PathMask.Line> KeepClear(TerrainTile tile)
         {
             var lines = PathsOf?.Invoke(tile.Key) ?? new List<PathMask.Line>();
             if ((tile.UserData as TileView)?.Features is Features map) PathMask.AddPowerLines(map.PowerLines, tile.Key.Origin, lines);
+            Landmarks.AddClearings(new double2(tile.Key.Origin.E, tile.Key.Origin.N), tile.Key.SizeM, lines);
             if (Roads == null || Roads.BridgeSegmentCount == 0) return lines;
             var b = tile.Key.Bounds; const float r = 12f;
             // In strips (2026-12-27): all segments of a dense Oslo tile at once were 6 MB of doubling arrays in one frame, only to find the few on bridges, and the web heap never gives such a step back.
@@ -1314,13 +1315,17 @@ namespace Rally.World
         public float BaseHeightAt(Utm33 p) => Blended(p, BaseOf);
 
         /// <summary>
-        /// A bridge deck under a point (within its rails) that the asker is up on: <see cref="ReferenceY"/> unset, or not more
-        /// than DeckCatch under the deck top (car.js deckAt). Under the deck the ground below answers.
+        /// The bridge deck under a point (within its rails): of several over each other the highest one the asker can be on, not more than DeckCatch over <see cref="ReferenceY"/>, whichever centre line
+        /// is nearer. On the upper of two decks the lower one answered, and the car fell 7 m through the bridge (Kværner, 59.90342, 10.78315; 31 Dec 2026). Decks up to <see cref="OverlapMost"/> apart lie
+        /// beside or partly on one another: the nearest of them, and <see cref="Drawn"/> finds what is drawn on top. An asker without a height (scenery, a start before its level is known) gets the nearest
+        /// deck of all, as before. Under every deck the ground below answers.
         /// </summary>
         bool OnDeck(Utm33 p, out RoadHit b)
         {
             b = default;
             if (Roads == null || Roads.BridgeSegmentCount == 0) return false;
+            if (!float.IsNaN(ReferenceY) && Roads is IDeckLevels dl)
+                return dl.HighestDeck(p, 16, ReferenceY + RoadConstants.DeckCatch - RoadConstants.DeckTop(0f), OverlapMost, out b) && b.Distance <= RoadConstants.DeckHalf(b.Half);
             if (!Roads.Nearest(p, 16, RoadLayer.Deck, out b) || b.Distance > RoadConstants.DeckHalf(b.Half)) return false;
             return float.IsNaN(ReferenceY) || ReferenceY >= RoadConstants.DeckTop(b.RoadY) - RoadConstants.DeckCatch;
         }
@@ -1473,18 +1478,19 @@ namespace Rally.World
             if (OnDeck(p, out var b))
             {
                 float bd = (float)b.Distance;
-                if (bd <= b.Half + RoadConstants.ShoulderOf(b.Half)) return b.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(bd, b.Half);
+                // Two decks beside each other may lie partly on one another (the halves of a bridge at two heights, Nygårdstangen in Bergen 60.3858, 5.3366): the car stands on the one drawn on top, as on the ground.
+                if (bd <= b.Half + RoadConstants.ShoulderOf(b.Half)) return Drawn(p, b.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(bd, b.Half));
                 // Past the deck's carriageway (its slab edge, the round end past its last sample) a ground road's carriageway at the deck's height
                 // wins: the street crossing at a bridge end (Oslo, Schweigaards gate 59.9083,10.7558, 2026-12-17: the slab top stood 0.39 m over it).
                 if (CarRoadWins && Roads.Nearest(p, 24, RoadLayer.Ground, out var g) && g.Distance <= g.Half && math.abs(g.RoadY - b.RoadY) < RoadConstants.PassOver)
                     return CarriagewayTop(g, g.RoadY + RoadConstants.RoadLift);
-                return RoadConstants.DeckTop(b.RoadY) + math.max(0f, RoadConstants.SurfaceLift(bd, b.Half) - RoadConstants.CarveLift);
+                return Drawn(p, RoadConstants.DeckTop(b.RoadY) + math.max(0f, RoadConstants.SurfaceLift(bd, b.Half) - RoadConstants.CarveLift));
             }
             // A junction's fillets and mouth: the drawn polygon (RibbonMesh), so the car drives on the drawn corner, not on the carve under it.
             // Where a road's carriageway is drawn over the polygon (a car park's or a piece's shoulder ring lying on it), that carriageway.
             var js = Roads as IJunctionSurfaces;
             if (js != null && js.JunctionSurfaceAt(p, Over, out float jy, out _, out bool area, out _))
-                return Drawn(p, TopSurface && (area || TopOverPieces) && GroundRoad(p, 24, out var jq) && OnCarriageway(jq, p) ? math.max(jy, CarriagewayTop(jq, jy)) : jy);
+                return Drawn(p, TopSurface && (area || TopOverPieces) && GroundRoad(p, 24, out var jq) && OnCarriageway(jq, p) ? math.max(jy, CarriagewayTop(jq, jy)) : jy, OverPolygonMost);
             if (GroundRoad(p, 24, out var q) && q.Distance <= RoadConstants.CorridorReach(q.Half, q.Cut))
             {
                 float ground = BaseHeightAt(p);
@@ -1556,7 +1562,10 @@ namespace Rally.World
         /// <summary>Another road's surface lies at most this far over the car's for it to be the one the car stands on (m); higher it passes over.</summary>
         const float OverlapMost = 1f;
 
-        float Drawn(Utm33 p, float y) => OverlapsCount && Roads is IRoadOverlaps o && o.OverlapTop(p, y + OverlapMost, out float top) && top > y ? top : y;
+        /// <summary>... over a junction's polygon, which reaches under the edge of a street more than a metre higher (Strandkaien, Bergen).</summary>
+        const float OverPolygonMost = 1.5f;
+
+        float Drawn(Utm33 p, float y, float most = OverlapMost) => OverlapsCount && Roads is IRoadOverlaps o && o.OverlapTop(p, y + most, out float top) && top > y ? top : y;
 
         static float CarriagewayTop(in RoadHit r, float below)
         {

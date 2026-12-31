@@ -218,6 +218,9 @@ section of `.claude/skills/check-road-surface-norms`).
   across way joints (2026-12-10, `ThroughJoints`, see Tunnels "Smooth portals"): one more second difference over a node where two
   pieces end and run on through it. Solved exactly: chains between separators by banded Cholesky, the separator system by LDLᵀ in minimum-degree
   order; in steps (8 ms + the frame's streaming budget).
+- **Decks that share a node** (`RoadNetwork.JoinDecks`, 2026-12-31, on; `-previewDeckNodesOff`): a deck passes over whatever shares a node with it between its ends, but not over a deck of its own layer.
+  Before the fit the lower of the two is raised to the higher one and comes down again at `DeckRamp` (5 %), on over the decks joined to it. While it still overlaps the deck it leaves (a slip road) it keeps that deck's height (`HeightBeside`). Not where another deck would then have less than
+  `OverpassClearance` + `DeckThickness` over it. `DeckNodeSurvey` takes surveyed heights for such nodes; it is empty.
 - **Ground:** `RoadGround` fetches the raw coarse DTM tiles (8 m, the world's own requests and cache entries) of the
   region's 3 × 3 tiles, the ring round them and every tile a tube or tagged bridge of the region passes; never stitched,
   a point read from the tile holding it. Water for the bridge rule: the DTM's sea only.
@@ -387,7 +390,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   piers and abutment walls into the ground, never in the free room of another road (`RoadRoom`: band and shoulders, 0.2–4.5 m over it; a wall is cut there, a pier moves to the nearest free sample, `RoadSample.NoPier` keeping it off railways and paths, or is left out). **Railings** (`DeckRails`, 2026-12-27; owner: "Bridge at point is a mess", Ring 3 over
   Gjerdrums vei): one along each outer edge, on the deck's slope, and 12 m on past the abutment down into the ground, not
   across a side road; two decks beside each other (edges within 1.5 m, heights within 1 m) share one rail midway and the slab goes on
-  to it; none where it would stand on a lane. A paved deck is asphalt from railing to railing (`RoadMarkings.DeckBit` 1024 in
+  to it; none where it would stand on a lane, nor on another road's shoulder within 1 m of its height; over a lower road's shoulder it stands at its own road's edge (`Fit`, which takes only the part in the way out of a piece: a notch where two arms part is closed; none over a lane less than 2 m under it), and it ends with the deck where the road is wider from there on. A paved deck is asphalt from railing to railing (`RoadMarkings.DeckBit` 1024 in
   the ribbon's marking code, `OnDeck` in Rally/Road): no gravel shoulder, no ragged edge.
 - **The ground under a deck** (`DeckShadows`, 2026-12-27): the terrain model has many bridges in it (Ring 3: 121.2 m under the deck, 115.7 m to both sides).
   A road under a tagged bridge takes its ground from both sides of it (the deck's half width + 22 m), and has no mound there; the deck's headroom counts from the road's own line there (`LineUnder`). After the first fit a road
@@ -489,9 +492,10 @@ stood over the deck and the deck fell 26 m across the fjord. NVDB 69 surveyed th
     every mouth keep the terrain's floor, from there it goes to the register's at `SeaGrade` (9.8 %) at most, never above the floor it had; between two mouths that grade does not join it stays as it was. The sea bed is not known:
     the register's floor is used as it is. 76 regions, 168 km of tube: two thirds of the length within 2 m of the register (1 % before); no road outside a tube moves; one height on both sides of every region border.
     `Tunnels.RegisterFloors` (off) takes the floors of all tubes from there, mouths too.
-- **Surveyed heights** (2026-12-27, all off until the pit survey is done; `-previewTubeSurvey`, `-previewDeckSurvey`):
+- **Surveyed heights** (2026-12-27; the mouths on since 2026-12-28, the others off; `-previewMouthsOff`, `-previewTubeSurvey`, `-previewDeckSurvey`):
   - tunnel floors from NVDB 67, 3 % at the mouth and at most 8 % from 50 m in; where no such road joins two mouths, the old floor;
-  - `MouthHeights` (`Mouths.bytes`, bake/gen_mouth_heights.py): the mouth and the road outside at their surveyed height, faded into the terrain's within 200 m, so the mouth stands in a cutting;
+  - `MouthHeights` (`Mouths.bytes`, bake/gen_mouth_heights.py): the mouth and the road outside at their surveyed height, faded into the terrain's within 200 m, so the mouth stands in a cutting. Left out by script (`bake/mouths_left_out.txt`) where a road broke a law more than before or ground came to hang over the tube's roof;
+    made again when the road data, the terrain or the fit changes (bake/README.md). The file stays packed in memory, a way is unpacked when asked for;
   - `BridgeHeights` (`Heights.bytes`, bake/gen_bridge_heights.py): ordinary decks at their surveyed height, not where that leaves no room for what they cross; `RoadNetwork.HoldUnder` holds the road beneath
     where the headroom was counted from and digs it down by 3 m at most.
   - Checked with `unity/Tools/roadscan` over the whole country.
@@ -501,6 +505,8 @@ stood over the deck and the deck fell 26 m across the fjord. NVDB 69 surveyed th
   - A strip is pulled toward a road's height only as far as it could reach it from its own smoothed ground: `StripReachBase` 2 m +
     `StripReachGrade` 0.5 m per metre past the road's edge, fading over `StripReachRamp` 2 m. A cycleway on the hillside over
     Butunnelen's mouth (OSM 237168107) was dragged 23 m down to the road in the portal's cut and dug a 14–24 m pit.
+  - A strip whose surface lies within `StripClose` 4.5 m of the lane keeps the road's height even so (fading to `StripFar` 8 m), when its smoothed ground is
+    less than 5 m over the road (none from `StripCliff` 7 m): a path at the foot of a cliff (Bontelabo, Bergen, 2026-12-31).
   - A strip's outline is carved flat at its own half width + `StripKerbApron` (1 m), not the junction kerb's `RoadProfile.FilletFlat`
     (8.75 m): `JunctionPatch.KerbFlat`, `IJunctionSurfaces.NearestJunctionKerb(..., out flat)`, also for the car's ground in `TileWorld`.
     The wide flat had cut 20 m shelves into hills along paths (Bergen South).
@@ -1779,6 +1785,10 @@ a 4 m wall ring round the footprint; none for The Twist and Stegastein; no carve
 points. Review: `-executeMethod Rally.Editor.PreviewLandmarks.Run -previewLandmarks -previewOut DIR`; sheets in
 `~/rally-bake/review/landmarks/` beside the references in `~/rally-bake/raw/landmark-refs/` (never shipped). Nothing about the
 landmarks is fetched at run time: the shapes ship in the code, footprints come with the cached map data.
+
+Ruins, fortresses and rest stops (2026-12-31, `tasks/plan_20261231_ruins_and_toilets.md`; `LandmarkTable.Ruins.cs`, `Buildings.Landmark.Ruins.cs`): Margaretakirken, Steinvikholm, Kongsvinger festning,
+Ureddplassen. `LandmarkRuin` is a free-standing broken wall (stepped crown, arched openings; a box for the collider, its doorways are for people), `LandmarkSweep` a bent concrete plate with a frosted
+glass room, `LandmarkPaving` a terrace, `LandmarkPad` levelled ground, `LandmarkWall.Hold` a rampart without measured heights: its foot is the ground outside, its crown level with the ground inside.
 
 **Akershus festning and the Royal Palace with measured heights** (2026-12-27, `tasks/plan_20261227_akershus.md`): `LandmarkSpec.Asl` = every height is metres above the sea, read in Kartverket's
 1 m surface and terrain models, so nothing depends on the 8 m ground the builder samples; such a record levels no pad. Records: `LandmarkTable.Fortress.cs` (castle, ramparts, Munks tårn, Det

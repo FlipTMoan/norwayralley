@@ -131,6 +131,45 @@ namespace Rally.Tests.Traffic
             for (int i = 0; i < all.Count; i++) { Assert.AreEqual(all[i].P, again[i].P); Assert.AreEqual(all[i].Type, again[i].Type); }
         }
 
+        /// <summary>One big car park round a place, its house drawn as a landmark.</summary>
+        sealed class ParkAt : IParkedMap
+        {
+            readonly Features f = new Features(); readonly RoadGraphData w = new RoadGraphData(); readonly RoadGraph g = new RoadGraph();
+            public ParkAt(LandmarkSpec s)
+            {
+                Utm33 U(double x, double y) => new Utm33(s.Anchor.x + x, s.Anchor.y + y);
+                var lot = new RoadArea { Id = 7, Kind = "parking" }; foreach (var (x, y) in new[] { (-32, -32), (32, -32), (32, 32), (-32, 32) }) lot.Outer.Add(U(x, y)); w.Areas.Add(lot);
+                foreach (int y in new[] { -22, 22 }) { var way = new RoadWay { Id = 100 + y }; way.Tags["highway"] = "service"; way.Tags["service"] = "parking_aisle"; for (int x = -30; x <= 30; x += 10) way.Nodes.Add(U(x, y)); w.Ways.Add(way); }
+                var b = new Building { Id = s.Id }; b.Tags["building"] = "toilets"; foreach (var q in s.Footprint) b.Polygon.Add(U(q.x, q.y)); f.Buildings.Add(b);
+                var key = TileKey.At(TileKind.Coarse, U(0, 0)); FloatingOrigin.Set(key.Origin); WorkBudget.Reset(); g.SetTile(key, w, _ => 100f);
+            }
+            public bool Tile(TileKey key, out Features features, out RoadGraphData ways) { features = f; ways = w; return true; }
+            public RoadGraph Roads => g;
+            public float PlanGround(double2 p) => 100f;
+            public bool Dry(double2 p) => true;
+            public void Obstacles(Bounds25833 b, List<double3> output) { }
+            public void Stops(Bounds25833 b, List<double3> output) { }
+            public bool LotDrawn(double2 p) => true;
+            public bool Farmed(double2 p) => false;
+            public bool InHouse(double2 p, double2 f, float hl, float hw) => false;
+        }
+
+        /// <summary>The coordinator, 2026-12-31: at Flotane a parked car stood right against the building's corner. A metre at least, from what is drawn.</summary>
+        [Test]
+        public void ParkedCarsKeepAMetreFromTheRestStops([Values("flotane", "gulldassen", "akkarvikodden", "hellaga", "ureddplassen", "strombu")] string slug)
+        {
+            var s = Array.Find(LandmarkTable.All, x => x.Slug == slug); var cars = new List<ParkedSpot>(); var one = new List<ParkedSpot>(); var planner = new ParkedPlanner(); var map = new ParkAt(s);
+            int2 a = ParkedPlanner.CellOf(s.Anchor - 40), b = ParkedPlanner.CellOf(s.Anchor + 40);
+            for (int y = a.y; y <= b.y; y++) for (int x = a.x; x <= b.x; x++) { planner.Plan(map, new int2(x, y), one); cars.AddRange(one); }
+            Assert.Greater(cars.Count, 0, "a car park with nobody on it says nothing");
+            var edges = new List<(double2 a, double2 b, double half)>(); Landmarks.OutlinesIn(s.Anchor - 60, s.Anchor + 60, (p, q, h) => edges.Add((p, q, h))); Assert.Greater(edges.Count, 0);
+            foreach (var c in cars)
+            {
+                var v = c.Vehicle; double2 f = c.Forward;
+                foreach (var e in edges) Assert.IsFalse(ParkedPlanner.SegmentIn(e.a, e.b, c.P, f, v.Length * 0.5 + e.half + 0.9, v.Width * 0.5 + e.half + 0.9), $"{slug}: a car {c.P - s.Anchor} stands against it");
+            }
+        }
+
         [Test]
         public void ATreeOrASteepBankKeepsTheCarAway()
         {

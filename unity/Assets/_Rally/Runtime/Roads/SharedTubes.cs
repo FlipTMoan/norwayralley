@@ -25,6 +25,9 @@ namespace Rally.Roads
         public readonly HashSet<long> Opened = new HashSet<long>(LongKeys.Comparer);
         /// <summary>The NVDB runs and portals of all the regions.</summary>
         public NvdbTubes Nvdb;
+        /// <summary>The tubes these regions left out together (<see cref="Tunnels.DroppedTubes"/>, and a tube mapped twice), of all they know (<see cref="Judged"/>). Each by itself saw another part of a tunnel system: one left out what the other kept, and the
+        /// undersea tunnel at Ålesund had two floors 14.6 m apart on a phone (62.48380, 6.18358).</summary>
+        public readonly HashSet<long> Dropped = new HashSet<long>(LongKeys.Comparer), Judged = new HashSet<long>(LongKeys.Comparer);
         /// <summary>Roads, railways and paths over each (Tunnels.NetworkProfiles: over).</summary>
         public readonly Dictionary<long, List<(double s, double ground, double reach)>> Over = new Dictionary<long, List<(double, double, double)>>(LongKeys.Comparer);
         /// <summary>Structure joins (<see cref="RoadNetwork.StructureJoins"/>): the height of a portal, of the bridge's end and of the road between them (way id). The region a portal lies in decides:
@@ -143,6 +146,9 @@ namespace Rally.Roads
             foreach (var (_, d, _) in regions) { foreach (var p in d.TubePortals) portals[(p.E, p.N)] = p; foreach (var p in d.TubePortalMids) mids[(p.x, p.y)] = p; }
             Nvdb = new NvdbTubes(Runs(regions, d => d.TubeRuns), portals.Values, mids.Values);
             if (pause()) yield return null;
+            Judged.UnionWith(seen); Dropped.UnionWith(Tunnels.DroppedTubes(ways, Nvdb)); if (pause()) yield return null;
+            var twice = new List<(long dup, long of)>(); for (var steps = RoadNetwork.DuplicateWaysSteps(ways, pause, twice); steps.MoveNext();) yield return null;
+            foreach (var (dup, _) in twice) Dropped.Add(dup);
             foreach (var w in tubes) foreach (var t in TubeTags.Own) w.Tags.Remove(t);
             TubeTags.Apply(new RoadGraphData { Ways = tubes, TubeRuns = Runs(regions, d => d.TaggedFrom) });
             foreach (var w in tubes) tags[w.Id] = Array.ConvertAll(TubeTags.Own, t => w.Tag(t));
