@@ -87,6 +87,7 @@ namespace Rally.Tests.World
             bool w0 = TubeWalls.On; TubeWalls.On = partners;   // (room for the wall between two tubes narrows them too, since 2026-12-24)
             bool p0 = RoadWidths.SplitPartners, g0 = Tunnels.MaxGradeBetweenPortals, m0 = RoadNetwork.SharedMouthOnNode;
             RoadWidths.SplitPartners = partners; Tunnels.MaxGradeBetweenPortals = gradeCap; RoadNetwork.SharedMouthOnNode = sharedMouth;
+            bool h0 = MouthHeights.On; MouthHeights.On &= partners && gradeCap && sharedMouth;   // surveyed mouths (2026-12-31) cure the old faults by themselves: only in "now"
             try
             {
                 var data = Ways();
@@ -107,7 +108,7 @@ namespace Rally.Tests.World
                 var draw = TunnelMesh.Build(lines, key.Origin, p => world.BaseHeightAt(p), out var solid, key.Bounds);
                 return new Built { World = world, Lines = lines, Key = key, Draw = draw, Solid = solid, Grids = new List<HeightGrid>(grids.Values) };
             }
-            finally { TubeWalls.On = w0; RoadWidths.SplitPartners = p0; Tunnels.MaxGradeBetweenPortals = g0; RoadNetwork.SharedMouthOnNode = m0; }
+            finally { TubeWalls.On = w0; RoadWidths.SplitPartners = p0; Tunnels.MaxGradeBetweenPortals = g0; RoadNetwork.SharedMouthOnNode = m0; MouthHeights.On = h0; }
         }
 
         static List<RoadSample> TubeSamples(List<RoadPolyline> lines, long way)
