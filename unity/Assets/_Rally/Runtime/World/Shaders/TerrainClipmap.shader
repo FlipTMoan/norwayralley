@@ -473,6 +473,17 @@ Shader "Rally/TerrainClipmap"
                     float3 canopy = lerp(birch, float3(0.034, 0.044, 0.019), conifer) * (0.75 + 0.5 * stand) * (0.9 + 0.2 * m1);
                     albedo = lerp(albedo, canopy, crownFar * 0.9);
                 }
+                // The canopy surface (CanopyHeight): treetops some 5 m apart with dark gaps between, as the far trees that look out of it; a smooth one read as a meadow. They melt into their
+                // mean where a pixel covers more than one.
+                float canopyRise = CanopyRise(wxz, _WorldSpaceCameraPos.xz) * smoothstep(0.35, 0.7, crownCover);
+                if (canopyRise > 0.01)
+                {
+                    float3 t1 = VergeNoiseGrad(sq, 4), t2 = VergeNoiseGrad(sq + 31.7, 8);
+                    float seen = saturate(1.6 - 0.35 * length(float2(length(dpx.xz), length(dpy.xz))));
+                    float tops = lerp(0.62, 0.22 + 0.95 * smoothstep(0.25, 0.8, 0.6 * t1.x + 0.4 * t2.x), seen);
+                    albedo *= lerp(1, tops, canopyRise);
+                    n = normalize(n - float3(t1.y + t2.y, 0, t1.z + t2.z) * 2.2 * canopyRise * seen);
+                }
                 // Season: past the trees' 900 m draw distance a snowy forest still reads dark (crowns over the snow: spruce and
                 // pine dark green, birch grey-purple twigs), not as an open snowfield; the land-cover weights before the snow.
                 float farForest = seasonSnow * max(saturate((dist - 500) / 400), CanopyRise(wxz, _WorldSpaceCameraPos.xz));
