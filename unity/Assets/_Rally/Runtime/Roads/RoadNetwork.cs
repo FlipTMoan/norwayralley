@@ -392,7 +392,17 @@ namespace Rally.Roads
                 {
                     var (p, s, d) = open[open.Count - 1]; open.RemoveAt(open.Count - 1); if (math.abs(d) < 0.005) continue; var pc = pieces[p]; int n = pc.Points.Count;
                     if (!move.TryGetValue(p, out var mv)) move[p] = mv = new double[n];
-                    void Along(int step) { double run = 0; for (int i = s; i >= 0 && i < n; i += step) { if (i != s) run += math.distance(pc.Points[i], pc.Points[i - step]); double m = math.max(0, math.abs(d) - DeckRamp * run); if (m <= 0 || double.IsNaN(fixedH[p][i])) break; if (m > math.abs(mv[i])) mv[i] = math.sign(d) * m; } }
+                    void Along(int step)
+                    {
+                        double run = 0, from = math.abs(d);
+                        for (int i = s; i >= 0 && i < n; i += step)
+                        {
+                            if (double.IsNaN(fixedH[p][i])) break; if (i != s) run += math.distance(pc.Points[i], pc.Points[i - step]);
+                            // As long as it lies over the deck it leaves (a slip road at a small angle) it has that deck's height: its slab stood out of the E18's lane at Drammen (59.62282, 10.19574).
+                            double over = i == s || d < 0 ? double.NaN : HeightBeside(pieces, fixedH, at[k], p, pc.Points[i], pc.Spec.Half); if (!double.IsNaN(over)) { from = math.max(0, over - fixedH[p][i]); run = 0; }
+                            double m = math.max(0, from - DeckRamp * run); if (m <= 0 && double.IsNaN(over)) break; if (m > math.abs(mv[i])) mv[i] = math.sign(d) * m;
+                        }
+                    }
                     Along(1); Along(-1);
                     foreach (var (s2, k2) in nodesOf[p]) if (s2 != s && math.abs(mv[s2]) > 0.005) foreach (var (q, t) in at[k2]) if (q != p && !(move.TryGetValue(q, out var o) && math.abs(o[t]) >= math.abs(mv[s2]) - 0.005)) open.Add((q, t, mv[s2]));
                 }
@@ -402,6 +412,23 @@ namespace Rally.Roads
                 joined++;
             }
             return joined;
+        }
+
+        /// <summary>The height at <paramref name="q"/> of the highest of the decks that meet at the node, where a deck of half width <paramref name="half"/> there still overlaps it; else NaN.</summary>
+        static double HeightBeside(List<NetPiece> pieces, List<double[]> fixedH, List<(int pi, int s)> meet, int self, double2 q, float half)
+        {
+            double hi = double.MinValue; foreach (var (p, s) in meet) hi = math.max(hi, fixedH[p][s]);
+            double best = double.PositiveInfinity, h = double.NaN;
+            foreach (var (p, s) in meet)
+            {
+                if (p == self || fixedH[p][s] < hi - 0.02) continue; var o = pieces[p]; double reach = RoadConstants.DeckHalf(o.Spec.Half) + RoadConstants.DeckHalf(half);
+                for (int i = 0; i + 1 < o.Points.Count; i++)
+                {
+                    double2 a = o.Points[i], v = o.Points[i + 1] - a; double l2 = math.lengthsq(v), u = l2 > 1e-9 ? math.dot(q - a, v) / l2 : 0; if (u < 0 || u > 1) continue;
+                    double dist = math.distance(q, a + u * v); if (dist < best && dist < reach) { best = dist; h = math.lerp(fixedH[p][i], fixedH[p][i + 1], u); }
+                }
+            }
+            return h;
         }
 
         /// <summary>A deck lies over the moved one with too little room left under it, and less than before.</summary>

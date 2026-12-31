@@ -378,6 +378,18 @@ namespace Rally.Tests.World
             Assert.AreEqual(Near(now[1], 1000, 1000), Near(now[2], 1000, 1000), 0.02f, "one height at the node"); Assert.AreEqual(Near(off[1], 1000, 1000), Near(now[1], 1000, 1000), 0.02f, "the higher deck stays");
             for (int i = 0; i < now[2].Count; i++) Assert.GreaterOrEqual(now[2][i].RoadY, off[2][i].RoadY - 0.02f, $"sample {i}: no deck sinks");
             for (int i = 1; i < now[2].Count; i++) Assert.Less(math.abs(now[2][i].RoadY - now[2][i - 1].RoadY - (off[2][i].RoadY - off[2][i - 1].RoadY)) / math.max(1, math.distance(now[2][i].P, now[2][i - 1].P)), 0.06f, "it comes up at a gentle grade");
+            // A slip road that leaves the main deck at a small angle has the main deck's height as long as the two overlap (Drammen, 59.62282, 10.19574: its slab stood out of the E18's lane).
+            {
+                RoadWay Deck(long id, params (double e, double n)[] at) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "secondary"; w.Tags["bridge"] = "yes"; w.Tags["layer"] = "1"; foreach (var (e, n) in at) w.Nodes.Add(new Utm33(e, n)); return w; }
+                bool was = RoadNetwork.DeckNodes; RoadNetwork.DeckNodes = true;
+                try
+                {
+                    var main = new List<RoadSample>(); var slip = new List<RoadSample>(); foreach (var l in new RoadGraph().SetTile(key, Data(Deck(1, (800, 1000), (1000, 1000), (1200, 1000)), Deck(2, (1000, 1000), (1060, 1004), (1140, 1030))), Valley)) (l.Id == 1 ? main : slip).AddRange(l.Samples);
+                    int seen = 0; foreach (var q in slip) if (q.P.y < 1006 && q.P.x > 1002) { seen++; Assert.AreEqual(Near(main, q.P.x, 1000), q.RoadY, 0.15f, $"slip road at E {q.P.x:0}, {q.P.y - 1000:0.0} m beside the main deck's middle"); }
+                    Assert.Greater(seen, 5);
+                }
+                finally { RoadNetwork.DeckNodes = was; }
+            }
             var offOver = At(false, true); var nowOver = At(true, true); float room = Near(offOver[3], 1000, 1030) - Near(offOver[2], 1000, 1030);
             TestContext.WriteLine($"apart {before:0.00}, room under the third deck {room:0.00}");
             if (room - before < RoadConstants.OverpassClearance) Assert.AreEqual(Near(offOver[2], 1000, 1000), Near(nowOver[2], 1000, 1000), 0.02f, "a deck close over it: left as it was");

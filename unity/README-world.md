@@ -219,7 +219,7 @@ section of `.claude/skills/check-road-surface-norms`).
   pieces end and run on through it. Solved exactly: chains between separators by banded Cholesky, the separator system by LDLᵀ in minimum-degree
   order; in steps (8 ms + the frame's streaming budget).
 - **Decks that share a node** (`RoadNetwork.JoinDecks`, 2026-12-31, on; `-previewDeckNodesOff`): a deck passes over whatever shares a node with it between its ends, but not over a deck of its own layer.
-  Before the fit the lower of the two is raised to the higher one and comes down again at `DeckRamp` (5 %), on over the decks joined to it. Not where another deck would then have less than
+  Before the fit the lower of the two is raised to the higher one and comes down again at `DeckRamp` (5 %), on over the decks joined to it. While it still overlaps the deck it leaves (a slip road) it keeps that deck's height (`HeightBeside`). Not where another deck would then have less than
   `OverpassClearance` + `DeckThickness` over it. `DeckNodeSurvey` takes surveyed heights for such nodes; it is empty.
 - **Ground:** `RoadGround` fetches the raw coarse DTM tiles (8 m, the world's own requests and cache entries) of the
   region's 3 × 3 tiles, the ring round them and every tile a tube or tagged bridge of the region passes; never stitched,
