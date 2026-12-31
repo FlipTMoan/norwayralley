@@ -120,7 +120,7 @@ namespace Rally.Editor
             teamHud.ShowStartScreen(state != "mini" && state != "card" && state != "weather");
             if (state == "weather")
                 teamHud.OpenQuick("WEATHER", new[] { "LIVE", "CLEAR", "FEW CLOUDS", "PARTLY CLOUDY", "OVERCAST", "FOG", "RAIN", "SNOW" }, 0, _ => { },
-                    row => teamHud.QuickChoice(row, "WIND", Rally.Core.WindChoice.Names, 1, i => i));
+                    row => { teamHud.QuickChoice(row, "WIND", Rally.Core.WindChoice.Names, 1, i => i); teamHud.QuickChoice(row, "NORTHERN LIGHTS", Rally.Core.Aurora.Names, 0, i => i); });
             else teamHud.CloseQuick();
             teamHud.SetTeamButton(room ? (asks ? "TEAM 3 · 2 ASKS" : host ? "TEAM 3" : "TEAM 2") : "TEAM", room);
             teamHud.TeamVisible = state != "start" && state != "mini" && state != "card" && state != "invite" && state != "weather";
@@ -194,7 +194,7 @@ namespace Rally.Editor
             UnityEngine.Object.DestroyImmediate(tex);
             var root = teamGo.GetComponent<UIDocument>().rootVisualElement;
             teamBoxes.Append($"{state} {w}x{h} panel {root.layout.width:0}x{root.layout.height:0}:");
-            foreach (var n in new[] { "teamClose", "teamCopyCode", "teamCopyLink", "teamLeave", "teamQr", "hostButton", "joinButton", "roomCode", "teamBtn", "teamMini", "quickClose", "quickSeasons" })
+            foreach (var n in new[] { "teamClose", "teamCopyCode", "teamCopyLink", "teamLeave", "teamQr", "hostButton", "joinButton", "roomCode", "teamBtn", "teamMini", "quickSeasons" })
             {
                 var e = root.Q(n);
                 if (e == null || e.resolvedStyle.display == DisplayStyle.None || float.IsNaN(e.worldBound.width) || e.worldBound.width <= 0) continue;

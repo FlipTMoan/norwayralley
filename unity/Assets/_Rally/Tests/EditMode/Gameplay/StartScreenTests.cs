@@ -81,6 +81,17 @@ namespace Rally.Tests.Edit
             Assert.AreEqual("16", (string)box.Attribute("max-length"), "2026-12-24 15:00");
         }
 
+        /// <summary>Owner 2026-12-31: no red X on the quick TIME and WEATHER bars (their lit button closes them); the weathers on one line, WIND and NORTHERN LIGHTS on the next.</summary>
+        [Test]
+        public void QuickBarsHaveNoRedX_AndTheirLinesDoNotWrap()
+        {
+            Assert.IsFalse(Named("quickBar").Descendants().Any(e => ((string)e.Attribute("class") ?? "").Contains("closeX")));
+            string uss = System.IO.File.ReadAllText("Assets/_Rally/Runtime/UI/Hud.uss");
+            StringAssert.Contains(".quickBar.weather .quickChips { flex-wrap: nowrap;", uss); StringAssert.Contains(".quickBar.weather .quickSeasons { flex-wrap: nowrap;", uss);
+            StringAssert.Contains(".logButton.on, .logButton:active {", uss, "a button lights at the press");
+            Assert.AreEqual("PARTLY", Rally.UI.HudController.QuickShort("PARTLY CLOUDY")); Assert.AreEqual("SNOW", Rally.UI.HudController.QuickShort("SNOW"));
+        }
+
         [Test]
         public void ElementNamesAreUnique()
         {

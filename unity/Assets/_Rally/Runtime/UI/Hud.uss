@@ -132,17 +132,27 @@
 .quickBar.time .quickTimeField { display: flex; }
 .quickBar.time .quickChips { flex-wrap: nowrap; flex-shrink: 0; }
 .narrow .quickBar.time .quickChips .logButton { padding: 4px 7px; margin-right: 4px; }
-.quickBar .closeX { width: 24px; height: 24px; font-size: 13px; }
 .quickSeasons { width: 100%; flex-direction: row; flex-wrap: wrap; margin-top: 4px; display: none; }   /* TIME: the season band */
 .quickSeasons.open { display: flex; }
 .quickSeasons .logButton { margin: 2px 6px 2px 0; }   /* WEATHER: the WIND row */
 .quickRowTitle, .narrow .quickRowTitle { display: flex; align-self: center; }
+/* WEATHER (owner 2026-12-31): the weathers on one line, WIND and NORTHERN LIGHTS on the next; the chips of both lines begin at one edge, on a phone they end at one edge too. */
+.quickBar.weather .quickChips { flex-wrap: nowrap; flex-shrink: 0; }
+.quickBar.weather .quickSeasons { flex-wrap: nowrap; margin-top: 2px; }
+.quickGroup { flex-direction: row; flex-wrap: nowrap; align-items: center; margin-right: 14px; }
+.quickBar.weather > .quickTitle, .quickBar.weather .quickFirst > .quickTitle { width: 56px; }
+.narrow .quickBar.weather { left: 6px; right: 6px; padding: 4px 4px; }
+.narrow .quickBar.weather .quickChips { width: 100%; }
+.narrow .quickBar.weather .logButton { flex-grow: 1; flex-shrink: 1; font-size: 9px; padding: 6px 2px; margin: 2px 1px; }
+.narrow .quickBar.weather .quickGroup { flex-grow: 1; flex-shrink: 1; margin-right: 0; }
+.narrow .quickBar.weather .quickTitle { font-size: 9px; margin: 0 2px 0 2px; }
+.narrow .quickBar.weather .quickFirst > .quickTitle { width: auto; }
 .quickSeasons .seasonGroup { min-width: 160px; padding: 2px 3px; }
 .quickSeasons .seasonIcon { width: 16px; height: 16px; }
 .quickSeasons .seasonName { font-size: 10px; letter-spacing: 1px; }
 .quickSeasons .monthCell { min-height: 26px; font-size: 10px; }
 .logButton { font-size: 10px; padding: 4px 10px; margin: 0 6px 0 0; background-color: rgba(0, 0, 0, 0.55); color: rgb(255, 196, 64); border-width: 1px; border-color: rgb(255, 196, 64); border-radius: 4px; }
-.logButton.on { background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); }
+.logButton.on, .logButton:active { background-color: rgb(255, 196, 64); color: rgb(20, 20, 20); }   /* :active: at the press, before anything opens (owner 2026-12-31) */
 .logWindow { position: absolute; left: 12px; top: 44px; width: 66%; max-width: 980px; height: 52%; background-color: rgba(8, 10, 14, 0.88); border-width: 1px; border-color: rgba(255, 196, 64, 0.6); border-radius: 6px; padding: 6px; }
 .narrow .logWindow { top: 82px; right: 12px; width: auto; }
 .menu .logWindow { top: 44px; }

@@ -31,7 +31,8 @@ English).
 
 **Every popup has a red X** (owner rule 2026-12-15; canonical here): Help, SETTINGS and its panels, CHOOSE ROUTE, TOP 10,
 friends' routes, the LOG panel and any new overlay get a red cross close button that stays in view on a phone (lessons
-2026-12-16: present but off-screen is a failure). Check desktop and phone width.
+2026-12-16: present but off-screen is a failure). Check desktop and phone width. **Not** the quick TIME and WEATHER bars while driving
+(owner 2026-12-31): their lit button closes them. A button that opens something changes colour at once, before it opens.
 
 ## Map and compass on real coordinates
 
