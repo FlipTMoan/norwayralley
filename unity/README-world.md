@@ -1496,7 +1496,7 @@ One log line per tile: `overlay: <tile> N trees placed (spruce n, pine n, birch 
   64 m squares, a chamfer, bilinear, so no steps), k as large as fits. Before: 12 000, 1 within 260 m of a road and 0.4 beyond, plus a wall of
   three times the trees within 32 m. The count is the cover texture's alpha (`ForestCover.Code`); both scatters only read it.
 - **The dense wood near the car** (2026-12-31, `VegetationRenderer.Near.cs`, `VegetationQuality.NearWood`): the budget holds a seventh to a third of a closed wood's trees (Maridalen; a
-  twelfth on phones), so the rest are planted round the car, in blocks of 128 m, one a frame at most, the nearest first: whole to 130 m on phones and 180 m on a PC, thinning to the tiles' trees at 260 and 350 m;
+  twelfth on phones), so the rest are planted round the car, in blocks of 128 m, one a frame at most, the nearest first: whole to 90 m on phones and 180 m on a PC, thinning to the tiles' trees at 180 and 350 m (frame time at phone size + 0.9 ms of 34; 130 / 260 m were + 1.3);
   70 and 140 m on LOW, so a slow device draws the reach in before the wood by the road thins. `LandcoverSplat.Budget` keeps the full count a cell in `TerrainTile.FullWood`; `ScatterJob.NearBlock` /
   Scatter.compute `ScatterBlock` plant numbers n(budget) to n(full) of the cell's lot, so no tree stands twice and none is missing. Every rule of the tile's trees holds (`Place`: roads, pads, paths, slopes).
   A tree's number for `TreeLod.Keep` is in its turn (`TreeLod.Yaw`): 0-0.5 a tile's, 0.5-1 the near wood's; one curve (`_TreeKeep`) thins the near ones first. `TreeIndex.SetNear`: the car hits them too. `&nearwood=0`, `=200` or `=90,200` (whole to, gone at) in a link compares.
