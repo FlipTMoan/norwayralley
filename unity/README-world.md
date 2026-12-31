@@ -794,7 +794,7 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
   the road's own surface the ground is cut from 0.6 m below it (`Mouth.UnderRoad`): its last centimetres showed as a green line across the lane.
 - **Tubes whole and empty for who looks in** (2026-12-27; owner: "tunnels smooth and empty"). From outside only the first 12 m of a tube were cut free of terrain, and inside every 5 m piece took one of the 48 holes, so
   in a twin tunnel the ground stood across the tube 120 m ahead. Now the pieces are joined to straight runs (`DryTubes.Join`), and a camera on the road before a portal, lower than its face and within 250 m
-  (`TileWorld.LooksIn`), has the tube as from inside. A foot or cycle path over a tube whose roof stands out of the ground is not drawn on that stretch (`RibbonMesh.TubesInTheOpen`): it hung under the ceiling.
+  (`TileWorld.LooksIn`), has the tube as from inside. A foot or cycle path, car park or square over a tube whose roof stands out of the ground is not drawn on that stretch (`RibbonMesh.TubesInTheOpen`): it hung under the ceiling.
   Survey `-previewMouths [N]` (`mouths.txt`: open, left, beside, under, walls, touch; pictures of N mouths). Tests: `TunnelTests.ThePortalsCutIsClosedByWallsWhereItGoesThroughGround`, `TheCutEndsAtARoadBesideTheMouth`.
 - **Split mouths and open mouths** (2026-12-12, owner: "Tunnel opening at lat 63.42808, lon 10.36625 is blocked, badly rendered";
   Steinbergtunnelen, Fv 706 at Ila, Trondheim). The two-way tube (OSM 23329938) splits 20–25 m inside into one-way tubes

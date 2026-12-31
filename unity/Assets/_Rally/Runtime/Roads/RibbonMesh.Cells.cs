@@ -56,14 +56,14 @@ namespace Rally.Roads
             public void Put(long cell, int strip, int seg) { Find(cell, out int c); items[from[c] + count[c]++] = (strip, seg); }
 
             public bool TryGetValue(long cell, out Cell found) { bool any = Find(cell, out int c); found = any ? At(c) : default; return any; }
-            Cell At(int c) => new Cell(items, from[c], count[c]);
+            Cell At(int c) => new Cell(keys[c], items, from[c], count[c]);
 
             public IEnumerable<Cell> Values { get { for (int c = 0; c < cells; c++) yield return At(c); } }
 
             public readonly struct Cell
             {
-                readonly Blocks<(int strip, int seg)> items; readonly int from; public readonly int Count;
-                public Cell(Blocks<(int strip, int seg)> items, int from, int count) { this.items = items; this.from = from; Count = count; }
+                readonly Blocks<(int strip, int seg)> items; readonly int from; public readonly int Count; public readonly long Key;
+                public Cell(long key, Blocks<(int strip, int seg)> items, int from, int count) { Key = key; this.items = items; this.from = from; Count = count; }
                 public (int strip, int seg) this[int i] => items[from + i];
                 public Enumerator GetEnumerator() => new Enumerator(this);
                 public struct Enumerator

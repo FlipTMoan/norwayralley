@@ -165,6 +165,9 @@ namespace Rally.Roads
                         float shA = RoadConstants.ShoulderOf(A.Line.Lanes.Half), shB = RoadConstants.ShoulderOf(B.Line.Lanes.Half), shMax = math.max(shA, shB);
                         double reach = A.Line.Lanes.Half + B.Line.Lanes.Half + math.max(shA + shB, GapPave);
                         if (math.any(math.min(b0, b1) > ahi + reach) || math.any(math.max(b0, b1) < alo - reach)) continue;
+                        // A pair lies in several cells: tried once, in the first one both reach.
+                        double2 first = math.floor(math.max(alo - GridRoom(A), math.min(b0, b1) - GridRoom(B)) / GridCell);
+                        if (GridKey((int)first.x, (int)first.y) != cell.Key) continue;
                         float up = (ay - (B.Y[ib] + B.Y[ib + 1])) * 0.5f; double d2 = -1;
                         if (math.abs(up) > SkirtLevel)
                         {
@@ -196,11 +199,7 @@ namespace Rally.Roads
             }
             foreach (var st in strips)
             {
-                if (st.Near == null) continue;
-                st.Near.Sort(nearOrder);
-                int w = 0;
-                for (int r = 0; r < st.Near.Count; r++) if (w == 0 || st.Near[r] != st.Near[w - 1]) st.Near[w++] = st.Near[r];   // a pair seen in several cells once
-                st.Near.RemoveRange(w, st.Near.Count - w);
+                st.Near?.Sort(nearOrder); st.Lower?.Sort(nearOrder);
             }
             var adj = scratchAdj; adj.Clear();
             foreach (var key in near)
@@ -516,7 +515,7 @@ namespace Rally.Roads
             if (Over()) yield return true;   // the layers in a step of their own when the mouths filled this one
             var sideArms = new HashSet<int>();
             foreach (var j in junctions) foreach (var a in j.Arms) if (!a.Through && stripOf[a.Line] >= 0) sideArms.Add(stripOf[a.Line]);
-            AssignLayers(strips, grid, sideArms);
+            AssignLayers(strips, Grid(strips, true), sideArms);   // with room round the segments: two roads side by side with a cell border between them share a cell too
             yield return true;   // the paved gaps in a step of their own (the layers and mouths before them fill one)
             var gaps = GapPaving(strips);
             // Junction clusters merged into one surface (RibbonMesh.Union): what they replace is taken out of the runs, plans and gaps.
@@ -1209,8 +1208,11 @@ namespace Rally.Roads
 
         static SegCells scratchGrid = new SegCells();
 
-        /// <summary>Segments of every run in <see cref="GridCell"/> cells (the store is the next build's too: main thread only).</summary>
-        static SegCells Grid(List<Strip> strips)
+        /// <summary>The room round a run's segments in the wide grid (<see cref="AssignLayers"/>): its shoulder or half a paved gap, and a little.</summary>
+        static double GridRoom(Strip s) => s.Line.Lanes.Half + math.max(RoadConstants.ShoulderOf(s.Line.Lanes.Half), GapPave * 0.5) + 0.5;
+
+        /// <summary>Segments of every run in <see cref="GridCell"/> cells (<paramref name="wide"/>: with <see cref="GridRoom"/>; the store is the next build's too: main thread only).</summary>
+        static SegCells Grid(List<Strip> strips, bool wide = false)
         {
             const double cell = GridCell;
             var grid = scratchGrid; grid.Clear();
@@ -1218,10 +1220,10 @@ namespace Rally.Roads
             {
                 for (int si = 0; si < strips.Count; si++)
                 {
-                    var s = strips[si].Smp;
+                    var s = strips[si].Smp; double by = wide ? GridRoom(strips[si]) : 0;
                     for (int i = 0; i + 1 < s.Count; i++)
                     {
-                        double2 lo = math.min(s[i].P, s[i + 1].P), hi = math.max(s[i].P, s[i + 1].P);
+                        double2 lo = math.min(s[i].P, s[i + 1].P) - by, hi = math.max(s[i].P, s[i + 1].P) + by;
                         for (int x = (int)math.floor(lo.x / cell); x <= (int)math.floor(hi.x / cell); x++)
                             for (int z = (int)math.floor(lo.y / cell); z <= (int)math.floor(hi.y / cell); z++)
                                 if (round == 0) grid.Count(GridKey(x, z)); else grid.Put(GridKey(x, z), si, i);
