@@ -53,6 +53,23 @@ namespace Rally.Tests
             for (int i = 0; i < line.Length; i++) { Assert.Less(w[0].Foot[i], 105f, "the foot is outside"); Assert.GreaterOrEqual(w[0].Crown[i], w[0].Foot[i] + 4 - 0.01f); Assert.AreEqual(110.8f, w[0].Crown[i], 0.3f, "level with the ground inside"); }
         }
 
+        /// <summary>The older forts' ramparts (2026-12-31): a measured foot and crown at each point, the crown higher; only one far outwork of Fredriksten and Munkholmen are without.</summary>
+        [Test]
+        public void TheOldFortsRampartsHaveMeasuredHeights()
+        {
+            foreach (var (slug, without) in new[] { ("fredriksten", 1), ("vardohus", 0), ("munkholmen-festning", 1) })
+            {
+                var s = Get(slug); int missing = 0; Assert.IsTrue(s.Asl, slug);
+                foreach (var w in s.Walls)
+                {
+                    if (w.Crown == null) { missing++; Assert.Greater(w.Hold, 0f, slug); continue; }
+                    Assert.AreEqual(w.Line.Length, w.Foot.Length, slug); Assert.AreEqual(w.Line.Length, w.Crown.Length, slug);
+                    for (int i = 0; i < w.Line.Length; i++) Assert.That(w.Crown[i] - w.Foot[i], Is.InRange(0.59f, 14f), $"{slug} point {i}");
+                }
+                Assert.AreEqual(without, missing, slug);
+            }
+        }
+
         /// <summary>The outside of a wall is on its right: Kongsvinger's star runs anticlockwise.</summary>
         [Test]
         public void KongsvingersWallsLookOutwards()

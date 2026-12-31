@@ -140,7 +140,7 @@ namespace Rally.World
                     float2 fa = a + ra * (ya - w.Foot[i]) * WallLean, fb = b + rb * (yb - w.Foot[i + 1]) * WallLean, ba = a - ra * w.Top, bb = b - rb * w.Top;
                     float ga = math.min(w.Foot[i], Gl(fa)) - 1f, gb = math.min(w.Foot[i + 1], Gl(fb)) - 1f;
                     var d = (b - a) / len; var nn = math.normalize(new float3(d.y, WallLean, -d.x));
-                    B.P1 = new float4(WallCode(MasonryUse), Mortar, 0, 0); B.P2 = new half4((half)0.45f, (half)0f, (half)len, (half)(-1f));
+                    B.P1 = new float4(WallCode(MasonryUse), Mortar, 0, 0); B.P2 = new half4((half)(s.Stone < 0.42f ? s.Stone : 0.45f), (half)0f, (half)len, (half)(-1f));
                     float u = math.frac(math.abs(a.x * 0.37f + a.y * 0.73f)) * 16f;
                     Quad(P(fa, ga), P(fb, gb), P(b, yb), P(a, ya), new float2(u, ga), new float2(u + len, gb), new float2(u + len, yb), new float2(u, ya), nn, RoughStone);
                     if (lod > 0 && !Solid) continue;   // from afar only the face shows
@@ -151,7 +151,7 @@ namespace Rally.World
                     {
                         if (e == 0 ? i > 0 : i + 1 < n - 1) continue;
                         float2 q0 = e == 0 ? ba : fb, q1 = e == 0 ? fa : bb, q2 = e == 0 ? a : bb, q3 = e == 0 ? ba : b; float g = e == 0 ? ga : gb, y = e == 0 ? ya : yb, x = math.distance(q0, q1);
-                        B.P1 = new float4(WallCode(MasonryUse), Mortar, 0, 0); B.P2 = new half4((half)0.45f, (half)0f, (half)x, (half)(-1f));
+                        B.P1 = new float4(WallCode(MasonryUse), Mortar, 0, 0); B.P2 = new half4((half)(s.Stone < 0.42f ? s.Stone : 0.45f), (half)0f, (half)x, (half)(-1f));
                         Quad(P(q0, g), P(q1, g), P(q2, y), P(q3, y), new float2(0, g), new float2(x, g), new float2(x, y), new float2(0, y), new float3(d.x, 0, d.y) * (e == 0 ? -1 : 1), RoughStone);
                     }
                 }
