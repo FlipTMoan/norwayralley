@@ -13,6 +13,8 @@ namespace Rally.Roads
     {
         /// <summary>The room's height over the road (m), and how far over the surface it begins: what ends lower is the road's own bed.</summary>
         public const float High = 4.5f, Low = 0.2f;
+        /// <summary>A deck's railing over another road's lane stands clear of its cars from this height on (m). The E18 at Drammen (59.62215, 10.19512): a slip road's deck 1.4 to 2 m over the right lane had one (2026-12-31).</summary>
+        public const float OverLane = 2f;
         const float Cell = 20f, Step = 0.25f;
 
         // The pieces by cell, as (run, piece) numbers in a store outside the managed heap; where they lie is read from the runs. A copy of every piece in one list, and a list for every cell, were 11.7 MB
@@ -58,15 +60,16 @@ namespace Rally.Roads
         }
 
         /// <summary>How far (m) the nearest in height of the roads whose lanes or shoulder a point lies on is above or below <paramref name="y"/>; infinity: on none. Not before or behind a road's end: there its next
-        /// stretch goes on, perhaps wider. <paramref name="not"/>, <paramref name="nor"/>: runs not asked.</summary>
-        public float Apart(float2 p, float y, int not, int nor)
+        /// stretch goes on, perhaps wider. A lane up to <paramref name="clear"/> m under it counts as at its height (0): what stands there is in the cars' way. <paramref name="not"/>, <paramref name="nor"/>: runs not asked.</summary>
+        public float Apart(float2 p, float y, int not, int nor, float clear = OverLane)
         {
             float best = float.PositiveInfinity; if (!cells.TryGetValue(RibbonMesh.GridKey((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell)), out var l)) return best;
             foreach (var (li, i) in l)
             {
                 if (li == not || li == nor) continue;
                 var q = lines[li].Samples; float2 a = (float2)(q[i].P - origin), b = (float2)(q[i + 1].P - origin), ab = b - a; float t = math.dot(p - a, ab) / math.max(1e-6f, math.lengthsq(ab)); if (t < -0.02f || t > 1.02f) continue;
-                if (math.distance(p, a + ab * t) < Edge(lines[li].Lanes.Half)) best = math.min(best, math.abs(math.lerp(q[i].RoadY, q[i + 1].RoadY, t) - y));
+                float d = math.distance(p, a + ab * t), half = lines[li].Lanes.Half; if (d >= Edge(half)) continue;
+                float over = y - math.lerp(q[i].RoadY, q[i + 1].RoadY, t); best = math.min(best, over > 0 && over < clear && d < half + 0.1f ? 0 : math.abs(over));
             }
             return best;
         }
