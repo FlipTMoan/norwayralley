@@ -31,7 +31,7 @@ namespace Rally.World
             void OldWall(float2 a0, float2 a1, float y0, float t0, float t1, float3 n, float len, uint rgb)
             {
                 float s0 = math.clamp(stoneTo, y0, t0), s1 = math.clamp(stoneTo, y0, t1);
-                if (math.max(s0, s1) > y0 + 0.05f) Masonry(a0, a1, y0, y0, s0, s1, n, len, 0.42f, RoughStone, Mortar);
+                if (math.max(s0, s1) > y0 + 0.05f) Masonry(a0, a1, y0, y0, s0, s1, n, len, s.Stone, RoughStone, Mortar);
                 if (t0 > s0 + 0.05f || t1 > s1 + 0.05f) Masonry(a0, a1, s0, s1, t0, t1, n, len, 0.01f, rgb, OldBrick);
             }
 

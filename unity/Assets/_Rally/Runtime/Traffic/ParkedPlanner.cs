@@ -121,6 +121,7 @@ namespace Rally.Traffic
                 for (var it = GatherFeatures(t.f); it.MoveNext();) yield return null;
                 for (var it = GatherWays(t.w); it.MoveNext();) yield return null;
             }
+            Landmarks.OutlinesIn(lo, hi, (p, q, half) => lines.Add(new Line { A = p, B = q, Half = half + 0.7 }));   // + 0.3 in Check: a metre
             houses.Sort((x, y) => x.B.Id.CompareTo(y.B.Id));
             lots.Sort((x, y) => x.a.Id.CompareTo(y.a.Id));
             var wide = new Bounds25833(lo.x - 5, lo.y - 5, hi.x + 5, hi.y + 5);
@@ -215,7 +216,7 @@ namespace Rally.Traffic
             h.Kind = HouseStyles.KindFor(b.Tags, Buildings.FamilyFor(b.Tags, (float)(2 * h.HL), (float)(2 * h.HW)), h.Area, 0);
             h.Barn = FarmPlanner.IsFarmBuilding(b, out _);
             h.Shop = b.Tags.ContainsKey(ShopParse.ShopTag);
-            h.Small = h.Kind == HouseKind.Shed || h.Kind == HouseKind.Barn || h.Area < 35f;
+            h.Small = h.Kind == HouseKind.Shed || h.Kind == HouseKind.Barn || h.Area < 35f || Landmarks.Hidden('w', b.Id);   // a ruin's walls are nobody's home
             return h;
         }
 

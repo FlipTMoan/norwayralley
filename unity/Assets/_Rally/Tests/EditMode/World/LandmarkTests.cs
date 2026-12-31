@@ -31,20 +31,20 @@ namespace Rally.Tests.World
         public void EveryRecordIsKeyedOnceSourcedAndHasAShape()
         {
             var keys = new HashSet<(char, long)>(); var slugs = new HashSet<string>();
-            Assert.AreEqual(33, LandmarkTable.All.Length, "the shop of Espa Bolleland (2026-12-27); the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
+            Assert.AreEqual(44, LandmarkTable.All.Length, "eleven ruins, fortresses and rest stops (2026-12-31); the shop of Espa Bolleland (2026-12-27); the owner's list of 24 (plan §2) as records; Bergenhus and Fram are two each, Bryggen, "
                 + "Stiftsgården, Eidsvoll and Kristiansten are restyled houses; 2026-12-15 Munkholmen (kastell + walls) and the Olav Tryggvason column; "
                 + "2026-12-17 Vigelandsparken and Torghatten; 2026-12-27 Munks tårn, Det dobbelte batteri and Slottsplassen");
             foreach (var s in LandmarkTable.All)
             {
                 Assert.IsTrue(slugs.Add(s.Slug), s.Slug);
                 Assert.IsFalse(string.IsNullOrEmpty(s.Src), s.Slug + ": sources");
-                if (s.IsPoint) Assert.IsTrue(s.Shape != LandmarkShape.None || s.Walls.Length > 0 || s.Parts.Length > 0, s.Slug + ": a point record draws something");
+                if (s.IsPoint) Assert.IsTrue(s.Shape != LandmarkShape.None || s.Walls.Length > 0 || s.Parts.Length > 0 || s.Ruins.Length > 0, s.Slug + ": a point record draws something");
                 else
                 {
                     Assert.IsTrue(keys.Add((s.Type, s.Id)), s.Slug + ": one record per OSM object");
                     StringAssert.Contains("OSM", s.Src, s.Slug + ": the footprint is a source");
                     Assert.IsNotNull(s.Footprint, s.Slug);
-                    Assert.IsTrue(s.Parts.Length > 0 || s.Shape != LandmarkShape.None, s.Slug);
+                    Assert.IsTrue(s.Parts.Length > 0 || s.Bodies.Length > 0 || s.Sweeps.Length > 0 || s.Shape != LandmarkShape.None, s.Slug);
                 }
                 foreach (var p in s.Parts)
                 {
@@ -525,7 +525,7 @@ namespace Rally.Tests.World
         [Test]
         public void TheSquaresStoneIsSolidAndItsWaysAreGravel()
         {
-            var sq = Get("slottsplassen"); Assert.IsTrue(Buildings.PartsFaces(sq, 0, out var pos, out var tris)); int solid = 0;
+            var sq = Get("slottsplassen"); Assert.IsTrue(Buildings.PartsFaces(sq, 0, _ => 30f, out var pos, out var tris)); int solid = 0;
             foreach (var p in sq.Parts) if (p.Solid) { solid++; if (p.H < 35f) Assert.LessOrEqual(p.MinH, 29.4f, "from the ground (the pedestal: from its step)"); if (p.MinH > 26f) Assert.GreaterOrEqual(p.H, 30.9f, "over a bumper"); }
             Assert.AreEqual(9 + 2 + 6 + 2, solid, "nine steps, two piers, six lengths of balustrade, the monument's step and pedestal"); Assert.AreEqual(solid * 24, tris.Count);
             for (int k = 0; k < tris.Count; k += 3)   // every face looks out of its part

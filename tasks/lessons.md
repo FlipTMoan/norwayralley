@@ -2820,3 +2820,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - The sports grounds' stutter looked like the grid's many cells, and I had that split over frames before I had timed it: the time was in joining the road pieces before. Time the parts, then change one.
 - A test compared the car's ground with the road's mesh and I called the difference a fault of the game twice. The shader cuts away a shoulder that lies on another road's lane: what is in the mesh is not always drawn. Ask the shader's rule too.
 - The drive survey samples 20 times a second whatever the frame rate, and its "jolt" is an acceleration. I gave a height from it twice, both wrong. Read the height from the trace.
+## 2026-12-31 — ruins and rest stops
+- The render project had only its Assets copied from the branch: the game did not boot for an hour of queueing. Rule: a render copy takes Assets, ProjectSettings and Packages, and the log is read for "boot failed" after the first minute.
+- An outline that is no longer drawn as a house was still a house to others: cars parked by it, trees grew through it. Rule: whoever hides a building looks at the picture for what else believed in it (`Landmarks.Hidden`, `LandmarkSpec.Clearing`).
+- I judged a new run by the pictures of the old one (same names, another folder). Rule: check the file times before looking.
