@@ -163,6 +163,15 @@ namespace Rally.Tests.World
             Assert.AreEqual(10, rails.FindAll(p => p.OnDeck && p.A.x < 0).Count); Assert.AreEqual(stands ? 10 : 0, rails.FindAll(p => p.OnDeck && p.A.x > 0).Count);
         }
 
+        /// <summary>59.90345, 10.78325: the road after a bridge was narrower than the bridge; the rail went on in the deck's line, beside the road in the air.</summary>
+        [Test]
+        public void PastTheBridge_TheRailGoesOverToANarrowerRoadsEdge()
+        {
+            var on = Road(2, 0, 50, 150, 999, 999); on.Lanes = new LaneSpec(Half - 2, 0); float edge = RoadConstants.DeckHalf(Half - 2) - 0.12f;
+            var past = Fitted(new List<RoadPolyline> { Road(1, 0, 0, 50, 0, 50), on }, 0).FindAll(p => !p.OnDeck && p.A.y > 49 && p.A.x > 0); Assert.Greater(past.Count, 1);
+            Assert.AreEqual(W - 0.12f, past[0].A.x, 0.01f); Assert.AreEqual(edge, past[0].B.x, 0.01f); for (int k = 1; k < past.Count; k++) { Assert.AreEqual(edge, past[k].A.x, 0.01f); Assert.AreEqual(edge, past[k].B.x, 0.01f); }
+        }
+
         /// <summary>The railings as they are drawn: <see cref="DeckRails.Of"/>, then <see cref="DeckRails.Fit"/>.</summary>
         static List<DeckRails.Piece> Fitted(List<RoadPolyline> lines, int me)
         {
