@@ -280,3 +280,10 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 60.40194, 5.31971 | Bontelabo, path at the foot of the cliff | a low whole strip beside the road, no holes | repaired, seen in pictures; still a small bulge and white kerb slivers |
 | 60.39428, 5.32457 | Strandkaien, street over the square | the car stands on the street up to its edge | the car's ground repaired; the wall of about 1 m is OPEN (heights) |
 | 60.38275, 5.31371 | Michael Krohns gate | no rounded gravel end on the lanes; no hump in the road (13.7 - 17.1 - 16.5 m in some 20 m) | the end repaired, seen in pictures; the hump is OPEN (heights) |
+
+## 31 December 2026, evening: Oslo
+
+| Lat, lon | Place | What to see | Status |
+|---|---|---|---|
+| 59.92900, 10.80620 | Økerntunnelen, the mouth here, all three tubes | nothing over the lanes in the first 15 m | repaired, seen in pictures |
+| 59.93720, 10.78510 | Dag Hammarskjölds vei, slip road, phones | the slip road and the road beside it at one height | OPEN: on phones the slip road goes 4 m lower than on a PC (heights) |
