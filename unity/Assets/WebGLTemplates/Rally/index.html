@@ -324,7 +324,8 @@
     #stop-raw { margin-top: 14px; color: #9a9a90; font-size: 12px; }
     #stop-raw pre { max-height: 30vh; overflow: auto; margin: 8px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 11px; }
     #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #111614; z-index: 20; transition: opacity .4s; }
-    #loading.hidden { opacity: 0; pointer-events: none; }
+    /* Gone, not see-through: its letters' endless glint went on unseen over the whole drive, styles worked out anew in every frame, up to 66 MB of waste after 12 km (2026-12-31). */
+    #loading.hidden { display: none; }
     #loading h1 { margin: 0; font-size: 28px; letter-spacing: .12em; }
     #loading-track { width: min(60vw, 360px); height: 8px; background: #26302b; border-radius: 4px; overflow: hidden; }
     #loading-bar { width: 0; height: 100%; background: #f0ce58; transition: width .2s; }

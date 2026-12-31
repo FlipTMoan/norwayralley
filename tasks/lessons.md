@@ -2827,3 +2827,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-31 — Two jobs in one Unity project
 - **Mistake pattern:** to let a test go first I marked a running job as done in its log and then tried to stop it with `kill -- -$g`, where `g` was empty. Nothing stopped, the next job started in the same project and failed on the lock.
 - **Rule:** find the process, print it, check that the number is not empty, stop it, see that it is gone; only then let the next one start. `job.sh` now waits while a Unity has its project open.
+
+## 2026-12-31 — Memory: whose waste is it
+- **Mistake pattern:** the page's peak on a long drive was read with `&memlog` and hooks into the graphics calls. They add 56 to 92 MB of waste of their own over 12 km. **Rule:** a limit is judged bare (`pagemem_acc.py --bare`); the tools are for comparing two builds.
+- **Mistake pattern:** a new store was proven by its memory and its shapes, not by its time: road surfaces took 8 % longer. **Rule:** compare the time per stage too (`stages.py`).
+- **Rule:** what is out of sight in the page must be `display: none`. An animation behind `opacity: 0` runs on.
