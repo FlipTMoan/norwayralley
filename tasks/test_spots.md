@@ -243,3 +243,5 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 63.46307, 9.44045 | a cut between a tunnel's mouth and the border, phones | the road goes down evenly from the mouth | OPEN: evened out to some 15 % (53 % before); the region past the border still does not know the mouth |
 | 58.13696, 7.96156 | a trunk bridge into a tunnel, phones | 33 m down into the tunnel | OPEN: 22 %, 11 % on a PC |
 | 67.90733, 15.18260 | the approach to a large bridge, PC | no bump | OPEN: 1.4 m evened out over some 55 m; only one side knows the bridge |
+| 59.90342, 10.78315 (from 59.90321, 10.78280, heading 55: against the traffic) | two bridges over each other at Kværner | the car stays on the upper one, and LEARNER on its deck | 31 Dec 2026: it fell 7 m onto the lower one, and ten metres on over the side |
+| 60.79, 11.03 | pitches among streets in Hamar | no stutter when they are built | 31 Dec 2026: 387 ms in one frame, all in joining the road pieces |

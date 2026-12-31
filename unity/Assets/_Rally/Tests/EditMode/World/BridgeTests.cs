@@ -159,7 +159,8 @@ namespace Rally.Tests.World
         }
 
         /// <summary>A coarse tile of <see cref="Natural"/> with the ways on it, graded and carved as GameController does (CPU path).</summary>
-        static (TileWorld world, RoadGraph graph, List<RoadPolyline> lines) MakeWorld(params RoadWay[] ways)
+        static (TileWorld world, RoadGraph graph, List<RoadPolyline> lines) MakeWorld(params RoadWay[] ways) => MakeWorld(Natural, ways);
+        static (TileWorld world, RoadGraph graph, List<RoadPolyline> lines) MakeWorld(Func<double, double, float> natural, params RoadWay[] ways)
         {
             FloatingOrigin.Set(new Utm33(0, 0));
             var world = new TileWorld(null, null);
@@ -171,7 +172,7 @@ namespace Rally.Tests.World
             var dtm = new NativeArray<float>(TileScheduler.Samples * TileScheduler.Samples, Allocator.Temp);
             for (int row = 0; row < TileScheduler.Samples; row++)
                 for (int col = 0; col < TileScheduler.Samples; col++)
-                    dtm[row * TileScheduler.Samples + col] = Natural(key.Origin.E + col * key.CellM, key.Origin.N + row * key.CellM);
+                    dtm[row * TileScheduler.Samples + col] = natural(key.Origin.E + col * key.CellM, key.Origin.N + row * key.CellM);
             world.OnTileData(key, dtm, null, null, 60.0);
             dtm.Dispose();
             var data = new RoadGraphData(); data.Ways.AddRange(ways);
@@ -229,7 +230,8 @@ namespace Rally.Tests.World
         {
             var over = new RoadWay { Id = 2 }; over.Tags["highway"] = "primary"; over.Tags["bridge"] = "yes"; over.Tags["layer"] = "2";
             for (double e = RoadE - 150; e <= RoadE + 150; e += 10) over.Nodes.Add(new Utm33(e, SoundN));
-            var (world, graph, _) = MakeWorld(Way(1, 600, 940), Way(3, 940, 1060, true), Way(4, 1060, 1400), TestWidths.Legacy(over));
+            // The upper one from hill to hill, 12 m up, 100 m to either side.
+            var (world, graph, _) = MakeWorld((e, n) => math.abs(e - RoadE) > 100 && math.abs(n - SoundN) < 60 ? 12 : Natural(e, n), Way(1, 600, 940), Way(3, 940, 1060, true), Way(4, 1060, 1400), TestWidths.Legacy(over));
             try
             {
                 int crossed = 0;

@@ -112,6 +112,7 @@ namespace Rally.Tests.World
                     for (int i = 0; i < t.Length; i += 3)
                     {
                         Vector3 a = v[t[i]], b = v[t[i + 1]], c = v[t[i + 2]]; float x = p.x - (float)coarse.Origin.E, z = p.y - (float)coarse.Origin.N, den = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (math.abs(den) < 1e-6f) continue;
+                        if (math.abs(Vector3.Cross(b - a, c - a).normalized.y) < 0.9f) continue;   // (the skirt down its side)
                         float g = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / den, h = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / den; if (g < 0 || h < 0 || g + h > 1) continue;
                         float y = a.y + g * (b.y - a.y) + h * (c.y - a.y); if (!(y <= top)) top = y;
                     }
