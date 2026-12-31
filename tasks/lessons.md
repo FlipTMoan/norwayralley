@@ -2813,3 +2813,6 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - A bridge's end wall was drawn from the bridge alone: its own deck, its own ground. It had stood across other roads since 20 November, 227 times in the country, and no survey asked. Rule: whatever is built from one road asks the others first
   (`RoadRoom`), and a count drives a straight line along every lane through everything that is drawn, instead of asking each kind of object about itself.
 - I stopped a waiting job by ending its `flock`: the shell behind it took that as its turn and ran on, in the wrong folder. Rule: end the shell first, then what it started.
+## 2026-12-31 — Two jobs in one Unity project
+- **Mistake pattern:** to let a test go first I marked a running job as done in its log and then tried to stop it with `kill -- -$g`, where `g` was empty. Nothing stopped, the next job started in the same project and failed on the lock.
+- **Rule:** find the process, print it, check that the number is not empty, stop it, see that it is gone; only then let the next one start. `job.sh` now waits while a Unity has its project open.
