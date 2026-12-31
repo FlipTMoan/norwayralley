@@ -66,6 +66,7 @@ public class Scan
                 if (lines[li].Paved) { double m = s[sp.I1].S - s[sp.I0].S; if (RoadMarkings.IsTownStreet(lines[li].Tags)) sum[5] += m; else sum[4] += m; }
             }
         }
+        rails.Free();
         double Double(List<DeckRails.Piece> l, string name)
         {
             double m = 0; var cells = new Dictionary<(int, int), List<int>>(); for (int i = 0; i < l.Count; i++) { var c = (l[i].A + l[i].B) / 2; var key = ((int)math.floor(c.x / 10), (int)math.floor(c.y / 10)); if (!cells.TryGetValue(key, out var q)) cells[key] = q = new List<int>(); q.Add(i); }

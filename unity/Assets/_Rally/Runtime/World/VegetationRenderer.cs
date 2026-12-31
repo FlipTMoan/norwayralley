@@ -282,7 +282,8 @@ namespace Rally.World
             bool masked = paths != null && paths.Count > 0;
             if (!pathBits.IsCreated) pathBits = new NativeArray<uint>(PathMask.Words, Allocator.Persistent);
             if (masked) PathMask.Fill(pathBits, paths);
-            NearTileChanged(tile, false);   // its blocks near the car follow (VegetationRenderer.Near.cs)
+            NearTileChanged(tile, false);   // its blocks near the car follow (VegetationRenderer.Near.cs), with the path mask just made
+            if (tile.Key.RectDistance(nearFocus) < Reaches.y + NearHold) KeepPathMask(tile, pathBits, masked, nearFocus);
             if (gpu)
             {
                 pathBuffer ??= new GraphicsBuffer(GraphicsBuffer.Target.Structured, PathMask.Words, 4);
@@ -411,7 +412,7 @@ namespace Rally.World
             }
             float2 nearAt = FloatingOrigin.ToWorldXZ(nearOrigin);
             for (int s = 0; s < nearSlots; s++) originsCpu[slots + s] = new float4(nearAt, 0, 0);
-            Shader.SetGlobalVector(TreeKeepId, new Vector4(Reaches.x, Reaches.y, 0, 0)); Shader.SetGlobalVector(CanopyLiftId, CanopyLift());
+            Shader.SetGlobalVector(TreeKeepId, new Vector4(Reaches.x, Reaches.y, 0, 0));
             GeometryUtility.CalculateFrustumPlanes(cam, planes);
             // new RenderParams(material), not an object initializer: the default struct has renderingLayerMask 0, which URP's
             // colour passes filter out — the trees drew only into the shadow map and were invisible.

@@ -93,6 +93,13 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void ALinkMaySetTheReach()
+        {
+            Assert.AreEqual(new float2(90, 200), VegetationRenderer.ParseReach("90,200").Value); Assert.AreEqual(new float2(100, 200), VegetationRenderer.ParseReach("200").Value); Assert.AreEqual(float2.zero, VegetationRenderer.ParseReach("0").Value);
+            foreach (var no in new[] { null, "", "x", "200,90", "80,80", "-5,20", "1,2,3" }) Assert.IsNull(VegetationRenderer.ParseReach(no), no);
+        }
+
+        [Test]
         public void TheReachHoldsNoMoreTreesThanATile()
         {
             foreach (bool phone in new[] { true, false })

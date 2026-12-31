@@ -80,8 +80,7 @@ namespace Rally.Gameplay
             var (near, why) = DetailFor(query, UserAgent(), BrowserDom.TouchUi(), safeStart, BrowserDom.LocalGet(DetailKey));
             nearDetail = near;
             farRoads = query.Contains("farroads=1");
-            VegetationRenderer.NearOff = query.Contains("nearwood=0");   // to compare: only the tiles' trees
-            VegetationRenderer.Canopy = query.Contains("canopy=1");   // a trial: closed wood as a surface past the near trees
+            VegetationRenderer.NearAsked = VegetationRenderer.ParseReach(QueryValue(query, "nearwood")?.Replace("%2C", ","));   // to compare: the reach of the dense wood near the car, 0 none
             if (query.Contains("gcint=0")) WebHeap.StartsOnly();
             if (int.TryParse(QueryValue(query, "gcroom"), out int room) && room <= 600) RallyLog.Info($"heap: {room} MB in one piece: {(WebHeap.Room(room) ? "yes" : "refused")}");
             if (near) WebHeap.SmallSteps();

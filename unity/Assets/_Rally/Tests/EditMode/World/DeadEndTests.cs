@@ -177,6 +177,33 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void EndsThatNearlyMeetGetNoMoundBetweenThem()
+        {
+            // One node in the map, 0.22 m apart in the network (Michael Krohns gate, Bergen).
+            var lines = new RoadGraph().SetTile(Key, Data(Way(1, "primary", "asphalt", null, 400, 500, 500, 500), Way(2, "primary", "asphalt", null, 500.2, 500.1, 600, 500)), Flat);
+            RibbonMesh.Build(lines, Key.Origin);
+            Assert.AreEqual(2, RibbonMesh.LastRoundEnds, "the two far ends only");
+        }
+
+        [Test]
+        public void ARoundEndStaysOffALowerRoadsLane()
+        {
+            // A pedestrian street ends 6.7 m from the middle of a street 1.6 m lower (Allehelgens gate, Bergen).
+            float Terrace(Utm33 p) => p.N > 504.5 ? 101.6f : 100f;
+            var lines = new RoadGraph().SetTile(Key, Data(Way(1, "primary", "asphalt", null, 400, 500, 600, 500), Way(2, "pedestrian", "asphalt", null, 500, 506.7, 500, 540)), Terrace);
+            float half = 0; foreach (var l in lines) if (l.Id == 1) half = l.Lanes.Half;
+            var mesh = RibbonMesh.Build(lines, Key.Origin, null, null, null, Terrace);
+            var v = mesh.vertices; var t = mesh.triangles; int over = 0;
+            for (int i = 0; i < t.Length; i += 3)
+                for (int k = 1; k < 10; k++) for (int j = 1; j + k < 10; j++)
+                {
+                    var p = v[t[i]] + (v[t[i + 1]] - v[t[i]]) * (k / 10f) + (v[t[i + 2]] - v[t[i]]) * (j / 10f);
+                    if (math.abs(Key.Origin.N + p.z - 500) < half - 0.1 && math.abs(Key.Origin.E + p.x - 500) < 15 && p.y > 101f) over++;   // the street itself lies 0.8 m over this ground
+                }
+            Assert.AreEqual(0, over, "nothing of the end stands over the street");
+        }
+
+        [Test]
         public void ATilesBorderIsClosedToo()
         {
             var lines = new RoadGraph().SetTile(Key, Data(Way(1, "residential", null, null, 400, 500, 600, 500)), Flat);

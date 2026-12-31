@@ -125,11 +125,10 @@ namespace Rally.UI
             root.Q<Button>("recoverButton")?.RegisterCallback<ClickEvent>(_ => RecoverClicked?.Invoke());
             roadButton = root.Q<Button>("roadButton");
             roadButton?.RegisterCallback<ClickEvent>(_ => ToRoadClicked?.Invoke());
-            root.Q<Button>("timeButton")?.RegisterCallback<ClickEvent>(_ => TimeQuickClicked?.Invoke());
-            root.Q<Button>("weatherButton")?.RegisterCallback<ClickEvent>(_ => WeatherQuickClicked?.Invoke());
+            root.Q<Button>("timeButton")?.RegisterCallback<ClickEvent>(_ => QuickButton("TIME", TimeQuickClicked));
+            root.Q<Button>("weatherButton")?.RegisterCallback<ClickEvent>(_ => QuickButton("WEATHER", WeatherQuickClicked));
             raceBox = root.Q("raceBox"); racePos = root.Q<Label>("racePos"); raceGaps = root.Q<Label>("raceGaps");
             quickBar = root.Q("quickBar"); quickChips = root.Q("quickChips"); quickSeasons = root.Q("quickSeasons"); quickTitle = root.Q<Label>("quickTitle");
-            root.Q<Button>("quickClose")?.RegisterCallback<ClickEvent>(_ => CloseQuick());
             speedSign = root.Q("speedSign"); speedSignText = root.Q<Label>("speedSignText");
             welcomeOverlay = root.Q("welcomeOverlay"); welcomeRows = root.Q("welcomeRows");
             welcomeTitle = root.Q<Label>("welcomeTitle"); welcomeGoal = root.Q<Label>("welcomeGoal"); welcomeHint = root.Q<Label>("welcomeHint");
@@ -686,6 +685,23 @@ namespace Rally.UI
             ShowTeamChrome();
         }
 
+        /// <summary>
+        /// TIME or WEATHER clicked: the button changes colour in this frame, its bar opens or closes in the next one (owner 2026-12-31: on a
+        /// phone the bar's first layout takes a moment, and the button looked dead).
+        /// </summary>
+        void QuickButton(string which, System.Action clicked)
+        {
+            bool open = QuickOpen != which;
+            LightQuickButtons(open && which == "TIME", open && which == "WEATHER");
+            if (isActiveAndEnabled) StartCoroutine(NextFrame(clicked)); else clicked?.Invoke();
+        }
+
+        static System.Collections.IEnumerator NextFrame(System.Action then) { yield return null; then?.Invoke(); }
+
+        /// <summary>The quick bar's words on a phone in portrait, where a row of chips has some 360 px.</summary>
+        public static string QuickShort(string name) => name switch { "FEW CLOUDS" => "FEW", "PARTLY CLOUDY" => "PARTLY", "NORTHERN LIGHTS" => "AURORA", _ => name };
+        string QuickText(string name) => hud != null && hud.ClassListContains("narrow") ? QuickShort(name) : name;
+
         /// <summary>Which quick bar is open ("TIME", "WEATHER"), or null.</summary>
         public string QuickOpen { get; private set; }
 
@@ -709,30 +725,31 @@ namespace Rally.UI
             for (int i = 0; i < names.Length; i++)
             {
                 int k = i;
-                var b = new Button(() => quickChosen?.Invoke(k)) { text = names[i] };
+                var b = new Button(() => quickChosen?.Invoke(k)) { text = QuickText(names[i]) };
                 b.AddToClassList("logButton");
                 quickChips.Add(b);
             }
             MarkQuick(current);
             quickBar.AddToClassList("open");
-            quickBar.EnableInClassList("time", title == "TIME");
+            quickBar.EnableInClassList("time", title == "TIME"); quickBar.EnableInClassList("weather", title == "WEATHER");
             LightQuickButtons("TIME" == title, "WEATHER" == title);
         }
 
         /// <summary>A labelled row of chips in the quick bar's second row (WEATHER's WIND); a chip calls <paramref name="chosen"/>, which returns the one to light.</summary>
         public void QuickChoice(VisualElement row, string label, string[] names, int current, System.Func<int, int> chosen)
         {
-            var title = new Label(label);
+            var group = new VisualElement(); group.AddToClassList("quickGroup"); group.EnableInClassList("quickFirst", row.childCount == 0); row.Add(group);
+            var title = new Label(QuickText(label));
             title.AddToClassList("quickTitle"); title.AddToClassList("quickRowTitle");
-            row.Add(title);
+            group.Add(title);
             var chips = new Button[names.Length];
             void Light(int on) { for (int i = 0; i < chips.Length; i++) chips[i].EnableInClassList("on", i == on); }
             for (int i = 0; i < names.Length; i++)
             {
                 int k = i;
-                chips[i] = new Button(() => Light(chosen(k))) { text = names[i] };
+                chips[i] = new Button(() => Light(chosen(k))) { text = QuickText(names[i]) };
                 chips[i].AddToClassList("logButton");
-                row.Add(chips[i]);
+                group.Add(chips[i]);
             }
             Light(current);
         }

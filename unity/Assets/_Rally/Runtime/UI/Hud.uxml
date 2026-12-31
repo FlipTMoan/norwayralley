@@ -134,13 +134,13 @@
       <ui:Button name="weatherButton" text="WEATHER" tooltip="Weather: LIVE, CLEAR, FEW CLOUDS, PARTLY CLOUDY, OVERCAST, FOG, RAIN, SNOW (V, Shift+V back)" class="logButton drivingHud" />
       <ui:Button name="teamButton" text="TEAM" tooltip="The team: names, health and gaps (Y, gamepad d-pad up)" class="logButton teamChip" />
     </ui:VisualElement>
-    <!-- Quick TIME / WEATHER picks while driving (the TIME and WEATHER buttons; GameController.QuickSky.cs): chips, a red X; TIME also
+    <!-- Quick TIME / WEATHER picks while driving (the TIME and WEATHER buttons; GameController.QuickSky.cs): chips, no red X (owner 2026-12-31): the lit
+         button closes its bar again; TIME also
          the season band of SETTINGS → TIME (a month cell moves the date to the nearest such month). -->
     <ui:VisualElement name="quickBar" class="quickBar">
       <ui:Label name="quickTitle" text="TIME" class="quickTitle" />
       <ui:VisualElement name="quickChips" class="quickChips" />
       <ui:TextField name="quickTimeField" max-length="16" tooltip="A date and hour, Norwegian time (2026-12-24 15:00), then Enter" class="timeField quickTimeField" />
-      <ui:Button name="quickClose" text="X" tooltip="Close (Esc)" class="closeX" />
       <ui:VisualElement name="quickSeasons" class="quickSeasons" />
     </ui:VisualElement>
     <!-- TEAM overlay while driving (Y, d-pad up, the TEAM chip): names, health, gaps; never takes the pointer, the game keeps running. -->

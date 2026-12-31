@@ -120,6 +120,23 @@ namespace Rally.Editor
             if (wetList.Count < 400) wetList.Add(FormattableString.Invariant($"wet road way {g.Id} at {at}: water {w.SurfaceY:0.00} road {road:0.00}"));
         }
 
+        static double pitSince, pitStill; static int pitUnfinished;
+        /// <summary>
+        /// The ground is finished: every loaded coarse tile has its roads, water and houses in and none waits for its carve, for 20 s on end; 600 s at most, and what is
+        /// unfinished then stands in the result. The audit used to run 25 s after the first trees: two runs of one place counted other ground (Eiganes 2026-12-28, 41 overlays still queued).
+        /// </summary>
+        static bool PitSettled(double now)
+        {
+            if (pitSince == 0) { pitSince = now; pitStill = now; }
+            pitUnfinished = world.GetStats().Pending + world.RecarvePending;
+            foreach (var t in world.Tiles.Values)
+                if (t.Key.Kind == TileKind.Coarse && (!t.HasHeights || !world.FeaturesIn(t.Key.Origin + new double2(t.Key.SizeM / 2, t.Key.SizeM / 2)))) pitUnfinished++;
+            if (pitUnfinished > 0) pitStill = now;
+            if (now - pitStill < 20 && now - pitSince < 600) return false;
+            Debug.Log(FormattableString.Invariant($"PreviewShots pits: ground finished after {now - pitSince:0} s, unfinished {pitUnfinished}"));
+            return true;
+        }
+
         static void PitAudit()
         {
             var roads = world.Roads;
@@ -188,7 +205,7 @@ namespace Rally.Editor
             string wetHead = FormattableString.Invariant($"# water over roads: {wetRoads} road samples with drawn water over the road surface - {WetTol} m (fords not told apart), worst {wetWorst:0.00} m at {wetLL}\n");
             for (int k = 0; k < math.min(40, wetList.Count); k++) wetHead += wetList[k] + "\n";
             Debug.Log("PreviewShots water over roads: " + wetHead.Split('\n')[0]);
-            string head = FormattableString.Invariant($"# pit audit: samples {samples}, holes {holes}, pits {pits} (road cuttings {cuts} not counted), worst {worst:0.0} m at {worstLL}; depth 3-5 m {hist[0]}, 5-10 m {hist[1]}, 10-50 m {hist[2]}, > 50 m {hist[3]}; {clusters.Count} hole clusters of 256 m\n");
+            string head = FormattableString.Invariant($"# pit audit: samples {samples}, unfinished {pitUnfinished}, holes {holes}, pits {pits} (road cuttings {cuts} not counted), worst {worst:0.0} m at {worstLL}; depth 3-5 m {hist[0]}, 5-10 m {hist[1]}, 10-50 m {hist[2]}, > 50 m {hist[3]}; {clusters.Count} hole clusters of 256 m\n");
             head += FormattableString.Invariant($"# roads graded over {DeepRoad:0} m under the natural ground (trenches): {deep.Count}\n");
             var dl = new System.Collections.Generic.List<(long id, (int n, float worst, string at) v)>();
             foreach (var kv in deep) dl.Add((kv.Key, kv.Value));

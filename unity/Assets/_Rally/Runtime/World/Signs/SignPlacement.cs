@@ -158,7 +158,7 @@ namespace Rally.World
                 if (d == null && !valve && !(p.Code == "600" && p.Text == null)) { skipped++; continue; }
                 if (!RoadOf(roads, p, out var hit)) { offRoad++; continue; }
                 bool inTube = InTube(p, hit);
-                if (!inTube && p.Id <= TubeObjects.FirstId) { skipped++; continue; }   // the register's objects are a tunnel's
+                if (!inTube && (valve || p.Id <= TubeObjects.FirstId)) { skipped++; continue; }   // the register's objects are a tunnel's
                 if (d == null && !valve) { if (!inTube) { skipped++; continue; } d = SignCatalog.Station(p.Size); }   // a service sign without a text, in a tunnel: its emergency station's
                 double2 q = new double2(p.Position.E, p.Position.N), t = math.normalizesafe(hit.Tangent, new double2(1, 0));
                 double2 off = q - hit.Point;
