@@ -133,9 +133,11 @@ Shader "Rally/Road"
     float EdgeKeep(Varyings i)
     {
         float across = abs(AcrossOf(i)), outer = i.halfW + RALLY_SHOULDER_OF(i.halfW);
+        // On a deck the asphalt goes out to the railing, no ragged edge over the slab; also in a mouth and on another road's carriageway: that road's asphalt ends at this road's edge,
+        // and the bare slab showed between them (Nylandsveien, 59.91235, 10.75838).
+        if (OnDeck(i)) return 1;
         if (across > i.halfW && InMouth(i, across - i.halfW) > 0.5) return -1;
-        bool kerbed = fmod(round(i.mark.x), 1024) > 511.5 && fmod(round(i.mark.x), 32) < 15.5 && !OnDeck(i);   // RoadMarkings.KerbBit: the pavement ends straight
-        if (OnDeck(i) && i.cover <= 0) return 1;                // asphalt out to the railing, no ragged edge over the slab
+        bool kerbed = fmod(round(i.mark.x), 1024) > 511.5 && fmod(round(i.mark.x), 32) < 15.5;   // RoadMarkings.KerbBit: the pavement ends straight
         // A shoulder lying on another road's carriageway (UV3.y = metres inside it, RibbonMesh.CoverDepth): that road's surface is there.
         if (!Junction(i) && across > i.halfW + 0.02 && i.cover > 0) return -1;
         if (across > outer + 0.01 || kerbed || InTube(i)) return 1;
