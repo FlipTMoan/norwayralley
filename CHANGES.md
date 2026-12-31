@@ -74,7 +74,7 @@ Known: sharper kinks at some bridge ends (67.28943, 14.43665; 60.86323, 7.30579;
 
 Not published yet.
 
-- The level ground under a house was a circle as wide as the house is long, so beside a long block on a slope it dug a pit up to 7 m deep (Oslo, 59.93633, 10.71782). It now follows the house (`Buildings.PadOf`), at most 2.5 m under or over the natural ground, and a road's own band is never
+- The level ground under a house was a circle as wide as the house is long, so beside a long block on a slope it dug a pit up to 7 m deep (Oslo, 59.93633, 10.71782). It now follows the house (`Buildings.PadOf`), at most 2.5 m under or over the natural ground (more only where the hill would else reach over 0.6 of the wall), and a road's own band is never
   levelled to a house beside it (`CarveSegment.IsPad`, both carves).
 - A tunnel arm that ends inside the mountain has no height of its own: it goes on level and no longer draws the main tunnel up to the ground above it (Lærdal; Ålesund, 62.47257, 6.17635; `Tunnels.DeadEndsLow`).
 - A long steep ramp from a bridge comes down nearer the ground before it ends: the crossing in Schweigaards gate in Oslo lay 1.7 m too high (59.91196, 10.75609, `RoadNetwork.DeckEndY`).

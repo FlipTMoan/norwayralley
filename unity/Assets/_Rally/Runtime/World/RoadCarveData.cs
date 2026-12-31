@@ -52,7 +52,7 @@ namespace Rally.World
         /// </summary>
         public float Keeps => (Flags & (Layer | RoadBody.Stream | Yields)) != 0 ? 0f : (Flags & (RoadBody.Body | Path)) != 0 ? HalfWidth : (Flags & Kerb) != 0 ? KerbKeep : 0f;
         /// <summary>
-        /// An ordinary house's level ground: at most <see cref="HouseMost"/> m under or over the natural ground, the rest of the slope runs along its walls. Schools and blocks of 60 to 90 m on a hillside
+        /// An ordinary house's level ground: at most <see cref="BankA"/> m (<see cref="HouseMost"/>, or as much as keeps the hill off its roof; Buildings.PadOf) under or over the natural ground, the rest of the slope runs along its walls. Schools and blocks of 60 to 90 m on a hillside
         /// lay in pits of 7 to 14 m (Svendstuen skole, 59.95904, 10.68849; 31 December 2026).
         /// </summary>
         public const uint House = 2048;

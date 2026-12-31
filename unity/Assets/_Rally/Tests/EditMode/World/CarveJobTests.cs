@@ -240,6 +240,9 @@ namespace Rally.Tests.World
                 Assert.AreEqual(Ground(100), At(h, 100, 80), 1e-4, "the hill 40 m beside it stays");
             }
             finally { h.Dispose(); mask.Dispose(); baseH.Dispose(); }
+            (h, mask, baseH) = Run(Buildings.PadOf(new float2(60, 80), new float2(0, 1), 90, 30, Ground(60), 6));
+            try { Assert.AreEqual(Ground(72) - 6, At(h, 72, 80), 1e-4, "a low house on a steep slope digs further, or the hill lies over its roof"); }
+            finally { h.Dispose(); mask.Dispose(); baseH.Dispose(); }
             // A narrow house whose wall stands 3 m from a road's band: the band's edge is nearer to the house's middle than to the road's.
             var road = new CarveSegment { A = new float2(80, -10), B = new float2(80, 170), Ha = Ground(80), Hb = Ground(80), HalfWidth = 8f, Shoulder = 2f, Flags = RoadBody.Body };
             (h, mask, baseH) = Run(road, Buildings.PadOf(new float2(66, 80), new float2(0, 1), 12, 6, Ground(66)));
