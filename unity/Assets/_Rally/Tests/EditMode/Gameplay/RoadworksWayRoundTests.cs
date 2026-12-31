@@ -264,6 +264,27 @@ namespace Rally.Tests.Edit.Gameplay
             Assert.AreEqual(Site().LightA.Offset, s.LightA.Offset, "the same site, the same place in the cycle");
         }
 
+        /// <summary>31 Dec 2026, Fetsund: LEARNER came from the open side at 122 to 150 km/h and ran the red light at 50.</summary>
+        [Test]
+        public void AFastCarStopsAtTheRedLight([Values(true, false)] bool withAxis, [Values(50f, 90f, 122f, 149f)] float kmh, [Values(20, 60)] int fps)
+        {
+            var site = Site(); const float Most = 7.5f; float v = kmh / 3.6f, dt = 1f / fps, left = 150f, hardest = 0f;
+            float At(float ahead) => withAxis ? site.LineA - ahead : site.LineB + ahead;
+            for (int i = 0; i < 60 * fps && v > 0.05f; i++)
+            {
+                float cap = math.min(site.SpeedCap(At(left), withAxis, site.Kmh / 3.6f, RoadworksSite.RaceBrake), site.RedCap(At(left), withAxis, v, Most, out float pull));
+                pull = math.max(LevelCrossings.Brake, pull); hardest = math.max(hardest, pull); if (v > cap) v = math.max(cap, v - pull * dt); left -= v * dt;
+            }
+            Assert.That(left, Is.InRange(2f, 5f), "the car's middle before the line, its nose behind it"); Assert.LessOrEqual(hardest, Most);
+        }
+
+        [Test]
+        public void TooNearToStopItDrivesOn()
+        {
+            var site = Site(); Assert.IsTrue(float.IsPositiveInfinity(site.RedCap(site.LineA - 8f, true, 50 / 3.6f, 7.5f, out _)));
+            Assert.IsTrue(float.IsPositiveInfinity(site.RedCap(site.LineA + 3f, true, 5f, 7.5f, out _)), "past the line"); Assert.Less(site.RedCap(site.LineA - 8f, true, 5f, 7.5f, out _), 6f);
+        }
+
         [Test]
         public void TheTestLink()
         {
