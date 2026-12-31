@@ -19,7 +19,7 @@ namespace Rally.Tests.World
             for (int k = 0; k <= n; k++) { double y = south ? to - k * 5 : from + k * 5; l.Samples.Add(new RoadSample { P = new double2(x, y), RoadY = 100 + slope * (float)y, S = k * 5, Bridge = y >= deckFrom && y <= deckTo }); }
             return l;
         }
-        static List<DeckRails.Piece> Of(List<RoadPolyline> lines, int i) { var r = new DeckRails(lines, default).Of(i, BridgeMesh.Spans(lines[i].Samples)[0], true, true); r.RemoveAll(p => !p.Drawn); return r; }
+        static List<DeckRails.Piece> Of(List<RoadPolyline> lines, int i) { var rails = new DeckRails(lines, default); var r = rails.Of(i, BridgeMesh.Spans(lines[i].Samples)[0], true, true); r.RemoveAll(p => !p.Drawn); rails.Free(); return r; }
 
         [Test]
         public void OneRailAlongEachEdge_OnPastTheAbutment_DownIntoTheGround()
@@ -109,6 +109,7 @@ namespace Rally.Tests.World
                 Assert.AreEqual(stands, fits); if (!fits) continue; right++;
                 Assert.AreEqual(RoadConstants.FlatHalf(Half), p.A.x, 0.01f, "at its own road's edge"); Assert.AreEqual(RoadConstants.FlatHalf(Half), p.B.x, 0.01f);
             }
+            room.Free();
             Assert.AreEqual(10, left); Assert.AreEqual(stands ? 10 : 0, right);
         }
 

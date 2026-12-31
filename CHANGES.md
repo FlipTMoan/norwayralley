@@ -10,6 +10,21 @@ Not published yet.
   instead of over the other's shoulder (`DeckRails.Fit`).
 - Where the road is wider than the bridge from its end on, the railing ends with the bridge. It ran slanting over the asphalt to the new edge (Kristiansand, 58.14764, 7.98747). Tests in `DeckRailsTests`.
 
+## 2026-12-31 — Unity: phones: the road builder asks for no large piece of the managed heap
+
+Not published yet.
+
+- What lies in each 16 m of a tile's roads is one flat store outside the managed heap, its index of cells too (`RibbonMesh.Cells.cs`). It was a list for every cell, up to 18,000 for a dense tile, and an index that doubles to 0.9 MB in one
+  piece at 17,519 cells, made anew with every tile.
+- What keeps bridge walls and piers off the roads (`RoadRoom`) reads the roads where they are, by the same store. It copied every piece of road of the tile, 11.7 MB in one frame in Oslo.
+
+## 2026-12-31 — Unity: a hydrant beside an open road no longer costs Bergen's map squares their signs
+
+Not published yet.
+
+- In the far west (Bergen, Haugesund, Stavanger: E < 0 in the map grid) the tunnels' registered objects got numbers that did not show what they are. A hydrant or a station by an open road there was hung up as a road sign; a hydrant has no
+  plate, and placing the signs of the whole 2 km square broke off. Now they are known by their number everywhere and left out in the open (`TubeObjects.IdOf`, `SignPlacement`). Tests in `TubePlateTests`.
+
 ## 2026-12-30 — Unity: LEARNER keeps its own lane, two roads through Sweden are open
 
 **Published 2026-12-30**: the game (release `unity-web`, build 97341ae1), live 10:49 UTC, with all entries that were not out yet; the map data is unchanged (surfaces-data). Rollback: build 48e4acd3.

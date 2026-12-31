@@ -20,6 +20,10 @@ namespace Rally.Geo
 
         static Dictionary<(int, int), (int from, int n)> index;
 
+        /// <summary>Under <see cref="FirstId"/> in every tile: west of the zone's middle by 500 km (Bergen) the tile's number is negative, and so was the remainder; those objects
+        /// passed for NVDB's own plates, and a hydrant beside an open road broke off the whole tile's signs (2026-12-31).</summary>
+        static long IdOf(int i, int j, int k) { const long Room = 1_000_000_000L; return FirstId - (((long)(i * 100_003 + j) * 512 + k) % Room + Room) % Room; }
+
         /// <summary>The objects of the 2 048 m tile (<paramref name="i"/>, <paramref name="j"/>) as plates, with negative ids.</summary>
         public static List<SignPlate> At(int i, int j)
         {
@@ -41,7 +45,7 @@ namespace Rally.Geo
                 int kind = (int)(v >> 35 & 7), side = (int)(v >> 38 & 3);
                 var p = new SignPlate
                 {
-                    Id = FirstId - ((long)(i * 100_003 + j) * 512 + k) % 1_000_000_000L, Position = new Utm33(i * (double)Tile + (v & 0xFFF) * 0.5, j * (double)Tile + (v >> 12 & 0xFFF) * 0.5),
+                    Id = IdOf(i, j, k), Position = new Utm33(i * (double)Tile + (v & 0xFFF) * 0.5, j * (double)Tile + (v >> 12 & 0xFFF) * 0.5),
                     Height = (v >> 24 & 0x7FF) - 400, Side = side == 1 ? RoadSide.Left : side == 2 ? RoadSide.Right : RoadSide.Unknown, Facing = SignFacing.Both,
                 };
                 p.Code = p.Number = kind == 2 ? "570.1V" : kind == 3 ? Valve : kind == 4 ? Kiosk : "600";   // (SignCatalog.ForWall turns the exit's figure to its wall)

@@ -31,6 +31,7 @@ namespace Rally.Tests.World
             room.Clear(new float2(0, 0), new float2(1, 0), 12, 0.5f, 5, 10.1f, l); Assert.AreEqual(1, l.Count, "under the road: its own bed");
             room.Clear(new float2(0, 0), new float2(1, 0), 12, 0.5f, 14.6f, 18, l); Assert.AreEqual(1, l.Count, "higher than any lorry");
             room.Clear(new float2(0, 0), new float2(1, 0), 3, 0.5f, 5, 13, l); Assert.AreEqual(0, l.Count, "wholly in the road");
+            room.Free();
         }
 
         /// <summary>A deck 3 to 12 m over a road that passes under its end and one that passes under its middle: nothing solid but the deck's own rails in either's way.</summary>

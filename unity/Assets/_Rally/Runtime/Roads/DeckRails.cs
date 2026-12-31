@@ -24,25 +24,32 @@ namespace Rally.Roads
         public struct Piece { public float2 A, B, Na, Nb; public float Ya, Yb, Ha, Hb, Fill; public bool OnDeck, Shared, Drawn; public int Line, Along; }
 
         readonly List<RoadPolyline> lines; readonly double2 o;
-        readonly Dictionary<(int, int), List<(int line, int k)>> cells = new Dictionary<(int, int), List<(int, int)>>();
+        readonly RibbonMesh.SegCells cells = new RibbonMesh.SegCells();   // (run, piece), outside the managed heap; it was a list for every cell (2026-12-31)
 
         public DeckRails(List<RoadPolyline> lines, double2 origin)
         {
             this.lines = lines; o = origin;
-            for (int li = 0; li < lines.Count; li++)
+            for (int round = 0; round < 2; round++)
             {
-                var s = lines[li].Samples; if (s == null) continue;
-                float r = RoadConstants.DeckHalf(lines[li].Lanes.Half) + Gap;
-                for (int i = 0; i + 1 < s.Count; i++)
+                for (int li = 0; li < lines.Count; li++)
                 {
-                    if (s[i].Tunnel) continue;
-                    float2 a = At(s, i), b = At(s, i + 1), lo = math.min(a, b) - r, hi = math.max(a, b) + r;
-                    for (int x = (int)math.floor(lo.x / Cell); x <= (int)math.floor(hi.x / Cell); x++)
-                        for (int y = (int)math.floor(lo.y / Cell); y <= (int)math.floor(hi.y / Cell); y++)
-                        { if (!cells.TryGetValue((x, y), out var l)) cells[(x, y)] = l = new List<(int, int)>(); l.Add((li, i)); }
+                    var s = lines[li].Samples; if (s == null) continue;
+                    float r = RoadConstants.DeckHalf(lines[li].Lanes.Half) + Gap;
+                    for (int i = 0; i + 1 < s.Count; i++)
+                    {
+                        if (s[i].Tunnel) continue;
+                        float2 a = At(s, i), b = At(s, i + 1), lo = math.min(a, b) - r, hi = math.max(a, b) + r;
+                        for (int x = (int)math.floor(lo.x / Cell); x <= (int)math.floor(hi.x / Cell); x++)
+                            for (int y = (int)math.floor(lo.y / Cell); y <= (int)math.floor(hi.y / Cell); y++)
+                                if (round == 0) cells.Count(RibbonMesh.GridKey(x, y)); else cells.Put(RibbonMesh.GridKey(x, y), li, i);
+                    }
                 }
+                if (round == 0) cells.Ready();
             }
         }
+
+        /// <summary>Asked no more: its store is given back.</summary>
+        public void Free() => cells.Clear();
 
         float2 At(List<RoadSample> s, int i) => (float2)(s[i].P - o);
         static float2 Normal(float2 d) { d = math.normalizesafe(d, new float2(0, 1)); return new float2(-d.y, d.x); }
@@ -130,7 +137,7 @@ namespace Rally.Roads
             return OnRoad(me, -1, q, y) ? Side.None : Side.Own;
         }
 
-        static (int, int) CellOf(float2 q) => ((int)math.floor(q.x / Cell), (int)math.floor(q.y / Cell));
+        static long CellOf(float2 q) => RibbonMesh.GridKey((int)math.floor(q.x / Cell), (int)math.floor(q.y / Cell));
 
         /// <summary>On another road's band at this height (0.3 m within its edge).</summary>
         bool OnRoad(int me, int mine, float2 q, float y, float more = -0.3f, int nor = -1)
@@ -152,7 +159,7 @@ namespace Rally.Roads
         {
             for (int c = 0; c < 2; c++)
             {
-                if (c == 1 && CellOf(p).Equals(CellOf(q)) || !cells.TryGetValue(CellOf(c == 0 ? p : q), out var l)) continue;
+                if (c == 1 && CellOf(p) == CellOf(q) || !cells.TryGetValue(CellOf(c == 0 ? p : q), out var l)) continue;
                 foreach (var (li, k) in l)
                 {
                     if (li == me || li == mine) continue;
