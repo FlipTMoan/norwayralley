@@ -26,6 +26,11 @@ Not published yet.
 
 - Owner: "in winter when ground is snow covered and it is windy we want drifting snow low over the landscape and over roads." Dry snow runs in long threads along the wind over the land, the roads, bridges and frozen lakes, faster and thicker in the gusts that bend the trees, and a low veil of it blows round the car. It starts at a mean wind of some 6 m/s with fresh snow and 8 with old; never above +1 °C or in rain; little in woods and towns, none in tunnels. WIND: STRONG shows it.
 - It is colour in the ground's and the road's own shaders, so the car is never under it (`World/Shaders/SnowDrift.hlsl`); the veil is one draw call (`Presentation/SnowVeilView`), a third of it on phones. `&drift=0` for a comparison. Grip is unchanged. Tests: `SnowDriftTests`.
+## 2026-12-31 — Unity: walls and towers down into the ground, Kongsvinger's arsenal
+
+- Steinvikholm's round tower hung over the slope when seen from the car park: ground far away is drawn in cells of up to 64 m, which cut across a hillside and lay under the wall's foot. The walls of the ruins, forts and rest stops of
+  31 December now go down past the lowest ground within 64 m (`LandmarkSpec.Deep`; at most 20 m), on every device. Before, by the maps' own heights: gaps far off of up to 3.5 m there, 11 m at Kongsvinger and Fredriksten. Test: `EveryFootIsUnderTheDrawnGround`.
+- **Kongsvinger's arsenal** has its hipped roof, the steep wing and the striped gates; its side to the yard is an estimate (no photo found). The stones inside **Tautra** are smaller.
 
 ## 2026-12-31 — Unity: TIME and WEATHER while driving: no red X, straight lines, buttons that answer at once
 

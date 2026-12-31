@@ -87,7 +87,8 @@ namespace Rally.Tests
             var s = Get("steinvikholm"); Assert.AreEqual(7, s.Hide.Length); Assert.AreEqual(7, s.Parts.Length);
             foreach (var p in s.Parts) Assert.IsTrue(p.Solid);
             var h = default(HouseStyle);
-            Assert.IsTrue(Landmarks.Restyle('w', 547663195, ref h)); Assert.AreEqual(HouseStyles.Ochre, h.Wall, "the arsenal is yellow"); Assert.AreEqual(RoofShape.Hipped, h.Shape);
+            Assert.IsTrue(Landmarks.Restyle('w', 547663196, ref h)); Assert.AreEqual(HouseStyles.White, h.Wall, "the old barracks are white");
+            var arsenal = Landmarks.For('w', 547663195); Assert.IsNotNull(arsenal); Assert.AreEqual(LandmarkRoof.Hipped, arsenal.Parts[0].Roof, "the arsenal's roof is hipped");
         }
 
         /// <summary>The architects' toilets are their real size: their plans fill OSM's outline, their tops are the measured heights.</summary>
@@ -131,6 +132,48 @@ namespace Rally.Tests
             var r = s.Ruins[0]; var b = boxes[0]; var ax = new float2(math.sin(b.Yaw), math.cos(b.Yaw));
             foreach (var q in new[] { r.A, r.B }) Assert.AreEqual(b.HalfLength, math.abs(math.dot((float2)(a + (double2)q - b.Centre), ax)), 0.01f, "the box is as long as the wall");
             Assert.AreEqual(b.HalfWidth, math.abs(math.dot((float2)(a + (double2)r.A - b.Centre), new float2(ax.y, -ax.x))), 0.01f, "and as thick");
+        }
+
+        /// <summary>
+        /// Every wall and tower of these places stands in the ground as it is drawn, near and far, on every device (the coordinator, 2026-12-31: Steinvikholm's tower hung in the air from the car park). The
+        /// ground is drawn in cells of 2 m near by and up to 64 m far away, which cut across hollows and slopes: here the drawn ground is made of such cells over a rough hillside.
+        /// </summary>
+        [Test]
+        public void EveryFootIsUnderTheDrawnGround([Values("margaretakirken", "steinvikholm", "kongsvinger", "kongsvinger-arsenal", "tautra", "lysekloster", "ureddplassen", "gulldassen", "hellaga", "akkarvikodden", "strombu", "fredriksten", "vardohus", "munkholmen-festning")] string slug)
+        {
+            var s = Get(slug); Assert.IsTrue(s.Deep, slug);
+            const float Cut = 1.5f;   // a path or a road beside the wall cuts into the slope: it took the last of Steinvikholm's foot
+            float Ground(float2 p) => 9 + 0.1f * p.x - 0.05f * p.y + 4 * math.sin(p.x / 19) * math.cos(p.y / 14);   // hollows as round the real castle: up to 1 in 3
+            if (s.Walls.Length > 0) s = s.With(Buildings.HoldsGround(s.Walls, 0, u => Ground(new float2((float)u.E, (float)u.N))));
+            var piece = Buildings.LandmarkMeshes(s, 0, Ground, s.Footprint);
+            try
+            {
+                for (int lod = 0; lod < 3; lod++)
+                {
+                    var m = piece.Lods[lod]; var v = m.vertices; var nn = m.normals; var tris = m.triangles; var feet = new System.Collections.Generic.Dictionary<int2, float>();
+                    for (int i = 0; i < v.Length; i++)
+                    {
+                        if (math.abs(nn[i].y) > 0.5f) continue;
+                        float2 q = new float2(v[i].x, v[i].z); var key = (int2)math.round(q * 10); if (v[i].y > Ground(q) + 0.3f || feet.ContainsKey(key)) continue;
+                        // How deep the wall goes that runs through this point: a door, a window or a gate's arch is drawn on one.
+                        float foot = v[i].y;
+                        for (int k = 0; k < tris.Length; k++)
+                        {
+                            UnityEngine.Vector3 a = v[tris[k]], b = v[tris[k % 3 == 2 ? k - 2 : k + 1]]; float2 e = new float2(b.x - a.x, b.z - a.z), r = q - new float2(a.x, a.z);
+                            float t = math.lengthsq(e) < 1e-6f ? 0 : math.saturate(math.dot(r, e) / math.lengthsq(e)); if (math.distancesq(r, e * t) < 0.6f * 0.6f) foot = math.min(foot, math.lerp(a.y, b.y, t));
+                        }
+                        feet.Add(key, foot);
+                        foreach (float cell in lod == 0 ? new[] { 2f, 4f, 8f } : lod == 1 ? new[] { 4f, 8f, 16f } : new[] { 8f, 16f, 32f, 64f })
+                        {
+                            float2 c = math.floor(q / cell) * cell, u = (q - c) / cell; float g0 = Ground(c), g1 = Ground(c + new float2(cell, 0)), g2 = Ground(c + new float2(0, cell)), g3 = Ground(c + cell);
+                            float drawn = u.x > u.y ? g0 + (g1 - g0) * u.x + (g3 - g1) * u.y : g0 + (g2 - g0) * u.y + (g3 - g2) * u.x;
+                            Assert.Less(foot, drawn - Cut, $"{slug}, detail {lod}, cells of {cell} m, at {q.x:0.0},{q.y:0.0}");
+                        }
+                    }
+                    Assert.Greater(feet.Count, 2, slug + ": nothing stands on the ground");
+                }
+            }
+            finally { foreach (var m in piece.Lods) if (m != null) UnityEngine.Object.DestroyImmediate(m); }
         }
 
         /// <summary>Solid ruins: each is a box from below the ground to its highest stone, every face looking out.</summary>

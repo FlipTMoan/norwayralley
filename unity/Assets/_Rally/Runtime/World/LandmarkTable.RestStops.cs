@@ -34,7 +34,7 @@ namespace Rally.World
                 for (float c = way > 0 ? -10 : 0; c < len + 10; c += Step)
                 {
                     // the line u = c + v / (way · Rise) between the ground, the wall's ends and its slanting top
-                    float U(float v) => c + v / (way * Rise); float v0 = 0, v1 = 8;
+                    float U(float v) => c + v / (way * Rise); float v0 = -0.4f, v1 = 8;
                     float e0 = (0 - c) * way * Rise, e1 = (len - c) * way * Rise; v0 = math.max(v0, math.min(e0, e1)); v1 = math.min(v1, math.max(e0, e1));
                     float slope = (hb - ha) / len, at = (ha + slope * c) / (1 - slope / (way * Rise)); v1 = math.min(v1, at);
                     if (v1 < v0 + 0.05f) continue;
@@ -45,7 +45,7 @@ namespace Rally.World
         }
 
         static LandmarkSpec RestStop(string name, string slug, long id, double e, double n, float[] ring, string src) => new LandmarkSpec
-        { Name = name, Slug = slug, Type = 'w', Id = id, Anchor = new double2(e, n), Footprint = Ring(ring), OneBase = true, Cladding = Cladding.Render, Clearing = new[] { new float3(0, 0, 8) }, Src = "OSM w" + id + "; " + src };
+        { Name = name, Slug = slug, Type = 'w', Id = id, Anchor = new double2(e, n), Footprint = Ring(ring), OneBase = true, Cladding = Cladding.Render, Deep = true, Clearing = new[] { new float3(0, 0, 8) }, Src = "OSM w" + id + "; " + src };
 
         /// <summary>Ersfjordstranda on Senja: "Gulldassen", a leaning triangle in golden metal.</summary>
         static LandmarkSpec Gulldassen()

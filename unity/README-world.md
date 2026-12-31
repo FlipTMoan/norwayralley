@@ -1789,6 +1789,7 @@ landmarks is fetched at run time: the shapes ship in the code, footprints come w
 Ruins, fortresses and rest stops (2026-12-31, `tasks/plan_20261231_ruins_and_toilets.md`; `LandmarkTable.Ruins.cs`, `Buildings.Landmark.Ruins.cs`): Margaretakirken, Steinvikholm, Kongsvinger festning,
 Ureddplassen. `LandmarkRuin` is a free-standing broken wall (stepped crown, arched openings; a box for the collider, its doorways are for people), `LandmarkSweep` a bent concrete plate with a frosted
 glass room, `LandmarkPaving` a terrace, `LandmarkPad` levelled ground, `LandmarkWall.Hold` a rampart without measured heights: its foot is the ground outside, its crown level with the ground inside.
+`LandmarkSpec.Deep`: walls go down past the lowest ground within 64 m, the largest cell the ground is drawn in (not over a road tunnel: Akershus is without).
 
 **Akershus festning and the Royal Palace with measured heights** (2026-12-27, `tasks/plan_20261227_akershus.md`): `LandmarkSpec.Asl` = every height is metres above the sea, read in Kartverket's
 1 m surface and terrain models, so nothing depends on the 8 m ground the builder samples; such a record levels no pad. Records: `LandmarkTable.Fortress.cs` (castle, ramparts, Munks tårn, Det

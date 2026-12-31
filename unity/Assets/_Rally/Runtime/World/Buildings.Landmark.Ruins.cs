@@ -8,6 +8,10 @@ namespace Rally.World
     /// terraces, levelled ground, and ramparts without measured heights.</summary>
     public static partial class Buildings
     {
+        /// <summary>The largest cell the near ground is drawn in (Clipmap: 7 rings from 2 m).</summary>
+        public const float FootReachM = 64f;
+        const float FootMaxM = 20f;
+
         static void AddPads(BuildingSet set, LandmarkSpec spec, float2 anchor, Func<float2, float> ground)
         {
             foreach (var p in spec.Pads)
@@ -46,6 +50,26 @@ namespace Rally.World
 
         sealed partial class LmCtx
         {
+            float lowest = float.NaN;
+
+            /// <summary>How far down a wall goes at a point (above the sea); <paramref name="less"/>: how far under the ground there when the record is not <see cref="LandmarkSpec.Deep"/>.</summary>
+            float Foot(float2 q, float less)
+            {
+                float own = Gl(q); if (!s.Deep) return own - less;
+                if (float.IsNaN(lowest))
+                {
+                    float2 lo = 0, hi = 0; void Take(float2 p) { lo = math.min(lo, p); hi = math.max(hi, p); }
+                    foreach (var p in s.Parts) foreach (var c in p.Ring) Take(c);
+                    foreach (var r in s.Ruins) { Take(r.A); Take(r.B); }
+                    foreach (var w in s.Walls) foreach (var c in w.Line) Take(c);
+                    foreach (var b in s.Bodies) foreach (var c in b.P) Take(c.xz);
+                    foreach (var v in s.Paving) { foreach (var c in v.Left) Take(c); foreach (var c in v.Right) Take(c); }
+                    lo -= FootReachM; hi += FootReachM; lowest = float.MaxValue; const float Step = 16;
+                    for (float y = lo.y; y < hi.y + Step; y += Step) for (float x = lo.x; x < hi.x + Step; x += Step) lowest = math.min(lowest, Gl(new float2(x, y)));
+                }
+                return math.max(math.min(own, lowest) - 2f, own - FootMaxM);
+            }
+
             const uint CutStone = 0xa8a194;
 
             /// <summary>The next faces' material: rubble, or flat cut stone.</summary>
@@ -58,7 +82,7 @@ namespace Rally.World
             void Ruin(LandmarkRuin r)
             {
                 float len = math.distance(r.A, r.B); var d = (r.B - r.A) / len; var n2 = new float2(d.y, -d.x); var n = new float3(n2.x, 0, n2.y); float ga = s.Asl ? 0 : s.OneBase ? BaseG() : Gl(r.A), gb = s.Asl ? 0 : s.OneBase ? ga : Gl(r.B), g = (ga + gb) / 2; float Rise(float x) => math.lerp(ga, gb, x / len) - g;   // the ground along the wall
-                float foot = math.min(Gl(r.A), Gl(r.B)) - 4, u0 = math.frac(math.abs(r.A.x * 0.37f + r.A.y * 0.73f)) * 16f;
+                float foot = math.min(Foot(r.A, 4), Foot(r.B, 4)), u0 = math.frac(math.abs(r.A.x * 0.37f + r.A.y * 0.73f)) * 16f;
                 var gaps = lod < 2 && r.Gaps != null ? r.Gaps : Array.Empty<float>(); int Arch = lod == 0 ? 4 : 2;
                 var cuts = new List<float> { 0, len }; int tops = r.Top.Length / 2; float End(int i) => i + 1 < tops ? r.Top[2 * i + 2] : len; float Falls(int i) => math.lerp(r.Top[2 * i], End(i), 0.6f);   // a step of the crown is level for 0.6 of its length, then breaks off to the next
                 for (int i = 0; i + 1 < tops; i++) { cuts.Add(Falls(i)); cuts.Add(End(i)); }
@@ -133,12 +157,12 @@ namespace Rally.World
             /// <summary>A gateway: a frame that stands out from the wall, its arch dark.</summary>
             void Gate(LandmarkGate w)
             {
-                var o = math.normalizesafe(w.Dir); var d = new float2(-o.y, o.x); var n = new float3(o.x, 0, o.y); float y = math.min(Gl(w.At), Gl(w.At + o)) - 0.3f, h = w.Width / 2, W = h + 0.5f, top = y + w.Height + 0.8f;   // d: left to right seen from outside
+                var o = math.normalizesafe(w.Dir); var d = new float2(-o.y, o.x); var n = new float3(o.x, 0, o.y); float y = math.min(Gl(w.At), Gl(w.At + o)) - 0.3f, h = w.Width / 2, W = h + 0.5f, top = y + w.Height + 0.8f, foot = math.min(y - 1, Foot(w.At, 1));   // d: left to right seen from outside
                 float2 a = w.At + o * 0.5f - d * W, b = w.At + o * 0.5f + d * W, back = -o * 1.6f; const uint Cut = 0xa39c8d;
                 B.P1 = new float4(WallCode(MasonryUse), Mortar, 0, 0); B.P2 = new half4((half)0.6f, (half)0f, (half)(2 * W), (half)(-1f));
-                Quad(P(a, y - 1), P(b, y - 1), P(b, top), P(a, top), new float2(0, -1), new float2(2 * W, -1), new float2(2 * W, top - y), new float2(0, top - y), n, Cut);
-                Quad(P(b, y - 1), P(b + back, y - 1), P(b + back, top), P(b, top), new float2(0, -1), new float2(1.6f, -1), new float2(1.6f, top - y), new float2(0, top - y), new float3(d.x, 0, d.y), Cut);
-                Quad(P(a, y - 1), P(a + back, y - 1), P(a + back, top), P(a, top), new float2(0, -1), new float2(1.6f, -1), new float2(1.6f, top - y), new float2(0, top - y), new float3(-d.x, 0, -d.y), Cut);
+                Quad(P(a, foot), P(b, foot), P(b, top), P(a, top), new float2(0, -1), new float2(2 * W, -1), new float2(2 * W, top - y), new float2(0, top - y), n, Cut);
+                Quad(P(b, foot), P(b + back, foot), P(b + back, top), P(b, top), new float2(0, -1), new float2(1.6f, -1), new float2(1.6f, top - y), new float2(0, top - y), new float3(d.x, 0, d.y), Cut);
+                Quad(P(a, foot), P(a + back, foot), P(a + back, top), P(a, top), new float2(0, -1), new float2(1.6f, -1), new float2(1.6f, top - y), new float2(0, top - y), new float3(-d.x, 0, -d.y), Cut);
                 Quad(P(a, top), P(b, top), P(b + back, top), P(a + back, top), new float2(0, 0), new float2(2 * W, 0), new float2(2 * W, 1.6f), new float2(0, 1.6f), new float3(0, 1, 0), Cut);
                 B.P1 = new float4(WallCode(0), trim, 50, 0); B.P2 = new half4((half)3f, (half)0f, (half)4f, (half)(-1f)); face.Clear(); fuv.Clear();
                 void Add(float x, float up) { face.Add(P(w.At + o * 0.54f + d * x, y + up)); fuv.Add(new float2(x + 20, up + 20)); }
@@ -152,6 +176,11 @@ namespace Rally.World
             void Sweep(LandmarkSweep w)
             {
                 if (lod == 0) w.Section = Smooth(w.Section);
+                float down = Foot(w.At, 1.2f) - (s.Asl ? 0 : BaseG());
+                {
+                    var q = new float[w.Section.Length + 4]; Array.Copy(w.Section, 0, q, 2, w.Section.Length); int e = q.Length;   // both ends straight down
+                    q[0] = q[2]; q[1] = math.min(q[3], down); q[e - 2] = q[e - 4]; q[e - 1] = math.min(q[e - 3], down); w.Section = q;
+                }
                 float az = math.radians(w.Az); var d = new float2(math.sin(az), math.cos(az)); var side = new float2(d.y, -d.x); float g = s.Asl ? 0 : BaseG(); int n = w.Section.Length / 2, step = lod == 2 ? 2 : 1;
                 float2 S(int i) => new float2(w.Section[2 * i], w.Section[2 * i + 1]);
                 float2 In(int i)   // the inner side of the plate: to the right of the section's direction
@@ -169,7 +198,7 @@ namespace Rally.World
                     foreach (int k in new[] { -1, 1 }) Quad(At(a, k * h), At(b, k * h), At(ib, k * h), At(ia, k * h), new float2(0, u), new float2(l, u), new float2(l, u + w.Thick), new float2(0, u + w.Thick), new float3(side.x, 0, side.y) * k, edge);
                 }
                 if (lod == 0 && w.Joints != 0)
-                    for (int i = 2; i + 2 < n; i += 2)
+                    for (int i = 3; i + 3 < n; i += 2)
                     {
                         float2 t = math.normalizesafe(S(i + 1) - S(i - 1)), o = new float2(-t.y, t.x) * 0.015f, a = S(i) + o - t * 0.025f, b = S(i) + o + t * 0.025f;
                         Quad(At(a, -h), At(b, -h), At(b, h), At(a, h), new float2(0, 1), new float2(0.05f, 1), new float2(0.05f, 1 + w.Width), new float2(0, 1 + w.Width), new float3(d.x * -t.y, t.x, d.y * -t.y), w.Joints);
@@ -183,28 +212,30 @@ namespace Rally.World
                     foreach (int e in new[] { -1, 1 })
                     {
                         var no = new float3(side.x, 0, side.y) * e; Frosted();
-                        Quad(At(new float2(x0, -0.3f), e * gh), At(new float2(x1, -0.3f), e * gh), At(new float2(x1, y1), e * gh), At(new float2(x0, y0), e * gh), new float2(0, 1), new float2(1, 1), new float2(1, 1 + y1), new float2(0, 1 + y0), no, w.GlassRgb);
+                        Quad(At(new float2(x0, down), e * gh), At(new float2(x1, down), e * gh), At(new float2(x1, y1), e * gh), At(new float2(x0, y0), e * gh), new float2(0, 1), new float2(1, 1), new float2(1, 1 + y1), new float2(0, 1 + y0), no, w.GlassRgb);
                         if (lod == 0) { B.P1 = new float4(WallCode(0), trim, 50, 0); B.P2 = new half4((half)3f, (half)0f, (half)1f, (half)(-1f)); }
                         if (lod == 0) foreach (float x in new[] { x0, x1 - 0.07f }) Quad(At(new float2(x, 0), e * (gh + 0.05f)), At(new float2(x + 0.07f, 0), e * (gh + 0.05f)), At(new float2(x + 0.07f, math.min(Under(x), Under(x + 0.07f))), e * (gh + 0.05f)), At(new float2(x, math.min(Under(x), Under(x + 0.07f))), e * (gh + 0.05f)), new float2(0, 1), new float2(0.07f, 1), new float2(0.07f, 3), new float2(0, 3), no, w.FrameRgb);
                     }
                 }
                 Frosted();
                 foreach (float x in new[] { w.Glass.x, w.Glass.y })
-                    Quad(At(new float2(x, -0.3f), -gh), At(new float2(x, -0.3f), gh), At(new float2(x, Under(x)), gh), At(new float2(x, Under(x)), -gh), new float2(0, 1), new float2(2 * gh, 1), new float2(2 * gh, 4), new float2(0, 4), new float3(d.x, 0, d.y) * (x == w.Glass.x ? -1 : 1), w.GlassRgb);
+                    Quad(At(new float2(x, down), -gh), At(new float2(x, down), gh), At(new float2(x, Under(x)), gh), At(new float2(x, Under(x)), -gh), new float2(0, 1), new float2(2 * gh, 1), new float2(2 * gh, 4), new float2(0, 4), new float3(d.x, 0, d.y) * (x == w.Glass.x ? -1 : 1), w.GlassRgb);
             }
 
             /// <summary>A body of flat faces.</summary>
             void Body(LandmarkBody b)
             {
                 B.P1 = new float4(WallCode(0), trim, 50, 0); B.P2 = new half4((half)3f, (half)0f, (half)4f, (half)(-1f)); float g = s.Asl ? 0 : BaseG(); float3 c = 0; foreach (var p in b.P) c += p / b.P.Length;
+                // A corner in the ground under another one goes straight down; a leaning wall's stays where it is.
+                float3 At(int i) { var p = b.P[i]; if (s.Deep && !b.Thin && p.y < 0) foreach (var o in b.P) if (o.y > p.y && math.distance(o.xz, p.xz) < 0.05f) { p.y = math.min(p.y, Foot(p.xz, 1.2f) - g); break; } return p; }
                 for (int k = 0; k < b.F.Length; k++)
                 {
-                    var f = b.F[k]; float3 a = b.P[f[0]], n = math.normalizesafe(math.cross(b.P[f[1]] - a, b.P[f[2]] - a)); if (math.dot(n, a - c) < 0) n = -n;
+                    var f = b.F[k]; float3 a = At(f[0]), n = math.normalizesafe(math.cross(At(f[1]) - a, At(f[2]) - a)); if (math.dot(n, a - c) < 0) n = -n;
                     var u = math.abs(n.y) > 0.9f ? new float3(1, 0, 0) : math.normalize(new float3(-n.z, 0, n.x)); var v = math.cross(n, u);
                     for (int side = 0; side < (b.Thin ? 2 : 1); side++)
                     {
                         face.Clear(); fuv.Clear();
-                        foreach (int i in f) { var p = b.P[i]; face.Add(P(p.xz, g + p.y)); fuv.Add(new float2(math.dot(p - a, u) + 20, math.dot(p - a, v) + 20)); }
+                        foreach (int i in f) { var p = At(i); face.Add(P(p.xz, g + p.y)); fuv.Add(new float2(math.dot(p - a, u) + 20, math.dot(p - a, v) + 20)); }
                         Face(face, fuv, side == 0 ? n : -n, b.Rgb[k]);
                     }
                 }
@@ -218,7 +249,7 @@ namespace Rally.World
                 {
                     float2 a = v.Left[i], b = v.Left[i + 1], c = v.Right[i + 1], e = v.Right[i]; float y0 = v.Y[i] + 0.1f, y1 = v.Y[i + 1] + 0.1f;
                     Quad(P(a, y0), P(b, y1), P(c, y1), P(e, y0), a + 200, b + 200, c + 200, e + 200, new float3(0, 1, 0), v.Rgb);
-                    void Edge(float2 p, float2 q, float yp, float yq, float2 inside) { var t = math.normalizesafe(q - p); var o = new float3(t.y, 0, -t.x); if (math.dot(o.xz, p - inside) < 0) o = -o; float l = math.distance(p, q); Quad(P(p, yp - 0.8f), P(q, yq - 0.8f), P(q, yq), P(p, yp), new float2(0, 1), new float2(l, 1), new float2(l, 1.8f), new float2(0, 1.8f), o, v.Rgb); }
+                    void Edge(float2 p, float2 q, float yp, float yq, float2 inside) { var t = math.normalizesafe(q - p); var o = new float3(t.y, 0, -t.x); if (math.dot(o.xz, p - inside) < 0) o = -o; float l = math.distance(p, q); Quad(P(p, math.min(yp - 0.8f, Foot(p, 0.8f))), P(q, math.min(yq - 0.8f, Foot(q, 0.8f))), P(q, yq), P(p, yp), new float2(0, 1), new float2(l, 1), new float2(l, 1.8f), new float2(0, 1.8f), o, v.Rgb); }
                     Edge(a, b, y0, y1, e); Edge(e, c, y0, y1, a); if (i == 0) Edge(a, e, y0, y0, b); if (i == n - 2) Edge(b, c, y1, y1, a);
                 }
             }
