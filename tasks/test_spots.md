@@ -243,3 +243,12 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 63.46307, 9.44045 | a cut between a tunnel's mouth and the border, phones | the road goes down evenly from the mouth | OPEN: evened out to some 15 % (53 % before); the region past the border still does not know the mouth |
 | 58.13696, 7.96156 | a trunk bridge into a tunnel, phones | 33 m down into the tunnel | OPEN: 22 %, 11 % on a PC |
 | 67.90733, 15.18260 | the approach to a large bridge, PC | no bump | OPEN: 1.4 m evened out over some 55 m; only one side knows the bridge |
+
+## 31 December 2026: things on a road's lanes in Bergen
+
+| Lat, lon | Place | What to see | Status |
+|---|---|---|---|
+| 60.39245, 5.32995 | Allehelgens gate, end of a pedestrian street | no gravel mound on the lanes | repaired, seen in pictures |
+| 60.40194, 5.31971 | Bontelabo, path at the foot of the cliff | a low whole strip beside the road, no holes | repaired, seen in pictures; still a small bulge and white kerb slivers |
+| 60.39428, 5.32457 | Strandkaien, street over the square | the car stands on the street up to its edge | the car's ground repaired; the wall of about 1 m is OPEN (heights) |
+| 60.38275, 5.31371 | Michael Krohns gate | no hump in the road (13.7 - 17.1 - 16.5 m in some 20 m) | OPEN (heights) |

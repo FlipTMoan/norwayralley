@@ -501,6 +501,8 @@ stood over the deck and the deck fell 26 m across the fjord. NVDB 69 surveyed th
   - A strip is pulled toward a road's height only as far as it could reach it from its own smoothed ground: `StripReachBase` 2 m +
     `StripReachGrade` 0.5 m per metre past the road's edge, fading over `StripReachRamp` 2 m. A cycleway on the hillside over
     Butunnelen's mouth (OSM 237168107) was dragged 23 m down to the road in the portal's cut and dug a 14–24 m pit.
+  - A strip whose surface lies within `StripClose` 4.5 m of the lane keeps the road's height even so (fading to `StripFar` 8 m), when its smoothed ground is
+    less than 5 m over the road (none from `StripCliff` 7 m): a path at the foot of a cliff (Bontelabo, Bergen, 2026-12-31).
   - A strip's outline is carved flat at its own half width + `StripKerbApron` (1 m), not the junction kerb's `RoadProfile.FilletFlat`
     (8.75 m): `JunctionPatch.KerbFlat`, `IJunctionSurfaces.NearestJunctionKerb(..., out flat)`, also for the car's ground in `TileWorld`.
     The wide flat had cut 20 m shelves into hills along paths (Bergen South).
