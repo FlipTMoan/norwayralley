@@ -224,6 +224,16 @@ namespace Rally.World
         }
 
         /// <summary>
+        /// The level ground under a house, along the house and a metre wider. As a round one as wide as the house is long it dug pits up to 7 m deep into the hill beside long blocks
+        /// (Oslo, 59.93633, 10.71782 and 59.94079, 10.76900; 31 Dec 2026).
+        /// </summary>
+        public static CarveSegment PadOf(float2 centre, float2 along, float length, float width, float floor)
+        {
+            float2 to = (length >= width ? along : new float2(-along.y, along.x)) * (math.abs(length - width) / 2);
+            return new CarveSegment { A = centre - to, B = centre + to, Ha = floor, Hb = floor, HalfWidth = math.min(length, width) / 2 + 1f, Shoulder = 6f };
+        }
+
+        /// <summary>
         /// Build a tile's houses in tile-local metres. <paramref name="ground"/> samples the natural ground,
         /// <paramref name="slope"/> its gradient; houses within 8 m of a road, in the fjord or on a cliff are skipped (buildings.js).
         /// Each house's colours, storeys and roof pitch come from <see cref="HouseStyles.For"/>, seeded by its OSM id
@@ -541,7 +551,7 @@ namespace Rally.World
                 set.Styles.Add(style);
                 if (ChristmasDecor.WantsSpruce(poly.Id, style.Kind) && HeathLine.Share(cUtm) < 0.5f) spruceHouses.Add((set.Count, poly.Id));
                 if (Flagpoles.WantsPole(poly.Id, style.Kind)) poleHouses.Add((set.Count, poly.Id, style.Kind));
-                set.Pads.Add(new CarveSegment { A = c, B = c, Ha = h, Hb = h, HalfWidth = math.max(length, width) / 2 + 1f, Shoulder = 6f });
+                set.Pads.Add(PadOf(c, u, length, width, h));
                 set.Count++;
             }
             foreach (var pl in points) AddPointLandmark(set, pl, origin, ground, roads);   // the lighthouse, the globe, Stegastein, fortress walls

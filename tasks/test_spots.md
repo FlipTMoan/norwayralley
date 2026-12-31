@@ -218,9 +218,9 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 
 | Lat, lon | Hole (points of 2 m, deepest) | Drawn / natural ground (m) | Status |
 |---|---|---|---|
-| 59.936330, 10.717817 | 3, 6.8 m | 68.4 / 75.2 | **open** |
-| 59.940790, 10.768997 | 8, 6.3 m | 75.2 / 81.6 | **open** |
-| 59.938562, 10.735592 | 4, 5.8 m | 79.5 / 85.3 | **open** |
+| 59.936330, 10.717817 | 3, 6.8 m | 68.4 / 75.2 | cause found: the round level ground of a block of 90 m (`Buildings.PadOf`), survey pending |
+| 59.940790, 10.768997 | 8, 6.3 m | 75.2 / 81.6 | cause found: the round level ground of a block of 90 m (`Buildings.PadOf`), survey pending |
+| 59.938562, 10.735592 | 4, 5.8 m | 79.5 / 85.3 | cause found: the round level ground of a block of 90 m (`Buildings.PadOf`), survey pending |
 | 59.948716, 10.766049 | 2, 5.6 m | 90.1 / 95.6 | **open** |
 | 59.950983, 10.786267 | 1, 4.9 m | 164.7 / 169.6 | **open** |
 | 59.947270, 10.769174 | 5, 4.2 m | 93.1 / 97.2 | **open** |

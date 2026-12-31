@@ -51,6 +51,8 @@ namespace Rally.World
         /// alone gave a slip road's lane to the higher road or junction it had just left (59.90262, 10.75935: 2.4 m of ground on it). 0: a deck, a tube, a pad, a stream.
         /// </summary>
         public float Keeps => (Flags & (Layer | RoadBody.Stream | Yields)) != 0 ? 0f : (Flags & (RoadBody.Body | Path)) != 0 ? HalfWidth : (Flags & Kerb) != 0 ? KerbKeep : 0f;
+        /// <summary>A house's level ground, no line of a road, junction or path.</summary>
+        public bool IsPad => (Flags & (Layer | RoadBody.Stream | RoadBody.Body | Path | Kerb | Yields)) == 0;
         /// <summary>… and only beside it, this far (m) past its ends: an end's round cap reached into the hill over a portal and off a bridge's abutment.</summary>
         public const float KeepPast = 0.5f;
         /// <summary>Less than this (m) under the nearest line's ground it changes nothing: a road's own next segment on a grade or a bend is a little lower too, and the ground would leave the ribbon's edge (RoadEdgeFitTests). The ground lies as much under the edge.</summary>

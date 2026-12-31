@@ -227,6 +227,26 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void AHousesLevelGroundFollowsTheHouse_AndLeavesTheRoadBesideItAlone()
+        {
+            // A block of 90 x 30 m along z on the steep slope (59.93633, 10.71782: a pit 7 m deep 42 m from its middle).
+            var pad = Buildings.PadOf(new float2(60, 80), new float2(0, 1), 90, 30, Ground(60)); var other = Buildings.PadOf(new float2(60, 80), new float2(1, 0), 30, 90, Ground(60));
+            Assert.AreEqual(pad.HalfWidth, other.HalfWidth); Assert.AreEqual(30, math.abs(other.A.y - 80), 1e-4, "along the longer side, whichever comes first");
+            var (h, mask, baseH) = Run(pad);
+            try
+            {
+                foreach (float z in new[] { 40f, 80f, 120f }) Assert.AreEqual(Ground(60), At(h, 60, z), 1e-4, "level under the house");
+                Assert.AreEqual(Ground(100), At(h, 100, 80), 1e-4, "the hill 40 m beside it stays");
+            }
+            finally { h.Dispose(); mask.Dispose(); baseH.Dispose(); }
+            // A narrow house whose wall stands 3 m from a road's band: the band's edge is nearer to the house's middle than to the road's.
+            var road = new CarveSegment { A = new float2(80, -10), B = new float2(80, 170), Ha = Ground(80), Hb = Ground(80), HalfWidth = 8f, Shoulder = 2f, Flags = RoadBody.Body };
+            (h, mask, baseH) = Run(road, Buildings.PadOf(new float2(66, 80), new float2(0, 1), 12, 6, Ground(66)));
+            try { Assert.AreEqual(Ground(80), At(h, 72, 80), 1e-4, "the road's edge is not levelled to the house"); Assert.AreEqual(Ground(66), At(h, 68, 80), 1e-4, "the ground under the house is"); }
+            finally { h.Dispose(); mask.Dispose(); baseH.Dispose(); }
+        }
+
+        [Test]
         public void PadIsAFlatDiscWithASmoothRim()
         {
             var pad = new CarveSegment { A = new float2(80, 80), B = new float2(80, 80), Ha = 100, Hb = 100, HalfWidth = 18, Shoulder = 34 };

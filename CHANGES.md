@@ -70,6 +70,16 @@ Known: sharper kinks at some bridge ends (67.28943, 14.43665; 60.86323, 7.30579;
 - Past a bridge's end the railing stops where it would stand in a lane of its own road: a sharp bend, or a path that comes round to itself (59.90954, 10.81230).
 - Where the road is wider than the bridge from its end on, the railing ends with the bridge. It ran slanting over the asphalt to the new edge (Kristiansand, 58.14764, 7.98747). Tests in `DeckRailsTests`.
 
+## 2026-12-31 — Unity: no pits beside long buildings; bridge ends and tunnels' side arms at the right height
+
+Not published yet.
+
+- The level ground under a house was a circle as wide as the house is long, so beside a long block on a slope it dug a pit up to 7 m deep (Oslo, 59.93633, 10.71782). It now follows the house (`Buildings.PadOf`), and a road's own band is never
+  levelled to a house beside it (`CarveSegment.IsPad`, both carves).
+- A tunnel arm that ends inside the mountain no longer draws the main tunnel up to the ground above it (Lærdal, `Tunnels.DeadEndsLow`).
+- A bridge whose end lies in a gorge is raised as the road beyond needs (Sauda, 59.61305, 6.77246), up to 8 m; not one carriageway of two, nor before a tunnel (`RoadNetwork`, `Sag`).
+  In a tenth of the country: roads more than 5 m under the ground 286 -> 250, kinks 316 -> 299.
+
 ## 2026-12-31 — Unity: phones: the road builder asks for no large piece of the managed heap
 
 - What lies in each 16 m of a tile's roads is one flat store outside the managed heap, its index of cells too (`RibbonMesh.Cells.cs`). It was a list for every cell, up to 18,000 for a dense tile, and an index that doubles to 0.9 MB in one

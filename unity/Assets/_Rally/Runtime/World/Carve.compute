@@ -65,6 +65,7 @@ float _CellM;
 #define FEATHER 1.5           // RoadConstants.Feather
 #define KERB_FLAG 256u        // CarveSegment.Kerb
 #define PATH_FLAG 512u        // CarveSegment.Path
+#define YIELDS_FLAG 1024u     // CarveSegment.Yields
 #define KERB_KEEP 3.5         // CarveSegment.KerbKeep
 #define KEEP_PAST 0.5         // CarveSegment.KeepPast
 #define WIDE_FROM 0.6         // CarveSegment.WideFrom
@@ -136,7 +137,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
             float along = len > 1e-3 ? dot(p - seg.a, ab) / len : 0.0;
             if (along >= -KEEP_PAST && along <= len + KEEP_PAST) { if (d <= keeps) low = min(low, roadY); else lowWide = min(lowWide, roadY); }
         }
-        if (d >= bestD) continue;
+        if (d >= bestD || (keeps <= 0.0 && (seg.flags & YIELDS_FLAG) == 0u && low < 1e29)) continue;   // CarveSegment.IsPad: a road's own band is not levelled to a house beside it (the pads come after the roads)
         if ((seg.flags & BODY_FLAG) != 0u)                     // a road: its body (RoadBody)
         {
             float x = d - seg.halfWidth;
