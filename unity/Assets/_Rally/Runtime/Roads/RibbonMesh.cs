@@ -383,9 +383,24 @@ namespace Rally.Roads
         {
             const int Bits = 12, Size = 1 << Bits;
             readonly List<NativeArray<T>> blocks = new List<NativeArray<T>>();
+#if UNITY_EDITOR
             public ref T this[int i] => ref blocks[i >> Bits].AsSpan()[i & (Size - 1)];
+#else
+            // Straight to the value: through the list and a span, checked twice, the road surfaces took 8 % longer (2026-12-31). The editor and its tests keep the checks.
+            System.IntPtr[] at = new System.IntPtr[8];
+            public unsafe ref T this[int i] => ref ((T*)at[i >> Bits])[i & (Size - 1)];
+#endif
             /// <summary>Room for <paramref name="n"/> values.</summary>
-            public void Room(int n) { while (blocks.Count << Bits < n) blocks.Add(new NativeArray<T>(Size, Allocator.Persistent, NativeArrayOptions.UninitializedMemory)); }
+            public void Room(int n) { while (blocks.Count << Bits < n) More(); }
+            unsafe void More()
+            {
+                var b = new NativeArray<T>(Size, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+#if !UNITY_EDITOR
+                if (blocks.Count == at.Length) System.Array.Resize(ref at, at.Length * 2);
+                at[blocks.Count] = (System.IntPtr)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafePtr(b);
+#endif
+                blocks.Add(b);
+            }
             /// <summary>The first <paramref name="n"/> values, block by block: (block, where it starts, how many).</summary>
             public IEnumerable<(NativeArray<T> block, int at, int count)> Parts(int n) { for (int b = 0, at = 0; at < n; b++, at += Size) yield return (blocks[b], at, math.min(Size, n - at)); }
             public void Free() { foreach (var b in blocks) b.Dispose(); blocks.Clear(); }
