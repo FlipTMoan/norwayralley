@@ -120,18 +120,22 @@ namespace Rally.Tests.World
             foreach (var p in Of(new List<RoadPolyline> { Road(1, 0, 0, 50, 0, 50), on }, 0)) Assert.LessOrEqual(math.max(p.A.y, p.B.y), 50.01f);
         }
 
-        /// <summary>59.90954, 10.81230: a path turns sharply just past the bridge, or comes round to itself; the rail stood across it.</summary>
-        [TestCase(8, 0.9, 2.6)] [TestCase(20, 0.36, 9)]
-        public void PastTheBridge_TheRailStandsInNoLaneOfItsOwnRoad(int pieces, double bend, double most)
+        /// <summary>59.90954, 10.81230, its real points: a path comes round to itself 8 m past the bridge; the rail stood across it.</summary>
+        [Test]
+        public void PastTheBridge_TheRailStandsInNoLaneOfItsOwnRoad()
         {
-            var on = new RoadPolyline { Id = 2, Lanes = new LaneSpec(1.75f, 0), Samples = new List<RoadSample>() }; var at = new double2(0, 50); double turn = 0;
-            for (int k = 0; k <= pieces; k++) { on.Samples.Add(new RoadSample { P = at, RoadY = 100, S = k * 4 }); turn = math.min(k * bend, most); at += new double2(math.sin(turn), math.cos(turn)) * 4; }
-            var deck = Road(1, 0, 0, 50, 0, 50); deck.Lanes = on.Lanes; int past = 0;
+            RoadPolyline Path(long id, bool bridge, params double[] xy)
+            {
+                var l = new RoadPolyline { Id = id, Lanes = new LaneSpec(1.75f, 0), Samples = new List<RoadSample>() }; for (int k = 0; k < xy.Length; k += 2) l.Samples.Add(new RoadSample { P = new double2(xy[k], xy[k + 1]), RoadY = 88, S = k * 2.5f, Bridge = bridge }); return l;
+            }
+            var deck = Path(1, true, 6.2, 1.8, 9.3, 5.7, 11.1, 10.4, 9.8, 15.2, 7.8, 19.7);
+            var on = Path(2, false, -0.4, -3.5, -2.2, 1.1, -4.6, 5.5, -8.7, 8.3, -13.4, 9.9, -18.4, 10.1, -22.6, 7.8, -22.9, 3.0, -19.6, -0.6, -14.9, -2.3, -10.0, -3.2, -5.0, -3.6, -0.4, -3.5, 3.7, -0.8, 6.2, 1.8);
+            int past = 0;
             foreach (var p in Fitted(new List<RoadPolyline> { deck, on }, 0))
             {
                 if (p.OnDeck) continue; past++;
-                for (float f = 0; f <= 1; f += 0.1f) for (int k = 0; k < pieces; k++)
-                    { var q = math.lerp(p.A, p.B, f); float2 a = (float2)on.Samples[k].P, ab = (float2)on.Samples[k + 1].P - a; Assert.Greater(math.distance(q, a + ab * math.saturate(math.dot(q - a, ab) / math.lengthsq(ab))), 1.75f, $"piece at {q}"); }
+                for (float f = 0; f <= 1; f += 0.1f) for (int k = 0; k + 1 < on.Samples.Count; k++)
+                    { var q = math.lerp(p.A, p.B, f); float2 a = (float2)on.Samples[k].P, ab = (float2)on.Samples[k + 1].P - a; Assert.Greater(math.distance(q, a + ab * math.saturate(math.dot(q - a, ab) / math.lengthsq(ab))), 1.75f, $"{q}"); }
             }
             Assert.Greater(past, 0, "the outer side has its rail");
         }
