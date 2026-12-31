@@ -344,6 +344,16 @@ namespace Rally.Tests.World
             world.ReferenceY = 58.7f; Assert.AreEqual(58.4f, world.HeightAt(0f), 0.5f, "on the road over it");
         }
 
+        /// <summary>31 Dec 2026 (Tools/drivescan), 59.89961, 10.75749: a slip road 3.1 m higher beside the main road; its band reaches over the main road's lane, and the car was lifted 2.7 m for 3 m of road.</summary>
+        [Test]
+        public void ACarInItsLaneIsNotLiftedToTheSlipRoadBesideIt()
+        {
+            RoadHit Road(long id, double d, float half, float y) => new RoadHit { Id = id, Distance = d, Tangent = new double2(0, 1), Half = half, RoadY = y };
+            var world = new TileWorld(null, null) { Roads = new Hits(Road(1, 3.4, 3.5f, 13.2f), Road(2, 1.6, 3.5f, 10.3f)) };
+            world.ReferenceY = 10.8f; Assert.AreEqual(10.3f, world.HeightAt(0f), 0.5f, "on the main road");
+            world.ReferenceY = 13.5f; Assert.AreEqual(13.2f, world.HeightAt(0f), 0.5f, "a car on the slip road stays up there");
+        }
+
         /// <summary>Tåsentunnelen's exit ramp beside a street tube's portal: the ramp (on the ground, half 3 m) 5 m from the tube's line (half 2.75 m), 4.5 m over its road.</summary>
         sealed class RampBesideTube : IRoadQuery
         {

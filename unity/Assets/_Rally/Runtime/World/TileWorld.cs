@@ -1346,6 +1346,9 @@ namespace Rally.World
                 || t.Distance > t.TubeHalf + RoadConstants.TunnelWallThick + RoadConstants.MaxEarthwork || math.abs(t.RoadY - q.RoadY) >= RoadConstants.PassOver;
         }
 
+        /// <summary>A car this near (m) a road's level is on it; a road more than <see cref="BesideStep"/> off it is another one.</summary>
+        const float OwnLevel = 0.7f, BesideStep = 1f;
+
         /// <summary>The road on the ground at a point, whatever deck or tube is there too: <see cref="GroundRoad"/> and <see cref="InTunnel"/> ask for the same one, so that one of them has every point at a mouth.</summary>
         bool RoadOutside(Utm33 p, double limit, out RoadHit q)
         {
@@ -1356,6 +1359,10 @@ namespace Rally.World
                 && c.Distance <= c.Half && math.abs(c.RoadY - q.RoadY) < RoadConstants.PassOver) q = c;
             // Where a road runs over a tunnel's mouth it ranked first, 9 m up, and the road into the mouth had nothing to say: mountain across the lane (60.42679, 5.59230; 27 Dec 2026). A car on the flat of a road at its own height is on that one.
             if (!float.IsNaN(ReferenceY) && math.abs(q.RoadY - ReferenceY) > RoadConstants.PassOver && Roads is ITubeLevels l && l.NearestAtLevel(p, limit, RoadLayer.Ground, ReferenceY, out var own) && own.Distance <= RoadConstants.FlatHalf(own.Half)) q = own;
+            // The other road only a little higher (or lower): a car in its own lane at its own level stays on it. A slip road 3.1 m up beside the E18 had the lane for 3 m where the car was 2.4 m under it (59.89961, 10.75749;
+            // 31 Dec 2026, Tools/drivescan). Asked for at a level turned away from the other road, so that it is not the answer again.
+            else if (!float.IsNaN(ReferenceY) && math.abs(q.RoadY - ReferenceY) > BesideStep && Roads is ITubeLevels m && m.NearestAtLevel(p, limit, RoadLayer.Ground, ReferenceY + math.sign(ReferenceY - q.RoadY) * (RoadConstants.PassOver - BesideStep), out var lane)
+                && lane.Distance <= lane.Half && math.abs(ReferenceY - (lane.RoadY + RoadConstants.RoadLift)) < OwnLevel) q = lane;
             return true;
         }
 
@@ -1430,7 +1437,7 @@ namespace Rally.World
             if (!TubeRules || float.IsNaN(ReferenceY) || !(Roads is ITubeLevels tl) || Roads.TunnelSegmentCount < 2) return best;
             if (!tl.NearestTubeExcept(p, 16, best.Id, out var other) || other.Distance > other.TubeHalf) return best;
             // In its own lane, at its own level, a car is on that road, however near the other's centre line is (Vålerenga, 59.90134, 10.78073: 47 cm up and down again).
-            if (best.Distance <= best.Half && other.Distance > other.Half && math.abs(ReferenceY - (best.RoadY + RoadConstants.RoadLift)) < 0.7f) return best;
+            if (best.Distance <= best.Half && other.Distance > other.Half && math.abs(ReferenceY - (best.RoadY + RoadConstants.RoadLift)) < OwnLevel) return best;
             float Score(in RoadHit h) => (float)h.Distance + LevelWeight * math.abs(ReferenceY - (h.RoadY + RoadConstants.RoadLift));
             return Score(other) < Score(best) ? other : best;
         }
