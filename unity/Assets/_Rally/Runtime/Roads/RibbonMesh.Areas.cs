@@ -172,6 +172,12 @@ namespace Rally.Roads
             // A car park ends at a junction's kerb and meets it there: it lay over its asphalt at the height of its own roads (steps of 10 cm where the junction turns from one slope into the other, 2026-12-27).
             var under = a.Kind == "parking" ? KeepThrough ? JunctionOutlines(lo, hi, P64) : null : PathsLeaveRoadsWhole && RoadWinsOverBeds ? DrivableUnder(lo, hi, P64) : null;
             if (under != null && under.Count > 0) { shape = Clipper.Difference(shape, under, FillRule.NonZero); if (shape.Count == 0) { why = "all on the road"; return null; } }
+            // On a tunnel's roof the open road before the mouth pulls it down as it does a path: a square hung into all three tubes of Økerntunnelen, from the road's height at the mouth to 3 m over it 12 m in (59.92900, 10.80620).
+            if (AreasLeaveTubes)
+            {
+                var tubes = TubesInTheOpen(strips, new Bounds25833(lo.x, lo.y, hi.x, hi.y), grid ?? AreaSegGrid(strips, segs), ground, P64, false);
+                if (tubes.Count > 0) { shape = Clipper.Difference(shape, tubes, FillRule.NonZero); if (shape.Count == 0) { why = "all in a tunnel's mouth"; return null; } }
+            }
             return WriteArea(strips, segs, shape, o, ground, AreaPaved(a), code, null, o, out why, grid: grid, under: under);
         }
 
@@ -527,7 +533,7 @@ namespace Rally.Roads
                 if (shape.Count == 0) continue;
                 if (!rails)
                 {
-                    tubes ??= TubesInTheOpen(strips, own, grid ?? AreaSegGrid(strips, segs), ground, P64);
+                    tubes ??= TubesInTheOpen(strips, own, grid ?? AreaSegGrid(strips, segs), ground, P64, true);
                     if (tubes.Count > 0) shape = Clipper.Difference(shape, tubes, FillRule.NonZero);
                     if (shape.Count == 0) continue;
                 }
@@ -572,22 +578,23 @@ namespace Rally.Roads
         }
 
         /// <summary>
-        /// The plan of the road tubes where a path over them would lie lower than their roof: the shell stands out of the ground there and hides what lies on it, and from inside a path hung across the
+        /// The plan of the road tubes where a path (<paramref name="strip"/>) or a car park or square over them would lie lower than their roof: the shell stands out of the ground there and hides what lies on it, and from inside a path hung across the
         /// tube under its ceiling (59.31435, 10.37010, Gulli miljøtunnel, 2026-12-27). No path is drawn there. Owner: "tunnels smooth and empty". The path's own height counts, not the ground's: near a
         /// portal the road in front of it pulls a path down to 3 m under the ground (Gulli's western tube, 2026-12-28).
         /// </summary>
-        static Paths64 TubesInTheOpen(List<Strip> strips, Bounds25833 own, SegCells grid, System.Func<Utm33, float> ground, System.Func<double2, Point64> p64)
+        static Paths64 TubesInTheOpen(List<Strip> strips, Bounds25833 own, SegCells grid, System.Func<Utm33, float> ground, System.Func<double2, Point64> p64, bool strip)
         {
             var q = new Paths64();
             foreach (var st in strips)
             {
+                if (!strip) { var bb = StripBox(st); if (bb.hi.x < own.MinE - 30 || bb.lo.x > own.MaxE + 30 || bb.hi.y < own.MinN - 30 || bb.lo.y > own.MaxN + 30) continue; }   // once per area: most runs are far off
                 var lanes = st.Line.Lanes; double half = RoadConstants.TunnelHalf(lanes.Half, lanes.Tube) + RoadConstants.TunnelWallThick; float roof = RoadConstants.TunnelCrown(lanes.Half, lanes.Tube) + RoadConstants.TunnelRoofThick(lanes.Tube);
                 bool Low(int i)
                 {
                     if (i < 0 || i + 1 >= st.Smp.Count || !st.Smp[i].Tunnel || !st.Smp[i + 1].Tunnel) return false;
                     double2 mid = (st.P[i] + st.P[i + 1]) / 2; float road = 0.5f * (st.Smp[i].RoadY + st.Smp[i + 1].RoadY);
                     if (mid.x < own.MinE - 15 - half || mid.x > own.MaxE + 15 + half || mid.y < own.MinN - 15 - half || mid.y > own.MaxN + 15 + half) return false;
-                    for (int side = -1; side <= 1; side++) { float over = AreaSurfaceY(strips, grid, mid + st.N[i] * half * side, ground, true) - road; if (over > 1f && over < roof) return true; }
+                    for (int side = -1; side <= 1; side++) { float over = AreaSurfaceY(strips, grid, mid + st.N[i] * half * side, ground, strip) - road; if (over > 1f && over < roof) return true; }
                     return false;
                 }
                 bool before = false, low = Low(0);
@@ -610,6 +617,9 @@ namespace Rally.Roads
 
         /// <summary>A/B (PreviewShots -previewTramsOff): false draws railway beds over junction pieces and car parks as before 2026-12-17.</summary>
         public static bool RoadWinsOverBeds = true;
+
+        /// <summary>Car parks and squares are left out where they would hang into a tunnel's tube (A/B).</summary>
+        public static bool AreasLeaveTubes = true;
 
         /// <summary>Foot and cycle paths and squares too leave junction pieces and car parks whole (A/B).</summary>
         public static bool PathsLeaveRoadsWhole = true;

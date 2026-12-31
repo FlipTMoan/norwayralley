@@ -239,6 +239,38 @@ namespace Rally.Tests.World
             finally { if (mesh != null) UnityEngine.Object.DestroyImmediate(mesh); }
         }
 
+        /// <summary>A car park or square on a tunnel's roof is pulled down by the open road before the mouth in the same way: it lay over the lanes of all three tubes of Økerntunnelen (59.92900, 10.80620; 2026-12-31).</summary>
+        [Test]
+        public void ACarParkPulledUnderATubesRoofIsNotDrawnInTheTube()
+        {
+            float Hill(Utm33 p) { double x = math.min(p.E - 500, 700 - p.E); return (float)(100 + 11 * math.saturate(x / 8) + 24 * math.saturate((x - 65) / 20)); }
+            var key = new TileKey(TileKind.Coarse, 0, 0); var d = new RoadGraphData();
+            RoadWay Road(long id, double e0, double e1) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "secondary"; w.Tags["width"] = "8"; for (double e = e0; e <= e1; e += 10) w.Nodes.Add(new Utm33(e, 500)); d.Ways.Add(w); return w; }
+            Road(1, 300, 500); var tube = Road(2, 500, 700); tube.Tags["tunnel"] = "yes"; tube.Tags["layer"] = "-1";
+            var park = new RoadArea { Id = 5, Kind = "parking" }; park.Tags["amenity"] = "parking";
+            foreach (var (e, n) in new[] { (504.0, 480.0), (560.0, 480.0), (560.0, 520.0), (504.0, 520.0), (504.0, 480.0) }) park.Outer.Add(new Utm33(e, n));
+            d.Areas.Add(park);
+            var roads = new RoadGraph(); var lines = roads.SetTile(key, d, Hill);
+            int InTube(bool rule)
+            {
+                RibbonMesh.AreasLeaveTubes = rule; Mesh mesh = null; int hung = 0;
+                try
+                {
+                    mesh = RibbonMesh.Build(lines, key.Origin, key.Bounds, null, d.Areas, Hill, null); roads.SetJunctionSurfaces(key, RibbonMesh.LastJunctionSurfaces);
+                    Assert.IsTrue(roads.JunctionSurfaceAt(new Utm33(540, 515), out _, out _), "the car park beside the tube is drawn");
+                    for (double e = 505; e < 560; e++) for (double n = 497; n <= 503; n++)
+                    {
+                        Assert.IsTrue(roads.Nearest(new Utm33(e, 500), 3, RoadLayer.Tunnel, out var t));
+                        if (roads.JunctionSurfaceAt(new Utm33(e, n), out float y, out _) && y - t.RoadY < RoadConstants.TunnelCrown(t.Half, t.Tube)) hung++;
+                    }
+                }
+                finally { RibbonMesh.AreasLeaveTubes = true; if (mesh != null) UnityEngine.Object.DestroyImmediate(mesh); }
+                return hung;
+            }
+            Assert.Greater(InTube(false), 0, "before: it hung into the tube (else this shows nothing)");
+            Assert.AreEqual(0, InTube(true));
+        }
+
         /// <summary>The fixture shows the defect with the old rules (both switches off): the north link climbed from the deck to the portal.</summary>
         [Test]
         public void Hardangerbrua_OldRules_PortalStoodHighOverTheDeck()
