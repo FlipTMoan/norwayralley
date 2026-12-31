@@ -324,6 +324,13 @@ namespace Rally.World
         bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit);
     }
 
+    /// <summary>Bridge decks over each other (<see cref="TileWorld.HeightAt"/>). Apart from <see cref="IRoadQuery"/> as <see cref="ITubeLevels"/> is.</summary>
+    public interface IDeckLevels
+    {
+        /// <summary>Of the decks covering a point with their road not above <paramref name="most"/>: the highest, or the nearest of those within <paramref name="same"/> m under it. False: none.</summary>
+        bool HighestDeck(Utm33 p, double limit, float most, float same, out RoadHit hit);
+    }
+
     public interface IDrivableRoads
     {
         /// <summary>A way a car may drive: every drawn road class but a pedestrian street and a busway (unknown ways count as drivable).</summary>

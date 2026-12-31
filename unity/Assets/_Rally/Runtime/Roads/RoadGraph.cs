@@ -220,7 +220,7 @@ namespace Rally.Roads
     /// route: <see cref="Nearest"/>, <see cref="RoadWidth"/>, <see cref="StartPose"/> and the HUD fields are what
     /// car.js / stage.js read from a StageRoute.
     /// </summary>
-    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads, ITubeLevels, IRoadOverlaps, ILowerRoads
+    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads, ITubeLevels, IDeckLevels, IRoadOverlaps, ILowerRoads
     {
         public const double Cell = 48;          // roads.js RoadNetwork cell
         /// <summary>A segment is bucketed by its middle and is at most 1.25 sample steps long (ResampleEven): its points lie within this of it.</summary>
@@ -2026,14 +2026,40 @@ namespace Rally.Roads
 
         /// <summary><see cref="ITubeLevels"/>: the nearest tunnel road that is not way <paramref name="exclude"/> (TileWorld.TubeAtLevel).</summary>
         public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit) => Nearest(p, limit, RoadLayer.Tunnel, exclude, out hit);
-        public bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit) => Nearest(p, limit, layer, 0, null, out hit, level);
+        public bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit) => Nearest(p, limit, layer, 0, null, out hit, (float)(level - RoadConstants.PassOver), (float)(level + RoadConstants.PassOver));
+
+        /// <summary><see cref="IDeckLevels"/>. Where no deck covers the point it costs one look through the deck segments near it, as the nearest deck did.</summary>
+        public bool HighestDeck(Utm33 p, double limit, float most, float same, out RoadHit hit)
+        {
+            var q = new double2(p.E, p.N); float top = float.NegativeInfinity;
+            int bx0 = (int)math.floor((q.x - limit - SegReach) / Cell), bx1 = (int)math.floor((q.x + limit + SegReach) / Cell);
+            int bz0 = (int)math.floor((q.y - limit - SegReach) / Cell), bz1 = (int)math.floor((q.y + limit + SegReach) / Cell);
+            for (int bz = bz0; bz <= bz1; bz++)
+                for (int bx = bx0; bx <= bx1; bx++)
+                {
+                    if (!deckBuckets.TryGetValue(Key(bx, bz), out var list)) continue;
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        ref var seg = ref SegAt(list[i]);
+                        double2 ab = seg.B - seg.A; double l2 = math.lengthsq(ab);
+                        double tRaw = l2 == 0 ? 0 : math.dot(q - seg.A, ab) / l2, t = math.clamp(tRaw, 0, 1); float y = (float)math.lerp(seg.Ya, seg.Yb, t);
+                        // Past its end a deck reaches as far as in Nearest, at a bend a little further; its next segment, 5 m in, is not over the point (EndsAnswer).
+                        if (EndsAnswer && math.max(-tRaw, tRaw - 1) * math.sqrt(l2) > ((tRaw < 0 ? seg.EndA : seg.EndB) ? EndReach : BendReach)) continue;
+                        if (y > top && y <= most && math.distance(q, seg.A + ab * t) <= RoadConstants.DeckHalf(seg.Lanes.Half)) top = y;
+                    }
+                }
+            hit = default;
+            return top > float.NegativeInfinity && Nearest(p, limit, RoadLayer.Deck, 0, null, out hit, top - same, most);
+        }
 
         /// <summary>How far (m) past its end a way still answers for a point no other road's band covers (27 Dec 2026).</summary>
         const double EndReach = 0.75;
+        /// <summary>Between two pieces of one way in a bend the point lies past the ends of both by up to this (m): 6 m to the side at 19 degrees.</summary>
+        const double BendReach = 2;
         /// <summary>A/B switch for previews, the drive simulator and tests: false as before 2026-12-31.</summary>
         public static bool EndsAnswer = true;
 
-        internal bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float level = float.NaN)
+        internal bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float lowest = float.NegativeInfinity, float highest = float.PositiveInfinity)
         {
             var q = new double2(p.E, p.N);
             // Only the buckets a segment within the limit can be in (by its middle: SegReach past the limit). It scanned ±1 bucket
@@ -2062,8 +2088,8 @@ namespace Rally.Roads
                         double l2 = math.lengthsq(ab); if (l2 == 0) l2 = 1;
                         double tRaw = math.dot(q - seg.A, ab) / l2, t = math.clamp(tRaw, 0, 1);
                         double d = math.distance(q, seg.A + ab * t);
-                        if (d > limit || math.abs(math.lerp(seg.Ya, seg.Yb, t) - level) > RoadConstants.PassOver) continue;   // (no level: never)
-                        if (math.abs(math.lerp(seg.Ya, seg.Yb, t) - goneY) > 1) continue;   // (none left out: never)
+                        if (d > limit) continue;
+                        float y = (float)math.lerp(seg.Ya, seg.Yb, t); if (y < lowest || y > highest || math.abs(y - goneY) > 1) continue;   // (none left out: never)
                         // Past a way's end the road is not under the point (the next way's is, or none): no flat-band head start. A wide
                         // road's end cap won 2 m along a narrower way going on from it, at its end's height (Vallaviktunnelen, Granvin:
                         // the car 17 cm over the drawn carriageway, 2026-12-10). Nor strictly past a run's end where the way goes on in another run (RunA / RunB;

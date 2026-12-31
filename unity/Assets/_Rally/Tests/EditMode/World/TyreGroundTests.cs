@@ -41,13 +41,13 @@ namespace Rally.Tests.World
             dtm.Dispose();
         }
 
-        static TileWorld Build(out RoadGraph roads, out TileKey coarse, out Mesh mesh)
+        static TileWorld Build(out RoadGraph roads, out TileKey coarse, out Mesh mesh, RoadGraphData data = null)
         {
             FloatingOrigin.Set(new Utm33(0, 0));
             var world = new TileWorld(null, null);
             roads = new RoadGraph();
             coarse = TileKey.At(TileKind.Coarse, new Utm33(E0, Mid));
-            var lines = roads.SetTile(coarse, Data(), p => Natural(p.E, p.N));
+            var lines = roads.SetTile(coarse, data ?? Data(), p => Natural(p.E, p.N));
             world.Roads = roads;
             var pts = new List<Utm33>();
             foreach (var l in lines) foreach (var s in l.Samples) pts.Add(new Utm33(s.P.x, s.P.y));
@@ -86,6 +86,47 @@ namespace Rally.Tests.World
                 Assert.AreEqual((float)(Y(E0 - 8, Mid)), world.HeightAt(offRoad), 0.01f, "off the carriageway: the polygon");
             }
             finally { TileWorld.TopSurface = true; world.Dispose(); Object.DestroyImmediate(mesh); }
+        }
+
+        /// <summary>
+        /// The two halves of a bridge, 9 m apart with 8 m carriageways, one some 0.45 m above the other: the higher one's shoulder lies over the lower one's lane, and the car stands on what is drawn on top
+        /// (Nygårdstangen, Bergen, 60.38577, 5.33658: the wheels were up to a metre inside the other deck).
+        /// </summary>
+        [Test]
+        public void OnTwoDecksLyingPartlyOnEachOther_TheCarStandsOnTheTopOne()
+        {
+            var d = new RoadGraphData();
+            for (int k = 0; k < 2; k++)
+            {
+                double e = E0 + 9 * k; long id = 10 * k + 1;
+                void Way(long i, double n0, double n1, bool bridge) { var w = new RoadWay { Id = i }; w.Tags["highway"] = "trunk"; w.Tags["oneway"] = "yes"; w.Tags["width"] = "8"; if (bridge) { w.Tags["bridge"] = "yes"; w.Tags["layer"] = "1"; } for (double n = n0; n <= n1 + 1e-6; n += 50) w.Nodes.Add(new Utm33(e, n)); d.Ways.Add(w); }
+                Way(id, N0, 900, false); Way(id + 1, 900, 1100, true); Way(id + 2, 1100, N1, false);
+            }
+            var world = Build(out var roads, out var coarse, out var mesh, d);
+            try
+            {
+                var v = mesh.vertices; var t = mesh.triangles; int over = 0;
+                float Top(float2 p)
+                {
+                    float top = float.NaN;
+                    for (int i = 0; i < t.Length; i += 3)
+                    {
+                        Vector3 a = v[t[i]], b = v[t[i + 1]], c = v[t[i + 2]]; float x = p.x - (float)coarse.Origin.E, z = p.y - (float)coarse.Origin.N, den = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (math.abs(den) < 1e-6f) continue;
+                        if (math.abs(Vector3.Cross(b - a, c - a).normalized.y) < 0.9f) continue;   // (the skirt down its side)
+                        float g = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / den, h = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / den; if (g < 0 || h < 0 || g + h > 1) continue;
+                        float y = a.y + g * (b.y - a.y) + h * (c.y - a.y); if (!(y <= top)) top = y;
+                    }
+                    return top;
+                }
+                for (double n = 960; n <= 1040; n += 7.3) for (double e = E0 - 3.25; e <= E0 + 12.5; e += 0.5)   // (off the decks' edges, which lie on whole metres)
+                {
+                    var p = new float2((float)e, (float)n); float top = Top(p); if (float.IsNaN(top)) continue;
+                    if (roads.Nearest(new Utm33(e, n), 16, RoadLayer.Deck, out var q) && top > q.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift((float)q.Distance, q.Half) + 0.1f) over++;
+                    Assert.AreEqual(top, world.HeightAt(p), 0.05f, $"({e}, {n})");
+                }
+                Assert.Greater(over, 5, "fixture: the one deck does lie over the other");
+            }
+            finally { world.Dispose(); Object.DestroyImmediate(mesh); }
         }
 
         /// <summary>
