@@ -251,6 +251,51 @@ namespace Rally.Tests.World
             finally { world.Dispose(); }
         }
 
+        /// <summary>A bridge that ends beside a lower one, 2 m from its middle: past that end the lower one is what a car stands on, not the end of the upper one (RoadGraph.HighestDeck).</summary>
+        [Test]
+        public void PastTheEndOfAnUpperBridge_TheLowerOneAnswers()
+        {
+            var over = new RoadWay { Id = 2 }; over.Tags["highway"] = "primary"; over.Tags["bridge"] = "yes"; over.Tags["layer"] = "2"; for (double e = RoadE - 152; e < RoadE - 1; e += 10) over.Nodes.Add(new Utm33(e, SoundN));
+            // The ground by the point itself, not from the 8 m grid: a knoll that carries the upper one's end, just beside the lower one's line.
+            float Ground(Utm33 p) => (p.E < RoadE - 100 || p.E > RoadE - 5 && p.E < RoadE - 1.5) && math.abs(p.N - SoundN) < 20 ? 12 : Natural(p.E, p.N);
+            var graph = new RoadGraph(); var data = new RoadGraphData(); data.Ways.AddRange(new[] { Way(1, 600, 940), Way(3, 940, 1060, true), Way(4, 1060, 1400), TestWidths.Legacy(over) }); graph.SetTile(TileKey.At(TileKind.Coarse, new Utm33(RoadE, SoundN)), data, Ground);
+            Assert.IsTrue(graph.HighestDeck(new Utm33(RoadE - 3, SoundN), 16, float.PositiveInfinity, 1f, out var up)); Assert.AreEqual(2, up.Id, "before its end the upper one");
+            Assert.IsTrue(graph.HighestDeck(new Utm33(RoadE, SoundN + 0.2), 16, float.PositiveInfinity, 1f, out var h)); Assert.Greater(up.RoadY, h.RoadY + 1.5f, "the upper one is higher (else this shows nothing)"); Assert.AreEqual(3, h.Id, "2 m past its end the lower one");
+        }
+
+        /// <summary>
+        /// After Tåsentunnelen (59.95332, 10.76276; 31 December 2026): just past a deck's end its next segment, 5 m further in, gave the car its height: a pit of 0.3 to 0.5 m on a sloping bridge. Driven through in steps of 5 cm over both ends of
+        /// a bridge and the joint of its two ways, in the middle and to both sides: no step.
+        /// </summary>
+        [Test]
+        public void ADriveOverABridgesJointsHasNoPit()
+        {
+            // The bridge climbs 6 m over its 120 m; its two ways meet in a slight bend.
+            var first = new RoadWay { Id = 3 }; var second = new RoadWay { Id = 5 }; foreach (var w in new[] { first, second }) { w.Tags["highway"] = "secondary"; w.Tags["bridge"] = "yes"; w.Tags["layer"] = "1"; }
+            for (double n = 940; n <= 1000; n += 10) first.Nodes.Add(new Utm33(RoadE, n)); for (double n = 1000; n <= 1060; n += 10) second.Nodes.Add(new Utm33(RoadE + (n - 1000) * 0.08, n));
+            var on = new RoadWay { Id = 4 }; on.Tags["highway"] = "secondary"; for (double n = 1060; n <= 1400; n += 10) on.Nodes.Add(new Utm33(RoadE + (n - 1000) * 0.08, n));
+            var (world, graph, _) = MakeWorld((e, n) => n > 1055 ? 14 : n < 945 ? 8 : 0, Way(1, 600, 940), TestWidths.Legacy(first), TestWidths.Legacy(second), TestWidths.Legacy(on));
+            try
+            {
+                float Worst(bool rule)
+                {
+                    RoadGraph.EndsAnswer = rule; float worst = 0;
+                    try
+                    {
+                        foreach (double side in new[] { -2.2, -1, 0, 1, 2.2 })
+                        {
+                            float y = float.NaN; world.ReferenceY = float.NaN;
+                            for (double n = 925; n <= 1075; n += 0.05) { double e = RoadE + math.max(0, n - 1000) * 0.08 + side; float h = world.HeightAt(FloatingOrigin.ToWorldXZ(new Utm33(e, n))); if (!float.IsNaN(y)) worst = math.max(worst, math.abs(h - y)); y = h; world.ReferenceY = h + 0.3f; }
+                        }
+                    }
+                    finally { RoadGraph.EndsAnswer = true; world.ReferenceY = float.NaN; }
+                    return worst;
+                }
+                Assert.Greater(Worst(false), 0.15f, "the pit was there (else this shows nothing)"); Assert.Less(Worst(true), 0.08f);
+            }
+            finally { world.Dispose(); }
+        }
+
         /// <summary>
         /// Fåvang, Tromsa bru (owner 2026-12-15: "wrongly constructed, and road is blocked"): two link decks merge into the E6's deck,
         /// their decks overlapping. Each deck drew its kerb and rail (solid) along both edges, across the other decks' lanes. A deck's

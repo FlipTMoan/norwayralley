@@ -811,8 +811,19 @@ namespace Rally.Roads
                     if (!splits) { y = BridgeTable.InsideY(new double2(p.E, p.N)); return double.IsNaN(y) ? NearLarge(p, k) : y; }   // a split on a large bridge: its surveyed height
                     return DeckSplit(k, deckEnds, nodeCount) ? SplitY(k) : NearLarge(p, k);
                 }
+                // A deck's end on the ground, a few metres from its other end that another deck holds up: no steeper than the law from there (DeckEndY).
+                (double y0, double y1) Ends(Utm33 p0, Utm33 p1, double len)
+                {
+                    double y0 = EndAt(p0), y1 = EndAt(p1), law = RoadLaws.MaxSlope(RoadLaws.RankOf(way.Tags));
+                    if (double.IsNaN(y0) && !double.IsNaN(y1)) y0 = DeckEndY(y1, Gc(new double2(p0.E, p0.N)), len, law); else if (double.IsNaN(y1) && !double.IsNaN(y0)) y1 = DeckEndY(y0, Gc(new double2(p1.E, p1.N)), len, law);
+                    return (y0, y1);
+                }
                 var chain = DeckChain(way, deckEnds, nodeCount);
-                if (chain.Count < 2) return DeckProfile(raw, ground, wet, UnderPasses(way, raw), EndAt(way.Nodes[0]), EndAt(way.Nodes[way.Nodes.Count - 1]), DeckShadows.AsBefore.Contains(way.Id));
+                if (chain.Count < 2)
+                {
+                    double long1 = 0; for (int i = 1; i < raw.Count; i++) long1 += math.distance(raw[i], raw[i - 1]);
+                    var (e0, e1) = Ends(way.Nodes[0], way.Nodes[way.Nodes.Count - 1], long1); return DeckProfile(raw, ground, wet, UnderPasses(way, raw), e0, e1, DeckShadows.AsBefore.Contains(way.Id));
+                }
                 var line = new List<double2>(); var nodes = new List<Utm33>(); var offs = new List<(double o, double len)>();
                 double total = 0;
                 foreach (var (w, rev) in chain)
@@ -828,7 +839,8 @@ namespace Rally.Roads
                     offs.Add((total, len)); total += len;
                 }
                 var whole = new RoadWay { Id = way.Id, Tags = way.Tags, Nodes = nodes };
-                var (cst, ch) = DeckProfile(line, ground, wet, UnderPasses(whole, line), EndAt(nodes[0]), EndAt(nodes[nodes.Count - 1]), DeckShadows.AsBefore.Contains(way.Id));
+                var (end0, end1) = Ends(nodes[0], nodes[nodes.Count - 1], total);
+                var (cst, ch) = DeckProfile(line, ground, wet, UnderPasses(whole, line), end0, end1, DeckShadows.AsBefore.Contains(way.Id));
                 for (int c = 0; c < chain.Count; c++)
                 {
                     var (w, rev) = chain[c]; var (o, len) = offs[c];
@@ -1109,7 +1121,7 @@ namespace Rally.Roads
                 seqs.Add((v, arc, Lambda(pc.Class)));
                 if (Over()) { Mark(); yield return null; sw.Restart(); }
             }
-            ThroughJoints(net, vars, along, seqs);
+            ThroughJoints(net, vars, along, fixedH, seqs);
             var crowns = UnderpassCrowns(net, vars, fixedH);
             int varCount = fit.Count;
             IEnumerator Fill(NetworkFit f)
@@ -1242,6 +1254,7 @@ namespace Rally.Roads
                 pc.Heights = new double[n];
                 for (int i = 0; i < n; i++) pc.Heights[i] = fit.IsFixed(v[i]) ? fit.X[v[i]] : math.max(RoadGraph.MinGradeGround, fit.X[v[i]]);
             }
+            StandAside(net);
             if (Over()) { Mark(); yield return null; sw.Restart(); }
             Phase(6);
             // ---- Covered flags (rank rule) and sight flags, from the region's own pieces.
@@ -1271,8 +1284,12 @@ namespace Rally.Roads
         /// directions within <see cref="RoadGraph.ChainMaxTurnDeg"/> of opposite), one more second difference joins them over the
         /// node, with the gentler class's λ; a side road ending at a junction (turning off) stays as it was.
         /// </summary>
-        static void ThroughJoints(RoadNetwork net, List<int[]> vars, List<double[]> along, List<(int[] v, double[] at, double l)> seqs)
+        static void ThroughJoints(RoadNetwork net, List<int[]> vars, List<double[]> along, List<double[]> fixedH, List<(int[] v, double[] at, double l)> seqs)
         {
+            // A deck or a tube steeper than the law at its end is a wrong height: the road that goes on does not take its slope over. (A bridge way of 3 m that fell 3.4 m threw Ring 3 33 m down, and the other carriageway half way after it;
+            // 59.94733, 10.72237, 31 December 2026.)
+            bool Wrong(int pi, (int end, int next, double len, double2 dir) e)
+                => SteepEndsCut && !double.IsNaN(fixedH[pi][e.end]) && !double.IsNaN(fixedH[pi][e.next]) && math.abs(fixedH[pi][e.next] - fixedH[pi][e.end]) > 1.5 * RoadLaws.MaxSlope(RoadLaws.RankOf(net.Pieces[pi].Raw.Tags)) * e.len;
             var ends = new Dictionary<long, List<(int pi, bool start)>>(LongKeys.Comparer);
             void Add(long k, int pi, bool start) { if (!ends.TryGetValue(k, out var l)) ends[k] = l = new List<(int, bool)>(2); l.Add((pi, start)); }
             for (int pi = 0; pi < net.Pieces.Count; pi++)
@@ -1298,10 +1315,19 @@ namespace Rally.Roads
                         var (pa, sa) = list[a]; var (pb, sb) = list[b];
                         if (pa == pb && sa == sb) continue;
                         var ea = End(pa, sa); var eb = End(pb, sb);
-                        if (vars[pa][ea.end] != vars[pb][eb.end] || ea.len < 1e-3 || eb.len < 1e-3 || math.dot(ea.dir, eb.dir) > through) continue;
+                        if (vars[pa][ea.end] != vars[pb][eb.end] || ea.len < 1e-3 || eb.len < 1e-3 || math.dot(ea.dir, eb.dir) > through || Wrong(pa, ea) || Wrong(pb, eb)) continue;
                         seqs.Add((new[] { vars[pa][ea.next], vars[pa][ea.end], vars[pb][eb.next] }, new[] { 0, ea.len, ea.len + eb.len },
                             math.min(Lambda(net.Pieces[pa].Class), Lambda(net.Pieces[pb].Class))));
                     }
+        }
+
+        /// <summary>A/B switches for previews, scans and tests: false lets a short deck fall to the ground at any slope, and the road beyond take that slope over (before 2026-12-31).</summary>
+        public static bool SteepEndsRaised = true, SteepEndsCut = true;
+        /// <summary>The height of a deck's end on the <paramref name="ground"/>, <paramref name="len"/> m from its other end at <paramref name="held"/>: the ground's, or as near to it as the slope <paramref name="law"/> allows. NaN: as the deck's own rules have it.</summary>
+        internal static double DeckEndY(double held, double ground, double len, double law)
+        {
+            if (!SteepEndsRaised || math.abs(ground - held) <= law * len) return double.NaN;
+            return held + math.sign(ground - held) * 0.5 * law * len;   // (half the law: the road beyond has to come down from there too)
         }
 
         internal static double Interp(double[] st, double[] h, double s)

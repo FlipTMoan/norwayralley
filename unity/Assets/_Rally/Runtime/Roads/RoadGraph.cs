@@ -2042,7 +2042,9 @@ namespace Rally.Roads
                     {
                         ref var seg = ref SegAt(list[i]);
                         double2 ab = seg.B - seg.A; double l2 = math.lengthsq(ab);
-                        double t = l2 == 0 ? 0 : math.clamp(math.dot(q - seg.A, ab) / l2, 0, 1); float y = (float)math.lerp(seg.Ya, seg.Yb, t);
+                        double tRaw = l2 == 0 ? 0 : math.dot(q - seg.A, ab) / l2, t = math.clamp(tRaw, 0, 1); float y = (float)math.lerp(seg.Ya, seg.Yb, t);
+                        // Past its end a deck reaches as far as in Nearest, at a bend a little further; its next segment, 5 m in, is not over the point (EndsAnswer).
+                        if (EndsAnswer && math.max(-tRaw, tRaw - 1) * math.sqrt(l2) > ((tRaw < 0 ? seg.EndA : seg.EndB) ? EndReach : BendReach)) continue;
                         if (y > top && y <= most && math.distance(q, seg.A + ab * t) <= RoadConstants.DeckHalf(seg.Lanes.Half)) top = y;
                     }
                 }
@@ -2052,6 +2054,10 @@ namespace Rally.Roads
 
         /// <summary>How far (m) past its end a way still answers for a point no other road's band covers (27 Dec 2026).</summary>
         const double EndReach = 0.75;
+        /// <summary>Between two pieces of one way in a bend the point lies past the ends of both by up to this (m): 6 m to the side at 19 degrees.</summary>
+        const double BendReach = 2;
+        /// <summary>A/B switch for previews, the drive simulator and tests: false as before 2026-12-31.</summary>
+        public static bool EndsAnswer = true;
 
         internal bool Nearest(Utm33 p, double limit, RoadLayer layer, long exclude, Func<long, bool> accept, out RoadHit hit, float lowest = float.NegativeInfinity, float highest = float.PositiveInfinity)
         {
@@ -2063,7 +2069,10 @@ namespace Rally.Roads
             // Ranked by the distance past the road's flat band, not to its centre line: where two roads overlap (a
             // junction) the point belongs to the road whose flat surface it is on, so a wide road's shoulder is not
             // handed to a narrow side road's falling verge. Away from junctions this is the nearest road as before.
-            int best = -1, bestEnd = -1; double bestD = double.PositiveInfinity, bestT = 0, bestScore = double.PositiveInfinity, bestEndD = double.PositiveInfinity, bestEndT = 0;
+            long gone0 = 0, gone1 = 0; double goneY = double.NaN;   // ways whose end the point lies past (below), and the height there
+            for (int again = 0; ; again++)
+            {
+            int best = -1, bestEnd = -1, past0 = -1, past1 = -1, past2 = -1; double bestD = double.PositiveInfinity, bestT = 0, bestScore = double.PositiveInfinity, bestEndD = double.PositiveInfinity, bestEndT = 0;
             var index = layer == RoadLayer.Deck ? deckBuckets : layer == RoadLayer.Tunnel ? tunnelBuckets : buckets;
             for (int bz = bz0; bz <= bz1; bz++)
                 for (int bx = bx0; bx <= bx1; bx++)
@@ -2072,7 +2081,7 @@ namespace Rally.Roads
                     for (int i = 0; i < list.Count; i++)
                     {
                         ref var seg = ref SegAt(list[i]);
-                        if (exclude != 0 && seg.Id == exclude) continue;
+                        if (exclude != 0 && seg.Id == exclude || gone0 != 0 && (seg.Id == gone0 || seg.Id == gone1)) continue;
                         if (accept != null && !accept(seg.Id)) continue;
                         if ((layer == RoadLayer.Ground && (seg.Bridge || seg.Tunnel)) || (layer == RoadLayer.Deck && !seg.Bridge) || (layer == RoadLayer.Tunnel && !seg.Tunnel)) continue;
                         double2 ab = seg.B - seg.A;
@@ -2080,21 +2089,34 @@ namespace Rally.Roads
                         double tRaw = math.dot(q - seg.A, ab) / l2, t = math.clamp(tRaw, 0, 1);
                         double d = math.distance(q, seg.A + ab * t);
                         if (d > limit) continue;
-                        float y = (float)math.lerp(seg.Ya, seg.Yb, t); if (y < lowest || y > highest) continue;
+                        float y = (float)math.lerp(seg.Ya, seg.Yb, t); if (y < lowest || y > highest || math.abs(y - goneY) > 1) continue;   // (none left out: never)
                         // Past a way's end the road is not under the point (the next way's is, or none): no flat-band head start. A wide
                         // road's end cap won 2 m along a narrower way going on from it, at its end's height (Vallaviktunnelen, Granvin:
                         // the car 17 cm over the drawn carriageway, 2026-12-10). Nor strictly past a run's end where the way goes on in another run (RunA / RunB;
                         // on the joint itself both runs keep it, or the segment before the joint won there by its head start).
                         double score = t <= 0 && seg.EndA || t >= 1 && seg.EndB || tRaw < -Seg.RunPast / math.sqrt(l2) && seg.RunA || tRaw > 1 + Seg.RunPast / math.sqrt(l2) && seg.RunB ? d : d - RoadConstants.FlatHalf(seg.Lanes.Half);
                         if (score < bestScore) { bestScore = score; bestD = d; best = list[i]; bestT = t; }
+                        if (t <= 0 && seg.EndA || t >= 1 && seg.EndB) { if (past0 < 0) past0 = list[i]; else if (past1 < 0) past1 = list[i]; else past2 = list[i]; }
                         // At a joint of two ways that are asked for apart (ground and deck, ground and tube) or that meet at a small angle the point may lie a hand's breadth past the end of both. No road is under it
                         // then by the rank above (a farther segment wins by its head start and is too far off): a slot across the outer part of the lane, metres deep at Hardangerbrua. The end reaches so far.
                         if (d < bestEndD && d <= RoadConstants.FlatHalf(seg.Lanes.Half) && math.max(-tRaw, tRaw - 1) * math.sqrt(l2) < EndReach) { bestEndD = d; bestEnd = list[i]; bestEndT = t; }
                     }
                 }
             if (best < 0 || bestD > limit) { hit = default; return false; }
+            // Past a deck's or a tube's end its next segment won by its head start, clamped to the joint 5 m further in: for up to a metre of road a car had the height there (after Tåsentunnelen, 59.95332, 10.76276:
+            // a pit of 0.3 m). The end itself answers as far as it reaches; past that this way is not under the point, the next one is.
+            if (EndsAnswer && (layer == RoadLayer.Deck || layer == RoadLayer.Tunnel) && (bestT <= 0 || bestT >= 1) && best != past0 && best != past1 && best != past2)
+            {
+                long id = SegAt(best).Id;
+                if (past0 >= 0 && SegAt(past0).Id == id || past1 >= 0 && SegAt(past1).Id == id || past2 >= 0 && SegAt(past2).Id == id)
+                {
+                    if (bestEnd >= 0) return Hit(bestEnd, q, bestEndD, bestEndT, out hit);
+                    if (again < 2) { if (again == 0) { gone0 = id; goneY = math.lerp(SegAt(best).Ya, SegAt(best).Yb, bestT); } else gone1 = id; continue; }
+                }
+            }
             if (bestEnd >= 0 && bestD > RoadConstants.FlatHalf(SegAt(best).Lanes.Half)) return Hit(bestEnd, q, bestEndD, bestEndT, out hit);
             return Hit(best, q, bestD, bestT, out hit);
+            }
         }
 
         bool Hit(int h, double2 q, double bestD, double bestT, out RoadHit hit)

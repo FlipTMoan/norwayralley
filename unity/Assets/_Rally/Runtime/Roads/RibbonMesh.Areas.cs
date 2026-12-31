@@ -40,6 +40,8 @@ namespace Rally.Roads
         /// pit into the mountain over the tunnel mouth. A road 20 m below or above a path is not a road the path meets.
         /// </summary>
         public const double StripReachGrade = 0.5, StripReachBase = 2, StripReachRamp = 2;
+        /// <summary>A path or railway bed whose own ground lies further than this (m) over or under a road runs over or under it, also where it crosses its carriageway.</summary>
+        public static float StripOver = 12;
         /// <summary>A/B switch for previews and tests: false pulls strips toward every road within <see cref="AreaBlend"/> (before 2026-12-18).</summary>
         public static bool StripReach = true;
         /// <summary>A strip's kerb lines are carved flat this far (m) past its half width (<see cref="JPoly.KerbFlat"/>; the junction kerb's
@@ -747,7 +749,9 @@ namespace Rally.Roads
                     float edge = RoadConstants.FlatHalf(half);
                     float dd = (float)math.min(d, half);
                     float y = roadY + RoadConstants.RoadLift + RoadConstants.BankHeight(bank, math.clamp(u, -half, half), edge) + RoadConstants.SurfaceLift(dd, half);
-                    if (e <= 0) { if (e < onDepth) { onDepth = e; onY = y; } continue; }
+                    // A path high over a road is not on it: where one ran over a tunnel's mouth, cut off at the open road's end, the corner on the centre line lay on the road and two triangles hung down into the lane, a ridge of
+                    // 1.4 m for the car (Hardangerbrua's southern mouth, 60.47296, 6.83707; 31 December 2026).
+                    if (e <= 0) { if (e < onDepth && !(math.abs(y - own) > StripOver)) { onDepth = e; onY = y; } continue; }
                     int k = 0; while (k < bestN && bestS[k] != s) k++;
                     if (k == bestN)
                     {
