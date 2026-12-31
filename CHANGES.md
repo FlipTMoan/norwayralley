@@ -5,13 +5,14 @@ _Updated 2026-12-31 (Unity: no mound, wall of path or lower square on a road's l
 ## 2026-12-31 — Unity: no mound, wall of path or lower square on a road's lanes (Bergen)
 
 - The rounded end of a road or pedestrian street stops at the lane of a lower road beside it. In Allehelgens gate (60.39245, 5.32995) a gravel mound lay over the lanes, up to 1.9 m high (`RibbonMesh.RoundEnd`).
+- Two ways that end less than a metre apart are one road going on, not two dead ends: in Michael Krohns gate (60.38275, 5.31371) a rounded gravel end stood on the lanes (`RibbonMesh.EndMeets`). The step in the road itself is still there (heights).
 - A path close beside a road at the foot of a cliff keeps the road's height. At Bontelabo (60.40194, 5.31971) it climbed the rock in a jagged sheet with holes. Only within 8 m of the lane and where the path's ground is less than 7 m
   higher, so paths on high walls and over tunnel mouths stay where they are (`RibbonMesh.StripClose`, `StripFar`, `StripCliff`). In the 6 km square round central Bergen 150 of 26,779 path points moved more than 0.3 m, round Gulli 26 of 33,021.
 - Where a lower square reaches under a street's edge the car stands on the street, not on the square (Strandkaien, 60.39428, 5.32457). The wall between the two is still there: it comes from the two heights.
 - Survey of central Bergen (3 x 3 km, points along driven roads where the car stands under the drawn surface), before and after: over 5 cm 4,988 -> 4,845, over 20 cm 2,233 -> 2,149. With pedestrian streets and squares 217 points over 20 cm
   are cured, 87 of them at Strandkaien; 7 are new, where a path still stands up to 0.95 m over the road's shoulder (Sjøgaten 60.40346, 5.32135) or a skirt does. Most of the rest comes from bridge decks at different heights.
   The list of overlapping quads for the car's ground is about twice as long: some 170 KB more in the fullest tile.
-- Tests: `DeadEndTests.ARoundEndStaysOffALowerRoadsLane`, `RoadTypeTests.APathBesideARoadAtTheFootOfACliffKeepsTheRoadsHeight`, `RoadTypeTests.AStreetOverTheEdgeOfALowerSquareIsHandedToTheCarsGround`.
+- Tests: `DeadEndTests.EndsThatNearlyMeetGetNoMoundBetweenThem`, `DeadEndTests.ARoundEndStaysOffALowerRoadsLane`, `RoadTypeTests.APathBesideARoadAtTheFootOfACliffKeepsTheRoadsHeight`, `RoadTypeTests.AStreetOverTheEdgeOfALowerSquareIsHandedToTheCarsGround`.
 
 ## 2026-12-30 — Unity: LEARNER keeps its own lane, two roads through Sweden are open
 

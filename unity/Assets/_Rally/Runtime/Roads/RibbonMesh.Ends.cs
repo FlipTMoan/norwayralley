@@ -25,6 +25,8 @@ namespace Rally.Roads
         public const float EndReach = 2.5f;
         /// <summary>Past a rounded end the gravel slopes down this far out (m), 1:3 (owner's phone 2026-12-26: straight down it was a blunt wall half a metre high where the ground lies lower).</summary>
         public const float EndRamp = 3f;
+        /// <summary>An end is not blind when another run ends this near (m).</summary>
+        const double EndMeets = 1;
         /// <summary>Pieces of the half turn.</summary>
         public const int EndArc = 8;
         /// <summary>A/B (PreviewShots -previewEndsOpen): false leaves the ends open, as before 2026-12-26.</summary>
@@ -39,10 +41,19 @@ namespace Rally.Roads
         {
             var count = new Dictionary<long, int>(strips.Count * 2, LongKeys.Comparer);
             void Count(double2 p) { long k = EndKey(p); count[k] = count.TryGetValue(k, out var n) ? n + 1 : 1; }
-            foreach (var st in strips) { Count(st.P[0]); Count(st.P[st.P.Length - 1]); }
+            var cells = new Dictionary<long, List<double2>>(LongKeys.Comparer);
+            void Cell(double2 p) { long k = GridKey((int)math.floor(p.x / 4), (int)math.floor(p.y / 4)); if (!cells.TryGetValue(k, out var l)) cells[k] = l = new List<double2>(2); l.Add(p); }
+            foreach (var st in strips) { Count(st.P[0]); Count(st.P[st.P.Length - 1]); Cell(st.P[0]); Cell(st.P[st.P.Length - 1]); }
+            // Another end this near is the road going on: two ways that meet in the map ended 0.2 m apart, and a mound was built on the road there (Michael Krohns gate, Bergen, 60.38275, 5.31371).
+            bool Beside(double2 p)
+            {
+                int x = (int)math.floor(p.x / 4), z = (int)math.floor(p.y / 4);
+                for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (cells.TryGetValue(GridKey(x + i, z + j), out var l)) foreach (var q in l) { double d2 = math.distancesq(p, q); if (d2 > 1e-4 && d2 < EndMeets * EndMeets) return true; }
+                return false;
+            }
             foreach (var st in strips)
             {
-                bool Blind(int i) => st.Smp[i].WayEnd && !st.Cov[i] && !st.Smp[i].Bridge && !st.Smp[i].Tunnel && !st.Smp[i].Gallery && count[EndKey(st.P[i])] == 1;
+                bool Blind(int i) => st.Smp[i].WayEnd && !st.Cov[i] && !st.Smp[i].Bridge && !st.Smp[i].Tunnel && !st.Smp[i].Gallery && count[EndKey(st.P[i])] == 1 && !Beside(st.P[i]);
                 st.BlindStart = Blind(0); st.BlindEnd = Blind(st.P.Length - 1);
             }
         }

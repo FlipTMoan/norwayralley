@@ -251,4 +251,4 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 60.39245, 5.32995 | Allehelgens gate, end of a pedestrian street | no gravel mound on the lanes | repaired, seen in pictures |
 | 60.40194, 5.31971 | Bontelabo, path at the foot of the cliff | a low whole strip beside the road, no holes | repaired, seen in pictures; still a small bulge and white kerb slivers |
 | 60.39428, 5.32457 | Strandkaien, street over the square | the car stands on the street up to its edge | the car's ground repaired; the wall of about 1 m is OPEN (heights) |
-| 60.38275, 5.31371 | Michael Krohns gate | no hump in the road (13.7 - 17.1 - 16.5 m in some 20 m) | OPEN (heights) |
+| 60.38275, 5.31371 | Michael Krohns gate | no rounded gravel end on the lanes; no hump in the road (13.7 - 17.1 - 16.5 m in some 20 m) | the end repaired, pictures to be seen; the hump is OPEN (heights) |
