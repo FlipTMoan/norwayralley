@@ -45,18 +45,30 @@ namespace Rally.Roads
         /// <summary>Asked no more: its store is given back.</summary>
         public void Free() => cells.Clear();
 
-        /// <summary>Something that reaches from height <paramref name="y0"/> to <paramref name="y1"/> at p stands in a road's room: within <paramref name="grow"/> m of the road's edge, or (<paramref name="lanes"/>)
-        /// of its lanes only. <paramref name="not"/>: a run not asked; <paramref name="high"/>: how much room over the road.</summary>
-        public bool Taken(float2 p, float y0, float y1, float grow = 0f, bool lanes = false, int not = -1, float high = High)
+        /// <summary>Something that reaches from height <paramref name="y0"/> to <paramref name="y1"/> at p stands in a road's room: within <paramref name="grow"/> m of the road's edge.</summary>
+        bool Taken(float2 p, float y0, float y1, float grow)
         {
             if (!cells.TryGetValue(RibbonMesh.GridKey((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell)), out var l)) return false;
             foreach (var (li, i) in l)
             {
-                if (li == not) continue; var q = lines[li].Samples; float2 a = (float2)(q[i].P - origin), b = (float2)(q[i + 1].P - origin); float lane = lines[li].Lanes.Half;
-                var ab = b - a; float t = math.saturate(math.dot(p - a, ab) / math.max(1e-6f, math.lengthsq(ab))), y = math.lerp(q[i].RoadY, q[i + 1].RoadY, t);
-                if (y1 > y + Low && y0 < y + high && math.distance(p, a + ab * t) < (lanes ? lane : Edge(lane)) + grow) return true;
+                var q = lines[li].Samples; float2 a = (float2)(q[i].P - origin), b = (float2)(q[i + 1].P - origin), ab = b - a; float t = math.saturate(math.dot(p - a, ab) / math.max(1e-6f, math.lengthsq(ab))), y = math.lerp(q[i].RoadY, q[i + 1].RoadY, t);
+                if (y1 > y + Low && y0 < y + High && math.distance(p, a + ab * t) < Edge(lines[li].Lanes.Half) + grow) return true;
             }
             return false;
+        }
+
+        /// <summary>How far (m) the nearest in height of the roads whose lanes or shoulder a point lies on is above or below <paramref name="y"/>; infinity: on none. Not before or behind a road's end: there its next
+        /// stretch goes on, perhaps wider. <paramref name="not"/>, <paramref name="nor"/>: runs not asked.</summary>
+        public float Apart(float2 p, float y, int not, int nor)
+        {
+            float best = float.PositiveInfinity; if (!cells.TryGetValue(RibbonMesh.GridKey((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell)), out var l)) return best;
+            foreach (var (li, i) in l)
+            {
+                if (li == not || li == nor) continue;
+                var q = lines[li].Samples; float2 a = (float2)(q[i].P - origin), b = (float2)(q[i + 1].P - origin), ab = b - a; float t = math.dot(p - a, ab) / math.max(1e-6f, math.lengthsq(ab)); if (t < -0.02f || t > 1.02f) continue;
+                if (math.distance(p, a + ab * t) < Edge(lines[li].Lanes.Half)) best = math.min(best, math.abs(math.lerp(q[i].RoadY, q[i + 1].RoadY, t) - y));
+            }
+            return best;
         }
 
         /// <summary>The parts of a wall that stand clear of every road: from −<paramref name="half"/> to +<paramref name="half"/> m along <paramref name="along"/> from its middle, <paramref name="thick"/> m to each side.
