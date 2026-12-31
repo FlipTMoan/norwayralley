@@ -114,7 +114,7 @@ public class Drive
         public void Frame(in CarState s, in CarInput input, float dt, bool off, bool goesOn, string how)
         {
             Seconds += dt; Km += s.Speed * dt / 1000; if (off) OffM += s.Speed * dt; Top = math.max(Top, s.SpeedKmh); acc += dt; if (acc < 0.0499) return; float h = (float)acc; acc = 0;
-            var y = s.VisualPos; bool road = !off; float rate = n > 0 ? CarSim.WrapAngle(s.Yaw - yaw1) / h : 0; string note = FormattableString.Invariant($"{s.SpeedKmh:0} km/h {how}");
+            var y = s.VisualPos; if (n > 0 && p1.y - y.y > 1.5f) Event("fall", p1.y - y.y, s, how); /* in 1/20 s */ bool road = !off; float rate = n > 0 ? CarSim.WrapAngle(s.Yaw - yaw1) / h : 0; string note = FormattableString.Invariant($"{s.SpeedKmh:0} km/h {how}");
             if (n >= 2)
             {
                 float a = (y.y - 2 * p1.y + p2.y) / (h * h); if (road && s.Grounded && math.abs(a) > 25f) Event("jolt", math.abs(a), s, note);
