@@ -328,5 +328,23 @@ namespace Rally.Tests.World
             for (double e = e0; e <= e1 + 1e-6; e += 5) samples.Add(new RoadSample { P = new double2(e, n), RoadY = 100, S = (float)(e - e0) });
             return new RoadPolyline { Id = id, Kind = "secondary", Lanes = new LaneSpec(half, RoadConstants.CutOf(half)), Paved = true, Samples = samples, Length = (float)(e1 - e0), WayLength = (float)(e1 - e0) };
         }
+
+        /// <summary>59.91196, 10.75609 (Schweigaards gate, Oslo): the ring's ways were 7.5, 8.25 and 9.25 m wide, and its edge and kerb jumped at every joint. One width all round, the same from both tiles it lies in.</summary>
+        [Test]
+        public void ARoundaboutHasOneWidthAllTheWayRound()
+        {
+            double e = Key.Bounds.MaxE, n = (Key.Bounds.MinN + Key.Bounds.MaxN) / 2; const double R = 16; var ways = new RoadWay[4]; var widths = new List<RoadSurfaceLine>(); float[] measured = { 7.5f, 8.25f, 9.25f, 8.25f };
+            for (int w = 0; w < 4; w++)
+            {
+                var en = new double[10]; for (int k = 0; k <= 4; k++) { double a = (w * 4 + k) * math.PI_DBL / 8; en[2 * k] = e + R * math.cos(a); en[2 * k + 1] = n + R * math.sin(a); }
+                ways[w] = Way(10 + w, "secondary", en); ways[w].Tags["junction"] = "roundabout"; widths.Add(WidthLine(measured[w], 838, en));
+            }
+            foreach (var key in new[] { Key, new TileKey(TileKind.Coarse, Key.I + 1, Key.J) })
+            {
+                var g = new RoadGraph(); int seen = 0; var data = Data(ways);
+                foreach (var line in g.SetTile(key, data, Flat, widths)) if (line.Roundabout) { seen++; Assert.AreEqual(8.25f / 2, line.Lanes.Half, 0.01f, $"way {line.Id} from tile {key.I}"); }
+                Assert.GreaterOrEqual(seen, 4);
+            }
+        }
     }
 }
