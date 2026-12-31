@@ -352,6 +352,49 @@ namespace Rally.Tests.World
             Assert.AreEqual(4.0, fit.X[f], 1e-12);
         }
 
+        /// <summary>
+        /// A bridge that ends on the middle of another of its layer joins it (Kværner, 59.90345, 10.78325: 3 m apart at the node): the lower comes up, the higher stays, no deck sinks. Where a deck lies
+        /// close over the one that would rise, both stay as they were.
+        /// </summary>
+        [Test]
+        public void ADeckThatEndsOnAnothersMiddleJoinsIt()
+        {
+            // A valley 10 m deep between N 940 and N 1060; the side deck comes from the valley's floor.
+            static float Valley(Utm33 p) => 100 - 10 * (float)(math.saturate((p.E - 910) / 20) * math.saturate((1090 - p.E) / 20)); var key = new TileKey(TileKind.Coarse, 0, 0);
+            Dictionary<long, List<RoadSample>> At(bool on, bool over)
+            {
+                RoadWay Deck(long id, string layer, params (double e, double n)[] at) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "secondary"; w.Tags["bridge"] = "yes"; w.Tags["layer"] = layer; foreach (var (e, n) in at) w.Nodes.Add(new Utm33(e, n)); return w; }
+                bool was = RoadNetwork.DeckNodes; RoadNetwork.DeckNodes = on;
+                try
+                {
+                    var ways = new List<RoadWay> { Deck(1, "1", (900, 1000), (1000, 1000), (1100, 1000)), Deck(2, "1", (1000, 1000), (1000, 1050), (1000, 1200)) }; if (over) ways.Add(Deck(3, "2", (900, 1030), (1100, 1030)));
+                    var d = new Dictionary<long, List<RoadSample>>(); foreach (var l in new RoadGraph().SetTile(key, Data(ways.ToArray()), Valley)) d[l.Id] = l.Samples; return d;
+                }
+                finally { RoadNetwork.DeckNodes = was; }
+            }
+            static float Near(List<RoadSample> l, double e, double n) { var best = l[0]; foreach (var q in l) if (math.distance(q.P, new double2(e, n)) < math.distance(best.P, new double2(e, n))) best = q; return best.RoadY; }
+            var off = At(false, false); var now = At(true, false); float before = Near(off[1], 1000, 1000) - Near(off[2], 1000, 1000);
+            Assert.Greater(before, 1f, "before: the side deck ends under the main one (else this shows nothing)");
+            Assert.AreEqual(Near(now[1], 1000, 1000), Near(now[2], 1000, 1000), 0.02f, "one height at the node"); Assert.AreEqual(Near(off[1], 1000, 1000), Near(now[1], 1000, 1000), 0.02f, "the higher deck stays");
+            for (int i = 0; i < now[2].Count; i++) Assert.GreaterOrEqual(now[2][i].RoadY, off[2][i].RoadY - 0.02f, $"sample {i}: no deck sinks");
+            for (int i = 1; i < now[2].Count; i++) Assert.Less(math.abs(now[2][i].RoadY - now[2][i - 1].RoadY - (off[2][i].RoadY - off[2][i - 1].RoadY)) / math.max(1, math.distance(now[2][i].P, now[2][i - 1].P)), 0.06f, "it comes up at a gentle grade");
+            // A slip road that leaves the main deck at a small angle has the main deck's height as long as the two overlap (Drammen, 59.62282, 10.19574: its slab stood out of the E18's lane).
+            {
+                RoadWay Deck(long id, params (double e, double n)[] at) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "secondary"; w.Tags["bridge"] = "yes"; w.Tags["layer"] = "1"; foreach (var (e, n) in at) w.Nodes.Add(new Utm33(e, n)); return w; }
+                bool was = RoadNetwork.DeckNodes; RoadNetwork.DeckNodes = true;
+                try
+                {
+                    var main = new List<RoadSample>(); var slip = new List<RoadSample>(); foreach (var l in new RoadGraph().SetTile(key, Data(Deck(1, (800, 1000), (1000, 1000), (1200, 1000)), Deck(2, (1000, 1000), (1060, 1004), (1140, 1030))), Valley)) (l.Id == 1 ? main : slip).AddRange(l.Samples);
+                    int seen = 0; foreach (var q in slip) if (q.P.y < 1006 && q.P.x > 1002) { seen++; Assert.AreEqual(Near(main, q.P.x, 1000), q.RoadY, 0.15f, $"slip road at E {q.P.x:0}, {q.P.y - 1000:0.0} m beside the main deck's middle"); }
+                    Assert.Greater(seen, 5);
+                }
+                finally { RoadNetwork.DeckNodes = was; }
+            }
+            var offOver = At(false, true); var nowOver = At(true, true); float room = Near(offOver[3], 1000, 1030) - Near(offOver[2], 1000, 1030);
+            TestContext.WriteLine($"apart {before:0.00}, room under the third deck {room:0.00}");
+            if (room - before < RoadConstants.OverpassClearance) Assert.AreEqual(Near(offOver[2], 1000, 1000), Near(nowOver[2], 1000, 1000), 0.02f, "a deck close over it: left as it was");
+        }
+
         /// <summary>A street leaves another at a small angle up a bank of 4 m: as long as their carriageways overlap they are one surface. Two streets side by side that share no node keep their own heights.</summary>
         [Test]
         public void AForkIsOneSurface_UntilTheLanesAreClear()

@@ -63,19 +63,21 @@ namespace Rally.World
             return m;
         }
 
-        /// <summary>The walls of a point record's solid parts (<see cref="LandmarkPart.Solid"/>; heights above the sea); false when it has none.</summary>
-        public static bool PartsFaces(LandmarkSpec spec, float2 anchor, out List<Vector3> pos, out List<int> tris)
+        /// <summary>The walls of a point record's solid parts (<see cref="LandmarkPart.Solid"/>) and ruined walls, on their ground; false when it has none.</summary>
+        public static bool PartsFaces(LandmarkSpec spec, float2 anchor, Func<float2, float> ground, out List<Vector3> pos, out List<int> tris)
         {
             pos = new List<Vector3>(); tris = new List<int>();
-            foreach (var p in spec.Parts)
+            var solid = new List<LandmarkPart>(spec.Parts); foreach (var r in spec.Ruins) solid.Add(RuinBox(r));
+            float Up(float2[] ring) { if (spec.Asl) return 0; if (spec.OneBase) return ground(anchor); float2 c = 0; foreach (var q in ring) c += q / ring.Length; return ground(anchor + c); }
+            foreach (var p in solid)
             {
                 if (!p.Solid) continue;
-                var r = p.Ring; float area = 0; for (int i = 0; i < r.Length; i++) { var q = r[(i + 1) % r.Length]; area += r[i].x * q.y - q.x * r[i].y; }
+                var r = p.Ring; float up = Up(r); float area = 0; for (int i = 0; i < r.Length; i++) { var q = r[(i + 1) % r.Length]; area += r[i].x * q.y - q.x * r[i].y; }
                 for (int i = 0; i < r.Length; i++)
                 {
                     float2 a = anchor + r[i], b = anchor + r[(i + 1) % r.Length]; if (area < 0) (a, b) = (b, a);   // seen from outside
                     int k = pos.Count;
-                    pos.Add(new Vector3(a.x, p.MinH, a.y)); pos.Add(new Vector3(b.x, p.MinH, b.y)); pos.Add(new Vector3(b.x, p.H, b.y)); pos.Add(new Vector3(a.x, p.H, a.y));
+                    pos.Add(new Vector3(a.x, up + p.MinH, a.y)); pos.Add(new Vector3(b.x, up + p.MinH, b.y)); pos.Add(new Vector3(b.x, up + p.H, b.y)); pos.Add(new Vector3(a.x, up + p.H, a.y));
                     foreach (int t in new[] { 0, 2, 1, 0, 3, 2 }) tris.Add(k + t);
                 }
             }
@@ -123,6 +125,7 @@ namespace Rally.World
             set.Rings.Add(rr);
             set.Styles.Add(HouseStyles.For(poly.Id, poly.Tags, HouseKind.Church, region, length, length * width));
             // The pad follows the footprint: a round one as wide as the building is long levelled the ground 40 m out beside it (Akershus: over its ramparts and the cliff, 2026-12-27).
+            AddPads(set, spec, anchor, G);
             if (!spec.NoPad)
             {
                 float2 to = axis * math.max(length / 2 - width / 4, 0);
@@ -219,15 +222,16 @@ namespace Rally.World
                 return;
             }
             if (spec.Shape == LandmarkShape.Arch) { set.Landmarks.Add(Torghatten.Build(spec, origin, groundUtm)); return; }   // the rock round the hole, no collider
-            if (spec.Walls.Length > 0) spec = spec.With(OpenAtRoads(spec.Walls, spec.Anchor, groundUtm, roads));
+            if (spec.Walls.Length > 0) spec = spec.With(OpenAtRoads(HoldsGround(spec.Walls, spec.Anchor, groundUtm), spec.Anchor, groundUtm, roads));
             float2 anchor = (float2)(spec.Anchor - new double2(origin.E, origin.N));
             float G(float2 p) => groundUtm(origin + (double2)p);
             var piece = LandmarkMeshes(spec, anchor, G, null);
             set.Landmarks.Add(piece);
+            AddPads(set, spec, anchor, G);
             if (spec.Level.x > 0) set.Pads.Add(new CarveSegment { A = anchor, B = anchor, Ha = spec.Level.y, Hb = spec.Level.y, HalfWidth = spec.Level.x, Shoulder = 5f });
             var wc = LandmarkWallCollider(spec, anchor, G);
             if (wc != null) set.ColliderMeshes.Add(wc);
-            else if (PartsFaces(spec, anchor, out var solid, out var tris))
+            else if (PartsFaces(spec, anchor, G, out var solid, out var tris))
             {
                 var m = new Mesh { name = "LandmarkPartsCollider" };
                 m.SetVertices(solid); m.SetTriangles(tris, 0);
@@ -329,6 +333,11 @@ namespace Rally.World
                 foreach (var p in BespokeParts()) if (lod <= p.MaxLod) Part(p);
                 foreach (var t in s.Turns) if (lod <= t.MaxLod) Turned(t);
                 if (lod < 2) foreach (var o in s.Openings) Opening(o);
+                foreach (var r in s.Ruins) Ruin(r);
+                foreach (var w in s.Sweeps) Sweep(w);
+                foreach (var w in s.Gates) Gate(w);
+                foreach (var b in s.Bodies) if (lod <= b.MaxLod) Body(b);
+                if (lod < 2) foreach (var v in s.Paving) Paved(v);
                 EmitWalls();
                 switch (s.Shape)
                 {
@@ -364,11 +373,11 @@ namespace Rally.World
                     if (p.StoneTo > 0) foreach (var q in r) y0 = math.min(y0, Gl(q) - 0.5f);   // stands on the ground: never a gap under it, however coarse the ground drawn there is
                 }
                 else if (p.MinH > 0.3f) y0 = g + p.MinH;
-                else { y0 = g; foreach (var q in r) y0 = math.min(y0, Gl(q)); y0 -= 0.5f; }
+                else { y0 = g; foreach (var q in r) y0 = math.min(y0, Gl(q)); y0 -= p.StoneTo > 0 ? 3f : 0.5f; }   // old stone walls stand on slopes: deep, for the coarse ground far away too
                 float yTop = g + p.H, rh = p.Roof == LandmarkRoof.Flat ? 0 : math.clamp(p.RoofH, 0, p.H - p.MinH), yE = yTop - rh;
                 int n = r.Length;
                 bool four = n == 4;
-                stoneTo = p.StoneTo; arcade = p.Arcade;
+                stoneTo = p.StoneTo > 0 ? g + p.StoneTo : 0; arcade = p.Arcade;
                 // Skillion: per-vertex tops on one plane sloping down towards DirDeg.
                 if (p.Roof == LandmarkRoof.Skillion && rh > 0.05f)
                 {
@@ -396,7 +405,7 @@ namespace Rally.World
                     {
                         bool gable = i % 2 == k;
                         bool steps = gable && (p.Steps & (math.csum((i == k ? m0 : m1) - (i == k ? m1 : m0)) < 0 ? 1 : 2)) != 0;
-                        stoneTo = steps ? math.min(p.StoneTo, yE - 8) : p.StoneTo;   // a stepped gable is brick from well under the eaves
+                        stoneTo = p.StoneTo <= 0 ? 0 : steps ? math.min(g + p.StoneTo, yE - 8) : g + p.StoneTo;   // a stepped gable is brick from well under the eaves
                         Wall(r[i], r[(i + 1) % 4], y0, yE, yE, g, yE - g, 0, p.Mat, p.Wall, win && !gable);
                         if (steps && rh > 0.05f && lod < 2) SteppedGable(r[i], r[(i + 1) % 4], yE, yTop, p.Wall);
                         else if (gable && rh > 0.05f)

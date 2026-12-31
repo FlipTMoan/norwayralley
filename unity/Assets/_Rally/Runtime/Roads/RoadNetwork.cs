@@ -348,6 +348,111 @@ namespace Rally.Roads
             }
             return list;
         }
+        /// <summary>
+        /// Two decks of one layer that share a node are one road there, also in the middle of a deck: the lower one comes up to the higher one. Each deck's height was worked out alone and fixed, and a
+        /// node inside a deck passed for a crossing: at Kværner (59.90345, 10.78325, 2026-12-31) two slip roads ended 3 m over the road they join. Off: as before.
+        /// </summary>
+        public static bool DeckNodes = true;
+        /// <summary>A raised deck comes down to its own height again at this grade, on over the decks after it.</summary>
+        const double DeckRamp = 0.05;
+        /// <summary>Surveyed road heights at such nodes (EPSG:25833, NN2000), where known: both decks go there. Empty so far (Kværner: 16.2 by NVDB).</summary>
+        public static readonly List<(double2 at, double y)> DeckNodeSurvey = new List<(double2, double)>();
+        /// <summary>Nodes where decks were brought together, and those left apart because a deck lies too close over the one that would rise.</summary>
+        public int DecksJoined, DecksLeft;
+
+        /// <summary>Brings the fixed heights of decks that share a node together (<see cref="DeckNodes"/>); returns the number of nodes.</summary>
+        static int JoinDecks(RoadNetwork net, Dictionary<long, int> nodeCount, List<double[]> fixedH, out int left)
+        {
+            left = 0; int joined = 0; var pieces = net.Pieces; var at = new Dictionary<(long node, string layer), List<(int pi, int s)>>(); var nodesOf = new Dictionary<int, List<(int s, (long, string) k)>>();
+            for (int pi = 0; pi < pieces.Count; pi++)
+            {
+                var pc = pieces[pi]; if (pc.Tunnel != TunnelKind.None || !Bridges.IsBridgeTag(pc.Raw.Tags)) continue;
+                foreach (var (node, s) in pc.Nodes)
+                {
+                    if (!nodeCount.TryGetValue(node, out var c) || c < 2 || double.IsNaN(fixedH[pi][s])) continue;
+                    var k = (node, pc.Raw.Tag("layer") ?? "1"); if (!at.TryGetValue(k, out var l)) at[k] = l = new List<(int, int)>(); l.Add((pi, s));
+                    if (!nodesOf.TryGetValue(pi, out var m)) nodesOf[pi] = m = new List<(int, (long, string))>(); m.Add((s, k));
+                }
+            }
+            var todo = new List<((long node, string layer) k, double y, double off)>();
+            foreach (var kv in at)
+            {
+                if (kv.Value.Count < 2) continue; double lo = double.MaxValue, hi = double.MinValue; foreach (var (p, s) in kv.Value) { lo = math.min(lo, fixedH[p][s]); hi = math.max(hi, fixedH[p][s]); }
+                if (hi - lo <= 0.02) continue;
+                double y = hi; var pos = pieces[kv.Value[0].pi].Points[kv.Value[0].s]; foreach (var t in DeckNodeSurvey) if (math.distance(t.at, pos) < 2) y = t.y;
+                todo.Add((kv.Key, y, hi - lo));
+            }
+            // The largest first; the same order in every region.
+            todo.Sort((a, b) => a.off != b.off ? b.off.CompareTo(a.off) : a.k.node.CompareTo(b.k.node));
+            foreach (var (k, y, _) in todo)
+            {
+                // How far each deck sample moves: all of it at the node, less and less along the decks.
+                var move = new Dictionary<int, double[]>(); var open = new List<(int pi, int s, double d)>(); foreach (var (p, s) in at[k]) open.Add((p, s, y - fixedH[p][s]));
+                for (int guard = 0; open.Count > 0 && guard < 500; guard++)
+                {
+                    var (p, s, d) = open[open.Count - 1]; open.RemoveAt(open.Count - 1); if (math.abs(d) < 0.005) continue; var pc = pieces[p]; int n = pc.Points.Count;
+                    if (!move.TryGetValue(p, out var mv)) move[p] = mv = new double[n];
+                    void Along(int step)
+                    {
+                        double run = 0, from = math.abs(d);
+                        for (int i = s; i >= 0 && i < n; i += step)
+                        {
+                            if (double.IsNaN(fixedH[p][i])) break; if (i != s) run += math.distance(pc.Points[i], pc.Points[i - step]);
+                            // As long as it lies over the deck it leaves (a slip road at a small angle) it has that deck's height: its slab stood out of the E18's lane at Drammen (59.62282, 10.19574).
+                            double over = i == s || d < 0 ? double.NaN : HeightBeside(pieces, fixedH, at[k], p, pc.Points[i], pc.Spec.Half); if (!double.IsNaN(over)) { from = math.max(0, over - fixedH[p][i]); run = 0; }
+                            double m = math.max(0, from - DeckRamp * run); if (m <= 0 && double.IsNaN(over)) break; if (m > math.abs(mv[i])) mv[i] = math.sign(d) * m;
+                        }
+                    }
+                    Along(1); Along(-1);
+                    foreach (var (s2, k2) in nodesOf[p]) if (s2 != s && math.abs(mv[s2]) > 0.005) foreach (var (q, t) in at[k2]) if (q != p && !(move.TryGetValue(q, out var o) && math.abs(o[t]) >= math.abs(mv[s2]) - 0.005)) open.Add((q, t, mv[s2]));
+                }
+                bool blocked = false; foreach (var kv in move) if (blocked = TooClose(pieces, fixedH, kv.Key, kv.Value, move, at[k])) break;
+                if (blocked) { left++; continue; }
+                foreach (var kv in move) for (int i = 0; i < kv.Value.Length; i++) fixedH[kv.Key][i] += kv.Value[i];
+                joined++;
+            }
+            return joined;
+        }
+
+        /// <summary>The height at <paramref name="q"/> of the highest of the decks that meet at the node, where a deck of half width <paramref name="half"/> there still overlaps it; else NaN.</summary>
+        static double HeightBeside(List<NetPiece> pieces, List<double[]> fixedH, List<(int pi, int s)> meet, int self, double2 q, float half)
+        {
+            double hi = double.MinValue; foreach (var (p, s) in meet) hi = math.max(hi, fixedH[p][s]);
+            double best = double.PositiveInfinity, h = double.NaN;
+            foreach (var (p, s) in meet)
+            {
+                if (p == self || fixedH[p][s] < hi - 0.02) continue; var o = pieces[p]; double reach = RoadConstants.DeckHalf(o.Spec.Half) + RoadConstants.DeckHalf(half);
+                for (int i = 0; i + 1 < o.Points.Count; i++)
+                {
+                    double2 a = o.Points[i], v = o.Points[i + 1] - a; double l2 = math.lengthsq(v), u = l2 > 1e-9 ? math.dot(q - a, v) / l2 : 0; if (u < 0 || u > 1) continue;
+                    double dist = math.distance(q, a + u * v); if (dist < best && dist < reach) { best = dist; h = math.lerp(fixedH[p][i], fixedH[p][i + 1], u); }
+                }
+            }
+            return h;
+        }
+
+        /// <summary>A deck lies over the moved one with too little room left under it, and less than before.</summary>
+        static bool TooClose(List<NetPiece> pieces, List<double[]> fixedH, int pi, double[] mv, Dictionary<int, double[]> move, List<(int pi, int s)> meet)
+        {
+            var pc = pieces[pi]; const double need = RoadConstants.OverpassClearance + RoadConstants.DeckThickness;
+            for (int oi = 0; oi < pieces.Count; oi++)
+            {
+                var o = pieces[oi]; if (oi == pi || meet.Exists(x => x.pi == oi) && meet.Exists(x => x.pi == pi) || o.Max.x < pc.Min.x || o.Min.x > pc.Max.x || o.Max.y < pc.Min.y || o.Min.y > pc.Max.y) continue;
+                for (int j = 0; j + 1 < o.Points.Count; j++)
+                {
+                    if (double.IsNaN(fixedH[oi][j]) || double.IsNaN(fixedH[oi][j + 1])) continue; double2 a = o.Points[j], v = o.Points[j + 1] - a;
+                    for (int i = 0; i + 1 < pc.Points.Count; i++)
+                    {
+                        if (math.max(mv[i], mv[i + 1]) < 0.05) continue; double2 b = pc.Points[i], w = pc.Points[i + 1] - b; double den = w.x * v.y - w.y * v.x; if (math.abs(den) < 1e-9) continue;
+                        double2 ab = a - b; double t = (ab.x * v.y - ab.y * v.x) / den, u = (ab.x * w.y - ab.y * w.x) / den; if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+                        double own = math.lerp(fixedH[pi][i], fixedH[pi][i + 1], t), up = math.lerp(mv[i], mv[i + 1], t), over = math.lerp(fixedH[oi][j], fixedH[oi][j + 1], u); if (move.TryGetValue(oi, out var om)) over += math.lerp(om[j], om[j + 1], u);
+                        if (over - own > 1 && over - own - up < need) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         /// <summary>Ground weight per metre of road (the unit the curvature weights are relative to).</summary>
         public const double GroundWeight = 1;
         /// <summary>
@@ -1074,6 +1179,7 @@ namespace Rally.Roads
                 if (Over()) { Mark(); yield return null; sw.Restart(); }
             }
             Phase(2);
+            if (DeckNodes) { net.DecksJoined = JoinDecks(net, nodeCount, fixedH, out int left); net.DecksLeft = left; }
             // ---- The fit: variables (one per shared node), data, sequences, fixed values, ties.
             var fit = new NetworkFit();
             var dataTerms = new List<(int v, double g, double w)>(); var fixes = new List<(int v, double h)>(); var seqs = new List<(int[] v, double[] at, double l)>();

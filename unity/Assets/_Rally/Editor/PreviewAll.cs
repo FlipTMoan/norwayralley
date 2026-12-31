@@ -54,6 +54,7 @@ namespace Rally.Editor
             if (Array.IndexOf(args, "-previewArmsOff") >= 0) Rally.Roads.RoadNetwork.ArmsAside = false;   // a split's arm on the map's line, as before 2026-12-31
             if (Array.IndexOf(args, "-previewSteepEnds") >= 0) Rally.Roads.RoadNetwork.SteepEndsRaised = Rally.Roads.RoadNetwork.SteepEndsCut = false;   // before 2026-12-31: Ring 3 15 m under the ground at Sognsveien
             if (Array.IndexOf(args, "-previewForksOff") >= 0) Rally.Roads.RoadNetwork.TieAbreast = false;
+            if (Array.IndexOf(args, "-previewDeckNodesOff") >= 0) Rally.Roads.RoadNetwork.DeckNodes = false;   // decks that share a node keep their own heights
             if (Array.IndexOf(args, "-previewSeaFloorsOff") >= 0) Rally.Roads.Tunnels.SeaFloors = false;
             if (Array.IndexOf(args, "-previewDeckSurvey") >= 0) Rally.Roads.BridgeHeights.On = Rally.Roads.RoadNetwork.HoldUnder = true;
             if (Array.IndexOf(args, "-previewKeepNvdbOff") >= 0) Rally.Roads.RoadStubs.KeepNvdbTubes = false;   // the prune drops NVDB tube data again

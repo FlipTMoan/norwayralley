@@ -53,6 +53,19 @@ namespace Rally.Tests.World
             Assert.AreEqual(0, b.FindAll(p => p.A.x < W && !p.Shared).Count); Assert.AreEqual(11, b.FindAll(p => p.OnDeck && p.A.x > 2 * W).Count, "the outer edge has all of it");
         }
 
+        /// <summary>A narrow slip road that has just left lies within the main deck: the main deck keeps its rail on that side (Drammen, 59.62282, 10.19574: each left it to the other).</summary>
+        [Test]
+        public void ADeckWithinAnother_DoesNotTakeItsRail()
+        {
+            foreach (double off in new[] { 0.8, 1.5 })
+            {
+                var main = Road(1, 0, -50, 100, 0, 50); var slip = Road(2, off, -50, 100, 0, 50); main.Lanes = new LaneSpec(Half + 3, 0);
+                static float Metres(List<DeckRails.Piece> l) { float m = 0; foreach (var p in l) if (p.OnDeck) m += math.distance(p.A, p.B); return m; }
+                float alone = Metres(Fitted(new List<RoadPolyline> { main }, 0)); var lines = new List<RoadPolyline> { main, slip };
+                Assert.AreEqual(100, alone, 1f); Assert.AreEqual(alone, Metres(Fitted(lines, 0)), 1f, $"both rails of the main deck, slip road {off} m off its middle"); Assert.AreEqual(0, Metres(Fitted(lines, 1)), 0.5f, "none on the lane");
+            }
+        }
+
         [Test]
         public void DecksApart_OrAtOtherHeights_KeepTheirOwn()
         {
@@ -139,6 +152,15 @@ namespace Rally.Tests.World
                     { var q = math.lerp(p.A, p.B, f); float2 a = (float2)on.Samples[k].P, ab = (float2)on.Samples[k + 1].P - a; Assert.Greater(math.distance(q, a + ab * math.saturate(math.dot(q - a, ab) / math.lengthsq(ab))), 1.75f, $"{q}"); }
             }
             Assert.Greater(past, 0, "the outer side has its rail");
+        }
+
+        /// <summary>The E18 at Drammen, 59.62215, 10.19512: a slip road's deck lies 1.4 to 2 m over the motorway's right lane; its railing stood in that lane.</summary>
+        [TestCase(1.4f, false)] [TestCase(1.9f, false)] [TestCase(2.5f, true)]
+        public void OverAnotherRoadsLane_OnlyWellAboveItsCars(float lower, bool stands)
+        {
+            var other = Road(2, W + 1, -50, 100, 999, 999); for (int i = 0; i < other.Samples.Count; i++) { var q = other.Samples[i]; q.RoadY -= lower; other.Samples[i] = q; }
+            var rails = Fitted(new List<RoadPolyline> { Road(1, 0, -50, 100, 0, 50), other }, 0);
+            Assert.AreEqual(10, rails.FindAll(p => p.OnDeck && p.A.x < 0).Count); Assert.AreEqual(stands ? 10 : 0, rails.FindAll(p => p.OnDeck && p.A.x > 0).Count);
         }
 
         /// <summary>The railings as they are drawn: <see cref="DeckRails.Of"/>, then <see cref="DeckRails.Fit"/>.</summary>

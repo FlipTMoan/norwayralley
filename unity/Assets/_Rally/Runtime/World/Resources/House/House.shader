@@ -22,6 +22,7 @@
 //      single lights, no head boards or sills), 3 balconies (every other column of windows on the upper storeys, stacked: a concrete
 //      slab edge and a railing in front of the window), 4 old masonry (World/Buildings.Landmark.Masonry.cs): rough stones of UV2.x
 //      metres in mortar of the trim colour; UV2.x under 0.05: worn plaster, brick of the trim colour where it has come off;
+//      UV2.x below 0: frosted glass, lit from behind after dark;
 //      UV2.w = −spacing (under −1.5): one row of windows on a plain wall, UV1.z high and UV1.w wide (below 0: round arches), v from
 //      their sills, a surround in the trim colour.
 // UV1 and UV2 are the same at every corner of a face: they lie in the _Faces table, not in the vertex (World/HouseFaces, 2026-12-28).
@@ -599,7 +600,14 @@ Shader "Rally/House"
                     // A true branch, so ordinary houses do not pay for it: nothing in here takes a derivative (PxBand), or the compiler would run it for every pixel.
                     // Old masonry: large soft patches that carry across the harbour, and near the car the stones or the bricks.
                     float bay = -i.p2.w, size = i.p2.x, patches = 0.6 * VNoise(uv * 0.23 + 5.3) + 0.4 * VNoise(uv * 0.9);
-                    if (bay > 1.5)
+                    if (size < 0)
+                    {
+                        // Frosted glass (Ureddplassen): the sky's light comes through it by day; after dark the room behind it glows.
+                        albedo = baseC * (0.94 + 0.06 * VNoise(uv * 1.3));
+                        lamp = baseC * dot(SampleSH(float3(0, 1, 0)), 0.3333) * 5 + float3(1.0, 0.84, 0.6) * 0.9 * step(0.001, _WindowLights) * (0.8 + 0.2 * patches);
+                        h = 0;
+                    }
+                    else if (bay > 1.5)
                     {
                         float2 ws = float2(abs(i.p1.w), i.p1.z) * 0.5, p = float2((frac(uv.x / bay) - 0.5) * bay, uv.y - ws.y), q = p;
                         if (i.p1.w < 0) q.y += p.y > ws.y - ws.x ? ws.x - sqrt(max(ws.x * ws.x - min(p.x * p.x, ws.x * ws.x), 0)) : 0;   // the arch: the top bent down
@@ -613,18 +621,19 @@ Shader "Rally/House"
                     }
                     else if (size > 0.05)
                     {
+                        float low = size < 0.35 ? 0.13 : 0.25;   // small stones lie in courses
                         float2 g = uv / size * float2(0.75, 1.25), c0 = floor(g); float d1 = 9, d2 = 9; float2 id = 0;
                         [unroll] for (int y = -1; y <= 1; y++) [unroll] for (int x = -1; x <= 1; x++)
                         {
-                            float2 c = c0 + float2(x, y); float2 q = c + float2(0.12, 0.25) + float2(0.76, 0.5) * float2(Hash12(c), Hash12(c + 17.7)) - g; float d = dot(q, q);
+                            float2 c = c0 + float2(x, y); float2 q = c + float2(0.12, 0.5 - low) + float2(0.76, 2 * low) * float2(Hash12(c), Hash12(c + 17.7)) - g; float d = dot(q, q);
                             if (d < d1) { d2 = d1; d1 = d; id = c; } else d2 = min(d2, d);
                         }
                         float k = Fade(px, size * 1.6), joint = (1 - smoothstep(0.06, 0.2 + px / size, sqrt(d2) - sqrt(d1))) * k,   // out to half a stone a pixel, the joints softer first
                                tone = Hash12(id + 3.1);
                         float3 stone = baseC * lerp(1, lerp(float3(0.62, 0.59, 0.57), float3(1.32, 1.25, 1.12), tone), k);
-                        float speck = 1 + 0.35 * (VNoise(uv * float2(1.3, 2.1)) - 0.5) * (1 - k) * Fade(px, 1.2);   // from further off the courses as a grain
+                        float speck = 1 + (size < 0.35 ? 0.5 : 0.35) * (VNoise(uv * float2(1.3, 2.1)) - 0.5) * (1 - k) * Fade(px, 1.2);   // from further off the courses as a grain
                         albedo = lerp(stone * speck * (0.8 + 0.4 * patches), trimC * (0.6 + 0.3 * patches), joint * 0.6);
-                        h = (1 - joint) * 0.04 * k;
+                        h = (1 - joint) * 0.095 * size * k;
                     }
                     else
                     {
