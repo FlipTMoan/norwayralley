@@ -37,6 +37,7 @@ namespace Rally.Geo
         [DllImport("__Internal")] static extern void RallyLoaderText(string text);
         [DllImport("__Internal")] static extern void RallyLoaderHide();
         [DllImport("__Internal")] static extern string RallyPageInfo();
+        [DllImport("__Internal")] static extern string RallyMadeText(int all);
         [DllImport("__Internal")] static extern double RallyHeapBytes();
         [DllImport("__Internal")] static extern string RallyMiniRect();
         [DllImport("__Internal")] static extern void RallyGeoStart(int timeoutMs, int maxAgeMs);
@@ -91,6 +92,8 @@ namespace Rally.Geo
         public static void SetTerrainMapUrl(string url) => RallySetTerrainMapUrl(url ?? "");
         /// <summary>The debug window's fixed facts: "page\tbuild\tuserAgent" (page without its query; build from index.html).</summary>
         public static string PageInfo() => RallyPageInfo() ?? "";
+        /// <summary>What the page made outside the game's memory since the start (WebGLTemplates lib/made.js), in one line or every origin on a line of its own; "" outside the browser.</summary>
+        public static string MadeText(bool all) => RallyMadeText(all ? 1 : 0) ?? "";
         /// <summary>The wasm heap in bytes (0 outside the browser).</summary>
         public static double HeapBytes() => RallyHeapBytes();
         /// <summary>The open position map as "left,top,right,bottom" fractions of the canvas; "" when closed.</summary>
@@ -143,6 +146,7 @@ namespace Rally.Geo
         public static void LoaderHide() { }
         public static void SetTerrainMapUrl(string url) { }
         public static string PageInfo() => "";
+        public static string MadeText(bool all) => "";
         public static double HeapBytes() => 0;
         public static string MiniRect() => "";
         public static void GeoStart(int timeoutMs, int maxAgeMs) { }

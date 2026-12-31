@@ -42,6 +42,7 @@
       #diag button.x { margin-left: auto; }
     }
   </style>
+  <script src="lib/made.js"></script>
   <script>
   (function () {
     // A reload for fresh build files (rallyFresh below) adds ?fresh=…: taken out of the address at once, so neither the game, SHARE
@@ -269,7 +270,7 @@
         function old() { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); ok(); } catch (e) {} ta.remove(); }
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old); else old();
       };
-      var now = el.querySelector('.now'), log = el.querySelector('.log'), view = 'steps';
+      var now = el.querySelector('.now'), log = el.querySelector('.log'), view = 'steps', unsaved = 0;
       // STEPS (default): the start steps, downloads, wasm, errors; ALL every console line too; WARN warnings and errors; ERR errors only.
       Array.prototype.forEach.call(el.querySelectorAll('button.f'), function (b) {
         b.onclick = function () { view = b.getAttribute('data-v'); Array.prototype.forEach.call(el.querySelectorAll('button.f'), function (o) { o.classList.toggle('on', o === b); }); dirty = true; };
@@ -289,11 +290,13 @@
         if (heapMb && Math.abs(heapMb - heapLogged) >= 16) { add('MEM', 'game heap ' + heapText() + (heapLogged ? ' (was ' + heapLogged + ' MB)' : '') + jsHeap()); heapLogged = heapMb; }
         var heap = (heapMb ? heapMb + ' MB' : '–') + jsHeap();
         now.textContent = (done ? 'READY' : 'NOW: ' + step) + ' · ' + ((Date.now() - stepAt) / 1000).toFixed(0) + ' s · heap ' + heap + ' · other requests ' + other + (nWarn ? ' · ' + nWarn + ' warn' : '') + (nErr ? ' · ' + nErr + ' ERR' : '');
-        if (dirty) { dirty = false; var atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8; log.textContent = shown().join('\n'); if (atEnd) log.scrollTop = log.scrollHeight; }
+        var open = el.classList.contains('on');
+        if (dirty && open) { dirty = false; var atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8; log.textContent = shown().join('\n'); if (atEnd) log.scrollTop = log.scrollHeight; }
         var ld = document.getElementById('loading');
         if (!done && !gameSteps && ld && ld.classList.contains('hidden')) D.done();   // the splash went before the game said anything: the start is over
         if (!done && Date.now() - stepAt > 60000) D.show(true);   // a stalled start opens it anywhere
-        save();
+        // Every second while the game starts (a phone that ends the page does it without a word); on the road every 15 s: each time it is one text of 50 KB, waste for the browser to clear (2026-12-31).
+        if (open || !over() || ++unsaved >= 15) { unsaved = 0; save(); }
       }, 1000);
       if (ios || keep || unfinished) D.show(true);
     }

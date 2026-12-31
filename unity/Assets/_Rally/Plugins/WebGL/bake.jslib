@@ -46,6 +46,7 @@ mergeInto(LibraryManager.library, {
         var bytes = value instanceof ArrayBuffer ? new Uint8Array(value) : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
         var ptr = _malloc(Math.max(1, bytes.length)) >>> 0;   // unsigned: the heap may be past 2 GB
         HEAPU8.set(bytes, ptr);
+        if (window.rallyMade) rallyMade('stored scenes, read', bytes.length, bytes.buffer);
         {{{ makeDynCall('viiii', 'cb') }}}(id, 1, ptr, bytes.length);
       });
     }).catch(function (e) { console.warn('rally-bakes get failed', e); miss(); });
@@ -56,6 +57,7 @@ mergeInto(LibraryManager.library, {
     var key = UTF8ToString(keyPtr);
     valuePtr >>>= 0;   // the heap may grow past 2 GB (4 GB build): a pointer above it arrives negative
     var value = HEAPU8.slice(valuePtr, valuePtr + length).buffer;
+    if (window.rallyMade) rallyMade('stored scenes, written', length, value);
     RallyBake.open().then(function (db) {
       if (!db) { RallyBake.bool(cb, id, false); return; }
       return RallyBake.request(RallyBake.store(db, 'readwrite').put(value, key)).then(function () { RallyBake.bool(cb, id, true); });

@@ -2833,3 +2833,4 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Mistake pattern:** the page's peak on a long drive was read with `&memlog` and hooks into the graphics calls. They add 56 to 92 MB of waste of their own over 12 km. **Rule:** a limit is judged bare (`pagemem_acc.py --bare`); the tools are for comparing two builds.
 - **Mistake pattern:** a new store was proven by its memory and its shapes, not by its time: road surfaces took 8 % longer. **Rule:** compare the time per stage too (`stages.py`).
 - **Rule:** what is out of sight in the page must be `display: none`. An animation behind `opacity: 0` runs on.
+- **Lesson:** the browser clears up when enough waste has gathered, whoever made it. Making less waste made it clear up less often; the page's peak stayed. What counts is what is HELD, and one-off peaks. Measure a cure for waste by the peak, not by the waste.

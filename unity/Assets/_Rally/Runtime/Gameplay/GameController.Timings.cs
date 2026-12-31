@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Rally.Core;
+using Rally.Geo;
 using UnityEngine;
 
 namespace Rally.Gameplay
@@ -14,7 +15,7 @@ namespace Rally.Gameplay
     {
         const float TimingsS = 10f, SlowLineS = 5f;
         readonly FrameTimes.Sum driving = new FrameTimes.Sum(), startStep = new FrameTimes.Sum();
-        float drivingUntil, nextSlowLine, stepAt; string stepName, timingsLine;
+        float drivingUntil, nextSlowLine, stepAt; string stepName, timingsLine, madeLine;   // madeLine: what the page made outside the game's memory (lib/made.js)
         readonly List<string> startSteps = new List<string>(), slowPictures = new List<string>();
 
         void StartTimings()
@@ -67,6 +68,7 @@ namespace Rally.Gameplay
             timingsLine = FrameTimes.Line(driving, GpuTimer.Take(), GpuTimer.Why,
                 FormattableString.Invariant($"memory: {UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() >> 20} of {UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong() >> 20} MB of the game's heap in use") + (WebHeap.UsedMB > 0 ? $", {WebHeap.UsedMB} MB of the page's" : ""));
             RallyLog.Info(timingsLine);
+            madeLine = BrowserDom.MadeText(false); if (madeLine.Length > 0) RallyLog.Info(madeLine);
             drivingUntil = now + TimingsS; driving.Clear();
         }
 
@@ -75,6 +77,7 @@ namespace Rally.Gameplay
         {
             var sb = new StringBuilder("[timings]\n");
             sb.Append(timingsLine ?? "timings: none yet, the first after 10 s of driving").Append('\n');
+            if (!string.IsNullOrEmpty(madeLine)) sb.Append(madeLine).Append('\n');
             foreach (var s in slowPictures) sb.Append(s).Append('\n');
             foreach (var s in startSteps) sb.Append("start-up: ").Append(s).Append('\n');
             return sb.Append(FrameTimes.CostLine).Append('\n').ToString();
