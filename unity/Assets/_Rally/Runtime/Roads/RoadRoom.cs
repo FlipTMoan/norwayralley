@@ -15,7 +15,7 @@ namespace Rally.Roads
         public const float High = 4.5f, Low = 0.2f;
         const float Cell = 20f, Step = 0.25f;
 
-        readonly struct Seg { public readonly float2 A, B; public readonly float Ya, Yb, Lane, Edge; public readonly int Line; public Seg(float2 a, float2 b, float ya, float yb, float lane, float edge, int line) { A = a; B = b; Ya = ya; Yb = yb; Lane = lane; Edge = edge; Line = line; } }
+        readonly struct Seg { public readonly float2 A, B; public readonly float Ya, Yb, Edge; public readonly int Line; public Seg(float2 a, float2 b, float ya, float yb, float edge, int line) { A = a; B = b; Ya = ya; Yb = yb; Edge = edge; Line = line; } }
         readonly List<Seg> segs = new List<Seg>(); readonly Dictionary<(int, int), List<int>> cells = new Dictionary<(int, int), List<int>>();
 
         public RoadRoom(List<RoadPolyline> lines, double2 origin)
@@ -30,23 +30,35 @@ namespace Rally.Roads
                     for (int x = (int)math.floor(lo.x / Cell); x <= (int)math.floor(hi.x / Cell); x++)
                         for (int y = (int)math.floor(lo.y / Cell); y <= (int)math.floor(hi.y / Cell); y++)
                         { if (!cells.TryGetValue((x, y), out var l)) cells[(x, y)] = l = new List<int>(); l.Add(segs.Count); }
-                    segs.Add(new Seg(a, b, s[i].RoadY, s[i + 1].RoadY, lane, edge, li));
+                    segs.Add(new Seg(a, b, s[i].RoadY, s[i + 1].RoadY, edge, li));
                 }
             }
         }
 
-        /// <summary>Something that reaches from height <paramref name="y0"/> to <paramref name="y1"/> at p stands in a road's room: within <paramref name="grow"/> m of the road's edge, or (<paramref name="lanes"/>)
-        /// of its lanes only. <paramref name="not"/>: a run not asked; <paramref name="high"/>: how much room over the road.</summary>
-        public bool Taken(float2 p, float y0, float y1, float grow = 0f, bool lanes = false, int not = -1, float high = High)
+        /// <summary>Something that reaches from height <paramref name="y0"/> to <paramref name="y1"/> at p stands in a road's room: within <paramref name="grow"/> m of the road's edge.</summary>
+        bool Taken(float2 p, float y0, float y1, float grow)
         {
             if (!cells.TryGetValue(((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell)), out var l)) return false;
             foreach (int k in l)
             {
-                var s = segs[k]; if (s.Line == not) continue;
-                var ab = s.B - s.A; float t = math.saturate(math.dot(p - s.A, ab) / math.max(1e-6f, math.lengthsq(ab))), y = math.lerp(s.Ya, s.Yb, t);
-                if (y1 > y + Low && y0 < y + high && math.distance(p, s.A + ab * t) < (lanes ? s.Lane : s.Edge) + grow) return true;
+                var s = segs[k]; var ab = s.B - s.A; float t = math.saturate(math.dot(p - s.A, ab) / math.max(1e-6f, math.lengthsq(ab))), y = math.lerp(s.Ya, s.Yb, t);
+                if (y1 > y + Low && y0 < y + High && math.distance(p, s.A + ab * t) < s.Edge + grow) return true;
             }
             return false;
+        }
+
+        /// <summary>How far (m) the nearest in height of the roads whose lanes or shoulder a point lies on is above or below <paramref name="y"/>; infinity: on none. Not before or behind a road's end: there its next
+        /// stretch goes on, perhaps wider. <paramref name="not"/>, <paramref name="nor"/>: runs not asked.</summary>
+        public float Apart(float2 p, float y, int not, int nor)
+        {
+            float best = float.PositiveInfinity; if (!cells.TryGetValue(((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell)), out var l)) return best;
+            foreach (int k in l)
+            {
+                var s = segs[k]; if (s.Line == not || s.Line == nor) continue;
+                var ab = s.B - s.A; float t = math.dot(p - s.A, ab) / math.max(1e-6f, math.lengthsq(ab)); if (t < -0.02f || t > 1.02f) continue;
+                if (math.distance(p, s.A + ab * t) < s.Edge) best = math.min(best, math.abs(math.lerp(s.Ya, s.Yb, t) - y));
+            }
+            return best;
         }
 
         /// <summary>The parts of a wall that stand clear of every road: from −<paramref name="half"/> to +<paramref name="half"/> m along <paramref name="along"/> from its middle, <paramref name="thick"/> m to each side.

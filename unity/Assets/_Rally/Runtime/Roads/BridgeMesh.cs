@@ -101,8 +101,8 @@ namespace Rally.Roads
             return draw.V.Count > 0 ? ToMesh(draw, "Bridges") : null;
         }
 
-        /// <summary><see cref="Build"/> without Unity's meshes. <paramref name="parts"/> (surveys, tests): each piece's first drawn vertex, what it is and its way.</summary>
-        internal static void Fill(List<RoadPolyline> lines, Utm33 origin, Func<Utm33, float> ground, Buf draw, Buf solid, Bounds25833? own = null, List<(int v0, string kind, long way)> parts = null)
+        /// <summary><see cref="Build"/> without Unity's meshes. <paramref name="parts"/> (surveys, tests): each piece's first drawn vertex, what it is and its way; <paramref name="pieces"/>: the railings drawn.</summary>
+        internal static void Fill(List<RoadPolyline> lines, Utm33 origin, Func<Utm33, float> ground, Buf draw, Buf solid, Bounds25833? own = null, List<(int v0, string kind, long way)> parts = null, List<DeckRails.Piece> pieces = null)
         {
             var o = new double2(origin.E, origin.N);
             DeckRails rails = null; RoadRoom room = null; var clear = new List<float2>(4);
@@ -192,15 +192,11 @@ namespace Rally.Roads
                     // Hardangerbrua 2026-12-24, 222 m from its north end).
                     bool Cut(int i) => (i == 0 || i == s.Count - 1) && (!s[i].WayEnd || DeckGoesOn(lineIndex, s[i].P));
                     parts?.Add((draw.V.Count, "rail", line.Id));
-                    // A piece of railing in a lane of another road at its own height (decks that fork, a road that joins). A road under the deck is not asked: there the slab is over it.
-                    bool InLane(in DeckRails.Piece q)
+                    foreach (var piece in (rails ??= new DeckRails(lines, o)).Of(lineIndex, sp, !Cut(sp.I0), !Cut(sp.I1)))
                     {
-                        int m = math.max(1, (int)math.ceil(math.distance(q.A, q.B) / 0.5f));
-                        for (int k = 0; k <= m; k++) { float f = k / (float)m, y = math.lerp(q.Ya, q.Yb, f); if ((room ??= new RoadRoom(lines, o)).Taken(math.lerp(q.A, q.B, f), y, y + RailHeight * math.lerp(q.Ha, q.Hb, f), 0.1f, true, lineIndex, 2f)) return true; }
-                        return false;
+                        var r = piece; if (r.Drawn && !DeckRails.Fit(ref r, room ??= new RoadRoom(lines, o), lines[r.Along].Lanes.Half)) r.Drawn = false;   // (the slab still goes on to a rail two decks would share)
+                        DrawRail(r, draw, solid); if (r.Drawn) pieces?.Add(r);
                     }
-                    foreach (var r in (rails ??= new DeckRails(lines, o)).Of(lineIndex, sp, !Cut(sp.I0), !Cut(sp.I1)))
-                        if (!InLane(r)) DrawRail(r, draw, solid);
                     parts?.Add((draw.V.Count, "end face", line.Id));
                     for (int end = 0; end < 2; end++)
                     {

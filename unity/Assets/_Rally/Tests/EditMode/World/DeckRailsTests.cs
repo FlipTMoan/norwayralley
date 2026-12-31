@@ -94,5 +94,30 @@ namespace Rally.Tests.World
             var side = new RoadPolyline { Id = 3, Lanes = new LaneSpec(Half, 0), Samples = new List<RoadSample>() }; for (int k = 0; k <= 8; k++) side.Samples.Add(new RoadSample { P = new double2(k * 5, 57), RoadY = 100, S = k * 5 });
             lines.Add(side); foreach (var p in Of(lines, 0)) if (!p.OnDeck && p.A.x > 0) Assert.Less(p.B.y, 57 - RoadConstants.FlatHalf(Half));
         }
+
+        /// <summary>Owner's rule, 28 Dec 2026: on another road's shoulder a rail stands only where the surfaces are more than a metre apart, and then at its own road's edge.</summary>
+        [TestCase(0f, false)] [TestCase(-0.9f, false)] [TestCase(0.9f, false)] [TestCase(-1.2f, true)] [TestCase(-6f, true)]
+        public void OnAnotherRoadsShoulder_OnlyWhereItKeepsACarUp(float lower, bool stands)
+        {
+            // The other road's shoulder reaches a little under the first deck's rail.
+            var other = Road(2, W + RoadConstants.FlatHalf(Half) - 0.3f, -50, 100, 999, 999); for (int i = 0; i < other.Samples.Count; i++) { var q = other.Samples[i]; q.RoadY += lower; other.Samples[i] = q; }
+            var lines = new List<RoadPolyline> { Road(1, 0, -50, 100, 0, 50), other }; var room = new RoadRoom(lines, default); int right = 0, left = 0;
+            foreach (var piece in Of(lines, 0))
+            {
+                var p = piece; if (!p.OnDeck) continue; bool fits = DeckRails.Fit(ref p, room, Half);
+                if (p.A.x < 0) { left++; Assert.IsTrue(fits); Assert.AreEqual(piece.A.x, p.A.x, "nothing on that side"); continue; }
+                Assert.AreEqual(stands, fits); if (!fits) continue; right++;
+                Assert.AreEqual(RoadConstants.FlatHalf(Half), p.A.x, 0.01f, "at its own road's edge"); Assert.AreEqual(RoadConstants.FlatHalf(Half), p.B.x, 0.01f);
+            }
+            Assert.AreEqual(10, left); Assert.AreEqual(stands ? 10 : 0, right);
+        }
+
+        /// <summary>Kristiansand, 58.14764, 7.98747: from the bridge's end on the road is 5 m wider; the rail ran slanting over its asphalt to the new edge.</summary>
+        [Test]
+        public void WhereTheRoadIsWiderFromTheBridgesEndOn_TheRailEndsWithTheDeck()
+        {
+            var on = Road(2, 0, 50, 150, 999, 999); on.Lanes = new LaneSpec(Half + 2.6f, 0);
+            foreach (var p in Of(new List<RoadPolyline> { Road(1, 0, 0, 50, 0, 50), on }, 0)) Assert.LessOrEqual(math.max(p.A.y, p.B.y), 50.01f);
+        }
     }
 }
