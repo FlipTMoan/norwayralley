@@ -40,6 +40,11 @@ namespace Rally.Roads
         /// pit into the mountain over the tunnel mouth. A road 20 m below or above a path is not a road the path meets.
         /// </summary>
         public const double StripReachGrade = 0.5, StripReachBase = 2, StripReachRamp = 2;
+        /// <summary>
+        /// ... but a path this close (m) past a road's edge runs beside it, whatever its own ground is: at the foot of a cliff the terrain's 8 m grid has the rock there, and the path climbed 5 m up it beside the road
+        /// (Bontelabo, Bergen, 60.40194, 5.31971). The pull fades out by <see cref="StripFar"/>. Not where its ground lies more than <see cref="StripCliff"/> over the road: that path runs above a tunnel's mouth.
+        /// </summary>
+        public const double StripClose = 2, StripFar = 5, StripCliff = 14;
         /// <summary>A/B switch for previews and tests: false pulls strips toward every road within <see cref="AreaBlend"/> (before 2026-12-18).</summary>
         public static bool StripReach = true;
         /// <summary>A strip's kerb lines are carved flat this far (m) past its half width (<see cref="JPoly.KerbFlat"/>; the junction kerb's
@@ -760,7 +765,12 @@ namespace Rally.Roads
                 {
                     double w = 1 - Smoothstep01(bestE[k] / AreaBlend);
                     if (rail != null && !float.IsNaN(bed) && !rail.AtCrossing(p)) break;   // a road beside a train's track, not across it
-                    if (!double.IsNaN(own)) w *= math.saturate(1 - (math.abs(bestY[k] - own) - StripReachBase - StripReachGrade * bestE[k]) / StripReachRamp);
+                    if (!double.IsNaN(own))
+                    {
+                        double up = own - bestY[k], within = math.saturate(1 - (math.abs(up) - StripReachBase - StripReachGrade * bestE[k]) / StripReachRamp);
+                        double beside = rail != null || up <= 0 ? 0 : (1 - Smoothstep01((bestE[k] - StripClose) / (StripFar - StripClose))) * math.saturate((StripCliff - up) / 2);
+                        w *= math.max(within, beside); if (beside > within) w = math.max(w, beside);
+                    }
                     sum += w * bestY[k]; wsum += w; wmax = math.max(wmax, w);
                 }
             }

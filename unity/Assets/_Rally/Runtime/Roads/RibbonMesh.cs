@@ -168,7 +168,8 @@ namespace Rally.Roads
                         float up = (ay - (B.Y[ib] + B.Y[ib + 1])) * 0.5f; double d2 = -1;
                         if (math.abs(up) > SkirtLevel)
                         {
-                            double reachD = A.Line.Lanes.Half + B.Line.Lanes.Half + (up > 0 ? shA : shB) + SkirtOut + LaneClear; d2 = SegSegDist2(a0, a1, b0, b1);
+                            bool atEnd = up > 0 ? ia == 0 || ia + 2 == A.P.Length : ib == 0 || ib + 2 == B.P.Length;   // a rounded end reaches farther than the sides
+                            double reachD = A.Line.Lanes.Half + B.Line.Lanes.Half + (up > 0 ? shA : shB) + (atEnd ? EndReach + EndRamp : SkirtOut) + LaneClear; d2 = SegSegDist2(a0, a1, b0, b1);
                             if (d2 <= reachD * reachD) { if (up > 0) (A.Lower ??= new List<(int, int, int)>(8)).Add((ia, sb, ib)); else (B.Lower ??= new List<(int, int, int)>(8)).Add((ib, sa, ia)); }
                             if (math.abs(up) > 1f) continue;
                         }

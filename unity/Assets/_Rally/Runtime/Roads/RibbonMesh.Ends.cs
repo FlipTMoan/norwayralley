@@ -25,6 +25,8 @@ namespace Rally.Roads
         public const float EndReach = 2.5f;
         /// <summary>Past a rounded end the gravel slopes down this far out (m), 1:3 (owner's phone 2026-12-26: straight down it was a blunt wall half a metre high where the ground lies lower).</summary>
         public const float EndRamp = 3f;
+        /// <summary>An end is not blind when another run ends this near (m).</summary>
+        const double EndMeets = 1;
         /// <summary>Pieces of the half turn.</summary>
         public const int EndArc = 8;
         /// <summary>A/B (PreviewShots -previewEndsOpen): false leaves the ends open, as before 2026-12-26.</summary>
@@ -39,10 +41,19 @@ namespace Rally.Roads
         {
             var count = new Dictionary<long, int>(strips.Count * 2, LongKeys.Comparer);
             void Count(double2 p) { long k = EndKey(p); count[k] = count.TryGetValue(k, out var n) ? n + 1 : 1; }
-            foreach (var st in strips) { Count(st.P[0]); Count(st.P[st.P.Length - 1]); }
+            var cells = new Dictionary<long, List<double2>>(LongKeys.Comparer);
+            void Cell(double2 p) { long k = GridKey((int)math.floor(p.x / 4), (int)math.floor(p.y / 4)); if (!cells.TryGetValue(k, out var l)) cells[k] = l = new List<double2>(2); l.Add(p); }
+            foreach (var st in strips) { Count(st.P[0]); Count(st.P[st.P.Length - 1]); Cell(st.P[0]); Cell(st.P[st.P.Length - 1]); }
+            // Another end this near is the road going on: two ways that meet in the map stood 0.2 m apart, and a mound was built on the road there (Michael Krohns gate, Bergen, 60.38275, 5.31371).
+            bool Beside(double2 p)
+            {
+                int x = (int)math.floor(p.x / 4), z = (int)math.floor(p.y / 4);
+                for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (cells.TryGetValue(GridKey(x + i, z + j), out var l)) foreach (var q in l) { double d2 = math.distancesq(p, q); if (d2 > 1e-4 && d2 < EndMeets * EndMeets) return true; }
+                return false;
+            }
             foreach (var st in strips)
             {
-                bool Blind(int i) => st.Smp[i].WayEnd && !st.Cov[i] && !st.Smp[i].Bridge && !st.Smp[i].Tunnel && !st.Smp[i].Gallery && count[EndKey(st.P[i])] == 1;
+                bool Blind(int i) => st.Smp[i].WayEnd && !st.Cov[i] && !st.Smp[i].Bridge && !st.Smp[i].Tunnel && !st.Smp[i].Gallery && count[EndKey(st.P[i])] == 1 && !Beside(st.P[i]);
                 st.BlindStart = Blind(0); st.BlindEnd = Blind(st.P.Length - 1);
             }
         }
@@ -62,9 +73,9 @@ namespace Rally.Roads
                 verts.Room(nv + 40);
                 int v0 = nv;
                 bool blind = (after ? i == 0 && st.BlindStart : i == n - 1 && st.BlindEnd) && !InArea(areas, stations[i].P);
+                if (blind) { wSeg = after ? 0 : st.P.Length - 2; wNear = 0; }
                 if (blind && st.Near != null)
                 {
-                    wSeg = after ? 0 : st.P.Length - 2; wNear = 0;
                     while (wNear < st.Near.Count && st.Near[wNear].seg < wSeg - 1) wNear++;
                     blind = CoverDepth(st, stations[i].P, stations[i].Y, true) <= 0f;   // it ends on another road's carriageway: nothing past it
                 }
@@ -175,12 +186,21 @@ namespace Rally.Roads
                         sh = math.lerp(centre, sh, free); kerb = math.lerp(centre, kerb, math.min(1f, free * (reach + shoulder) / reach));
                     }
                 }
+                // A lower road's lane beside the end: neither the turn nor the gravel's slope reaches over it (a pedestrian street ending 1.6 m above Allehelgens gate, Bergen, 60.39245, 5.32995, had its slope on the road).
+                float ramp = math.lerp(SkirtOut, EndRamp, sin);
+                if (st.Lower != null && k > 0 && k < EndArc)
+                {
+                    bool Low(float3 p) => InLowerLane(st, new double2(origin.E + p.x, origin.N + p.z), q.Y) > 0f;
+                    float Free(float3 a, float3 b) { float free = 0f, on = 1f; for (int j = 0; j < 8; j++) { float mid = (free + on) * 0.5f; if (Low(math.lerp(a, b, mid))) on = mid; else free = mid; } return free; }
+                    if (Low(sh)) { float free = Free(centre, sh); sh = math.lerp(centre, sh, free); kerb = math.lerp(centre, kerb, math.min(1f, free * (reach + shoulder) / reach)); ramp = 0f; }
+                    else { var out2 = math.normalizesafe(new float2(sh.x - centre.x, sh.z - centre.z), outward); var foot = sh + new float3(out2.x, 0, out2.y) * ramp; if (Low(foot)) ramp *= Free(sh, foot); }
+                }
                 var dir = math.normalizesafe(new float2(sh.x - centre.x, sh.z - centre.z), outward);
                 int ring = nv;
                 V(ref verts[nv++], kerb, 0);
                 V(ref verts[nv++], sh, -shoulder);
                 // The turn's first and last foot are the side skirts' own, so nothing stands open between them.
-                V(ref verts[nv++], k == 0 ? verts[row + 5].Pos : k == EndArc ? verts[row].Pos : sh + (shut ? new float3(0, -SkirtDrop, 0) : new float3(dir.x, 0, dir.y) * math.lerp(SkirtOut, EndRamp, sin) - new float3(0, math.lerp(SkirtDrop, EndRamp / 3, sin), 0)), -shoulder - SkirtOut);
+                V(ref verts[nv++], k == 0 ? verts[row + 5].Pos : k == EndArc ? verts[row].Pos : sh + (shut ? new float3(0, -SkirtDrop, 0) : new float3(dir.x, 0, dir.y) * ramp - new float3(0, math.lerp(SkirtDrop, EndRamp / 3, sin), 0)), -shoulder - SkirtOut);
                 if (wGround == null) continue;
                 if (k > 0 && k < EndArc) FollowGround(sh, ref verts[ring + 2].Pos, origin);
                 verts[ring + 2].Pos.y -= 0.5f * sin;   // the ground between two of the turn's feet
