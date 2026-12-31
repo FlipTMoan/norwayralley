@@ -159,7 +159,8 @@ namespace Rally.Tests.World
         }
 
         /// <summary>A coarse tile of <see cref="Natural"/> with the ways on it, graded and carved as GameController does (CPU path).</summary>
-        static (TileWorld world, RoadGraph graph, List<RoadPolyline> lines) MakeWorld(params RoadWay[] ways)
+        static (TileWorld world, RoadGraph graph, List<RoadPolyline> lines) MakeWorld(params RoadWay[] ways) => MakeWorld(Natural, ways);
+        static (TileWorld world, RoadGraph graph, List<RoadPolyline> lines) MakeWorld(System.Func<double, double, float> natural, params RoadWay[] ways)
         {
             FloatingOrigin.Set(new Utm33(0, 0));
             var world = new TileWorld(null, null);
@@ -171,7 +172,7 @@ namespace Rally.Tests.World
             var dtm = new NativeArray<float>(TileScheduler.Samples * TileScheduler.Samples, Allocator.Temp);
             for (int row = 0; row < TileScheduler.Samples; row++)
                 for (int col = 0; col < TileScheduler.Samples; col++)
-                    dtm[row * TileScheduler.Samples + col] = Natural(key.Origin.E + col * key.CellM, key.Origin.N + row * key.CellM);
+                    dtm[row * TileScheduler.Samples + col] = natural(key.Origin.E + col * key.CellM, key.Origin.N + row * key.CellM);
             world.OnTileData(key, dtm, null, null, 60.0);
             dtm.Dispose();
             var data = new RoadGraphData(); data.Ways.AddRange(ways);
@@ -219,6 +220,33 @@ namespace Rally.Tests.World
                 Assert.Less(draw.bounds.min.y, 0f, "the piers stand in the sea floor");
                 Assert.Greater(draw.bounds.max.y, top + 0.5f, "the rails stand on the deck");
                 UnityEngine.Object.DestroyImmediate(draw); UnityEngine.Object.DestroyImmediate(solid);
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>31 Dec 2026, the E6 at Kværner: two bridges cross; the one the asker can be on answers, whichever centre line is nearer (RoadGraph.HighestDeck).</summary>
+        [Test]
+        public void WhereTwoBridgesCross_EachHasItsOwnDeck()
+        {
+            var over = new RoadWay { Id = 2 }; over.Tags["highway"] = "primary"; over.Tags["bridge"] = "yes"; over.Tags["layer"] = "2";
+            for (double e = RoadE - 150; e <= RoadE + 150; e += 10) over.Nodes.Add(new Utm33(e, SoundN));
+            // The upper one from hill to hill, 12 m up, 100 m to either side.
+            var (world, graph, _) = MakeWorld((e, n) => math.abs(e - RoadE) > 100 && math.abs(n - SoundN) < 60 ? 12 : Natural(e, n), Way(1, 600, 940), Way(3, 940, 1060, true), Way(4, 1060, 1400), TestWidths.Legacy(over));
+            try
+            {
+                int crossed = 0;
+                foreach (double off in new[] { 0, 0.4, 1.5, 2.5 }) foreach (bool along in new[] { false, true })
+                {
+                    var p = along ? new Utm33(RoadE + off, SoundN + 0.2) : new Utm33(RoadE + 0.2, SoundN + off); var at = FloatingOrigin.ToWorldXZ(p);
+                    Assert.IsTrue(graph.HighestDeck(p, 16, float.PositiveInfinity, 1f, out var up)); Assert.IsTrue(graph.HighestDeck(p, 16, up.RoadY - 2f, 1f, out var low), "a deck under it");
+                    Assert.AreNotEqual(up.Id, low.Id); Assert.Greater(up.RoadY - low.RoadY, 2f); crossed++;
+                    foreach (var own in new[] { up, low }) foreach (float over0 in new[] { 0f, 0.5f })
+                    {
+                        world.ReferenceY = RoadConstants.DeckTop(own.RoadY) + over0; Assert.AreEqual(RoadConstants.DeckTop(own.RoadY), world.HeightAt(at), 0.3f, $"way {own.Id}, {off} m off");
+                        Assert.IsTrue(world.RoadUnder(at, 24, out var h)); Assert.AreEqual(own.Id, h.Id);
+                    }
+                }
+                Assert.AreEqual(8, crossed);
             }
             finally { world.Dispose(); }
         }

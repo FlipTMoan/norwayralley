@@ -267,7 +267,7 @@ namespace Rally.Tests.World
         }
 
         /// <summary>Roads given as hits by layer, ranked as RoadGraph ranks them; a hit's distance is fixed whatever the point.</summary>
-        sealed class Hits : IRoadQuery, ITubeLevels
+        sealed class Hits : IRoadQuery, ITubeLevels, IDeckLevels
         {
             readonly RoadHit[] all; public Hits(params RoadHit[] all) => this.all = all;
             bool Best(double limit, Func<RoadHit, bool> which, out RoadHit hit)
@@ -278,16 +278,35 @@ namespace Rally.Tests.World
             }
             public int Version => 0;
             public bool Nearest(Utm33 p, double limit, out RoadHit hit) => Best(limit, h => true, out hit);
-            public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Best(limit, h => layer == RoadLayer.Any || layer == RoadLayer.Tunnel && h.Tunnel || layer == RoadLayer.Ground && !h.Tunnel, out hit);
+            public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Best(limit, h => layer == RoadLayer.Any || layer == RoadLayer.Tunnel && h.Tunnel || layer == RoadLayer.Deck && h.Bridge || layer == RoadLayer.Ground && !h.Tunnel && !h.Bridge, out hit);
             public bool NearestTubeExcept(Utm33 p, double limit, long exclude, out RoadHit hit) => Best(limit, h => h.Tunnel && h.Id != exclude, out hit);
-            public bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit) => Best(limit, h => h.Tunnel == (layer == RoadLayer.Tunnel) && math.abs(h.RoadY - level) <= RoadConstants.PassOver, out hit);
+            public bool NearestAtLevel(Utm33 p, double limit, RoadLayer layer, float level, out RoadHit hit) => Best(limit, h => h.Tunnel == (layer == RoadLayer.Tunnel) && h.Bridge == (layer == RoadLayer.Deck) && math.abs(h.RoadY - level) <= RoadConstants.PassOver, out hit);
+            public bool HighestDeck(Utm33 p, double limit, float most, float same, out RoadHit hit)
+            {
+                float top = float.NegativeInfinity; foreach (var h in all) if (h.Bridge && h.RoadY <= most && h.Distance <= RoadConstants.DeckHalf(h.Half)) top = math.max(top, h.RoadY);
+                return Best(limit, h => h.Bridge && h.RoadY <= most && h.RoadY >= top - same, out hit);
+            }
             public bool AnyNear(Utm33 p, double limit) => Nearest(p, limit, out _);
-            public int BridgeSegmentCount => 0;
-            public int TunnelSegmentCount => all.Length;
+            public int BridgeSegmentCount => Array.FindAll(all, h => h.Bridge).Length;
+            public int TunnelSegmentCount => Array.FindAll(all, h => h.Tunnel).Length;
             public void TunnelSegmentsNear(Utm33 p, double radius, List<TunnelPiece> output) { }
             public void CollectCarveSegments(Bounds25833 b, Utm33 origin, List<CarveSegment> output) { }
             public void PointsNear(Utm33 p, double radius, List<Utm33> output) { }
             public double CellSize => 48;
+        }
+
+        /// <summary>31 Dec 2026, the E6 at Kværner (59.90342, 10.78315): on the upper of two decks, over the lower one's middle, the car fell 7 m onto that one.</summary>
+        [Test]
+        public void ACarOnOneOfTwoDecksOverEachOtherStandsOnItsOwn()
+        {
+            RoadHit Deck(long id, double d, float y) => new RoadHit { Id = id, Distance = d, Tangent = new double2(1, 0), Half = 3f, RoadY = y, Bridge = true };
+            foreach (bool upperNearer in new[] { false, true })
+            {
+                var world = new TileWorld(null, null) { Roads = new Hits(Deck(1, upperNearer ? 1.7 : 0.1, 13.9f), Deck(2, upperNearer ? 0.1 : 1.7, 21.7f)) };
+                float low = RoadConstants.DeckTop(13.9f), up = RoadConstants.DeckTop(21.7f);
+                foreach (float over in new[] { 0f, 0.4f, 3f }) { world.ReferenceY = up + over; Assert.AreEqual(up, world.HeightAt(0f), 0.3f, $"{over} m over the upper deck, {(upperNearer ? "its own" : "the other's")} middle nearer"); }
+                foreach (float over in new[] { 0f, 0.4f, 3f }) { world.ReferenceY = low + over; Assert.AreEqual(low, world.HeightAt(0f), 0.3f, $"{over} m over the lower deck"); }
+            }
         }
 
         /// <summary>27 Dec 2026 (Tools/drivescan), Kristiansand 58.15327, 7.99323: over an exit's loop, two of whose ways rank first and second 9 m below, the car keeps its own floor.</summary>
