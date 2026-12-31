@@ -10,7 +10,7 @@ namespace Rally.Roads
     /// its end, where it runs down into the ground. Two decks beside each other (their edges within <see cref="Gap"/> m, about one height) are one bridge: they share one rail midway instead of one each 0.2 m
     /// apart, and the slab goes on to it; none where that would stand on a lane (decks that merge), nor on another road at the deck's height (Tromsa bru, 2026-12-15).
     /// A rail keeps cars from a drop: on another road's shoulder it stands only where the two surfaces are more than <see cref="Level"/> apart, and then at its own road's edge, not over the other's shoulder
-    /// (owner's rule, 2026-12-28; <see cref="Fit"/>).
+    /// (owner's rule, 2026-12-28; <see cref="Fit"/>). A deck's own edge with a drop always has one.
     /// </summary>
     public sealed class DeckRails
     {
@@ -60,7 +60,6 @@ namespace Rally.Roads
                     float2 a = At(s, i), b = At(s, i + 1), na = N(i) * side, nb = N(i + 1) * side; if (math.distance(a, b) < 1e-3f) continue;
                     float ya = s[i].RoadY, yb = s[i + 1].RoadY;
                     var kind = Kind(me, (a + b) / 2, math.normalizesafe(na + nb), (ya + yb) / 2, W, out float off, out bool mine);
-                    if (kind == Side.None) continue;
                     var p = new Piece { Na = na, Nb = nb, Ya = RoadConstants.DeckTop(ya), Yb = RoadConstants.DeckTop(yb), Ha = 1, Hb = 1, OnDeck = true, Line = me, Along = me, Drawn = true };
                     float oa = W - Inset, ob = oa;
                     if (kind == Side.Shared)
@@ -68,8 +67,7 @@ namespace Rally.Roads
                         oa = Kind(me, a, na, ya, W, out float at, out _) == Side.Shared ? at : off; ob = Kind(me, b, nb, yb, W, out at, out _) == Side.Shared ? at : off;
                         p.Shared = true; p.Drawn = mine; p.Fill = math.max(0, math.max(oa, ob) - W);
                     }
-                    p.A = a + na * oa; p.B = b + nb * ob; if (Blocks(me, -1, p.A, p.B, ya, yb)) continue;   // a road that joins on the bridge
-                    list.Add(p);
+                    p.A = a + na * oa; p.B = b + nb * ob; list.Add(p);   // (where it stands in another road's way, Fit takes that part out)
                     if (kind == Side.Own) { if (i == sp.I0) first = true; if (i == sp.I1 - 1) last = true; }
                 }
                 // Two decks of one bridge seldom end at the same metre: no stub of a rail of its own where one is a few metres longer (Ring 3: 3 m).
@@ -77,7 +75,8 @@ namespace Rally.Roads
                     for (int a = from; a < list.Count;)
                     {
                         int b = a; float len = 0; while (b < list.Count && list[b].Shared == list[a].Shared) { len += math.distance(list[b].A, list[b].B); b++; }
-                        if (list[a].Shared || len >= Stub) { a = b; continue; }
+                        bool beside = !list[a].Shared && len < Stub; for (int k = a; beside && k < b; k++) beside = OnRoad(me, -1, (list[k].A + list[k].B) / 2, (list[k].Ya + list[k].Yb) / 2 - RoadConstants.DeckTop(0), Gap);   // the other's road goes on there: no drop
+                        if (!beside) { a = b; continue; }
                         if (a == from) first = false; if (b == list.Count) last = false; list.RemoveRange(a, b - a);
                     }
                 if (first && startOpen) Beyond(me, sp.I0, -1, side, W, list);
@@ -86,22 +85,27 @@ namespace Rally.Roads
             return list;
         }
 
-        /// <summary>A rail piece against the other roads' lanes and shoulders: false where one lies within <see cref="Level"/> of its height under it (it separates nothing); where one lies further down or up,
-        /// the piece is moved in to the edge of its own road's shoulder.</summary>
-        public static bool Fit(ref Piece p, RoadRoom room, float half)
+        /// <summary>The parts of a rail piece that keep a car from a drop: not where another road's lanes or shoulder lie within <see cref="Level"/> of its height under it. On a deck the rest of the piece stands
+        /// (two arms that part leave a notch between them: Nylandsveien 59.91235, 10.75838, 5.6 m over the street); past its end the whole piece is left out. Where the other road lies further down or up, the rail
+        /// is moved in to the edge of its own road's shoulder.</summary>
+        public static void Fit(in Piece p, RoadRoom room, float half, List<Piece> into)
         {
-            bool a = false, b = false, between = false; int m = math.max(1, (int)math.ceil(math.distance(p.A, p.B) / 0.5f));
-            for (int k = 0; k <= m; k++)
-            {
-                float f = k / (float)m, apart = room.Apart(math.lerp(p.A, p.B, f), math.lerp(p.Ya, p.Yb, f) - RoadConstants.DeckTop(0), p.Line, p.Along);
-                if (apart <= Level) return false;
-                if (!float.IsPositiveInfinity(apart)) { if (k == 0) a = true; else if (k == m) b = true; else between = true; }
-            }
-            if (p.Shared) return true;
+            var q = p; int m = math.max(1, (int)math.ceil(math.distance(p.A, p.B) / 0.5f)), from = -1, first = into.Count; float inward = RoadConstants.DeckHalf(half) - Inset - RoadConstants.FlatHalf(half);
+            float Apart(float2 at, float f) => room.Apart(at, math.lerp(q.Ya, q.Yb, f) - RoadConstants.DeckTop(0), q.Line, q.Along);
             // Each end by itself, so the next piece, which asks the same point, goes on from it.
-            float inward = RoadConstants.DeckHalf(half) - Inset - RoadConstants.FlatHalf(half); if (between && !a && !b) a = b = true;
-            if (a) p.A -= p.Na * inward; if (b) p.B -= p.Nb * inward;
-            return !(a && room.Apart(p.A, p.Ya - RoadConstants.DeckTop(0), p.Line, p.Along) <= Level || b && room.Apart(p.B, p.Yb - RoadConstants.DeckTop(0), p.Line, p.Along) <= Level);
+            float2 Stand(float f, float2 n) { var at = math.lerp(q.A, q.B, f); return !q.Shared && !float.IsPositiveInfinity(Apart(at, f)) && Apart(at - n * inward, f) > Level ? at - n * inward : at; }
+            for (int k = 0; k <= m + 1; k++)
+            {
+                bool free = k <= m && Apart(math.lerp(p.A, p.B, k / (float)m), k / (float)m) > Level;
+                if (free) { if (from < 0) from = k; continue; }
+                if (k <= m && !p.OnDeck) { into.RemoveRange(first, into.Count - first); return; }
+                if (from >= 0 && k - 1 > from)
+                {
+                    float a = from / (float)m, b = (k - 1) / (float)m; var r = p; r.Fill = 0; r.Na = math.normalizesafe(math.lerp(p.Na, p.Nb, a)); r.Nb = math.normalizesafe(math.lerp(p.Na, p.Nb, b));
+                    r.A = Stand(a, r.Na); r.B = Stand(b, r.Nb); r.Ya = math.lerp(p.Ya, p.Yb, a); r.Yb = math.lerp(p.Ya, p.Yb, b); r.Ha = math.lerp(p.Ha, p.Hb, a); r.Hb = math.lerp(p.Ha, p.Hb, b); into.Add(r);
+                }
+                from = -1;
+            }
         }
 
         enum Side { None, Own, Shared }

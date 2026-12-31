@@ -8,6 +8,8 @@ Not published yet.
 
 - A railing on another road's shoulder at almost the same height separated nothing and stood in the way: it is left out where the two surfaces are within a metre. Where the other road lies lower, the railing stays, at its own road's edge
   instead of over the other's shoulder (`DeckRails.Fit`).
+- Where two arms of a bridge part, the notch between them has railings right up to where the decks meet. A piece of about 5 m was left out whole when any part of it touched the other arm, and a car fell through (Nylandsveien, 59.91235, 10.75838,
+  5.6 m over the street). In that map square 203 m of deck edge with a drop had no railing, now 3 m.
 - Where the road is wider than the bridge from its end on, the railing ends with the bridge. It ran slanting over the asphalt to the new edge (Kristiansand, 58.14764, 7.98747). Tests in `DeckRailsTests`.
 
 ## 2026-12-30 — Unity: LEARNER keeps its own lane, two roads through Sweden are open
