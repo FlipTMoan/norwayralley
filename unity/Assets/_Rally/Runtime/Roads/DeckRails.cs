@@ -130,6 +130,8 @@ namespace Rally.Roads
                     float raw = math.dot(p - a, ab) / l2, t = math.saturate(raw); if (raw < -0.05f || raw > 1.05f) continue;
                     var to = a + ab * t - p; float d = math.length(to);
                     if (d < 0.5f || math.dot(to, n) < 0.9f * d || math.abs(math.lerp(s[k].RoadY, s[k + 1].RoadY, t) - y) > Level || d - W - RoadConstants.DeckHalf(lines[li].Lanes.Half) > Gap) continue;
+                    // A slip road that has just left lies wholly within this deck: its edge is on this deck (OnRoad: no rail of its own), so the rail is this one's (E18 at Drammen, 59.62282, 10.19574: neither had one).
+                    if (d + RoadConstants.DeckHalf(lines[li].Lanes.Half) - Inset < W - 0.3f) continue;
                     if (d < best) { best = d; by = li; }
                 }
             if (by >= 0)
