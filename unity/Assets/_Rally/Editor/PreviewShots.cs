@@ -5,6 +5,7 @@ using System.Reflection;
 using Rally.Core;
 using Rally.Gameplay;
 using Rally.Presentation;
+using Rally.Roads;
 using Rally.World;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -45,7 +46,7 @@ namespace Rally.Editor
         static bool raceSurvey;
         static double nextTrace, exhaustT0;
         static bool exhaust, mud, treeShots, damageShots; static bool houseShots;
-        static string lookSpots, poseSpec, carAtSpec; static bool natureShots, trainShots;
+        static string lookSpots, poseSpec, carAtSpec, treeSheetSpec; static bool natureShots, trainShots;
         static string[] blockedMirrors;
         static double blockUntil;
         static readonly Queue<string> mudRuns = new Queue<string>();
@@ -79,6 +80,7 @@ namespace Rally.Editor
             SignalCycle.FlashAllDark = Array.IndexOf(args, "-previewSignalFlash") >= 0;
             lookSpots = Arg(args, "-previewLook");
             poseSpec = Arg(args, "-previewPoses");
+            treeSheetSpec = Arg(args, "-previewTreeSheet");   // PreviewTreeSheet.cs: every tree for the owner's review sheet
             if (Arg(args, "-previewSize") is string size) { var wh = size.Split('x'); W = int.Parse(wh[0]); H = int.Parse(wh[1]); }
             natureShots = Array.IndexOf(args, "-previewViews") >= 0 || Array.IndexOf(args, "-previewSnaps") >= 0;   // Editor/PreviewNature.cs
             trainShots = Array.IndexOf(args, "-previewTrains") >= 0 || Array.IndexOf(args, "-previewTrainSurvey") >= 0;   // PreviewTrains.cs
@@ -101,6 +103,7 @@ namespace Rally.Editor
             signalSurvey = Array.IndexOf(args, "-previewSignals") >= 0; SignalPlacement.ByApproach = Array.IndexOf(args, "-previewSignalsOff") < 0;   // PreviewSignals.cs: one signal head per real one (2026-12-16)
             WindowArgs(args);   // PreviewWindows.cs: window rows ≤ 1 per 3 m of wall, -previewNoDom / -previewOldWindows (2026-12-17)
             fallSurvey = Array.IndexOf(args, "-previewFalls") >= 0; ringSpec = Arg(args, "-previewRings");   // PreviewFalls.cs
+            mouthSurvey = Array.IndexOf(args, "-previewMouths") >= 0; int.TryParse(Arg(args, "-previewMouths"), out mouthPictures); mouthRays = Array.IndexOf(args, "-previewMouthRays") >= 0;   // PreviewMouths.cs: the ground beside a portal's walls (2026-12-27)
             floatSurvey = Array.IndexOf(args, "-previewFloat") >= 0; floatAt = Arg(args, "-previewFloatAt");   // PreviewFloat.cs: no house hanging in the air (2026-12-16)
             boatSurvey = Array.IndexOf(args, "-previewBoats") >= 0;   // PreviewBoats.cs: boats off land, roads, ferry lines and each other (2026-12-16)
             FarmArgs(args);   // PreviewFarm.cs: farms by date (2026-12-25)
@@ -245,6 +248,7 @@ namespace Rally.Editor
                         bool settled = treesSince > 0 && now - treesSince > (live ? 25 : 4);
                         if (!settled && now - started < (live ? 200 : 40)) return;
                         if (forestSurvey && !ForestReady(now)) return;
+                        if (mouthSurvey && !ContinuityReady(now)) return;   // (every tunnel built: on a busy PC 4 of 18 mouths were there after 25 s, none after 90 s)
                         if (pitSurvey && !PitSettled(now)) return;
                         Debug.Log($"PreviewShots: {world.Trees.Count} trees indexed, shooting");
                         if (roadDebug) RoadReport();
@@ -257,6 +261,7 @@ namespace Rally.Editor
                         if (kerbSurvey) { KerbAudit(); if (!edgeSurvey && !floatSurvey && !boatSurvey && !pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewKerbs (PreviewKerbs.cs)
                         if (edgeSurvey) { EdgeAudit(); if (!floatSurvey && !boatSurvey && !pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewEdge (PreviewEdge.cs)
                         if (fallSurvey) { FallAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null && ringSpec == null) { Finish(0); return; } }   // -previewFalls (PreviewFalls.cs)
+                        if (mouthSurvey) { MouthAudit(); if (mouthShots.Count == 0 && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewMouths (PreviewMouths.cs)
                         if (floatSurvey) { FloatAudit(); if (!pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewFloat
                         if (windowSurvey) { WindowAudit(); if (!boatSurvey && !pitSurvey && lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewWindows
                         if (boatSurvey) { BoatAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // -previewBoats
@@ -287,6 +292,7 @@ namespace Rally.Editor
                         step = stageSpec != null ? 40 : 2;
                         return;
                     case 2:   // pose → render one frame into the target → read back
+                        if (mouthHold != null) { if (mouthHold.MoveNext()) return; mouthHold = null; }   // -previewMouths: what a frame costs
                         if (now < waitUntil || pending != null && Time.frameCount < waitFrame) return;   // (a frame longer than the wait: nothing drawn yet, a black shot)
                         if (pending != null)
                         {
@@ -542,7 +548,8 @@ namespace Rally.Editor
             if (signalSurvey) { SignalAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { Finish(0); return; } }   // PreviewSignals.cs
             if (pairSurvey) { PairReport(); if (!profileSurvey && poseSpec == null) { Finish(0); return; } }   // PreviewPairs.cs
             if (tramRadius > 0) { TramAudit(); if (lookSpots == null && poseSpec == null && carAtSpec == null) { if (tramCrossSpec == null) Finish(0); return; } }   // PreviewTrams.cs
-            if (lookSpots != null || poseSpec != null || carAtSpec != null || ringSpec != null || natureShots || trainShots) { if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); RingShots(rig); NatureShots(rig); TrainShots(rig); return; }
+            if (treeSheetSpec != null) { TreeSheetShots(UnityEngine.Object.FindAnyObjectByType<CameraRig>(), treeSheetSpec); return; }   // PreviewTreeSheet.cs
+            if (lookSpots != null || poseSpec != null || carAtSpec != null || ringSpec != null || natureShots || trainShots || mouthShots.Count > 0) { foreach (var m in mouthShots) shots.Enqueue(m); if (lookSpots != null) LookShots(lookSpots); PoseShots(rig); RingShots(rig); NatureShots(rig); TrainShots(rig); return; }
             if (seams) { SeamReport(); return; }
             if (continuity) { ContinuityReport(); return; }
             if (profileSurvey) { ProfileReport(); if (!tyreSurvey && !embankSurvey) return; }
@@ -659,12 +666,11 @@ namespace Rally.Editor
                 foreach (var mf in ribbons)
                 {
                     var mesh = mf.sharedMesh; var v = mesh.vertices; var o = mf.transform.position;
-                    var uv = new List<Vector2>(); var uv1 = new List<Vector2>(); var uv2 = new List<Vector2>(); var uv3 = new List<Vector2>();
-                    mesh.GetUVs(0, uv); mesh.GetUVs(1, uv1); mesh.GetUVs(2, uv2); mesh.GetUVs(3, uv3);
+                    var uv = RoadVertex.UVs(mesh, 0); var uv1 = RoadVertex.UVs(mesh, 1); var uv2 = RoadVertex.UVs(mesh, 2); var uv3 = RoadVertex.UVs(mesh, 3);
                     for (int i = 0; i < v.Length; i++)
                     {
                         var u = FloatingOrigin.ToUtm(new float2(v[i].x + o.x, v[i].z + o.z));
-                        md.Append(FormattableString.Invariant($"v {u.E:R} {u.N:R} {v[i].y + o.y:R} {uv[i].x:R} {uv[i].y:R} {uv1[i].x:R} {uv1[i].y:R} {(uv2.Count > i ? uv2[i].x : 0):R} {(uv2.Count > i ? uv2[i].y : 0):R} {(uv3.Count > i ? uv3[i].x : 0):R} {(uv3.Count > i ? uv3[i].y : 0):R}\n"));
+                        md.Append(FormattableString.Invariant($"v {u.E:R} {u.N:R} {v[i].y + o.y:R} {uv[i].x:R} {uv[i].y:R} {uv1[i].x:R} {uv1[i].y:R} {(uv2.Length > i ? uv2[i].x : 0):R} {(uv2.Length > i ? uv2[i].y : 0):R} {(uv3.Length > i ? uv3[i].x : 0):R} {(uv3.Length > i ? uv3[i].y : 0):R}\n"));
                     }
                     for (int sm = 0; sm < mesh.subMeshCount; sm++)
                     {
@@ -1152,6 +1158,9 @@ namespace Rally.Editor
             lineup.Clear();
         }
 
+        /// <summary>A far tree's picture outside the forest's draw: which species.</summary>
+        static void FarKind(MeshRenderer r, int species) { var p = new MaterialPropertyBlock(); p.SetFloat("_FarKind", species); p.SetVector("_LodFade", new Vector4(-1, 1e6f, 0, 0)); r.SetPropertyBlock(p); }
+
         /// <summary>Species side by side on a grass plane 3 km below the world, so nothing else is in the frame.</summary>
         static void Lineup(VegetationSetSO set, int lod)
         {
@@ -1167,14 +1176,15 @@ namespace Rally.Editor
             for (int s = 0; s < set.Prototypes.Length; s++)
             {
                 var p = set.Prototypes[s];
-                var mesh = lod < 3 ? (p.Lods != null && p.Lods.Length > 0 ? p.Lods[math.min(lod, p.Lods.Length - 1)] : null) : p.Billboard;
-                var mat = lod < 3 ? p.Material : p.BillboardMaterial;
+                var mesh = lod < 3 ? (p.Lods != null && p.Lods.Length > 0 ? p.Lods[math.min(lod, p.Lods.Length - 1)] : null) : set.FarQuad;
+                var mat = lod < 3 ? p.Material : set.FarMaterial;
                 var go = new GameObject("lineup " + p.Name);
                 go.transform.position = origin + new Vector3(x, 0, 0);
                 go.transform.rotation = Quaternion.Euler(0, 30 * s, 0);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = mat;
+                if (lod == 3) FarKind(mr, s);
                 lineup.Add(go);
                 x += gap[math.min(s, gap.Length - 1)] + (s + 1 < gap.Length ? gap[s + 1] : 0) * 0.5f;   // (more species than gaps: the last gap again)
             }
@@ -1221,8 +1231,9 @@ namespace Rally.Editor
                 int lod = dist < lods.x ? 0 : dist < lods.y ? 1 : dist < lods.z ? 2 : 3;
                 var go = new GameObject("studio " + p.Name);
                 go.transform.position = origin + new Vector3(s == 2 ? -spread : spread, 0, 0);
-                go.AddComponent<MeshFilter>().sharedMesh = lod < 3 ? p.Lods[lod] : p.Billboard;
-                go.AddComponent<MeshRenderer>().sharedMaterial = lod < 3 ? p.Material : p.BillboardMaterial;
+                go.AddComponent<MeshFilter>().sharedMesh = lod < 3 ? p.Lods[lod] : set.FarQuad;
+                var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = lod < 3 ? p.Material : set.FarMaterial;
+                if (lod == 3) FarKind(mr, s);
                 lineup.Add(go);
             }
             cam.transform.position = origin + new Vector3(0, 1.7f, -dist);

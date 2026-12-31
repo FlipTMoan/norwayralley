@@ -67,7 +67,7 @@ namespace Rally.Gameplay
 
     /// <summary>
     /// LEARNER at a road's end (28 Dec 2026: with the gas held and nobody steering the car crept over the end at 5 km/h and stood in the reeds of a harbour for good): after <see cref="Seconds"/> s at a standstill with the
-    /// gas down, no steering, and no road ahead or a wheel off it, it is turned round, not twice within <see cref="Again"/> s. A driver who steers turns it himself; one who steered off the
+    /// gas down, no steering, and no road ahead, a wall ahead or a wheel off it, it is turned round, not twice within <see cref="Again"/> s. A driver who steers turns it himself; one who steered off the
     /// road may creep on there. A car nobody steered for the last 3 s creeps over the end by itself (28 Dec 2026, Oslo: far out on the grass): that one is turned too.
     /// </summary>
     public sealed class DeadEnd

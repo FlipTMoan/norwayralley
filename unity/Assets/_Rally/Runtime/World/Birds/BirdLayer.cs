@@ -1337,9 +1337,13 @@ namespace Rally.World
             var q = new double2(p.E, p.N);
             foreach (var t in trees)
             {
-                if (broadleaf && t.Species < 2) continue;   // 0 spruce, 1 pine
+                if (broadleaf && (t.Species < 2 || t.Species >= VegetationSetSO.SpireSpruce)) continue;   // spruces and pines
                 double d = math.distancesq(t.Position, q);
-                if (d < best || (d == best && t.Position.x < trunk.x)) { best = d; trunk = t.Position; groundY = t.GroundY; height = t.Height; crown = t.Height * (t.Species == 0 ? 0.16f : t.Species == 1 ? 0.14f : 0.24f); }   // crown radius at ~60 % of the height: spruce, pine, broadleaf (TreeHit.Radius is the trunk's)
+                if (d < best || (d == best && t.Position.x < trunk.x))
+                {
+                    best = d; trunk = t.Position; groundY = t.GroundY; height = t.Height;
+                    crown = t.Height * (t.Species == 0 ? 0.16f : t.Species == 1 || t.Species == VegetationSetSO.GnarledPine ? 0.14f : t.Species < VegetationSetSO.FirstKinds ? 0.24f : math.sqrt(ForestCover.CrownArea[t.Species] / math.PI) / ScatterJob.ProtoHeight[t.Species]);   // crown radius at ~60 % of the height: spruce, pine, broadleaf (TreeHit.Radius is the trunk's)
+                }
             }
             return best < double.MaxValue;
         }

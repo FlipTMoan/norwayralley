@@ -65,7 +65,7 @@ namespace Rally.Editor
                 var mc = hit.collider as MeshCollider;
                 var m = mc != null ? mc.sharedMesh : null;
                 if (m == null || hit.triangleIndex < 0) { lastDrawnHit = hit; return hit.point.y; }
-                if (!meshUv.TryGetValue(m, out var uvs)) { var u0 = new List<Vector2>(); var u1 = new List<Vector2>(); var u3 = new List<Vector2>(); m.GetUVs(0, u0); m.GetUVs(1, u1); m.GetUVs(3, u3); meshUv[m] = uvs = (u0.ToArray(), u1.ToArray(), u3.ToArray(), m.triangles); }
+                if (!meshUv.TryGetValue(m, out var uvs)) { meshUv[m] = uvs = (RoadVertex.UVs(m, 0), RoadVertex.UVs(m, 1), RoadVertex.UVs(m, 3), m.triangles); }
                 var bc = hit.barycentricCoordinate; int t = hit.triangleIndex * 3;
                 int a = uvs.tri[t], b = uvs.tri[t + 1], c = uvs.tri[t + 2];
                 float Lerp(Vector2[] arr, bool y) => arr.Length == 0 ? 0 : (y ? arr[a].y * bc.x + arr[b].y * bc.y + arr[c].y * bc.z : arr[a].x * bc.x + arr[b].x * bc.y + arr[c].x * bc.z);

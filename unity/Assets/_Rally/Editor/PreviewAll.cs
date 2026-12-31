@@ -47,8 +47,11 @@ namespace Rally.Editor
             // The surveyed heights of step D (tasks/plan_20261226_road_laws.md): tunnel floors and mouths; bridges and the roads under them.
             if (Array.IndexOf(args, "-previewNearestLine") >= 0) Rally.World.LowerRoads.KeepDown = false;   // before 2026-12-27: the ground by the nearest road alone
             if (Array.IndexOf(args, "-previewTubeSurvey") >= 0) Rally.Roads.Tunnels.RegisterFloors = Rally.Roads.MouthHeights.On = true;
+            // Before and after: junction surfaces stretched between their rim points; roads side by side each at its own height.
+            if (Array.IndexOf(args, "-previewStretched") >= 0) Rally.Roads.RibbonMesh.KeepThrough = false;
             if (Array.IndexOf(args, "-previewTwinFloors") >= 0) Rally.Roads.Tunnels.TwinFloors = true;
             if (Array.IndexOf(args, "-previewMouthsOff") >= 0) Rally.Roads.MouthHeights.On = false;
+            if (Array.IndexOf(args, "-previewForksOff") >= 0) Rally.Roads.RoadNetwork.TieAbreast = false;
             if (Array.IndexOf(args, "-previewSeaFloorsOff") >= 0) Rally.Roads.Tunnels.SeaFloors = false;
             if (Array.IndexOf(args, "-previewDeckSurvey") >= 0) Rally.Roads.BridgeHeights.On = Rally.Roads.RoadNetwork.HoldUnder = true;
             if (Array.IndexOf(args, "-previewKeepNvdbOff") >= 0) Rally.Roads.RoadStubs.KeepNvdbTubes = false;   // the prune drops NVDB tube data again

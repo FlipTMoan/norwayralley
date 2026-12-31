@@ -71,6 +71,43 @@ namespace Rally.Tests.Edit.Gameplay
             if (steerRight == 0f) Assert.Greater(reached, 100f, "led past the works with the wheel let go");
         }
 
+        /// <summary>30 Dec 2026: with its own lane kept LEARNER drove into the cones at 176 km/h. Both ways: the closed lane is the eastbound one's, the westbound keeps the lane it has.</summary>
+        [TestCase(true, 60f)]
+        [TestCase(true, 100f)]
+        [TestCase(false, 60f)]
+        [TestCase(false, 100f)]
+        public void LearnerKeepingItsOwnLaneIsLedRoundTheClosedOne(bool east, float kmh)
+        {
+            var s = Site(); float dir = east ? 1f : -1f, edge = s.Half + s.Shoulder;
+            var ground = new Ground { On = p => math.abs(p.y) <= edge };
+            var route = StageRoute.Make(new[] { new Utm33(-900, 0), new Utm33(900, 0) }, new FlatGround { Height = _ => 100f }, roadWidth: 7f, surface: Surface.Asphalt);
+            var spec = CarSpec.For(CarKind.Porsche); var car = CarState.Create(spec, 42);
+            CarSim.Reset(ref car, spec, ground, new float2(-330f * dir, -s.Half * 0.5f * dir), math.PI / 2 * dir);
+            var line = new LearnerBends(); var guide = new LearnerGuide { Ahead = line };
+            LearnerGround Probe(float2 p) => math.abs(p.y) <= edge && !s.Closed(Utm(p)) ? LearnerGround.Drivable : LearnerGround.Blocked;
+            bool Narrow(float2 c, float2 t, ref float half, out float shift, out float speed) => s.Narrow(Utm(c), t, ref half, out shift, out speed);
+            float worst = 0f; const float dt = 1f / 60f; float t = 0f;
+            for (; t < 60f && car.Pos.x * dir < 200f; t += dt)
+            {
+                line.Clear(); line.TwoWay = true;
+                for (int i = 0; i < 25; i++) line.Add(new float2(car.Pos.x + dir * 6f * i, 0f), new float2(dir, 0f), s.Half);
+                line.Narrow(Narrow);
+                var input = new CarInput { Throttle = car.SpeedKmh < kmh ? 0.6f : 0f, GripMode = SlideMode.Minimal };
+                input = CarController.LearnerInput(guide, ref car, spec, input, Probe, dt, out var before);
+                CarSim.Step(ref car, spec, input, ground, route, ReadOnlySpan<WallBox>.Empty, dt);
+                CarController.LearnerKerb(guide, ref car, spec, before, Probe, dt);
+                for (int w = 0; w < 4; w++)
+                {
+                    var u = Utm(LearnerGuide.Wheel(CarController.GuideView(car, spec, 0f), car.Pos.xz, car.Yaw, w));
+                    if (s.Closed(u)) { s.Project(u, out float at, out float lat); worst = math.max(worst, lat - s.ClosedEdge(at)); }
+                }
+            }
+            Console.WriteLine($"own lane, {(east ? "the closed one" : "the free one")}, {kmh} km/h: {t:0} s, wheel at most {worst:0.00} m into the closed lane, at the end {-car.Pos.z * dir:0.0} m right of the middle");
+            Assert.GreaterOrEqual(car.Pos.x * dir, 200f, "past the works");
+            Assert.Less(worst, 0.05f, "no wheel in the closed lane");
+            Assert.Greater(-car.Pos.z * dir, 0.5f, "back in its own lane after them");
+        }
+
         [Test]
         public void TheRoadArrowGoesOverIntoTheFreeLaneAndBack()
         {

@@ -45,7 +45,7 @@ namespace Rally.Tests.World
 
         /// <summary>A side road from the north at <paramref name="deg"/>° to the main road, its end at (500, 500) on a secondary road west–east
         /// (one way through the node, or two ways ending there).</summary>
-        static RoadGraphData Tee(bool splitMain, double deg)
+        internal static RoadGraphData Tee(bool splitMain, double deg)
         {
             var d = new double2(math.cos(math.radians(deg)), math.sin(math.radians(deg)));
             var far = new double2(500, 500) + d * 100; var mid = new double2(500, 500) + d * 50;
@@ -125,6 +125,33 @@ namespace Rally.Tests.World
                 Assert.GreaterOrEqual(math.abs(far[0].U < 0.5f ? far[0].MouthNeg : far[0].MouthPos), 1f, "the far edge line goes on");
             }
             finally { Object.DestroyImmediate(mesh); }
+        }
+
+        /// <summary>
+        /// A main road at 9 % past a side street that climbs away at 12 % (Maridalsveien, 59.95194, 10.76084): the corner's surface was stretched between rim points of two heights and had a wall of 0.2 m in the middle of the lane.
+        /// </summary>
+        [Test]
+        public void SteepMainRoadPastASteepSideStreet_NoEdgeInTheMouth()
+        {
+            float Hill(Utm33 p) => 100 + 0.09f * (float)(p.E - 500) + 0.12f * (float)math.max(0, p.N - 500);
+            float Worst(bool shaped, out string where)
+            {
+                bool was = RibbonMesh.KeepThrough; RibbonMesh.KeepThrough = shaped; var mesh = RibbonMesh.Build(new RoadGraph().SetTile(Key, Tee(false, 90), Hill), Key.Origin); float most = 0; where = "";
+                try
+                {
+                    for (double y = HalfM - 0.5 + Off; y < 14; y += 0.5)
+                        for (double x = -9 + Off; x < 9; x += 0.5)
+                            foreach (var step in new[] { new double2(0.1, 0), new double2(0, 0.1) })
+                            {
+                                var a = At(mesh, Key.Origin, new double2(500 + x, 500 + y)); var b = At(mesh, Key.Origin, new double2(500 + x, 500 + y) + step); if (a.Count != 1 || b.Count != 1 || a[0].Kerb < 0.05f || b[0].Kerb < 0.05f) continue;
+                                float d = math.abs(b[0].Y - a[0].Y); if (d > most) { most = d; where = $"({x:0.0}, {y:0.0})"; }
+                            }
+                }
+                finally { Object.DestroyImmediate(mesh); RibbonMesh.KeepThrough = was; }
+                return most;
+            }
+            float before = Worst(false, out _), now = Worst(true, out string at); TestContext.WriteLine($"highest change over 10 cm: {before:0.000} m stretched, {now:0.000} m shaped at {at}");
+            Assert.Less(now, 0.04f, $"no edge in the mouth, worst at {at}"); Assert.Less(now, before, "smoother than stretched between the rim points");
         }
 
         /// <summary>
@@ -318,13 +345,9 @@ namespace Rally.Tests.World
             {
                 Assert.Greater(big.vertexCount, 4 * first.vertexCount, "the second build is the bigger one");
                 CollectionAssert.AreEqual(first.vertices, again.vertices);
-                CollectionAssert.AreEqual(first.normals, again.normals);
+                CollectionAssert.AreEqual(RoadVertex.Normals(first), RoadVertex.Normals(again));
                 for (int ch = 0; ch < 3; ch++)
-                {
-                    List<Vector2> a = new List<Vector2>(), b = new List<Vector2>();
-                    first.GetUVs(ch, a); again.GetUVs(ch, b);
-                    CollectionAssert.AreEqual(a, b, $"UV{ch}");
-                }
+                    CollectionAssert.AreEqual(RoadVertex.UVs(first, ch), RoadVertex.UVs(again, ch), $"UV{ch}");
                 for (int sm = 0; sm < 2; sm++) CollectionAssert.AreEqual(first.GetIndices(sm), again.GetIndices(sm), $"sub-mesh {sm}");
             }
             finally { Object.DestroyImmediate(first); Object.DestroyImmediate(big); Object.DestroyImmediate(again); }

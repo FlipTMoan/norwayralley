@@ -16,6 +16,8 @@ namespace Rally.Roads
         public bool Covered;
         /// <summary>On a bridge span (its two end samples are the abutments on the banks); <see cref="Pier"/>: a pier stands under it.</summary>
         public bool Bridge, Pier;
+        /// <summary>Under a deck with piers: a road, railway or path is there (<see cref="NetPiece.NoPier"/>).</summary>
+        public bool NoPier;
         /// <summary>A pier's wall direction (Bridges.PierAxis); zero: across the deck.</summary>
         public float2 PierAxis;
         /// <summary>In a road tunnel (<see cref="Tunnels"/>), under an avalanche gallery's roof; <see cref="Portal"/>: an end of either (a way end, not a tile cut).</summary>
@@ -120,6 +122,11 @@ namespace Rally.Roads
         }
         public void DropOutline() => outline = null;
         public double2[][] KerbP; public float[][] KerbY;
+        /// <summary>
+        /// A mouth or a crossing: its first <see cref="Rim"/> kerb lines, one after the other, are its whole outline, their surface heights here (0: none). Where it has a shape of its own (RibbonMesh.JunctionShape) the kerb lines after
+        /// them run along its roads, and all have the height the ground may reach at most (<see cref="KerbY"/>): the roads' own lines are not carved inside it, they lay up to 1.4 m over its asphalt (60.46168, 5.27534).
+        /// </summary>
+        public int Rim; public float[][] RimY;
     }
 
     /// <summary>Points round one place kept as floats from it, half the bytes of <c>double2[]</c> (2026-12-27: a town's paved triangles were some 25 MB of a phone's heap). On a
@@ -939,7 +946,7 @@ namespace Rally.Roads
                         run.Add(new RoadSample
                         {
                             // S is the station along the whole way (raw OSM arc length), so the runs two tiles cut from it carry the same V (RibbonMesh).
-                            P = p, RoadY = (float)pc.Heights[i], S = pc.S[i], Covered = pc.Covered[i], Bridge = pc.Bridge[i], Pier = pc.Pier[i],
+                            P = p, RoadY = (float)pc.Heights[i], S = pc.S[i], Covered = pc.Covered[i], Bridge = pc.Bridge[i], Pier = pc.Pier[i], NoPier = pc.NoPier != null && pc.NoPier[i],
                             Tunnel = pc.Tunnel == TunnelKind.Tube && i >= pc.OpenStart && i <= n - 1 - pc.OpenEnd, Gallery = pc.Tunnel == TunnelKind.Gallery,
                             Portal = pc.Tunnel != TunnelKind.None && (i == 0 && pc.StartsWayEnd && !pc.JointStart && pc.OpenStart == 0 || i == n - 1 && pc.EndsWayEnd && !pc.JointEnd && pc.OpenEnd == 0
                                 || pc.OpenStart > 0 && i == pc.OpenStart || pc.OpenEnd > 0 && i == n - 1 - pc.OpenEnd),
@@ -1640,7 +1647,7 @@ namespace Rally.Roads
                 Spec = first.Spec, Ring = first.Ring, StartsWayEnd = first.StartsWayEnd, EndsWayEnd = last.EndsWayEnd, SightKmh = first.SightKmh,
                 Points = new List<double2>(), Nodes = new List<(long, int)>(), Shared = new List<(long, int)>(), Min = first.Min, Max = first.Max,
             };
-            var h = new List<double>(); var s = new List<float>(); var cov = new List<bool>(); var br = new List<bool>(); var pr = new List<bool>(); var sight = new List<bool>(); var bank = new List<float>(); var axis = new List<double2>(); bool anyAxis = false;
+            var h = new List<double>(); var s = new List<float>(); var cov = new List<bool>(); var br = new List<bool>(); var no = new List<bool>(); bool anyNo = false; var pr = new List<bool>(); var sight = new List<bool>(); var bank = new List<float>(); var axis = new List<double2>(); bool anyAxis = false;
             bool allSight = true; List<(int at, double step)> steps = null;
             foreach (var pc in parts)
             {
@@ -1652,6 +1659,7 @@ namespace Rally.Roads
                     sight.Add(pc.Sight != null && pc.Sight[i]);
                     bank.Add(pc.Bank != null ? pc.Bank[i] : 0f);
                     axis.Add(pc.PierAxis != null ? pc.PierAxis[i] : double2.zero); anyAxis |= pc.PierAxis != null;
+                    no.Add(pc.NoPier != null && pc.NoPier[i]); anyNo |= pc.NoPier != null;
                 }
                 allSight &= pc.Sight != null;
                 if (pc.Nodes != null) foreach (var (node, smp) in pc.Nodes) if (smp >= skip) j.Nodes.Add((node, off + smp));
@@ -1662,7 +1670,7 @@ namespace Rally.Roads
             j.S = s.ToArray(); j.Covered = cov.ToArray(); j.Bridge = br.ToArray(); j.Pier = pr.ToArray();
             j.Sight = allSight ? sight.ToArray() : null;
             j.Bank = bank.ToArray();
-            j.PierAxis = anyAxis ? axis.ToArray() : null;
+            j.PierAxis = anyAxis ? axis.ToArray() : null; j.NoPier = anyNo ? no.ToArray() : null;
             // A tube across a region border: its depth (the daylight) and its joints, or a joint in the rock was drawn as a portal in the border's tile.
             j.JointStart = first.JointStart; j.JointEnd = last.JointEnd;
             if (first.Depth != null)
@@ -2199,14 +2207,24 @@ namespace Rally.Roads
                             var mid = (seg.A + seg.B) * 0.5;
                             if (!Shown(TileKey.At(TileKind.Coarse, new Utm33(mid.x, mid.y)))) continue;
                         }
+                        // Not where it runs through a junction with lines of its own (JunctionPatch.Rim): only what lies outside, from GroundPast past its cut on.
+                        double from = 0, to = 1;
+                        if (kerbSegments > 0 && !seg.Bridge && !seg.Tunnel)
+                        {
+                            var d = seg.B - seg.A; var s0 = seg.A; float over = math.max(seg.Ya, seg.Yb) + 1.5f; bool In(double t) => TopPatchAt(new Utm33(s0.x + d.x * t, s0.y + d.y * t), false, over, out _) is { Rim: > 0 } jp && jp.KerbP.Length > jp.Rim;
+                            double Edge(double inside, double outside) { for (int z = 0; z < 6; z++) { double m = (inside + outside) / 2; if (In(m)) inside = m; else outside = m; } return inside; }
+                            double past = RibbonMesh.GroundPast / math.max(0.1, math.length(d)); bool a0 = In(0), b0 = In(1), mid = In(0.5);
+                            if (a0 && b0 && mid) continue; if (a0) from = math.min(1, Edge(0, mid ? 1 : 0.5) + past); if (b0) to = math.max(0, Edge(1, mid ? 0 : 0.5) - past); if (to - from < 0.01) continue;
+                        }
+                        double2 pa = math.lerp(seg.A, seg.B, from), pb = math.lerp(seg.A, seg.B, to); float ya = math.lerp(seg.Ya, seg.Yb, (float)from), yb = math.lerp(seg.Ya, seg.Yb, (float)to);
                         output.Add(new CarveSegment
                         {
-                            A = (float2)(seg.A - new double2(origin.E, origin.N)), B = (float2)(seg.B - new double2(origin.E, origin.N)),
-                            Ha = seg.Ya + RoadConstants.RoadLift + RoadConstants.CarveLift, Hb = seg.Yb + RoadConstants.RoadLift + RoadConstants.CarveLift,
+                            A = (float2)(pa - new double2(origin.E, origin.N)), B = (float2)(pb - new double2(origin.E, origin.N)),
+                            Ha = ya + RoadConstants.RoadLift + RoadConstants.CarveLift, Hb = yb + RoadConstants.RoadLift + RoadConstants.CarveLift,
                             HalfWidth = seg.Bridge ? RoadConstants.DeckHalf(seg.Lanes.Half) : seg.Tunnel ? RoadConstants.TunnelHalf(seg.Lanes.Half, seg.Lanes.Tube) + RoadConstants.TunnelWallThick : flat,
                             Shoulder = seg.Bridge || seg.Tunnel ? RoadConstants.MaxEarthwork : shoulder,
                             Flags = seg.Bridge ? CarveSegment.DeckOnly : seg.Tunnel ? CarveSegment.TunnelOnly : BodyFlags(h) | keep,
-                            BankA = seg.Ba, BankB = seg.Bb, CrossHalf = seg.Bridge || seg.Tunnel ? 0f : flat,
+                            BankA = math.lerp(seg.Ba, seg.Bb, (float)from), BankB = math.lerp(seg.Ba, seg.Bb, (float)to), CrossHalf = seg.Bridge || seg.Tunnel ? 0f : flat,
                         });
                     }
                 }

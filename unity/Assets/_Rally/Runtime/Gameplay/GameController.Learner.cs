@@ -135,6 +135,7 @@ namespace Rally.Gameplay
         }
 
         readonly LearnerBends roadAhead = new LearnerBends();
+        LearnerBends.Narrowing roundWorks;
         float bendCap = float.PositiveInfinity, nextBendLook, bendsLost, bendPull = LearnerBends.Brake;
 
         /// <summary>LEARNER slows for bends, junctions and the road's end ahead (<see cref="LearnerBends"/>): the most speed now (m/s), infinite with nothing to slow for. Looked up ten times a second.</summary>
@@ -150,6 +151,7 @@ namespace Rally.Gameplay
             world.ReferenceY = s.Pos.y;
             try { ReadRoadAhead(s.Pos.xz, s.Vel, s.Speed * s.Speed / (2f * plan) + 2f * LearnerBends.Step); }
             finally { world.ReferenceY = was; }
+            roadAhead.Narrow(roundWorks ??= NarrowByWorks);   // GameController.Roadworks.cs
             // In the middle of a junction no road runs the car's way: it keeps to the speed it came with a moment longer, not full gas in the turn.
             bendsLost = roadAhead.Count > 0 ? 0f : bendsLost + 0.1f;
             bendCap = roadAhead.Count > 0 || bendsLost > 1f ? roadAhead.Cap(grip, plan) : math.max(math.min(bendCap, s.Speed), LearnerBends.AcrossSpeed);

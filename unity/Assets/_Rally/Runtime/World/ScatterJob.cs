@@ -41,8 +41,8 @@ namespace Rally.World
     {
         public int Res, N, Capacity;
         public float CellM, CoverCell, Density, TreeLine, SnowLine, Scale;
-        /// <summary>The tile's broadleaf share (TreeVariety.BroadleafShare, from its bioclimatic zone; 0 = birch only, as before 2026-12-12).</summary>
-        public float Broadleaf;
+        /// <summary>The tile's kinds (<see cref="TreeKinds.Table"/>). May be left out: then only the map's spruce, pine and birch.</summary>
+        [ReadOnly, Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction] public NativeArray<float> Kinds;
         /// <summary>
         /// The mountain shrub belt's density factor (ShrubBelt.Share of the VEGETATION level × the tile's belt scale from LandcoverSplat.Budget;
         /// 0 = none).
@@ -159,7 +159,7 @@ namespace Rally.World
         }
 
         /// <summary>The prototypes' heights at scale 1 (Editor/TreeBuilder Spec.Height), by VegetationSetSO index (Scatter.compute ProtoHeight).</summary>
-        public static readonly float[] ProtoHeight = { 22f, 19f, 15f, 6f, 1.4f, 12f };
+        public static readonly float[] ProtoHeight = { 22f, 19f, 15f, 6f, 1.4f, 12f, 18f, 17f, 9f, 7f, 12f, 16f, 20f, 17f, 14f, 6f };
 
         /// <summary>
         /// A tree's height as a share of its stand's top height (the map's: the mean of the 100 thickest per hectare), for a random 0-1: 0.3 to 1.35, mean 0.89.
@@ -172,7 +172,7 @@ namespace Rally.World
         /// <summary>A prototype's scale for a stand's top height in metres (before <see cref="InStand"/>); mountain birch 1.5–8 m. Scatter.compute twin.</summary>
         public static float StandScale(int proto, float top)
             => proto == VegetationSetSO.MountainBirch ? math.clamp(top, 1.5f, 8f) / ProtoHeight[proto]
-             : (proto == VegetationSetSO.Spruce ? 1f : LowerCrown) * math.clamp(top / ProtoHeight[proto], 0.15f, 1.8f);
+             : (proto == VegetationSetSO.Spruce || proto == VegetationSetSO.SpireSpruce ? 1f : LowerCrown) * math.clamp(top / ProtoHeight[proto], 0.15f, 1.8f);
         /// <summary>The steepest ground a tree stands on (rise over run): birch and spruce woods on fjord sides, where the map has forest.</summary>
         public const float MaxSlope = 0.62f, MaxForestSlope = 1.1f;
 
@@ -250,10 +250,21 @@ namespace Rally.World
                         float scrub = ForestCover.Scrub((int)species, TreeLine - h), top = ForestCover.Top((int)hcode, scrub);
                         if (proto == VegetationSetSO.Birch && scrub > 0f && hcode > 0 && top < ForestCover.BushyTop) proto = VegetationSetSO.MountainBirch;   // birch scrub
                         if (edge < VegetationQuality.Fringe && proto <= 1 && Rand((uint)i, (uint)j, 0x8000u + k) < 0.3f) proto = 2;   // a birch fringe on the road edge
-                        proto = TreeVariety.Broadleaf(proto, cls, Broadleaf, Rand((uint)i, (uint)j, 0x9000u + k));   // aspen, alder, rowan; garden trees
-                        if (proto == VegetationSetSO.Birch)
+                        float tallest = 99f; bool groups = false;
+                        if (!Kinds.IsCreated) groups = proto == VegetationSetSO.Birch;
+                        else if (proto <= VegetationSetSO.Birch)
                         {
-                            // Birches in groups: drawn toward a clump centre in the cell (unless that lands on a road or a slope).
+                            // The tree's kind by climate, height, slope and ground (TreeKinds; Scatter.compute twin); a rowan here and there under conifers.
+                            float u = Rand((uint)i, (uint)j, 0x9000u + k);
+                            int kind = cls == LandcoverSplat.Wetland ? (int)TreeKind.GnarledPine : proto < VegetationSetSO.Birch && u < TreeKinds.RowanUnderConifers ? (int)TreeKind.Rowan
+                                     : TreeKinds.Pick(Kinds, TreeKinds.Row(proto, TreeKinds.Ground(cover, (int)cls), hz / 4f, TreeLine - h), u);
+                            groups = TreeKinds.Groups(kind);
+                            if (kind >= 0) { proto = (int)Kinds[TreeKinds.Shares + kind]; tallest = Kinds[TreeKinds.Shares + TreeKinds.Kinds + kind]; }
+                            if (kind == (int)TreeKind.GnarledPine) scaleMul = 1f;
+                        }
+                        if (groups)
+                        {
+                            // Birches, aspens (one root, many stems) and alders in groups: drawn toward a clump centre in the cell (unless that lands on a road or a slope).
                             var centre = (new float2(i, j) + 0.2f + 0.6f * new float2(Rand((uint)i, (uint)j, 0xA000u), Rand((uint)i, (uint)j, 0xA001u))) * CoverCell;
                             var g = math.lerp(local, centre, clump);
                             float hg = HeightAt(g);
@@ -262,7 +273,7 @@ namespace Rally.World
                         float scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) * (0.85f + crown * 0.25f) * scaleMul * Scale;
                         // The map's stand height (mountain birch without one: by the tree line). Scatter.compute twin.
                         if (proto != VegetationSetSO.Shrub && (hcode > 0 || proto == VegetationSetSO.MountainBirch))
-                            scale = InStand(Rand((uint)i, (uint)j, 4 + k * 4)) * StandScale(proto, hcode > 0 ? top : ForestCover.MountainTop(TreeLine - h)) * scaleMul * Scale;
+                            scale = InStand(Rand((uint)i, (uint)j, 4 + k * 4)) * StandScale(proto, hcode > 0 ? math.min(top, tallest) : ForestCover.MountainTop(TreeLine - h)) * scaleMul * Scale;
                         Out[count++] = new TreeInstance
                         {
                             Pos = new float3(local.x, h, local.y), Scale = scale, Yaw = Rand((uint)i, (uint)j, 5 + k * 4) * 6.2831853f,

@@ -111,10 +111,10 @@ namespace Rally.Editor
                 if (mesh == null) continue;
                 var v = mesh.vertices;
                 var rm = new RMesh { P = new double2[v.Length], Y = new float[v.Length], Tri = mesh.triangles };
-                var uv = new List<Vector2>(); mesh.GetUVs(0, uv); rm.Uv = uv.ToArray();
-                var uv1 = new List<Vector2>(); mesh.GetUVs(1, uv1); rm.Uv1 = uv1.ToArray();
-                var uv2 = new List<Vector2>(); mesh.GetUVs(2, uv2); rm.Uv2 = uv2.Count == v.Length ? uv2.ToArray() : null;
-                var uv3 = new List<Vector2>(); mesh.GetUVs(3, uv3); rm.Uv3 = uv3.Count == v.Length ? uv3.ToArray() : null;
+                rm.Uv = RoadVertex.UVs(mesh, 0);
+                rm.Uv1 = RoadVertex.UVs(mesh, 1);
+                var uv2 = RoadVertex.UVs(mesh, 2); rm.Uv2 = uv2.Length == v.Length ? uv2 : null;
+                var uv3 = RoadVertex.UVs(mesh, 3); rm.Uv3 = uv3.Length == v.Length ? uv3 : null;
                 if (rm.Uv3 != null) layered = true;
                 rm.TarmacIdx = (int)mesh.GetSubMesh(0).indexCount;
                 for (int i = 0; i < v.Length; i++) { rm.P[i] = new double2(kv.Key.Origin.E + v[i].x, kv.Key.Origin.N + v[i].z); rm.Y[i] = v[i].y; }

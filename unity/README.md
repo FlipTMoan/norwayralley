@@ -179,7 +179,7 @@ Since 2026-12-19 its first line is the build stamp (`build 008444c 2026-12-19 05
 the loading screen, under the start screen's credits and in F10); COPY adds the copy time and the seconds since the page start;
 the game's `start:`, `stage:`, `location:`, `stream:` lines and, while a stage load waits, a `load:` line every 5 s (`load: 25 s,
 waiting for the roads of the start tiles; terrain 4/4, roads 1/4, roads 3; 0 queued; requests open 2, done 41 (6.3 MB)`) stay
-with the steps. The stage load after START ENGINE counts as an unfinished start until the game is ready (the crash guard).
+with the steps. The stage load after START ENGINE counts as an unfinished start until the game is ready (the crash guard). When the browser takes the graphics memory back or the game throws, the page shows a window of its own with RELOAD (`rallyStop`); after a lost context that start is light.
 Since 2026-12-24 a start counts as finished only 20 s after the game is ready, or when the player leaves the page: a tab the phone kills just after
 that is reported at the next start too. The heap is what the game uses of its memory, not the size (on iPhone the memory is reserved at once), and COPY's line
 `GAME MEMORY` also tells how often it grew and how long that took: growths of more than a few milliseconds mean the browser copied it all. New lines: `VIEW` when it changes (the canvas on the page and its buffer in pixels, the window, Safari's
@@ -1676,7 +1676,7 @@ and stop at 600 m) → full traffic (half the TRAFFIC cap, bodies to 120 m and t
 (the shores mirrored in the water: nothing on a road view, ~11 ms on a water-filled one) → snow detail (2026-12-12: the snow's
 glints, soft blue light and the meltwater puddles; plain-lit snow instead, the same white patches; 1.5–2.2 ms on a snowy view in a
 headless Chrome before the full-cover early-out, within noise after it; nothing without snow; `_RallySnowLite`) → full birds (half
-the bird groups, the same half by seed, and half the drawn cap) → SMAA (FXAA instead, 1–2 ms) →
+the bird groups, the same half by seed, and half the drawn cap) → SMAA (FXAA instead, 1–2 ms; phones have FXAA from the start, 9 MB less) →
 dense vegetation (the full tree budget, forest floor, grass sward, plants bending from the car, 1–2 ms) → far traffic (no traffic drawn
 beyond 300 m, the spawn ring within 600 m; AI opponents down to one physics slot, `QualityLadder.OpponentPhysicsSlots`, read once
 the opponents are merged) → resolution 85 % → 70 % (6–8
@@ -1806,7 +1806,7 @@ run by `Vehicle/CarController` around `CarSim.Step` (static `LearnerInput` / `Le
 - **LEARNER slows the car before sharp bends** (2026-12-27, owner: "Yes slow cars in learner"), T-junctions and roundabouts, as late as is safe, with full gas again straight after; straights and gentle bends are
   left alone. `Core/LearnerBends` holds the road's middle line ahead (the route's own on a route, else read along the road, `GameController.Learner.cs` `ReadRoadAhead`, ten times a second, at most 150 m) and gives
   the most speed for it to `CarState.Governor`: 0.9 of the tyres' grip, all of it when the driver steers; 6 m/s² of braking. With the steering let go the pull follows that line round a bend, not the edge.
-  Other cars of the traffic count too (`TrafficCapAhead`, `LearnerBends.Behind`): behind one ahead in its lane, right of the middle of a two-way road when one comes (always, with `LearnerBends.OwnLane`: off), slow for one that comes where two have no room.
+  Other cars of the traffic count too (`TrafficCapAhead`, `LearnerBends.Behind`): behind one ahead in its lane, right of the middle of a two-way road when one comes (always, with `LearnerBends.OwnLane`: on since 2026-12-30), slow for one that comes where two have no room.
 - **Off the road at walking pace** (2026-12-26, owner: "for turning car around etc"): under `LearnerGuide.TurnSpeed` (5 km/h), or under 10 km/h and more than 37° across the road or past its end, no pull, cushion or kerb;
   a wheel that leaves sets `LearnerGuide.Out`: at most 5 km/h until all four wheels are on a road. `MayLeave` (`GameController.LearnerMayLeave`) keeps the wheels out of water over 0.3 m, off drops over 2.5 m and out of a
   closed lane. A car half on the road that wants to drive on along it is moved in. Against a wall at that pace the car is led along the road only after 1.5 s.

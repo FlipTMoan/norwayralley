@@ -59,9 +59,9 @@ namespace Rally.World
         public static (int species, float crown, int cls) Decode(Color32 c) => (c.r >> 6, c.g / 255f, (int)math.round(c.b / (float)ClassStep));
 
         public static void Build(CoverRaster cover, Features features, HeightGrid grid, double latitude, int res,
-            NativeArray<Color32> splat, NativeArray<Color32> splat2, NativeArray<Color32> coverOut)
+            NativeArray<Color32> splat, NativeArray<Color32> splat2, NativeArray<Color32> coverOut, float4 heath = default)
         {
-            float treeLine = TreeLine(latitude), snowLine = SnowLine(latitude);
+            float latitudeLine = TreeLine(latitude), snowLine = SnowLine(latitude);   // heath: HeathLine.Share at the tile's corners (SW, SE, NW, NE)
             float cell = grid.SizeM / res;
             // Cover class per cell from the OSM polygons (point-in-polygon at the cell centre, bounded by the polygon's box).
             var cls = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);
@@ -73,6 +73,8 @@ namespace Rally.World
             if (features != null) RasterizeSights(features.Sights, grid.Origin, cell, res, cls, pri, leaf);   // cliffs, lookouts (LandcoverSplat.Sights.cs)
             var by = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);
             Surroundings(cover, features, grid, cell, res, cls, by);   // trees outside the mapped forest (LandcoverSplat.Outside.cs)
+            var wetLines = new NativeArray<byte>(res * res, Allocator.Temp, NativeArrayOptions.ClearMemory);
+            if (features != null) foreach (var way in features.Waterways) if (way.Kind == "river" && !way.Culvert && way.Points != null) MarkLine(way.Points, grid.Origin, cell, res, wetLines);
             int e0 = (int)math.floor(grid.Origin.E / cell), n0 = (int)math.floor(grid.Origin.N / cell);
             for (int j = 0; j < res; j++)
                 for (int i = 0; i < res; i++)
@@ -92,27 +94,29 @@ namespace Rally.World
                     float x = (i + 0.5f) * cell, y = (j + 0.5f) * cell;
                     float h = grid.SampleCells(x / grid.CellM, y / grid.CellM);
                     float slope = SlopeAt(grid, x, y);
-                    if (h > treeLine && hcode == 0) crown *= math.saturate(1f - (h - treeLine) / 100f);   // the forest thins out to the tree line; a wood the map has a height for is there
+                    float share = math.lerp(math.lerp(heath.x, heath.y, (i + 0.5f) / res), math.lerp(heath.z, heath.w, (i + 0.5f) / res), (j + 0.5f) / res), treeLine = HeathLine.Line(latitudeLine, share);
+                    if (h > latitudeLine && hcode == 0) crown *= math.saturate(1f - (h - latitudeLine) / 100f);   // the forest thins out to the tree line; a wood the map has a height for is there
                     byte scatter = c;
                     if (sr16 == SpeciesNone && hcode == 0 && leaf[k] < ClearMark && (c == Residential || crown <= 0f && (c == Open || c == Built)))
                     {
-                        crown = OutsideTrees(c, by[k], treeLine - h, e0 + i, n0 + j);
+                        crown = OutsideTrees(c, by[k], treeLine - h, e0 + i, n0 + j, share);
                         if (crown > 0f)
                         {
-                            float g = Hash(e0 + i, n0 + j, 11);
-                            species = g < 0.75f ? SpeciesDeciduous : g < 0.9f ? SpeciesSpruce : SpeciesPine;
+                            species = OutsideSpecies(Hash(e0 + i, n0 + j, 11), latitude, by[k]);
                             hcode = HeightCode((byte)math.min(255f, OutsideTop(treeLine - h, e0 + i, n0 + j) * 4f));
                             if (c == Built) scatter = Open;   // the ground stays the yard's, the scatter may plant
                         }
                     }
                     bool shore = c != Water && (h < 2f || NextToWater(cls, res, i, j));
-                    var w = Weights(c, species, crown, h, slope, treeLine, snowLine, shore);
+                    bool kept = c == Pasture || c == Residential || c == Built;   // meadows and gardens stay green among the heath
+                    var w = Weights(c, species, crown, h, slope, kept ? latitudeLine : treeLine, snowLine, shore);
+                    if (kept && share > 0f) w.c0.z = math.max(w.c0.z, (c == Pasture ? 0.9f : 0.6f) * share * (1f - math.csum(w.c0) - math.csum(w.c1)));
                     if (leaf[k] == SquareMark) w = (default, new float4(0, 0, 0, 0.95f));   // all gravel
                     splat[k] = new Color32(B(w.c0.x), B(w.c0.y), B(w.c0.z), B(w.c0.w));
                     splat2[k] = new Color32(B(w.c1.x), B(w.c1.y), B(w.c1.z), B(w.c1.w));
-                    coverOut[k] = new Color32((byte)(species * 64 + hcode), B(crown), (byte)(scatter * ClassStep), ForestCover.Code(ForestCover.PerCell(species, crown, scatter, hcode, treeLine - h)));   // R: species × 64 + canopy height code
+                    coverOut[k] = new Color32((byte)(species * 64 + hcode), B(crown), (byte)(scatter * ClassStep + (scatter != Glacier && species == SpeciesDeciduous && NearWater(cls, wetLines, res, i, j) ? MoistFlag : 0)), ForestCover.Code(ForestCover.PerCell(species, crown, scatter, hcode, treeLine - h)));   // R: species × 64 + canopy height code
                 }
-            cls.Dispose(); pri.Dispose(); leaf.Dispose(); by.Dispose();
+            cls.Dispose(); pri.Dispose(); leaf.Dispose(); by.Dispose(); wetLines.Dispose();
         }
 
         /// <summary>The road grid of <see cref="RoadDistance"/>: 64 m squares, this many beyond the tile on each side.</summary>
@@ -167,7 +171,7 @@ namespace Rally.World
         /// Returns the share of the asked trees that fit.
         /// </summary>
         public static float Budget(NativeArray<Color32> cover, int res, float[] road, System.Func<int, float> belowTreeLine, int budget, float density,
-                                   int room, System.Func<int, float> belt, out float beltScale)
+                                   int room, System.Func<int, float> belt, out float beltScale, float[] kinds = null)
         {
             int n = res * res;
             const int Bins = 65; const float BinM = 8f;   // 0..512 m from the road: the search for k sums the bins, not the cells
@@ -179,11 +183,11 @@ namespace Rally.World
                 var (species, crown, cls) = Decode(c);
                 float d = RoadDistanceAt(road, k, res);
                 bool near = d < ShrubBelt.Corridor;
-                c.b = (byte)(cls * ClassStep + (near ? NearFlag : 0));
+                if (cls != Glacier) c.b = (byte)(cls * ClassStep + (near ? NearFlag : 0) + (Moist(c) ? MoistFlag : 0));
                 cover[k] = c;
                 if (belt != null && near && ShrubBelt.Eligible(cls)) beltTotal += belt(k) * density;
                 if (crown <= 0 || cls == Field || cls == Pasture || cls == Water || cls == Built || cls == Rock || cls == Glacier) continue;
-                want[k] = ForestCover.PerCell(species, crown, cls, c.r & 63, belowTreeLine != null ? belowTreeLine(k) : 1000f) * density;
+                want[k] = ForestCover.PerCell(species, crown, cls, c.r & 63, belowTreeLine != null ? belowTreeLine(k) : 1000f, kinds, TreeKinds.Ground(c, cls)) * density;
                 bin[k] = (byte)(d / BinM);
                 inBin[bin[k]] += want[k];
                 total += want[k];
@@ -206,8 +210,11 @@ namespace Rally.World
         }
 
         /// <summary>In the cover texture's class channel: the cell is within ShrubBelt.Corridor of a road (class × 25 + this still rounds to the class).</summary>
-        public const int NearFlag = 10;
-        public static bool Near(Color32 c) => c.b % ClassStep == NearFlag;
+        public const int NearFlag = 8;
+        /// <summary>… and this: a river bank, a lake shore or a bog's edge (<see cref="TreeKinds"/>). Both together are 12, which still rounds to the class; a glacier has neither (250 + 12 is no byte).</summary>
+        public const int MoistFlag = 4;
+        public static bool Near(Color32 c) => c.b % ClassStep >= NearFlag;
+        public static bool Moist(Color32 c) => (c.b % ClassStep & MoistFlag) != 0;
 
         static byte B(float v) => (byte)math.round(math.saturate(v) * 255f);
 
@@ -313,6 +320,35 @@ namespace Rally.World
             float sum = conifer + birch + field + rock + heath + bog + snow + sand;
             if (sum > 1f) { float s = 1f / sum; conifer *= s; birch *= s; field *= s; rock *= s; heath *= s; bog *= s; snow *= s; sand *= s; }
             return (new float4(conifer, birch, field, rock), new float4(heath, bog, snow, sand));
+        }
+
+        /// <summary>Marks the cells a river's centre line runs through.</summary>
+        static void MarkLine(List<Utm33> points, Utm33 origin, float cell, int res, NativeArray<byte> mark)
+        {
+            for (int k = 0; k + 1 < points.Count; k++)
+            {
+                float2 a = new float2((float)(points[k].E - origin.E), (float)(points[k].N - origin.N)), b = new float2((float)(points[k + 1].E - origin.E), (float)(points[k + 1].N - origin.N));
+                int n = math.min(4096, 1 + (int)(math.distance(a, b) / (cell * 0.5f)));
+                for (int q = 0; q <= n; q++)
+                {
+                    int2 c = (int2)math.floor(math.lerp(a, b, q / (float)n) / cell);
+                    if (c.x >= 0 && c.y >= 0 && c.x < res && c.y < res) mark[c.y * res + c.x] = 1;
+                }
+            }
+        }
+
+        /// <summary>Open water, a river line or a bog within two cells (about 32 m): alder and willow ground.</summary>
+        static bool NearWater(NativeArray<byte> cls, NativeArray<byte> lines, int res, int i, int j)
+        {
+            for (int dj = -2; dj <= 2; dj++)
+                for (int di = -2; di <= 2; di++)
+                {
+                    int x = i + di, y = j + dj;
+                    if (x < 0 || y < 0 || x >= res || y >= res) continue;
+                    byte c = cls[y * res + x];
+                    if (c == Water || (c == Wetland && math.abs(di) <= 1 && math.abs(dj) <= 1) || lines[y * res + x] != 0) return true;
+                }
+            return false;
         }
 
         static bool NextToWater(NativeArray<byte> cls, int res, int i, int j)

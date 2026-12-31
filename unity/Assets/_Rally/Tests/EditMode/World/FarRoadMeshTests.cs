@@ -25,6 +25,9 @@ namespace Rally.Tests.World
             Mesh far = null; for (var e = FarRoadMesh.BuildSteps(lines, Key.Origin, Key.Bounds, m => far = m); e.MoveNext();) { }
             var full = RibbonMesh.Build(lines, Key.Origin, Key.Bounds);
             Assert.IsNotNull(far); Assert.AreEqual(2, far.subMeshCount); Assert.Greater(far.GetIndexCount(0), 0); Assert.Greater(far.GetIndexCount(1), 0, "the gravel track");
+            Assert.AreEqual(RoadVertex.Stride, far.GetVertexBufferStride(0), "Rally/Road reads the packed vertex, in the far strips too");
+            foreach (var u in RoadVertex.UVs(far, 0)) Assert.IsTrue(u.x == 0 || u.x == 1, "from edge to edge");
+            foreach (var u in RoadVertex.UVs(far, 2)) Assert.AreEqual(RibbonMesh.NoMouth, u.x, 0.06f, "no mouth");
             Assert.Less(far.vertexCount * 8, full.vertexCount, "an eighth of the full surface at most");
             var v = far.vertices; var t3 = far.triangles;
             foreach (var p in v)

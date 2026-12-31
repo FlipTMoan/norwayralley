@@ -57,10 +57,10 @@ namespace Rally.Tests.World
         sealed class Built { public Mesh Mesh; public List<RoadPolyline> Lines; public RoadGraph Roads; }
         static List<RoadJunction> table;
 
-        static Built Build(RoadGraphData d)
+        static Built Build(RoadGraphData d, System.Func<Utm33, float> ground = null)
         {
             var roads = new RoadGraph();
-            var lines = roads.SetTile(Key, d, Flat);
+            var lines = roads.SetTile(Key, d, ground ?? Flat);
             var old = RibbonMesh.JunctionsBuilt;
             RibbonMesh.JunctionsBuilt = (own, js, l) => table = js;
             Mesh mesh;
@@ -74,8 +74,8 @@ namespace Rally.Tests.World
 
         static List<Tri> Tris(Mesh m)
         {
-            var v = m.vertices; var t = m.triangles; var uv = m.uv;
-            var uv1 = new List<Vector2>(); m.GetUVs(1, uv1); var uv3 = new List<Vector2>(); m.GetUVs(3, uv3);
+            var v = m.vertices; var t = m.triangles; var uv = RoadVertex.UVs(m, 0);
+            var uv1 = RoadVertex.UVs(m, 1); var uv3 = RoadVertex.UVs(m, 3);
             var l = new List<Tri>(t.Length / 3);
             for (int i = 0; i < t.Length; i += 3)
                 l.Add(new Tri
@@ -118,6 +118,20 @@ namespace Rally.Tests.World
             foreach (var kv in RibbonMesh.LastUnionWhy) sb.Append($"<seed {kv.Key}: {kv.Value}> ");
             if (table != null) foreach (var j in table) sb.Append($"{{{j.P} {j.Kind} {j.Reason} arms {j.Arms.Count}}} ");
             return sb.ToString();
+        }
+
+        /// <summary>Two slip roads side by side, 20 m from a trunk road's junction: hung on that junction where they lie at its height, not where they lie 8 m
+        /// under it (58.14764, 7.98747: one surface from the trunk road down to the slip roads, 186 % steep).</summary>
+        [Test]
+        public void SlipRoadsWellBelowAJunction_AreNotMergedWithIt()
+        {
+            RoadGraphData Two() => Data(
+                Way(30, "trunk", 8, false, 300, 500, 400, 500, 500, 500, 600, 500, 700, 500),
+                Way(31, "secondary", 7, false, 500, 500, 500, 450, 500, 400),
+                Way(32, "tertiary", 4, true, 300, 520, 400, 520, 500, 520, 600, 520, 700, 520),
+                Way(33, "tertiary", 4, true, 300, 524.5, 400, 524.5, 500, 524.5, 600, 524.5, 700, 524.5));
+            var b = Build(Two()); try { Assert.Greater(RibbonMesh.LastUnionWhy.Count, 0, "at one height: hung on the junction, as before"); } finally { Destroy(b); }
+            b = Build(Two(), p => p.N > 512 ? 92f : 100f); try { Assert.AreEqual(0, RibbonMesh.LastUnionWhy.Count, "8 m lower: " + Why()); } finally { Destroy(b); }
         }
 
         // ---- The outline ----------------------------------------------------------------------------------------------------------
@@ -182,7 +196,7 @@ namespace Rally.Tests.World
                 var b = Build(d);
                 try
                 {
-                    var v = b.Mesh.vertices; var uv0 = b.Mesh.uv; var uv3 = new List<Vector2>(); b.Mesh.GetUVs(3, uv3);
+                    var v = b.Mesh.vertices; var uv0 = RoadVertex.UVs(b.Mesh, 0); var uv3 = RoadVertex.UVs(b.Mesh, 3);
                     Assert.Greater(RibbonMesh.LastUnionCuts.Count, 0, $"case {d.Ways[0].Id}: cut runs ({Why()})");
                     foreach (var (l, r, yl, yr) in RibbonMesh.LastUnionCuts)
                         foreach (var (p, y) in new[] { (l, yl), (r, yr) })
@@ -276,8 +290,8 @@ namespace Rally.Tests.World
             var b = Build(SplitCarriageway());
             try
             {
-                var m = b.Mesh; var v = m.vertices; var uv = m.uv;
-                var uv1 = new List<Vector2>(); m.GetUVs(1, uv1); var uv3 = new List<Vector2>(); m.GetUVs(3, uv3);
+                var m = b.Mesh; var v = m.vertices; var uv = RoadVertex.UVs(m, 0);
+                var uv1 = RoadVertex.UVs(m, 1); var uv3 = RoadVertex.UVs(m, 3);
                 int matched = 0;
                 for (int i = 0; i < v.Length; i++)
                 {

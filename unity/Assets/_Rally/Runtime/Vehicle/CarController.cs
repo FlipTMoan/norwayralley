@@ -311,7 +311,6 @@ namespace Rally.Vehicle
                 float real = math.clamp(Time.deltaTime, 0.0001f, 0.5f);   // the real car does not wait for a slow frame
                 if (Moved(real) is CarTrack to) lastInput = CarMove.Step(ref state, Spec, Ground, to, real);
                 if (state.Gear != gear) Shifted?.Invoke(gear, state.Gear);
-                FloatingOrigin.MaybeRebase(state.Pos);
                 ApplyPose();
                 return;
             }
@@ -368,7 +367,6 @@ namespace Rally.Vehicle
             diag.Watch(ref state, input, Ground, dt, damageBefore);
             if (layered != null) layered.ReferenceY = float.NaN;
             if (state.Gear != gearBefore) Shifted?.Invoke(gearBefore, state.Gear);
-            FloatingOrigin.MaybeRebase(state.Pos);
             ApplyPose();
         }
 

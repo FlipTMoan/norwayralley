@@ -155,7 +155,7 @@ namespace Rally.Tests.World
             Assert.IsNotNull(set.SpruceMesh);
             Assert.AreEqual(2, set.SpruceMesh.subMeshCount, "trees and their light pools");
             // The walls carry the variant over the old code (dark frames still read as before).
-            var uv1 = new List<Vector4>(); set.Mesh.GetUVs(1, uv1);
+            var uv1 = new List<Vector4>(); set.Faces.Read(set.Mesh, uv1, null);
             var codes = new HashSet<int>();
             foreach (var u in uv1) { int code = (int)math.round(u.x); if (code % 4 == 0) codes.Add(code / 2048); }
             Assert.IsTrue(codes.Contains(0) && (codes.Contains(1) || codes.Contains(2) || codes.Contains(3)));

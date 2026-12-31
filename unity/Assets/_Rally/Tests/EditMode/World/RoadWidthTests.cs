@@ -215,7 +215,7 @@ namespace Rally.Tests.World
             var mesh = RibbonMesh.Build(new List<RoadPolyline> { line }, Key.Origin);
             try
             {
-                var v = mesh.vertices; var uv = mesh.uv; var uv1 = new List<Vector2>(); mesh.GetUVs(1, uv1);
+                var v = mesh.vertices; var uv = RoadVertex.UVs(mesh, 0); var uv1 = RoadVertex.UVs(mesh, 1);
                 float sh = RoadConstants.ShoulderOf(half);
                 for (int i = 0; i < v.Length; i++)
                 {

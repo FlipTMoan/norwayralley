@@ -147,6 +147,7 @@ namespace Rally.World
             int s = 0;
             foreach (var kv in Tris) { m.SetTriangles(kv.Value, s++, false); pages.Add(kv.Key); }
             m.RecalculateBounds();
+            if (!Application.isEditor) m.UploadMeshData(true);   // only drawn: no copy kept in the heap
             return m;
         }
     }

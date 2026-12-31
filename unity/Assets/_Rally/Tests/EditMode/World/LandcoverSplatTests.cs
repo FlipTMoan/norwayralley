@@ -206,21 +206,23 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void BroadleafJoinsTheBirchesWithTheTilesShareAndBirchesStandInGroups()
+        public void TheTilesKindsMakeAMixedWoodAndBirchesStandInGroups()
         {
             using var t = Build(100f);
             var plain = new List<TreeInstance>();
             Scatter(t, LandcoverSplat.TreeLine(59.65), out var none, all: plain);
-            Assert.AreEqual(0, none[SBirchOsm].perSpecies[VegetationSetSO.Broadleaf] + none[SPineSr16].perSpecies[VegetationSetSO.Broadleaf], "no share: birch only, as before");
+            Assert.AreEqual(0, none[SBirchOsm].perSpecies[VegetationSetSO.Broadleaf] + none[SPineSr16].perSpecies[VegetationSetSO.Broadleaf], "without kinds: birch only");
+            float[] kinds = TreeKinds.Table(BioZone.BN, BioSection.O2, 59.65, 150000, LandcoverSplat.TreeLine(59.65));
             var trees = new List<TreeInstance>();
-            Scatter(t, LandcoverSplat.TreeLine(59.65), out var bn, broadleaf: TreeVariety.BroadleafShare(BioZone.BN, 59.6), all: trees);
-            var birchStrip = bn[SBirchOsm];
-            float share = birchStrip.perSpecies[VegetationSetSO.Broadleaf] / (float)birchStrip.total;
-            TestContext.WriteLine($"birch strip: {birchStrip.total} trees, broadleaf {share:P0}; residential broadleaf {bn[SResidential].perSpecies[VegetationSetSO.Broadleaf]} of {bn[SResidential].total}");
-            Assert.That(share, Is.InRange(0.3f, 0.55f), "boreonemoral: ~45 % of a deciduous stand is aspen / alder / rowan");
-            Assert.Less(bn[SPineSr16].perSpecies[VegetationSetSO.Broadleaf], bn[SPineSr16].total * 0.16f, "under the pines only the mixed-in birches' share and a rowan here and there (~5 % + 45 % of the 12 % birches)");
-            Assert.Greater(bn[SResidential].perSpecies[VegetationSetSO.Broadleaf], 0, "garden trees");
-            Assert.AreEqual(bn[SBog].total, bn[SBog].perSpecies[VegetationSetSO.Pine], "bogs: still pine only");
+            Scatter(t, LandcoverSplat.TreeLine(59.65), out var bn, kinds: kinds, all: trees);
+            var wood = bn[SBirchOsm]; int present = 0;
+            for (int k = VegetationSetSO.FirstKinds; k <= VegetationSetSO.Maple; k++) if (wood.perSpecies[k] > 0) present++;
+            TestContext.WriteLine($"birch strip: {wood.total} trees: {string.Join(", ", wood.perSpecies)}");
+            Assert.GreaterOrEqual(present, 5, "a mixed wood of many kinds");
+            Assert.Greater(wood.perSpecies[VegetationSetSO.Birch] + wood.perSpecies[VegetationSetSO.SilverBirch], wood.total * 0.35f, "birch still the most common");
+            int tall = bn[SPineSr16].perSpecies[VegetationSetSO.Pine], twisted = bn[SPineSr16].perSpecies[VegetationSetSO.GnarledPine];
+            Assert.Greater(tall + twisted, bn[SPineSr16].total * 0.7f, "a pine wood stays one"); Assert.Greater(tall, 2 * twisted, "tall ones at 100 m by the coast, some low and twisted");
+            Assert.AreEqual(bn[SBog].total, bn[SBog].perSpecies[VegetationSetSO.GnarledPine], "bogs: the low twisted pine only");
 
             // Birches in groups (the birch-only run): the nearest other birch is closer than the nearest other pine in the (unclumped) pine forest.
             float MedianNearest(int species, int strip)
@@ -242,16 +244,17 @@ namespace Rally.Tests.World
             Assert.Less(birch, pine * 0.8f, "birches stand in groups");
         }
 
-        static int[] Scatter(Tile t, float treeLine, out (int total, int[] perSpecies)[] byStrip, int capacity = 4096, float broadleaf = 0f, List<TreeInstance> all = null)
+        static int[] Scatter(Tile t, float treeLine, out (int total, int[] perSpecies)[] byStrip, int capacity = 4096, float[] kinds = null, List<TreeInstance> all = null)
         {
             var mask = new NativeArray<byte>(N * N, Allocator.TempJob);
             var output = new NativeArray<TreeInstance>(capacity, Allocator.TempJob);
             var count = new NativeArray<int>(1, Allocator.TempJob);
+            var table = kinds != null ? new NativeArray<float>(kinds, Allocator.TempJob) : default;
             new ScatterJob
             {
                 Res = Res, N = N, Capacity = output.Length, CellM = Cell, CoverCell = CoverCell, Density = 1f, Scale = 1f,
                 TreeLine = treeLine, SnowLine = treeLine + 300, Seed = 42, Cover = t.Cover, Heights = t.Grid.Heights, Mask = mask, Out = output, Count = count,
-                Broadleaf = broadleaf,
+                Kinds = table,
             }.Run();
             var totals = new int[VegetationSetSO.SpeciesCount];
             byStrip = new (int, int[])[8];
@@ -265,7 +268,7 @@ namespace Rally.Tests.World
                 byStrip[strip].perSpecies[tree.Species]++;
                 byStrip[strip].total++;
             }
-            mask.Dispose(); output.Dispose(); count.Dispose();
+            mask.Dispose(); output.Dispose(); count.Dispose(); if (kinds != null) table.Dispose();
             return totals;
         }
     }

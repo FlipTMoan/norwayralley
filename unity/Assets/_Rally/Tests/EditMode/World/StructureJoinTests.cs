@@ -212,6 +212,33 @@ namespace Rally.Tests.World
             Assert.Greater(on - off, 5f, $"the old blend pulled it down (on {on:0.0}, off {off:0.0})");
         }
 
+        /// <summary>
+        /// A path over a tube just inside its portal: the ground there is over the tube's roof, but the open road in front pulls the path down under it, and it hung across the tube (Gulli's western tube,
+        /// 2026-12-28). It is not drawn over the tube there; beside the tube, and further in where it lies over the roof, it is.
+        /// </summary>
+        [Test]
+        public void APathPulledUnderATubesRoofIsNotDrawnAcrossTheTube()
+        {
+            // 11 m of ground from the mouths on: less than the two tube heights that move a portal in (RoadNetwork.PortalAt), and none that high within its 60 m.
+            float Hill(Utm33 p) { double x = math.min(p.E - 500, 700 - p.E); return (float)(100 + 11 * math.saturate(x / 8) + 24 * math.saturate((x - 65) / 20)); }
+            var key = new TileKey(TileKind.Coarse, 0, 0); var d = new RoadGraphData();
+            RoadWay Road(long id, double e0, double e1) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "secondary"; w.Tags["width"] = "8"; for (double e = e0; e <= e1; e += 10) w.Nodes.Add(new Utm33(e, 500)); d.Ways.Add(w); return w; }
+            Road(1, 300, 500); var tube = Road(2, 500, 700); tube.Tags["tunnel"] = "yes"; tube.Tags["layer"] = "-1";
+            foreach (double e in new[] { 512.0, 600 }) { var path = new RoadWay { Id = (long)e }; path.Tags["highway"] = "cycleway"; path.Nodes.Add(new Utm33(e, 440)); path.Nodes.Add(new Utm33(e, 560)); d.Paths.Add(path); }
+            var roads = new RoadGraph(); var lines = roads.SetTile(key, d, Hill);
+            var mesh = RibbonMesh.Build(lines, key.Origin, key.Bounds, null, d.Areas, Hill, RibbonMesh.LineAreasOf(d)); roads.SetJunctionSurfaces(key, RibbonMesh.LastJunctionSurfaces);
+            try
+            {
+                Assert.IsTrue(roads.Nearest(new Utm33(512, 500), 3, RoadLayer.Tunnel, out var t), "in the tube here");
+                float roof = RoadConstants.TunnelCrown(t.Half, t.Tube) + RoadConstants.TunnelRoofThick(t.Tube);
+                Assert.Greater(Hill(new Utm33(512, 500)) - t.RoadY, roof, "the ground lies over the roof (else this shows nothing)");
+                Assert.IsTrue(roads.JunctionSurfaceAt(new Utm33(512, 512), out float beside, out _), "the path beside the tube is drawn"); Assert.Less(beside - t.RoadY, roof, "and is pulled lower than the roof (else this shows nothing)");
+                for (double n = 495; n <= 505; n++) Assert.IsFalse(roads.JunctionSurfaceAt(new Utm33(512, n), out _, out _), $"a path across the tube at N {n}");
+                Assert.IsTrue(roads.JunctionSurfaceAt(new Utm33(600, 500), out _, out _), "far over the tube the path goes on");
+            }
+            finally { if (mesh != null) UnityEngine.Object.DestroyImmediate(mesh); }
+        }
+
         /// <summary>The fixture shows the defect with the old rules (both switches off): the north link climbed from the deck to the portal.</summary>
         [Test]
         public void Hardangerbrua_OldRules_PortalStoodHighOverTheDeck()

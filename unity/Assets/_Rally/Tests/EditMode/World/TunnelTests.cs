@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Rally.Core;
 using Rally.Geo;
@@ -336,6 +337,84 @@ namespace Rally.Tests.World
                 shown = true; world.TubesChanged(); Assert.AreEqual(whole, world.TunnelHoleCount, "drawn: cut in the same frame"); Assert.IsTrue(world.CameraInTube);
             }
             finally { world.Dispose(); }
+        }
+
+        /// <summary>
+        /// Owner's rule: no holes in the ground. On the 8 m grid the terrain climbs to the rock over up to a cell in front of a portal; it is cut open over the road there, and beside the portal one looked
+        /// in under the ground at sky and water (Tåsentunnelen, 2026-12-27). A wall stands wherever the cut goes through ground, as high as it, and nowhere else.
+        /// </summary>
+        [Test]
+        public void ThePortalsCutIsClosedByWallsWhereItGoesThroughGround([Values(2f, 4f)] float cell)
+        {
+            // Portals at the foot of 20 m cliffs, half a cell (4 m) from the grid's lines: the last carved line and the first natural one lie on either side.
+            static float Cliffs(double e, double n) => (float)(50 + 20 * math.saturate(math.min(n - 764, 1236 - n) / 2));
+            var (world, _, _, _) = MakeWorld(Cliffs, Way(1, 404, 764), Way(2, 764, 1236, "yes", step: 8), Way(3, 1236, 1596));
+            try
+            {
+                world.UpdateTunnelHoles(new float3((float)RoadE, 60f, 1000f));
+                Assert.AreEqual(2, world.Mouths.Count, "both ends of the tube");
+                float Carved(float2 q) => world.CarvedHeightAt(FloatingOrigin.ToUtm(q)); float Mask(float2 q) => world.CarveMaskAt(FloatingOrigin.ToUtm(q));
+                var wall = new List<(float2 at, float road, float top)>(); int walls = 0, none = 0;
+                foreach (var m in world.Mouths)
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        PortalWings.Points(m, side, Carved, Mask, wall);
+                        Assert.AreEqual(TileWorld.TunnelHoleOverlap, math.dot(wall[0].at - m.At, m.Dir), 1e-3f, "it starts at the collar"); Assert.AreEqual(PortalWings.Out, math.dot(wall[wall.Count - 1].at - m.At, m.Dir), 0.01f, "and ends where the cut does");
+                        foreach (var (at, road, top) in wall)
+                        {
+                            float g = Clipmap.DrawnHeight(at, cell, Carved, Mask);
+                            if (float.IsNaN(top)) { none++; Assert.LessOrEqual(g, road + m.Cut, "no wall, no ground cut"); }
+                            else { walls++; Assert.GreaterOrEqual(top, math.min(g, road + m.Top) - 0.01f, "as high as the ground it stands in"); }
+                        }
+                    }
+                // The walls' mesh as the tube's shader reads it: never hidden by the ground, normals of length one.
+                var drawn = world.Wings.Drawn; Assert.IsNotNull(drawn); Assert.Greater(drawn.vertexCount, 0); var over = new List<UnityEngine.Vector2>(); drawn.GetUVs(0, over); Assert.AreEqual(drawn.vertexCount, over.Count);
+                foreach (var u in over) Assert.AreEqual(TunnelMesh.NeverHidden, u.x); foreach (var nr in drawn.normals) Assert.AreEqual(1f, nr.magnitude, 0.02f);
+                // A tube that is not on screen (its tile's roads come later, or not at all on a phone): no hole for it, or one sees through the hill.
+                Assert.Greater(world.TunnelHoleCount, 0); world.TubeDrawn = _ => false; world.HolesAgain(); world.UpdateTunnelHoles(new float3((float)RoadE, 60f, 1000f));
+                Assert.AreEqual(0, world.TunnelHoleCount); Assert.AreEqual(0, world.Mouths.Count); world.TubeDrawn = _ => true; world.HolesAgain(); world.UpdateTunnelHoles(new float3((float)RoadE, 60f, 1000f)); Assert.AreEqual(2, world.Mouths.Count);
+                Assert.Greater(walls, 3, "ground is cut here (else this shows nothing)"); Assert.Greater(none, 3, "and further out there is none");
+            }
+            finally { world.Dispose(); }
+        }
+
+        /// <summary>A slip road 6 m up runs beside the mouth (Tåsentunnelen): the cut ends at its edge, nothing is cut away under a road, and on the other side it is as wide as the tube.</summary>
+        [Test]
+        public void TheCutEndsAtARoadBesideTheMouth()
+        {
+            var ramp = new RoadHit { Id = 2, RoadY = 56, Half = 2.5f, Tangent = new double2(0, 1) }; var own = new RoadHit { Id = 1, RoadY = 50, Half = 3.5f, Tangent = new double2(0, 1) };
+            FloatingOrigin.Set(new Utm33(0, 0));
+            var m = PortalWings.MouthAt(new TwoRoads { Own = own, OwnE = 0, Other = ramp, OtherE = 8 }, new float2(0, 100), new float2(0, -1), 50, 5.5f, RoadConstants.FlatHalf(3.5f), 7);
+            float edge = 8 - RoadConstants.FlatHalf(2.5f);   // the way out is south: east is its left
+            Assert.AreEqual(math.max(edge, RoadConstants.FlatHalf(3.5f)), m.Left, 0.01f); Assert.AreEqual(math.max(5.5f, RoadConstants.FlatHalf(3.5f) + PortalWings.Clear), m.Right, 0.01f); Assert.Less(m.Left, 5.5f);
+            var (a, h) = m.RoadHole; Assert.AreEqual((m.Left - m.Right) / 2, a.x, 0.01f, "the cut's middle moves away from the ramp"); Assert.AreEqual((m.Left + m.Right) / 2, h.z, 0.01f); Assert.AreEqual(5.5f, m.MouthHole.b.z);
+            // A road wider than the tube: the walls stand off its shoulders.
+            var wide = PortalWings.MouthAt(new TwoRoads { Own = new RoadHit { Id = 1, RoadY = 50, Half = 5.5f, Tangent = new double2(0, 1) }, OwnE = 0, Other = ramp, OtherE = 50 }, new float2(0, 100), new float2(0, -1), 50, 5.5f, 5.5f, 7);
+            Assert.AreEqual(RoadConstants.FlatHalf(5.5f) + PortalWings.Clear, wide.Left, 0.01f); Assert.AreEqual(wide.Left, wide.Right, 0.01f);
+        }
+
+        /// <summary>Who stands on the road before a portal, lower than its face, sees into the tube: it is whole for him. Not from above, from beside, or from behind.</summary>
+        [Test]
+        public void ADriverBeforeThePortalLooksIntoTheTube()
+        {
+            FloatingOrigin.Set(new Utm33(0, 0)); var pieces = new List<TunnelPiece> { new TunnelPiece { A = new double2(0, 100), B = new double2(0, 105), Ya = 50, Yb = 50, Half = 3.5f, PortalA = true } };
+            bool At(float x, float y, float z) => TileWorld.LooksIn(new float3(x, y, z), pieces);
+            Assert.IsTrue(At(0, 51.5f, 60)); Assert.IsTrue(At(2, 52, -100)); Assert.IsFalse(At(0, 62, 60), "from a hill he would see the shells of all tubes round about"); Assert.IsFalse(At(60, 51.5f, 60));
+            Assert.IsFalse(At(0, 51.5f, 130), "behind the portal, on the mountain's side"); Assert.IsFalse(At(0, 51.5f, -200), "too far");
+        }
+
+        /// <summary>Two straight roads north, at <see cref="OwnE"/> and <see cref="OtherE"/>.</summary>
+        sealed class TwoRoads : IRoadQuery
+        {
+            public RoadHit Own, Other; public double OwnE, OtherE;
+            public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit)
+            {
+                double a = math.abs(p.E - OwnE), b = math.abs(p.E - OtherE); hit = a <= b ? Own : Other; hit.Distance = math.min(a, b); hit.Point = new double2(a <= b ? OwnE : OtherE, p.N); return hit.Distance <= limit;
+            }
+            public bool Nearest(Utm33 p, double limit, out RoadHit hit) => Nearest(p, limit, RoadLayer.Any, out hit);
+            public bool AnyNear(Utm33 p, double limit) => true; public int BridgeSegmentCount => 0; public int TunnelSegmentCount => 0; public int Version => 0;
+            public void TunnelSegmentsNear(Utm33 p, double radius, List<TunnelPiece> output) { }
+            public double CellSize => 48; public void CollectCarveSegments(Bounds25833 bounds, Utm33 origin, List<CarveSegment> output) { } public void PointsNear(Utm33 p, double radius, List<Utm33> output) { }
         }
 
         /// <summary>

@@ -84,12 +84,11 @@ namespace Rally.Tests.World
         [Test]
         public void TheMeshCarriesTheHouseShadersData()
         {
-            var m = Build(5, Notched).Mesh;
+            var set = Build(5, Notched); var m = set.Mesh;
             Assert.IsTrue(m.HasVertexAttribute(VertexAttribute.TexCoord0));
-            Assert.IsTrue(m.HasVertexAttribute(VertexAttribute.TexCoord1));
-            Assert.IsTrue(m.HasVertexAttribute(VertexAttribute.TexCoord2));
+            Assert.AreEqual(24, m.GetVertexBufferStride(0));
             var uv0 = new List<Vector2>(); var uv1 = new List<Vector4>(); var uv2 = new List<Vector4>();
-            m.GetUVs(0, uv0); m.GetUVs(1, uv1); m.GetUVs(2, uv2);
+            m.GetUVs(0, uv0); set.Faces.Read(m, uv1, uv2);
             var n = m.normals;
             int doors = 0;
             for (int i = 0; i < n.Length; i++)

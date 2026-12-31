@@ -18,10 +18,15 @@ ed('Core/HeightGrid.cs', (r'public NativeArray<float> Heights;', 'public GridMem
 }
 '''))
 ed('Geo/Http/ParseBudget.cs', (r'if \(!Application\.isPlaying\) return;', ''), (r'int f = Time\.frameCount;', 'int f = 0; if (f == 0) return;'))
-for n in ('Piers', 'Heights'):
+for n in ('Piers',):
     ed('Roads/Bridge%s.cs' % n, (r'if \(byWay == null\) \{[^\n]*\}\n', 'if (byWay == null) byWay = Read(System.IO.File.ReadAllBytes("%s/Roads/Resources/Bridges/%s.bytes"));\n' % (R, n)))
+ed('Roads/BridgeHeights.cs', (r'if \(ids == null\) \{[^\n]*\}\n', 'if (ids == null) Index(System.IO.File.ReadAllBytes("%s/Roads/Resources/" + name + ".bytes"));\n' % R))
+if os.path.exists(R + '/Roads/MouthHeights.cs'): ed('Roads/MouthHeights.cs', (r'var t = Resources\.Load<TextAsset>\("Bridges/Mouths"\);[^\n]*\n', 'Index(System.IO.File.ReadAllBytes("%s/Roads/Resources/Bridges/Mouths.bytes"));\n' % R))
 ed('World/TerrainTile.cs', (r'UploadSlice\(Atlas\.Heights, Grid\.Heights', 'UploadSlice<float>(Atlas.Heights, Grid.Heights'))
 ed('Roads/RibbonMesh.cs', (r'UnityEngine\.Time\.frameCount', '0'), (r'(?s)var mesh = new Mesh \{ name = "RoadRibbon" \};.*?result\.Value = mesh;', 'result.Value = null; yield break;'))   # the junction surfaces are done by then
+if 'class Blocks<T>' in open(R + '/Roads/RibbonMesh.cs', encoding='utf-8-sig').read():   # the builder's scratch in plain arrays: NativeArray lives in the engine
+    ed('Roads/RibbonMesh.cs', (r'readonly List<NativeArray<T>> blocks = new List<NativeArray<T>>\(\);', 'readonly List<T[]> blocks = new List<T[]>();'), (r'ref blocks\[i >> Bits\]\.AsSpan\(\)\[i & \(Size - 1\)\]', 'ref blocks[i >> Bits][i & (Size - 1)]'),
+       (r'blocks\.Add\(new NativeArray<T>\([^;]*\)\);', 'blocks.Add(new T[Size]);'), (r'at < n; b\+\+, at \+= Size\)', 'at < 0; b++, at += Size)'), (r'yield return \(blocks\[b\], at,', 'yield return (default, at,'), (r'foreach \(var b in blocks\) b\.Dispose\(\); ', ''))
 # the world: the natural ground of the survey under its real roads, no tiles, no sea
 ed('World/TileWorld.cs', (r'public float CarvedHeightAt\(Utm33 p\) => [^;]*;', 'public static Func<Utm33, float> Bare; public float CarvedHeightAt(Utm33 p) => Bare(p);'), (r'public float BaseHeightAt\(Utm33 p\) => [^;]*;', 'public float BaseHeightAt(Utm33 p) => Bare(p);'),
    (r'public bool IsLoaded\(float2 xz\) => [^;]*;', 'public bool IsLoaded(float2 xz) => true;'), (r'return Water\.WaterAt\(WaterNear\(p\), p, CarvedHeightAt\(p\)\);', 'return WaterSample.Dry;'), (r'if \(OffTheGround\(u\)\) return false;', 'if (Tiles == null) return false;'))
@@ -57,5 +62,6 @@ public sealed class LearnerRules
     const bool learner = true; ''' + bends + '''
     static bool InClosedLane(float2 xz) => false;
     static bool UnderParkedCar(float2 xz) => false;
+    LearnerBends.Narrowing roundWorks; static bool NarrowByWorks(float2 c, float2 t, ref float half, out float shift, out float speed) { shift = 0f; speed = float.PositiveInfinity; return false; }
     static bool TileReady(TileKey k) => true;
 ''' + '\n'.join(out) + '\n}\n}\n')
