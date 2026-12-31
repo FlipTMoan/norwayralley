@@ -218,13 +218,20 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 
 | Lat, lon | Hole (points of 2 m, deepest) | Drawn / natural ground (m) | Status |
 |---|---|---|---|
-| 59.936330, 10.717817 | 3, 6.8 m | 68.4 / 75.2 | **open** |
-| 59.940790, 10.768997 | 8, 6.3 m | 75.2 / 81.6 | **open** |
-| 59.938562, 10.735592 | 4, 5.8 m | 79.5 / 85.3 | **open** |
-| 59.948716, 10.766049 | 2, 5.6 m | 90.1 / 95.6 | **open** |
-| 59.950983, 10.786267 | 1, 4.9 m | 164.7 / 169.6 | **open** |
-| 59.947270, 10.769174 | 5, 4.2 m | 93.1 / 97.2 | **open** |
+| 59.936330, 10.717817 | 3, 6.8 m | 68.4 / 75.2 | fixed (`Buildings.PadOf`) |
+| 59.940790, 10.768997 | 8, 6.3 m | 75.2 / 81.6 | fixed (`Buildings.PadOf`) |
+| 59.938562, 10.735592 | 4, 5.8 m | 79.5 / 85.3 | fixed (`Buildings.PadOf`) |
+| 59.948716, 10.766049 | 2, 5.6 m | 90.1 / 95.6 | fixed (`Buildings.PadOf`) |
+| 59.950983, 10.786267 | 1, 4.9 m | 164.7 / 169.6 | fixed (`Buildings.PadOf`) |
+| 59.947270, 10.769174 | 5, 4.2 m | 93.1 / 97.2 | no hole: a shallow hollow in the lawn between two buildings (picture of 31 December); its cause is not known |
 | 59.963060, 10.695926 and 59.967737, 10.682763 | 1 each, 7.7 and 4.2 m | 229.9 / 237.6 and 270.1 / 274.3 | seen only in the run without the changes; far from them, so perhaps loaded differently: look again |
+
+Counted again with the survey that waits for the finished ground (76d3f4dd): 190 holes round Ring 3 and 182 round Tåsen before, 41 and 45 after (part of the difference: cuttings of railways, paths and junctions are now counted apart). **Open:**
+59.93602, 10.78960 (10 m, beside a portal of tube 466609372), 59.90873, 10.79450 and 59.90640, 10.79472 (10 and 9 m, by Hovedbanen's tunnel), 59.90360, 10.76794 (6 m, tracks), and single points by steep service roads.
+Houses that now run into the slope with their roof: a row of garages at 59.96431, 10.67575 and a wing of Svendstuen skole, 59.95904, 10.68849.
+
+**To do before the next release:** the rule that a road's band is not levelled to a house beside it is also in `Carve.compute` (branch house-pads), which has never been compiled or run: the tests and surveys use the processor's carve
+(`CarveJob`). Check it on a graphics card with the next release's web build (WebGPU drive, planned by the coordinator): a road beside houses on a slope, e.g. round 59.93633, 10.71782.
 
 ## Roads and bridge ends still at a wrong height (2026-12-31, a tenth of the country, `RoadNetwork` heights against the terrain)
 

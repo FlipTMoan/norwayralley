@@ -77,7 +77,7 @@ namespace Rally.World
                         float along = len2 > 1e-6f ? math.dot(p - seg.A, ab) / math.sqrt(len2) : 0f;
                         if (along >= -CarveSegment.KeepPast && along <= math.sqrt(len2) + CarveSegment.KeepPast) { float y0 = RoadProfile.BankedY(seg, p, t, math.lerp(seg.Ha, seg.Hb, t)); if (d <= keeps) low = math.min(low, y0); else wide = math.min(wide, y0); }
                     }
-                    if (d >= bestD) continue;
+                    if (d >= bestD || seg.IsPad && low < float.PositiveInfinity) continue;   // a road's own band is not levelled to a house beside it (the pads come after the roads)
                     // Beyond the flat band a segment only claims cells its body changes (RoadBody.Claims: a fill or a cut there) or,
                     // without a body (pads, junction kerbs), cells its earthwork reaches; else the cell stays free for a farther
                     // segment whose profile does reach it.
@@ -88,7 +88,11 @@ namespace Rally.World
                         u = RoadProfile.Lateral(seg, p, t);
                         if (!RoadBody.Claims(h, ground, d - seg.HalfWidth, seg.Flags, u, reach - seg.HalfWidth)) continue;
                     }
-                    else if (d > seg.HalfWidth + RoadProfile.EarthworkWidth(h, ground, seg.Shoulder)) continue;
+                    else
+                    {
+                        if ((seg.Flags & CarveSegment.House) != 0) h = math.clamp(h, ground - CarveSegment.HouseMost, ground + CarveSegment.HouseMost);
+                        if (d > seg.HalfWidth + RoadProfile.EarthworkWidth(h, ground, seg.Shoulder)) continue;
+                    }
                     bestD = d;
                     bestH = h;
                     bestFlat = seg.HalfWidth;

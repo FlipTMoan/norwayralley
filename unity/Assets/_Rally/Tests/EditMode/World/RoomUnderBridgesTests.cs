@@ -83,6 +83,37 @@ namespace Rally.Tests.World
             finally { RoadNetwork.SteepEndsRaised = r0; }
         }
 
+        /// <summary>Schweigaards gate (59.91196, 10.75609; 31 December 2026): a ramp of 34 m from a bridge at 8.35 m over ground at 4.4 ended at 6.6, and the crossing beyond lay 1.7 m too high (NVDB 3.56 m, was 5.26).</summary>
+        [Test]
+        public void ALongSteepDeckComesDownItself()
+        {
+            Assert.Less(RoadNetwork.DeckEndY(8.35, 4.4, 34, 0.10), 5.4); Assert.Greater(RoadNetwork.DeckEndY(8.35, 4.4, 34, 0.10), 8.35 - 3.4);
+            Assert.AreEqual(8.35 - 0.05 * 5, RoadNetwork.DeckEndY(8.35, 4.4, 5, 0.10), 1e-6, "a short one half the law: the road beyond comes down");
+            Assert.IsNaN(RoadNetwork.DeckEndY(8.35, 5.5, 34, 0.10), "within the law: on the ground");
+        }
+
+        /// <summary>Sauda (59.61305, 6.77246; 31 December 2026): the ground at a bridge's end lies in the gorge, 14 m lower than the other end (here 19 m); the bridge fell to it at 20 % and the road beyond climbed out at 13 %. It ends as high as the road beyond needs.</summary>
+        [Test]
+        public void ABridgesEndInTheGorgeLiesAsHighAsTheRoadBeyondNeeds()
+        {
+            RoadWay Way(long id, bool bridge, double a, double b) { var w = new RoadWay { Id = id }; w.Tags["highway"] = "primary"; if (bridge) { w.Tags["bridge"] = "yes"; w.Tags["layer"] = "1"; } for (double e = a; e < b - 1; e += 10) w.Nodes.Add(new Utm33(e, 500)); w.Nodes.Add(new Utm33(b, 500)); return w; }
+            var data = new RoadGraphData(); data.Ways.Add(Way(1, false, 1000, 1200)); data.Ways.Add(Way(2, true, 1200, 1270)); data.Ways.Add(Way(3, false, 1270, 1500));
+            float Ground(Utm33 p) => (float)(p.E <= 1200 ? 113 : p.E < 1262 ? 60 : p.E < 1275 ? 94 : math.min(108, 94 + (p.E - 1275) * 0.2));
+            (double end, double kink) Of(bool on)
+            {
+                bool was = RoadNetwork.SagsRaised; RoadNetwork.SagsRaised = on;
+                try
+                {
+                    RoadNetwork net = null; for (var steps = RoadNetwork.BuildSteps(RegionKey.Of(new double2(1270, 500)), data, Ground, _ => false, x => net = x, 1e9); steps.MoveNext();) { }
+                    var deck = net.Pieces.First(p => p.Way == 2); var road = net.Pieces.First(p => p.Way == 3); int n = deck.Heights.Length;
+                    double At(double e) { int i = 0; while (i + 2 < road.Points.Count && road.Points[i + 1].x < e) i++; return math.lerp(road.Heights[i], road.Heights[i + 1], (e - road.Points[i].x) / (road.Points[i + 1].x - road.Points[i].x)); }
+                    return (deck.Heights[n - 1], (At(1290) - At(1270)) / 20 - (deck.Heights[n - 1] - deck.Heights[0]) / 70);
+                }
+                finally { RoadNetwork.SagsRaised = was; }
+            }
+            var before = Of(false); var now = Of(true); Assert.Greater(before.kink, 0.15, "the kink was there (else this shows nothing)"); Assert.Greater(now.end, before.end + 2); Assert.Less(now.kink, 0.11);
+        }
+
         /// <summary>The listed bridges with where they are (EPSG:25833): a map bake that gives one another way id, or takes its bridge tag away, must be seen.</summary>
         static readonly (long id, double e, double n)[] Listed =
         {

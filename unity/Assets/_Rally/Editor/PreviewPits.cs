@@ -141,7 +141,7 @@ namespace Rally.Editor
         {
             var roads = world.Roads;
             wetRoads = 0; wetWorst = -WetTol; wetLL = "-"; wetList.Clear();
-            int samples = 0, pits = 0, cuts = 0, holes = 0; float worst = 0; string worstLL = "-";
+            int samples = 0, pits = 0, cuts = 0, beds = 0, holes = 0; float worst = 0; string worstLL = "-";
             var sb = new StringBuilder();
             var hist = new int[4];
             var deep = new System.Collections.Generic.Dictionary<long, (int n, float worst, string at)>();   // 3-5, 5-10, 10-50, > 50 m
@@ -179,6 +179,8 @@ namespace Rally.Editor
                             }
                             continue;
                         }
+                        // Nor a railway's or a path's (they are no roads of the graph).
+                        if (roads is IJunctionSurfaces js && js.NearestJunctionKerb(p, (natural - drawn) * RoadConstants.CutRun + 12f, out double kd, out _, out float kf) && kd <= kf + (natural - drawn) * RoadConstants.CutRun + 2f) { cuts++; beds++; continue; }
                         if (roads != null && roads.Nearest(p, 40, RoadLayer.Deck, out var d) && d.Distance <= RoadConstants.DeckHalf(d.Half) + 2f) continue;
                         pits++;
                         float depth = natural - drawn;
@@ -205,7 +207,7 @@ namespace Rally.Editor
             string wetHead = FormattableString.Invariant($"# water over roads: {wetRoads} road samples with drawn water over the road surface - {WetTol} m (fords not told apart), worst {wetWorst:0.00} m at {wetLL}\n");
             for (int k = 0; k < math.min(40, wetList.Count); k++) wetHead += wetList[k] + "\n";
             Debug.Log("PreviewShots water over roads: " + wetHead.Split('\n')[0]);
-            string head = FormattableString.Invariant($"# pit audit: samples {samples}, unfinished {pitUnfinished}, holes {holes}, pits {pits} (road cuttings {cuts} not counted), worst {worst:0.0} m at {worstLL}; depth 3-5 m {hist[0]}, 5-10 m {hist[1]}, 10-50 m {hist[2]}, > 50 m {hist[3]}; {clusters.Count} hole clusters of 256 m\n");
+            string head = FormattableString.Invariant($"# pit audit: samples {samples}, unfinished {pitUnfinished}, holes {holes}, pits {pits} (road cuttings {cuts}, of them {beds} of railways, paths and junctions, not counted), worst {worst:0.0} m at {worstLL}; depth 3-5 m {hist[0]}, 5-10 m {hist[1]}, 10-50 m {hist[2]}, > 50 m {hist[3]}; {clusters.Count} hole clusters of 256 m\n");
             head += FormattableString.Invariant($"# roads graded over {DeepRoad:0} m under the natural ground (trenches): {deep.Count}\n");
             var dl = new System.Collections.Generic.List<(long id, (int n, float worst, string at) v)>();
             foreach (var kv in deep) dl.Add((kv.Key, kv.Value));

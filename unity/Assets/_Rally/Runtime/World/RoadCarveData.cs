@@ -51,6 +51,14 @@ namespace Rally.World
         /// alone gave a slip road's lane to the higher road or junction it had just left (59.90262, 10.75935: 2.4 m of ground on it). 0: a deck, a tube, a pad, a stream.
         /// </summary>
         public float Keeps => (Flags & (Layer | RoadBody.Stream | Yields)) != 0 ? 0f : (Flags & (RoadBody.Body | Path)) != 0 ? HalfWidth : (Flags & Kerb) != 0 ? KerbKeep : 0f;
+        /// <summary>
+        /// An ordinary house's level ground: at most <see cref="HouseMost"/> m under or over the natural ground, the rest of the slope runs along its walls. Schools and blocks of 60 to 90 m on a hillside
+        /// lay in pits of 7 to 14 m (Svendstuen skole, 59.95904, 10.68849; 31 December 2026).
+        /// </summary>
+        public const uint House = 2048;
+        public const float HouseMost = 2.5f;
+        /// <summary>A building's level ground, no line of a road, junction or path.</summary>
+        public bool IsPad => (Flags & (Layer | RoadBody.Stream | RoadBody.Body | Path | Kerb | Yields)) == 0;
         /// <summary>… and only beside it, this far (m) past its ends: an end's round cap reached into the hill over a portal and off a bridge's abutment.</summary>
         public const float KeepPast = 0.5f;
         /// <summary>Less than this (m) under the nearest line's ground it changes nothing: a road's own next segment on a grade or a bend is a little lower too, and the ground would leave the ribbon's edge (RoadEdgeFitTests). The ground lies as much under the edge.</summary>
