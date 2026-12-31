@@ -8,7 +8,8 @@ Not published yet.
 
 - Owner: "Try to add more logging to work out where the 60mb rubbish comes from". Files downloaded, read from and written to the map store, handed to the unpacking worker, sounds, pictures and messages are counted by origin
   (`lib/made.js`). One line with every timings line in the LOG and in the debug text; with `&memlog` every origin once a minute and how much of it the browser has not cleared yet; `&memlog=made`: those lines alone.
-- What it showed: phones read the same map files from the store again and again, because only 8 were kept where the car needs 16. 16 are kept now. The start diagnostics are saved every 15 s on the road, not every second.
+- What it showed: phones read the same map files from the store again and again, 55 to 64 MB over 12 km, and the browser makes several copies each time. Keeping 16 of them instead of 8 did not make the page smaller and is
+  not in. The start diagnostics are saved every 15 s on the road, not every second.
 
 ## 2026-12-31 — Unity: roads side by side all count, no car park in a tunnel (not published)
 

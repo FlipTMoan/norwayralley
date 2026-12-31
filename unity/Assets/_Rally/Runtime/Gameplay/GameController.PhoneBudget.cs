@@ -113,9 +113,9 @@ namespace Rally.Gameplay
             WorkBudget.HeapUsed = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong;
             WorkBudget.FrameAllocBytes = nearDetail ? NearFrameAllocMB << 20 : 0;
             ChunkRoom.Kept = nearDetail ? 48 : 256;
-            // 16: where four cells of 8 km meet, a tile asks for four files (roads, NVDB, buildings, places) of each, 5 MB in Oslo. With 8 kept they pushed each other out and were read from the store again and
-            // again, and the browser makes several copies of a file it reads: 35 of the 60 MB of waste after 12 km (2026-12-31).
-            BundleSource.CellsKept = nearDetail ? 16 : BundleSource.MaxCells;
+            // 8, though a tile where four cells of 8 km meet asks for 16 files and reads them from the store again and again (59 MB over 12 km). With 16 kept (18 MB) the page was no smaller, the browser cleared up
+            // less often, and the game's heap held 18 MB more (two pairs, 2026-12-31).
+            BundleSource.CellsKept = nearDetail ? 8 : BundleSource.MaxCells;
             if (roadGround != null) roadGround.KeepTiles = nearDetail ? RoadGround.NearKeep : RoadGround.Keep;
             if (roadRegions != null) roadRegions.KeepRegions = nearDetail ? (RoadRegions.Tiles == 1 ? 16 : 6) : RoadRegions.Keep;
             if (safeStart && !safeSaid) { safeSaid = true; Say("SAFE START: THE LAST START STOPPED, SO DETAIL RANGE IS NEAR", 10f); }
