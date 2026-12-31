@@ -29,7 +29,7 @@ namespace Rally.World
         GraphicsBuffer nearFull, nearCopy;
         readonly float[] fullScratch = new float[TreeBlock.Cells * TreeBlock.Cells];
         int kNear = -1, kNearCopy, nearSlots;
-        Utm33 nearOrigin; bool nearSet;
+        Utm33 nearOrigin, nearFocus; bool nearSet; float lastPlant;
         /// <summary>The path masks of the tiles round the car, for blocks planted after their tile (128 kB each).</summary>
         readonly List<(TerrainTile tile, NativeArray<uint> bits, bool any)> pathMasks = new List<(TerrainTile, NativeArray<uint>, bool)>();
         const int PathMasks = 4;
@@ -123,12 +123,12 @@ namespace Rally.World
         }
 
         /// <summary>
-        /// One block a frame, the nearest that lacks its trees: about 1 ms, and at 100 km/h a new one is wanted every second or so. Blocks past the reach give their place up first.
+        /// One block a frame at most, the nearest that lacks its trees; at 100 km/h a new one is wanted every second or so. Blocks past the reach give their place up first.
         /// </summary>
         /// <param name="keepClear">The lines no tree may grow through on a tile (TileWorld.KeepClear), asked once a tile.</param>
         public void PlantNear(Utm33 focus, Func<TerrainTile, List<PathMask.Line>> keepClear)
         {
-            float reach = Reaches.y;
+            float reach = Reaches.y; nearFocus = focus;
             if (gpu && kNear < 0) return;
             for (int p = 0; p < places.Length; p++) if (places[p].Used && BlockDistance(places[p].Block, focus) > (reach > 0 ? reach + NearHold : 0)) Drop(p);
             if (reach <= 0) return;
@@ -146,7 +146,9 @@ namespace Rally.World
                     if (tile == null) continue;
                     best = b; bestD = d; bestPlace = have >= 0 ? have : free; bestTile = tile;
                 }
-            if (bestPlace < 0) return;
+            // Not on top of a frame whose work is spent (a tile's carve, houses), but a quarter of a second is the longest it waits: the block is still far from where its trees show.
+            if (bestPlace < 0 || !WorkBudget.Left && Time.unscaledTime - lastPlant < 0.25f && bestD > Reaches.x) return;
+            lastPlant = Time.unscaledTime;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             Plant(bestPlace, best, bestTile, focus, keepClear);
             nearWorst = math.max(nearWorst, (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency); nearPlanted++;
@@ -177,9 +179,11 @@ namespace Rally.World
             int mask = -1; for (int m = 0; m < pathMasks.Count; m++) if (pathMasks[m].tile == tile) mask = m;
             if (mask < 0)
             {
+                // The tile was planted before the car came near it. Its mask costs several times a block: it has the frame to itself, the trees come in the next.
                 var lines = keepClear?.Invoke(tile); bool some = lines != null && lines.Count > 0;
                 if (some) PathMask.Fill(pathBits, lines);
-                KeepPathMask(tile, pathBits, some, focus); mask = pathMasks.Count - 1;
+                KeepPathMask(tile, pathBits, some, focus);
+                return;
             }
             var (_, bits, any) = pathMasks[mask];
             const int B = TreeBlock.Cells; int res = atlas.SplatRes;
