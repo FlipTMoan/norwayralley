@@ -88,7 +88,11 @@ namespace Rally.World
                         u = RoadProfile.Lateral(seg, p, t);
                         if (!RoadBody.Claims(h, ground, d - seg.HalfWidth, seg.Flags, u, reach - seg.HalfWidth)) continue;
                     }
-                    else if (d > seg.HalfWidth + RoadProfile.EarthworkWidth(h, ground, seg.Shoulder)) continue;
+                    else
+                    {
+                        if ((seg.Flags & CarveSegment.House) != 0) h = math.clamp(h, ground - CarveSegment.HouseMost, ground + CarveSegment.HouseMost);
+                        if (d > seg.HalfWidth + RoadProfile.EarthworkWidth(h, ground, seg.Shoulder)) continue;
+                    }
                     bestD = d;
                     bestH = h;
                     bestFlat = seg.HalfWidth;

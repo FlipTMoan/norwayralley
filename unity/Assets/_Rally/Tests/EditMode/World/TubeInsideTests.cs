@@ -304,8 +304,9 @@ namespace Rally.Tests.World
             var ways = new List<RoadWay> { Way(1, "secondary", "yes", 500, 0, 500, 485), Way(2, "secondary", "yes", 500, 485, 500, 680), Way(3, "track", "yes", 500, 485, 1100, 485, 1700, 485), Way(4, "secondary", null, 500, -100, 500, 0), Way(5, "secondary", null, 500, 680, 500, 800) };
             float Ground(Utm33 p) => p.E > 1650 ? 870 : p.N < 5 ? 66 : p.N > 675 ? 107 : 500;
             bool Open(long k) { for (int i = 3; i < 5; i++) foreach (var q in ways[i].Nodes) if (RoadGraph.NodeKey(q) == k) return true; return false; }
-            double Joint(bool on) { bool was = Tunnels.DeadEndsLow; Tunnels.DeadEndsLow = on; try { var h = Tunnels.NetworkProfiles(ways, Open, Ground, -500, new HashSet<long>())[1].h; return h[h.Length - 1]; } finally { Tunnels.DeadEndsLow = was; } }
-            Assert.Greater(Joint(false), 150, "the floor was drawn up (else this shows nothing)"); Assert.Less(Joint(true), 118); Assert.Greater(Joint(true), 90);
+            double Joint(bool on, long way = 1) { bool was = Tunnels.DeadEndsLow; Tunnels.DeadEndsLow = on; try { var h = Tunnels.NetworkProfiles(ways, Open, Ground, -500, new HashSet<long>())[way].h; return h[h.Length - 1]; } finally { Tunnels.DeadEndsLow = was; } }
+            Assert.Greater(Joint(false), 150, "the floor was drawn up (else this shows nothing)"); Assert.Less(Joint(true), 100); Assert.Greater(Joint(true), 90);
+            Assert.AreEqual(Joint(true), Joint(true, 3), 1, "the side tunnel goes on level (Ålesund, 62.47257, 6.17635: its end 18 m over the tube beside it)");
         }
 
         [Test]

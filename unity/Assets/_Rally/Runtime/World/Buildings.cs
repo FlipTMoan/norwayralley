@@ -230,7 +230,7 @@ namespace Rally.World
         public static CarveSegment PadOf(float2 centre, float2 along, float length, float width, float floor)
         {
             float2 to = (length >= width ? along : new float2(-along.y, along.x)) * (math.abs(length - width) / 2);
-            return new CarveSegment { A = centre - to, B = centre + to, Ha = floor, Hb = floor, HalfWidth = math.min(length, width) / 2 + 1f, Shoulder = 6f };
+            return new CarveSegment { A = centre - to, B = centre + to, Ha = floor, Hb = floor, HalfWidth = math.min(length, width) / 2 + 1f, Shoulder = 6f, Flags = CarveSegment.House };
         }
 
         /// <summary>

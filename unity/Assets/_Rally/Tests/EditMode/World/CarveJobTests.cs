@@ -236,6 +236,7 @@ namespace Rally.Tests.World
             try
             {
                 foreach (float z in new[] { 40f, 80f, 120f }) Assert.AreEqual(Ground(60), At(h, 60, z), 1e-4, "level under the house");
+                Assert.AreEqual(Ground(72) - CarveSegment.HouseMost, At(h, 72, 80), 1e-4, "by the upper wall no pit"); Assert.AreEqual(Ground(48) + CarveSegment.HouseMost, At(h, 48, 80), 1e-4, "by the lower wall no mound");
                 Assert.AreEqual(Ground(100), At(h, 100, 80), 1e-4, "the hill 40 m beside it stays");
             }
             finally { h.Dispose(); mask.Dispose(); baseH.Dispose(); }

@@ -1464,10 +1464,10 @@ namespace Rally.Roads
         /// <summary>Only from this kink (m per metre) on, twice what the law allows: at every smaller dip decks were raised up under other bridges (room under 4.7 m: 8 -> 17 places in a tenth of the country).</summary>
         const double SagKink = 0.25;
         /// <summary>The height of a deck's end on the <paramref name="ground"/>, <paramref name="len"/> m from its other end at <paramref name="held"/>: the ground's, or as near to it as the slope <paramref name="law"/> allows. NaN: as the deck's own rules have it.</summary>
-        internal static double DeckEndY(double held, double ground, double len, double law)
+        public static double DeckEndY(double held, double ground, double len, double law)
         {
             if (!SteepEndsRaised || math.abs(ground - held) <= law * len) return double.NaN;
-            return held + math.sign(ground - held) * 0.5 * law * len;   // (half the law: the road beyond has to come down from there too)
+            return held + math.sign(ground - held) * math.clamp(len / 30, 0.5, 0.9) * law * len;   // (a short one half the law: the road beyond has to come down from there too; a long one comes down itself: Schweigaards gate, 59.91196, 10.75609, lay 1.7 m too high)
         }
 
         internal static double Interp(double[] st, double[] h, double s)

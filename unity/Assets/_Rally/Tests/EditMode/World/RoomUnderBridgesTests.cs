@@ -83,6 +83,15 @@ namespace Rally.Tests.World
             finally { RoadNetwork.SteepEndsRaised = r0; }
         }
 
+        /// <summary>Schweigaards gate (59.91196, 10.75609; 31 December 2026): a ramp of 34 m from a bridge at 8.35 m over ground at 4.4 ended at 6.6, and the crossing beyond lay 1.7 m too high (NVDB 3.56 m, was 5.26).</summary>
+        [Test]
+        public void ALongSteepDeckComesDownItself()
+        {
+            Assert.Less(RoadNetwork.DeckEndY(8.35, 4.4, 34, 0.10), 5.4); Assert.Greater(RoadNetwork.DeckEndY(8.35, 4.4, 34, 0.10), 8.35 - 3.4);
+            Assert.AreEqual(8.35 - 0.05 * 5, RoadNetwork.DeckEndY(8.35, 4.4, 5, 0.10), 1e-6, "a short one half the law: the road beyond comes down");
+            Assert.IsNaN(RoadNetwork.DeckEndY(8.35, 5.5, 34, 0.10), "within the law: on the ground");
+        }
+
         /// <summary>Sauda (59.61305, 6.77246; 31 December 2026): the ground at a bridge's end lies in the gorge, 14 m lower than the other end (here 19 m); the bridge fell to it at 20 % and the road beyond climbed out at 13 %. It ends as high as the road beyond needs.</summary>
         [Test]
         public void ABridgesEndInTheGorgeLiesAsHighAsTheRoadBeyondNeeds()

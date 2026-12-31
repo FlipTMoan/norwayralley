@@ -249,7 +249,7 @@ namespace Rally.Roads
                 foreach (int v in roadPortal) if (!pinned.Contains(v)) portalY[v] = math.min(portalY[v], math.max(minY, reach[v]));
                 // Nor a tube's dead end: no road goes on there, it took the mountain's height over it, and through the joint the whole tunnel climbed towards that (Lærdal, 60.86323, 7.30579: a side tunnel that ends under
                 // 800 m drew the county road's floor 65 m up between mouths at 66 and 107 m; 31 December 2026).
-                if (DeadEndsLow) foreach (int v in verts) if (isPortal[v] && !roadPortal.Contains(v) && !pinned.Contains(v) && !double.IsInfinity(reach[v])) portalY[v] = math.min(portalY[v], math.max(minY, reach[v]));
+                if (DeadEndsLow) foreach (int v in verts) if (isPortal[v] && !roadPortal.Contains(v) && !pinned.Contains(v) && !double.IsInfinity(reach[v]) && portalY[v] > math.max(minY, reach[v])) isPortal[v] = false;   // it lies as high as the tube that leads to it
             }
             var twins = TwinFloors && NetworkTubes ? TwinSamples(wayParts, pos, isPortal) : null;
             if (twins != null) LevelMouths(twins, isPortal, pinned, portalY);
