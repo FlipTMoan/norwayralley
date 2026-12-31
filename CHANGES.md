@@ -4,15 +4,16 @@ _Updated 2026-12-31 (Unity: roads at bridges and tunnels; ruins, Kongsvinger fes
 
 ## 2026-12-31 — Unity: TIME and WEATHER while driving: no red X, straight lines, buttons that answer at once
 
-Not published yet.
+**Published 2026-12-31**: the game (release `unity-web`, build ca299162), live 14:39 UTC, with all entries that were not out yet; the map data is unchanged (surfaces-data). Rollback: build 97341ae1.
+Full suite on this build: 3,233 tests, 3,227 passed, 0 failed, 6 skipped. Site 938 MB of 1,000.
+Frame time on the same road at phone size, quiet PC (GTX 1060), three rounds: 33.2 ms against 33.1 for 97341ae1; on a road through closed wood (Skar) the dense wood costs 0.9 ms. RAM at phone size: page peak on the 12.5 km Oslo road, mean of three, 1,000 MB against 1,013 (over 1,000 in one run of three on both); whole browser on the Oslo round 1,417 against 1,478 (build 99bb4b62, the same roads and wood). Map squares come late more often than in 97341ae1 (Oslo 27 against 16 over three rounds), no hole seen.
+Known: sharper kinks at some bridge ends (67.28943, 14.43665; 60.86323, 7.30579; 59.61305, 6.77246); 12 splits in tunnels with a step over 0.6 m, the worst 2.7 m at 61.16196, 7.33769; at Drammen the slip road's last 20 m stand 0.3 to 2 m over the E18 (59.62215, 10.19512); at Nylandsveien the car takes off from the ramp at 120 km/h (59.9086, 10.7558); a 3 m step where the slip roads meet at Kværner (59.90345, 10.78325); most of the steps between bridge decks in Bergen. Not tried on a real phone.
 
 - Owner: "The time and weather popups do not need the red X. Make sure all buttons are aligned: weather on one line, winds and auroras on another. Also when users clicks one of the quick settings buttons the button should change color immediately before popup appears."
 - The bars have no red X: the lit TIME or WEATHER button closes its own bar again, Esc too. WEATHER is two lines, the weathers and then WIND and NORTHERN LIGHTS; their chips begin at one edge, on a phone in portrait both lines fill the width, with shorter words (FEW, PARTLY, AURORA).
 - TIME and WEATHER change colour in the frame of the click and the bar opens in the next one; every button of the top row and of the bars also lights while it is pressed (`HudController.QuickButton`, Hud.uss). Test: `StartScreenTests.QuickBarsHaveNoRedX_AndTheirLinesDoNotWrap`.
 
 ## 2026-12-31 — Unity: Ring 3 at the ground, tunnel arms beside the main road, no gaps at bridge joints
-
-Not published yet.
 
 - Ring 3 at Sognsveien (59.94733, 10.72237) fell 3.4 m just past its bridge and ran as deep as 33 m in the ground: the last 3 m of the deck are a way of their own, one end on the deck, the other on the ground, and the heights carried that slope of 100 % on into the road. A deck's end is now no steeper than the slope law, and no road takes over a slope far beyond it. In a tenth of the country 316 open roads lay more than 5 m under the ground, 286 now; at some bridge ends the kink is sharper than before (67.28943, 14.43665).
 - Tåsentunnelen's east exit (59.95329, 10.76168): the exit arm is mapped out of the middle of the main road and climbs at once, and its side stood in the main lane as a wedge up to 3 m high. From where the floors part, an arm stands beside the main road. Splits in the country's tunnels with a step over 0.6 m: 17 before, 12 now, the worst 2.7 m at 61.16196, 7.33769.
@@ -49,23 +50,17 @@ Not published yet.
 
 ## 2026-12-31 — Unity: slip roads on bridges meet without a step
 
-Not published yet.
-
 - Where a bridge ends on the middle of another bridge, the two had their own heights: up to 6 m apart at one point. Now the lower one comes up to the higher one, at 5 %, and no bridge sinks.
 - A slip road that leaves a bridge at a small angle keeps the bridge's height while the two overlap, and the bridge keeps its railing there (E18 at Drammen).
 - In the whole country there are 39 such places. 28 are mended; 11 stay as they were, because another bridge lies close above (Kværner in Oslo is one: it needs the surveyed height).
 
 ## 2026-12-31 — Unity: the road goes into tunnels at its real height
 
-Not published yet.
-
 - The terrain map has the mountain at a tunnel's mouth, up to 18 m over the road, and the road climbed to it and fell again inside. At 1,528 tunnels the mouth and the road outside it (up to 200 m) now lie where the road was surveyed. Source: NVDB road lines (Statens vegvesen).
 - Counted over all 938 squares with a tunnel: too steep 7,792 -> 7,517 places, sudden changes 1,255 -> 1,052, crossings under 4.7 m 64 -> 49. A car driven through 1,792 km of tunnels (with a slightly larger table) met 39 of the 65 steps known before, and one new one of 1 m.
 - Left as it was around 213 places, worked out by scripts (`bake/mouths_left_out.txt`): there a road got worse, two roads side by side came apart, or ground would have hung over the tunnel's roof.
 
 ## 2026-12-31 — Unity: bridge railings only where they keep a car up
-
-Not published yet.
 
 - A railing on another road's shoulder at almost the same height separated nothing and stood in the way: it is left out where the two surfaces are within a metre. Where the other road lies lower, the railing stays, at its own road's edge
   instead of over the other's shoulder (`DeckRails.Fit`).
@@ -77,15 +72,11 @@ Not published yet.
 
 ## 2026-12-31 — Unity: phones: the road builder asks for no large piece of the managed heap
 
-Not published yet.
-
 - What lies in each 16 m of a tile's roads is one flat store outside the managed heap, its index of cells too (`RibbonMesh.Cells.cs`). It was a list for every cell, up to 18,000 for a dense tile, and an index that doubles to 0.9 MB in one
   piece at 17,519 cells, made anew with every tile.
 - What keeps bridge walls and piers off the roads (`RoadRoom`) reads the roads where they are, by the same store. It copied every piece of road of the tile, 11.7 MB in one frame in Oslo.
 
 ## 2026-12-31 — Unity: no fall through a bridge, no stutter at sports grounds
-
-Not published yet.
 
 - Where two bridges lie over each other the car's ground was the deck whose middle is nearer, also when that is the one below: at Kværner in Oslo (59.90342, 10.78315) the car fell 7 m through the upper bridge. It now stands on the highest deck
   it can be on, at most a metre above it; decks up to a metre apart that lie partly on one another (Bergen, Nygårdstangen and Puddefjordsbroen) as they are drawn, the top one (`TileWorld.OnDeck`, `RoadGraph.HighestDeck`).
@@ -95,15 +86,11 @@ Not published yet.
 
 ## 2026-12-31 — Unity: a hydrant beside an open road no longer costs Bergen's map squares their signs
 
-Not published yet.
-
 - In the far west (Bergen, Haugesund, Stavanger: E < 0 in the map grid) the tunnels' registered objects got numbers that did not show what they are. A hydrant or a station by an open road there was hung up as a road sign; a hydrant has no
   plate, and placing the signs of the whole 2 km square broke off. Now they are known by their number everywhere and left out in the open (`TubeObjects.IdOf`, `SignPlacement`). Tests in `TubePlateTests`.
 
 
 ## 2026-12-31 — Unity: dense woods along the road
-
-Not published yet.
 
 - Owner: "density of forest is wrong. Typically not dense enough. Use maridalen to calibrate". The forest map was right; the number of trees a map square may hold cut it down. In Maridalen a closed wood had
   57 to 116 trees a hectare by the road, now 265 to 280 on phones, as many crowns as Kartverket's height data show in such woods. Finnskogen 19 to 121 (open pine wood), Voss 63 to 273.
