@@ -22,6 +22,11 @@ Not published yet.
   The list of overlapping quads for the car's ground is about twice as long: some 170 KB more in the fullest tile.
 - Tests: `DeadEndTests.EndsThatNearlyMeetGetNoMoundBetweenThem`, `DeadEndTests.ARoundEndStaysOffALowerRoadsLane`, `RoadTypeTests.APathBesideARoadAtTheFootOfACliffKeepsTheRoadsHeight`, `RoadTypeTests.AStreetOverTheEdgeOfALowerSquareIsHandedToTheCarsGround`.
 
+## 2026-12-31 — Unity: the ramparts of Fredriksten, Vardøhus and Munkholmen
+
+- They stood as bare banks of one height on both sides of their line, at Fredriksten here and there over the ground. Now walls of rough stone with turf on top, level with the ground behind them, as Akershus has had since 27 December.
+- Fredriksten and Vardøhus: foot and crown at every point from Kartverket's DTM/DOM on this machine (`bake/measure_landmarks.py --walls`, CC BY 4.0). Munkholmen is outside those files: at least 3.5 m, an estimate.
+
 ## 2026-12-31 — Unity: ruins, a fortress and the architects' toilets
 
 - Owner: "add the famous turist toilets using an accurate render at the right place" and "famous ruins and fortresses . Ruins in maridalen, steinvikholmen , kongssvinger etc". New shapes of their own, in true size and direction:

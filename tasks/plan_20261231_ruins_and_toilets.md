@@ -54,5 +54,5 @@ photo of the building looked at yet).
 - [ ] Kongsvinger: the arsenal's roof is hipped, here it is a gable; its ramparts are hard to see from the car park. The upper wall's passage is lower than the raised path in front of it.
 - [ ] Tautra: the stones inside are still a little large.
 - [ ] Ureddplassen: the steps to the shore.
-- [ ] Ramparts of Fredriksten and Vardøhus with measured heights (prepared, a commit of its own), Munkholmen by `LandmarkWall.Hold`.
+- [x] Ramparts of Fredriksten and Vardøhus with measured heights (`bake/measure_landmarks.py --walls`), Munkholmen by `LandmarkWall.Hold`: a commit of its own; before and after looked at beside the photos on no.wikipedia.
 - [ ] Hovedøya, Oscarsborg, Fredrikstad, Karljohansvern, Bukkekjerka, Selvika, Tyrvefjøra, Skjervsfossen, Hereiane, Stegastein's toilet.
