@@ -412,6 +412,23 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void RoadsBesideEachOtherAreComparedAcrossACellsBorder()
+        {
+            // The street and the square above, but with a border of the 16 m grid (N 496) between them, and without one.
+            foreach (double n in new[] { 491.0, 501.0 })
+            {
+                float Quay(Utm33 p) => p.N > n + 4.5 ? 100.7f : 100f;
+                var d = new RoadGraphData();
+                d.Ways.Add(Way(1, "secondary", 7, 300, n + 9, 500, n + 9, 700, n + 9));
+                d.Ways.Add(Way(2, "pedestrian", 8, 400, n, 500, n, 600, n));
+                d.Ways.Add(Way(3, "pedestrian", 8, 500, n - 91, 500, n, 500, n + 3.5));
+                var b = Build(d, Quay);
+                try { Assert.IsTrue(b.Roads.OverlapTop(new Utm33(500, n + 6.5), out _), $"the street's quads, the square at N {n}"); }
+                finally { Destroy(b); }
+            }
+        }
+
+        [Test]
         public void APathBesideARoadAtTheFootOfACliffKeepsTheRoadsHeight()
         {
             // The terrain's grid has the rock high up where the path runs (Bontelabo, Bergen).
