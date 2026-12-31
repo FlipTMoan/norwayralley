@@ -105,7 +105,7 @@ namespace Rally.Tests.World
             var world = Build(out var roads, out var coarse, out var mesh, d);
             try
             {
-                var v = mesh.vertices; var t = mesh.triangles; int over = 0;
+                var v = mesh.vertices; var t = mesh.triangles; int over = 0, asked = 0; var wrong = new List<string>();
                 float Top(float2 p)
                 {
                     float top = float.NaN;
@@ -120,10 +120,13 @@ namespace Rally.Tests.World
                 }
                 for (double n = 960; n <= 1040; n += 7.3) for (double e = E0 - 3.25; e <= E0 + 12.5; e += 0.5)   // (off the decks' edges, which lie on whole metres)
                 {
-                    var p = new float2((float)e, (float)n); float top = Top(p); if (float.IsNaN(top)) continue;
+                    // Not the strip under a railing, past the shoulder: drawn, but not handed over (RibbonMesh.Overlaps ends at the shoulder's edge).
+                    bool rail = false; for (int k = 0; k < 2; k++) { double off = math.abs(e - E0 - 9 * k); rail |= off > RoadConstants.FlatHalf(4f) && off <= RoadConstants.DeckHalf(4f) + 0.1; } if (rail) continue;
+                    var p = new float2((float)e, (float)n); float top = Top(p); if (float.IsNaN(top)) continue; float at = world.HeightAt(p); asked++;
                     if (roads.Nearest(new Utm33(e, n), 16, RoadLayer.Deck, out var q) && top > q.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift((float)q.Distance, q.Half) + 0.1f) over++;
-                    Assert.AreEqual(top, world.HeightAt(p), 0.05f, $"({e}, {n})");
+                    if (math.abs(top - at) > 0.05f) wrong.Add($"({e}, {n}) {at:0.00} under {top:0.00}");
                 }
+                Assert.IsEmpty(wrong, $"{wrong.Count} of {asked}: {string.Join("; ", wrong)}");
                 Assert.Greater(over, 5, "fixture: the one deck does lie over the other");
             }
             finally { world.Dispose(); Object.DestroyImmediate(mesh); }
