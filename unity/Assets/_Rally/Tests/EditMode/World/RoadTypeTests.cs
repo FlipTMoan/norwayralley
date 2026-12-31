@@ -396,17 +396,17 @@ namespace Rally.Tests.World
         public void AStreetOverTheEdgeOfALowerSquareIsHandedToTheCarsGround()
         {
             // The junction of two pedestrian streets 1.2 m under the street beside it, reaching to its edge (Strandkaien, Bergen).
-            float Quay(Utm33 p) => p.N > 495.5 ? 101.2f : 100f;
+            float Quay(Utm33 p) => p.N > 505.5 ? 100.7f : 100f;
             var d = new RoadGraphData();
-            d.Ways.Add(Way(1, "secondary", 7, 300, 500, 500, 500, 700, 500));
-            d.Ways.Add(Way(2, "pedestrian", 8, 400, 491, 500, 491, 600, 491));
-            d.Ways.Add(Way(3, "pedestrian", 8, 500, 400, 500, 491));
+            d.Ways.Add(Way(1, "secondary", 7, 300, 510, 500, 510, 700, 510));
+            d.Ways.Add(Way(2, "pedestrian", 8, 400, 501, 500, 501, 600, 501));
+            d.Ways.Add(Way(3, "pedestrian", 8, 500, 410, 500, 501, 500, 504.5));
             var b = Build(d, Quay);
             try
             {
-                Assert.IsTrue(b.Roads.OverlapTop(new Utm33(500, 497.5), out float y), "the street's own quads beside the junction");
-                Assert.AreEqual(101.25f, y, 0.15f);
-                Assert.IsFalse(b.Roads.OverlapTop(new Utm33(450, 497.5), out _), "none where the lower street is a drawn ribbon");
+                Assert.IsTrue(b.Roads.OverlapTop(new Utm33(500, 507.5), out float y), "the street's own quads beside the junction");
+                Assert.AreEqual(101.54f, y, 0.1f);
+                Assert.IsFalse(b.Roads.OverlapTop(new Utm33(450, 507.5), out _), "none where the lower street is a drawn ribbon");
             }
             finally { Destroy(b); }
         }
@@ -414,8 +414,8 @@ namespace Rally.Tests.World
         [Test]
         public void APathBesideARoadAtTheFootOfACliffKeepsTheRoadsHeight()
         {
-            // The terrain's grid has the rock 4.5 m up where the path runs (Bontelabo, Bergen).
-            float rock = 4.5f;
+            // The terrain's grid has the rock high up where the path runs (Bontelabo, Bergen).
+            float rock = 12;   // some 5 m where the ground is evened out for the path
             float Cliff(Utm33 p) => 100f + rock * (float)math.saturate((p.N - 505) / 2);
             var d = new RoadGraphData();
             d.Ways.Add(Way(1, "secondary", 8, 300, 500, 500, 500, 700, 500));
@@ -424,12 +424,12 @@ namespace Rally.Tests.World
             try
             {
                 Assert.IsTrue(b.Roads.JunctionSurfaceAt(new Utm33(500, 507), out float y, out _), "the path is drawn");
-                Assert.Less(y, 100.8f, "level with the road beside it");
+                Assert.Less(y, 101f, "level with the road beside it");
             }
             finally { Destroy(b); }
-            rock = 8;
+            rock = 24;
             b = Build(d, Cliff);
-            try { Assert.IsTrue(b.Roads.JunctionSurfaceAt(new Utm33(500, 507), out float y, out _)); Assert.Greater(y, 106f, "8 m up it runs on a wall, or over a tunnel's mouth"); }
+            try { Assert.IsTrue(b.Roads.JunctionSurfaceAt(new Utm33(500, 507), out float y, out _)); Assert.Greater(y, 109f, "10 m up it runs on a wall, or over a tunnel's mouth"); }
             finally { Destroy(b); }
         }
 

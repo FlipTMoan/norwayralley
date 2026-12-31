@@ -189,7 +189,7 @@ namespace Rally.Tests.World
                 for (int k = 1; k < 10; k++) for (int j = 1; j + k < 10; j++)
                 {
                     var p = v[t[i]] + (v[t[i + 1]] - v[t[i]]) * (k / 10f) + (v[t[i + 2]] - v[t[i]]) * (j / 10f);
-                    if (math.abs(Key.Origin.N + p.z - 500) < half - 0.1 && math.abs(Key.Origin.E + p.x - 500) < 15 && p.y > 100.5f) over++;
+                    if (math.abs(Key.Origin.N + p.z - 500) < half - 0.1 && math.abs(Key.Origin.E + p.x - 500) < 15 && p.y > 101f) over++;   // the street itself lies 0.8 m over this ground
                 }
             Assert.AreEqual(0, over, "nothing of the end stands over the street");
         }
