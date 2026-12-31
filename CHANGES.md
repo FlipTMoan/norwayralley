@@ -7,7 +7,7 @@ _Updated 2026-12-28 (Unity: mountain heath down to the shore in the far north; t
 Not published yet.
 
 - Where two bridges lie over each other the car's ground was the deck whose middle is nearer, also when that is the one below: at Kværner in Oslo (59.90342, 10.78315) the car fell 7 m through the upper bridge. It now stands on the highest deck
-  it can be on, at most a metre above it; decks up to a metre apart that lie partly on one another (Bergen, Nygårdstangen and Puddefjordsbroen) as they are drawn, the top one, except in the narrow strip under a railing (`TileWorld.OnDeck`, `RoadGraph.HighestDeck`).
+  it can be on, at most a metre above it; decks up to a metre apart that lie partly on one another (Bergen, Nygårdstangen and Puddefjordsbroen) as they are drawn, the top one (`TileWorld.OnDeck`, `RoadGraph.HighestDeck`).
 - LEARNER took a road deep under a bridge for ground to drive on and let the car off the deck's side. Near a bridge a road more than 2.5 m below, and lower than a road can fall on the way there, does not count (`FarBelow`).
 - Beside a sports ground among streets the game stood still for up to 0.4 s (Hamar, 60.79, 11.03): all road pieces near it were joined before they were cut out of it, 956 for one pitch. Now only those that reach it (`SportsMesh.Ground`);
   in the browser the longest such picture went from 445 ms to 32 on the same drive.
