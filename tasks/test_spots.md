@@ -226,6 +226,9 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 59.947270, 10.769174 | 5, 4.2 m | 93.1 / 97.2 | **open** |
 | 59.963060, 10.695926 and 59.967737, 10.682763 | 1 each, 7.7 and 4.2 m | 229.9 / 237.6 and 270.1 / 274.3 | seen only in the run without the changes; far from them, so perhaps loaded differently: look again |
 
+**To do before the next release:** the rule that a road's band is not levelled to a house beside it is also in `Carve.compute` (branch house-pads), which has never been compiled or run: the tests and surveys use the processor's carve
+(`CarveJob`). Check it on a graphics card with the next release's web build (WebGPU drive, planned by the coordinator): a road beside houses on a slope, e.g. round 59.93633, 10.71782.
+
 ## Roads and bridge ends still at a wrong height (2026-12-31, a tenth of the country, `RoadNetwork` heights against the terrain)
 
 | Lat, lon | What | Status |
