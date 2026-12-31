@@ -13,7 +13,7 @@ namespace Rally.Roads
         /// <summary>An arm moves sideways at most this much (m) per metre along it; from the node, where the way to its own side is short, twice that.</summary>
         const double ArmRate = 0.12, ArmRateNode = 0.24;
         /// <summary>The steepest (m per metre) an arm climbs or dives from there.</summary>
-        const double ArmGrade = 0.16;
+        const double ArmGrade = 0.2, ArmKink = 0.3;
         /// <summary>… and only near the split (m): two tubes that run side by side for longer keep their heights.</summary>
         const double ArmRun = 60;
         /// <summary>The arms moved in the last network built, and by how much at most (surveys, tests).</summary>
@@ -108,8 +108,8 @@ namespace Rally.Roads
                         return (a, b);
                     }
                     var rank = RoadLaws.RankOf(arm.Raw.Tags); var old = Worst(arm.Heights); var now = Worst(h); double step0 = 0; for (int k = 0; k < n; k++) step0 = math.max(step0, math.abs(h[k] - arm.Heights[k]));
-                    // (A slip road may take a little more than the law instead of a wedge of over half a metre in the main road's lane.)
-                    bool rather = rank == RoadLaws.Rank.Ramp && step0 > 0.5; double most1 = rather ? ArmGrade : RoadLaws.MaxSlope(rank), most2 = rather ? ArmGrade : RoadLaws.MaxBreak(rank);
+                    // (A slip road may take more than the law instead of a wedge of over half a metre in the main road's lane.)
+                    bool rather = rank == RoadLaws.Rank.Ramp && step0 > 0.5; double most1 = rather ? ArmGrade : RoadLaws.MaxSlope(rank), most2 = rather ? ArmKink : RoadLaws.MaxBreak(rank);
                     if (now.slope > math.max(old.slope, most1) + 1e-3 || now.kink > math.max(old.kink, most2) + 1e-3) continue;
                     arm.Heights = h;
                 }
