@@ -40,13 +40,13 @@ float RallySnowDrift(float2 wxz, float y, float dist, out float force)
         UNITY_BRANCH if (force > 0.004)
         {
             float2 d = _DriftSnow.yz, q = float2(dot(wxz, d), dot(wxz, float2(-d.y, d.x))) + _DriftSnowOff.xy;
-            q.y += 1.6 * (RallyDriftNoise(q, float2(16, 8)) - 0.5);
+            q.y += 2.2 * (RallyDriftNoise(q, float2(16, 8)) - 0.5) + 0.35 * (_DriftSnow.w > 0.5 ? RallyDriftNoise(q, float2(4, 2)) - 0.5 : 0);
             // A thread is a decimetre or two wide close by and as wide as a pixel or two far off, where thin ones would shimmer.
             float lod = clamp(log2(max(dist, 1) / 28), 0, 4), l0 = floor(lod), n = RallyStreamers(q, 0.25 * exp2(l0));
             UNITY_BRANCH if (_DriftSnow.w > 0.5 && lod > l0) n = lerp(n, RallyStreamers(q, 0.5 * exp2(l0)), lod - l0);
             float sheet = RallyDriftNoise(q, float2(64, 8));   // sheets of them with bare road between
             float t = 0.70 - 0.24 * force - 0.35 * (sheet - 0.5);
-            cover = smoothstep(t - 0.07, t + 0.15, n) * (0.4 + 0.6 * force) * 0.85;
+            cover = smoothstep(t - 0.10, t + 0.22, n) * (0.4 + 0.6 * force) * 0.85;
         }
     }
     return cover;

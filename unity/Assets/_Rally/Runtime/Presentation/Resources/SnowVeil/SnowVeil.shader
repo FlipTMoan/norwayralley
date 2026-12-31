@@ -40,7 +40,7 @@ Shader "Rally/SnowVeil"
                 float2 at = v.seed.xz * VEIL_BOX + _VeilMove.xy;
                 at = cam.xz - VEIL_BOX * 0.5 + VEIL_BOX * frac((at - cam.xz) / VEIL_BOX + 0.5);
                 float2 d = _DriftSnow.yz;
-                float len = 3 + 5 * frac(r * 7.3), high = 0.25 + 0.8 * frac(r * 13.7) * frac(r * 13.7);
+                float len = 3 + 5 * frac(r * 7.3), high = 0.35 + 0.9 * frac(r * 13.7) * frac(r * 13.7);
                 float dist = distance(at, cam.xz);
                 float2 end = at + d * len * v.uv.x;
                 float ground = Ground(end), mid = Ground(at);
@@ -53,18 +53,20 @@ Shader "Rally/SnowVeil"
                 o.ws = p; o.q = float4(v.uv.x, v.uv.y, a * (0.35 + 0.65 * frac(r * 23.1)), r); o.positionCS = TransformWorldToHClip(p);
                 Light l = GetMainLight(TransformWorldToShadowCoord(p));
                 o.light = RallySnowDriftLit(l.color * l.shadowAttenuation, l.direction.y, SampleSH(float3(0, 1, 0)), 0);
+                // Against a low sun the grains glow: the light goes on through them.
+                o.light += l.color * l.shadowAttenuation * 0.7 * pow(saturate(dot(normalize(p - cam), l.direction)), 5);
                 return o;
             }
             half4 Frag(Varyings i) : SV_Target
             {
                 float ends = 1 - i.q.x * i.q.x, up = 1 - i.q.y;
                 float n = RallySnowNoise(RallyDriftWrap(float2(i.q.x * 3 + i.q.w * 97 - _VeilMove.w * 1.5, i.q.y * 1.5 + i.q.w * 31) + 64), 0.5);
-                float a = i.q.z * ends * ends * up * up * (0.35 + 1.1 * n) * 0.6;
+                float a = i.q.z * ends * ends * up * up * (0.35 + 1.1 * n) * 0.85;
                 float2 uv = GetNormalizedScreenSpaceUV(i.positionCS);
                 float scene = LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams), here = LinearEyeDepth(i.positionCS.z, _ZBufferParams);
                 a *= saturate((scene - here) / 0.35);
                 clip(a - 0.003);
-                return half4(MixFog(i.light, ComputeFogFactor(TransformWorldToHClip(i.ws).z)), min(a, 0.45));
+                return half4(MixFog(i.light, ComputeFogFactor(TransformWorldToHClip(i.ws).z)), min(a, 0.5));
             }
             ENDHLSL
         }
