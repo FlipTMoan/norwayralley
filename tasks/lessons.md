@@ -2829,3 +2829,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Rule:** find the process, print it, check that the number is not empty, stop it, see that it is gone; only then let the next one start. `job.sh` now waits while a Unity has its project open.
 - A rule against a fall looked good on the day's newest roads: no fall. There was none without it either. On the roads where the car had fallen it fell all the same, 20 m earlier. Rule: try a cure where the fault is, and the version without the cure on the same roads.
 - Steinvikholm's tower hung in the air from the car park, after I had looked at it from there: I had deepened the foot by a guess (3 m). Rule: a foot is measured against the ground as it is drawn at each distance, not as the map has it.
+## 2026-12-31 — Memory: whose waste is it
+- **Mistake pattern:** the page's peak on a long drive was read with `&memlog` and hooks into the graphics calls. They add 56 to 92 MB of waste of their own over 12 km. **Rule:** a limit is judged bare (`pagemem_acc.py --bare`); the tools are for comparing two builds.
+- **Mistake pattern:** a new store was proven by its memory and its shapes, not by its time: road surfaces took 8 % longer. **Rule:** compare the time per stage too (`stages.py`).
+- **Rule:** what is out of sight in the page must be `display: none`. An animation behind `opacity: 0` runs on.

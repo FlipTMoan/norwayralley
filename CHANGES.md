@@ -31,6 +31,12 @@ Not published yet.
 - Steinvikholm's round tower hung over the slope when seen from the car park: ground far away is drawn in cells of up to 64 m, which cut across a hillside and lay under the wall's foot. The walls of the ruins, forts and rest stops of
   31 December now go down past the lowest ground within 64 m (`LandmarkSpec.Deep`; at most 20 m), on every device. Before, by the maps' own heights: gaps far off of up to 3.5 m there, 11 m at Kongsvinger and Fredriksten. Test: `EveryFootIsUnderTheDrawnGround`.
 - **Kongsvinger's arsenal** has its hipped roof, the steep wing and the striped gates; its side to the yard is an estimate (no photo found). The stones inside **Tautra** are smaller.
+## 2026-12-31 — Unity: the loading screen is really gone while you drive
+
+Not published yet.
+
+- The loading screen was only made see-through when the game started. The glint along the letters of the name went on unseen for the whole visit: the browser worked out styles in every frame and left up to 66 MB of waste after 12 km of
+  road. It is taken out of the page now (`index.html`, `#loading.hidden`).
 
 ## 2026-12-31 — Unity: TIME and WEATHER while driving: no red X, straight lines, buttons that answer at once
 
