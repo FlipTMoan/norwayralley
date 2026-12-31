@@ -35,11 +35,6 @@ namespace Rally.World
         const int PathMasks = 4;
         static readonly int TreeKeepId = Shader.PropertyToID("_TreeKeep");
 
-        /// <summary>&amp;canopy=1, a trial: closed wood past the reach as a surface at the crowns' height (TerrainGround.hlsl CanopyHeight), no triangle more.</summary>
-        public static bool Canopy;
-        static readonly int CanopyLiftId = Shader.PropertyToID("_CanopyLift");
-        Vector4 CanopyLift() { float2 r = VegetationQuality.NearWood(VegetationQuality.Current, phone); return new Vector4(r.y * 0.9f, r.y * 1.6f, 0.5f, Canopy ? 1 : 0); }
-
         /// <summary>For comparing (&amp;nearwood=0): only the tiles' trees.</summary>
         public static bool NearOff;
         float2 Reaches => NearOff ? float2.zero : VegetationQuality.NearWood(VegetationQuality.Current, phone);

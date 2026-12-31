@@ -171,14 +171,6 @@ Shader "Rally/TerrainClipmap"
                 float t = rim ? 1 : saturate((max(e.x, e.y) / cell - 24) / 5.5), y;
                 [branch] if (t > 0) { if (FarSurface(wxz, y)) h = lerp(h, y, t); }
             }
-            // The canopy of closed wood (TerrainGround.hlsl CanopyHeight), none on a road's or a house's band; on a ring's rim half way between the outside ring's, as the ground.
-            float rise = shadow ? 0 : CanopyRise(wxz, _ClipView.xy);
-            [branch] if (rise > 0 && road < 0.5 && cell > 2.5)
-            {
-                float lift = CanopyHeight(wxz);
-                [branch] if (a > 0) { float2 d = ClipParentStep(wxz, cell); lift = lerp(lift, 0.5 * (CanopyHeight(wxz + d) + CanopyHeight(wxz - d)), a); }
-                h += rise * lift * (1 - saturate(road * 4));
-            }
             h -= v.uv.x * _Level.w;   // skirt vertices hang below the surface
             return float3(wxz.x, h, wxz.y);
         }
@@ -462,7 +454,7 @@ Shader "Rally/TerrainClipmap"
                 // Under the trees (2026-12-10, trees_verge_realism phase 2): the denser the crowns, the darker the ground they
                 // shade, out to where the canopy tone takes over; a closed spruce stand's floor is dim, a birch grove's light.
                 albedo *= 1 - 0.24 * saturate(crownCover * 1.4) * saturate(w[1] + w[2]) * (1 - smoothstep(450, 900, dist)) * (1 - seasonSnow);
-                float crownFar = saturate(crownCover * 2) * saturate((s0.r + s0.g) * 1.6) * max(smoothstep(450, 900, dist), CanopyRise(wxz, _WorldSpaceCameraPos.xz)) * (1 - seasonSnow);
+                float crownFar = saturate(crownCover * 2) * saturate((s0.r + s0.g) * 1.6) * smoothstep(450, 900, dist) * (1 - seasonSnow);
                 if (crownFar > 0.01)
                 {
                     float conifer = s0.r / max(s0.r + s0.g, 1e-3);
@@ -473,20 +465,9 @@ Shader "Rally/TerrainClipmap"
                     float3 canopy = lerp(birch, float3(0.034, 0.044, 0.019), conifer) * (0.75 + 0.5 * stand) * (0.9 + 0.2 * m1);
                     albedo = lerp(albedo, canopy, crownFar * 0.9);
                 }
-                // The canopy surface (CanopyHeight): treetops some 5 m apart with dark gaps between, as the far trees that look out of it; a smooth one read as a meadow. They melt into their
-                // mean where a pixel covers more than one.
-                float canopyRise = CanopyRise(wxz, _WorldSpaceCameraPos.xz) * smoothstep(0.35, 0.7, crownCover);
-                if (canopyRise > 0.01)
-                {
-                    float3 t1 = VergeNoiseGrad(sq, 4), t2 = VergeNoiseGrad(sq + 31.7, 8);
-                    float seen = saturate(1.6 - 0.35 * length(float2(length(dpx.xz), length(dpy.xz))));
-                    float tops = lerp(0.62, 0.22 + 0.95 * smoothstep(0.25, 0.8, 0.6 * t1.x + 0.4 * t2.x), seen);
-                    albedo *= lerp(1, tops, canopyRise);
-                    n = normalize(n - float3(t1.y + t2.y, 0, t1.z + t2.z) * 2.2 * canopyRise * seen);
-                }
                 // Season: past the trees' 900 m draw distance a snowy forest still reads dark (crowns over the snow: spruce and
                 // pine dark green, birch grey-purple twigs), not as an open snowfield; the land-cover weights before the snow.
-                float farForest = seasonSnow * max(saturate((dist - 500) / 400), CanopyRise(wxz, _WorldSpaceCameraPos.xz));
+                float farForest = seasonSnow * saturate((dist - 500) / 400);
                 albedo = lerp(albedo, float3(0.13, 0.16, 0.12) * (0.85 + 0.3 * m2), farForest * saturate(s0.r) * 0.65);
                 albedo = lerp(albedo, float3(0.40, 0.36, 0.35) * (0.85 + 0.3 * m2), farForest * saturate(s0.g) * 0.5);
                 // The carved terrace beside a road is worn verge (corridor.js EARTH): grass with earth showing through,
