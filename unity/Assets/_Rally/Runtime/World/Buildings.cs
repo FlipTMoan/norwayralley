@@ -225,12 +225,12 @@ namespace Rally.World
 
         /// <summary>
         /// The level ground under a house, along the house and a metre wider. As a round one as wide as the house is long it dug pits up to 7 m deep into the hill beside long blocks
-        /// (Oslo, 59.93633, 10.71782 and 59.94079, 10.76900; 31 Dec 2026). <paramref name="most"/>: how far it may lie from the natural ground (<see cref="CarveSegment.House"/>).
+        /// (Oslo, 59.93633, 10.71782 and 59.94079, 10.76900; 31 Dec 2026).
         /// </summary>
-        public static CarveSegment PadOf(float2 centre, float2 along, float length, float width, float floor, float most = CarveSegment.HouseMost)
+        public static CarveSegment PadOf(float2 centre, float2 along, float length, float width, float floor)
         {
             float2 to = (length >= width ? along : new float2(-along.y, along.x)) * (math.abs(length - width) / 2);
-            return new CarveSegment { A = centre - to, B = centre + to, Ha = floor, Hb = floor, HalfWidth = math.min(length, width) / 2 + 1f, Shoulder = 6f, Flags = CarveSegment.House, BankA = most };
+            return new CarveSegment { A = centre - to, B = centre + to, Ha = floor, Hb = floor, HalfWidth = math.min(length, width) / 2 + 1f, Shoulder = 6f, Flags = CarveSegment.House };
         }
 
         /// <summary>
@@ -551,9 +551,7 @@ namespace Rally.World
                 set.Styles.Add(style);
                 if (ChristmasDecor.WantsSpruce(poly.Id, style.Kind) && HeathLine.Share(cUtm) < 0.5f) spruceHouses.Add((set.Count, poly.Id));
                 if (Flagpoles.WantsPole(poly.Id, style.Kind)) poleHouses.Add((set.Count, poly.Id, style.Kind));
-                // The hill stands up its upper wall to 0.6 of the eaves at most: a row of low garages ran into the slope with its roof (59.96431, 10.67575).
-                float high = h; foreach (var p in ring) { float g = ground(origin + (double2)p); if (g > high) high = g; }
-                set.Pads.Add(PadOf(c, u, length, width, h, math.max(CarveSegment.HouseMost, high - h - 0.6f * eaves)));
+                set.Pads.Add(PadOf(c, u, length, width, h));
                 set.Count++;
             }
             foreach (var pl in points) AddPointLandmark(set, pl, origin, ground, roads);   // the lighthouse, the globe, Stegastein, fortress walls
