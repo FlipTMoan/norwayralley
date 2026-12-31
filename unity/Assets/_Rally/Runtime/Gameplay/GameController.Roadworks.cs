@@ -423,6 +423,8 @@ namespace Rally.Gameplay
 
         /// <summary>The share of the tyres' grip LEARNER brakes with for a red light at roadworks, and how hard it must now (m/s²; 0: no more than for a level crossing).</summary>
         const float WorksGrip = 0.8f;
+        /// <summary>For amber it stops when that takes no more than this (m/s²): at 50 km/h from 19 m on.</summary>
+        const float AmberBrake = 6f;
         float worksPull;
 
         /// <summary>LEARNER, nobody steering: down to the site's limit at its light, and to a stop at a red one (as <see cref="LevelCrossings.Cap"/>); infinite away from the works.</summary>
@@ -437,9 +439,12 @@ namespace Rally.Gameplay
                 if (!site.Project(at, out float s, out _)) continue;
                 bool with = math.dot(way, site.Tangent(s)) >= 0;
                 cap = math.min(cap, site.SpeedCap(s, with, site.Kmh / 3.6f, RoadworksSite.RaceBrake));
-                if (!SignalCycle.MustStop(with ? site.LightA : site.LightB, with ? 0 : 1, SignalClock(), 0f)) continue;
+                var light = with ? site.LightA : site.LightB; int group = with ? 0 : 1;
+                bool amber = light.Kind == PlantKind.Cycle && SignalCycle.Vehicle(light, group, SignalClock()) == SignalState.Amber;
+                if (!amber && !SignalCycle.MustStop(light, group, SignalClock(), 0f)) continue;
                 var (mu, brakes) = Opponents.SpeedProfile.Grip(car.Spec, car.State.SurfaceKind, car.Winter, car.Tyres);
-                float red = site.RedCap(s, with, v, math.max(LevelCrossings.Brake, WorksGrip * mu * CarSim.Gravity * math.min(1f, brakes)), out float pull);
+                float most = math.max(LevelCrossings.Brake, WorksGrip * mu * CarSim.Gravity * math.min(1f, brakes));
+                float red = site.RedCap(s, with, v, amber ? math.min(most, AmberBrake) : most, out float pull);
                 if (red < cap) { cap = red; worksPull = pull; }
             }
             return cap;

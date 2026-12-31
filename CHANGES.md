@@ -7,7 +7,7 @@ _Updated 2026-12-31 (Unity: roads at bridges and tunnels; ruins, Kongsvinger fes
 Not published yet.
 
 - At Fetsund LEARNER came at 122 to 150 km/h, slowed for the limit and drove through the red light at 50: it asked whether a braking of 5 m/s² would do, and needed 5 to 6. It now brakes as hard as the way left needs, up to 0.8 of the tyres'
-  grip; only a car too near even for that drives on (`RoadworksSite.RedCap`). Test: `RoadworksWayRoundTests.AFastCarStopsAtTheRedLight`.
+  grip; only a car too near even for that drives on (`RoadworksSite.RedCap`). For amber it stops where 6 m/s² is enough. Test: `RoadworksWayRoundTests.AFastCarStopsAtTheRedLight`.
 - FOLLOW MY GPS: when the driver turns round on the road itself, or at its end, the car in the game stays on the road and turns too. It was drawn beside the roads for 5 to 7 s. In made-up drives with a phone's errors, at 8 and 15 km/h: off
   the roads 1.4 s and 0 s, pointing the wrong way for some 3 to 5 s, as before (`GpsMatcher.TurnBack`). Test: `GpsTrackTests.TurningRoundOnTheRoad`.
 

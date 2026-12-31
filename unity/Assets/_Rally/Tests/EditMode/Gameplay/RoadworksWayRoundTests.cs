@@ -281,7 +281,8 @@ namespace Rally.Tests.Edit.Gameplay
         [Test]
         public void TooNearToStopItDrivesOn()
         {
-            var site = Site(); Assert.IsTrue(float.IsPositiveInfinity(site.RedCap(site.LineA - 8f, true, 50 / 3.6f, 7.5f, out _)));
+            var site = Site(); Assert.IsFalse(float.IsPositiveInfinity(site.RedCap(site.LineA - 57.6f, true, 91 / 3.6f, 6f, out _)), "amber at 57.6 m and 91 km/h (Fetsund, 31 Dec 2026)"); Assert.IsTrue(float.IsPositiveInfinity(site.RedCap(site.LineA - 15f, true, 50 / 3.6f, 6f, out _)));
+            Assert.IsTrue(float.IsPositiveInfinity(site.RedCap(site.LineA - 8f, true, 50 / 3.6f, 7.5f, out _)));
             Assert.IsTrue(float.IsPositiveInfinity(site.RedCap(site.LineA + 3f, true, 5f, 7.5f, out _)), "past the line"); Assert.Less(site.RedCap(site.LineA - 8f, true, 5f, 7.5f, out _), 6f);
         }
 
