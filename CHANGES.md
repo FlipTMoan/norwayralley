@@ -10,7 +10,7 @@ Not published yet.
   it can be on, at most a metre above it; decks up to a metre apart that lie partly on one another (Bergen, Nygårdstangen and Puddefjordsbroen) as they are drawn, the top one (`TileWorld.OnDeck`, `RoadGraph.HighestDeck`).
 - LEARNER took a road deep under a bridge for ground to drive on and let the car off the deck's side. Near a bridge a road more than 2.5 m below, and lower than a road can fall on the way there, does not count (`FarBelow`).
 - Beside a sports ground among streets the game stood still for up to 0.4 s (Hamar, 60.79, 11.03): all road pieces near it were joined before they were cut out of it, 956 for one pitch. Now only those that reach it (`SportsMesh.Ground`);
-  outside the browser 206 ms became 0.2, with the same area drawn.
+  in the browser the longest such picture went from 445 ms to 32 on the same drive.
 
 ## 2026-12-30 — Unity: LEARNER keeps its own lane, two roads through Sweden are open
 

@@ -2818,3 +2818,5 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 
 - From pictures I reported that LEARNER ran out to a railing at Kværner. The car had fallen 7 m through the bridge. When a car is somewhere it should not be, look at its height frame by frame first (Tools/drivescan, `DRIVE_FROM` and `DRIVE_TRACE=1`).
 - The sports grounds' stutter looked like the grid's many cells, and I had that split over frames before I had timed it: the time was in joining the road pieces before. Time the parts, then change one.
+- A test compared the car's ground with the road's mesh and I called the difference a fault of the game twice. The shader cuts away a shoulder that lies on another road's lane: what is in the mesh is not always drawn. Ask the shader's rule too.
+- The drive survey samples 20 times a second whatever the frame rate, and its "jolt" is an acceleration. I gave a height from it twice, both wrong. Read the height from the trace.

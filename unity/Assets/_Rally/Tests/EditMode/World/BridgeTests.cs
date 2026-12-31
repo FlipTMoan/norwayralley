@@ -251,6 +251,20 @@ namespace Rally.Tests.World
             finally { world.Dispose(); }
         }
 
+        /// <summary>A bridge that ends beside a lower one, 2 m from its middle: past that end the lower one is what a car stands on, not the end of the upper one (RoadGraph.HighestDeck).</summary>
+        [Test]
+        public void PastTheEndOfAnUpperBridge_TheLowerOneAnswers()
+        {
+            var over = new RoadWay { Id = 2 }; over.Tags["highway"] = "primary"; over.Tags["bridge"] = "yes"; over.Tags["layer"] = "2"; for (double e = RoadE - 152; e < RoadE - 1; e += 10) over.Nodes.Add(new Utm33(e, SoundN));
+            var (world, graph, _) = MakeWorld((e, n) => (e < RoadE - 100 || math.abs(e - (RoadE - 2)) < 1) && math.abs(n - SoundN) < 60 ? 12 : Natural(e, n), Way(1, 600, 940), Way(3, 940, 1060, true), Way(4, 1060, 1400), TestWidths.Legacy(over));
+            try
+            {
+                var at = new Utm33(RoadE, SoundN + 0.2); Assert.IsTrue(graph.HighestDeck(new Utm33(RoadE - 3, SoundN), 16, float.PositiveInfinity, 1f, out var up)); Assert.AreEqual(2, up.Id, "before its end the upper one"); 
+                Assert.IsTrue(graph.HighestDeck(at, 16, float.PositiveInfinity, 1f, out var h)); Assert.Greater(up.RoadY, h.RoadY + 1.5f, "the upper one is higher (else this shows nothing)"); Assert.AreEqual(3, h.Id, "2 m past its end the lower one");
+            }
+            finally { world.Dispose(); }
+        }
+
         /// <summary>
         /// After Tåsentunnelen (59.95332, 10.76276; 31 December 2026): just past a deck's end its next segment, 5 m further in, gave the car its height: a pit of 0.3 to 0.5 m on a sloping bridge. Driven through in steps of 5 cm over both ends of
         /// a bridge and the joint of its two ways, in the middle and to both sides: no step.
