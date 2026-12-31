@@ -933,24 +933,25 @@ namespace Rally.Roads
                 }
                 // A deck's end in a gorge's ground: the bridge falls to it and the road beyond climbs out again, a kink the law forbids (Sauda, 59.61305, 6.77246: 20 % down and 13 % up). The end lies as high as the road
                 // needs that goes on from it, SagMost at most; NaN: on the ground as before.
+                // Not one carriageway of two (E18 at 58.9984, 9.5886: 2.8 m apart), nor before a tunnel, where the ground climbs and the road does not (58.1540, 7.9957).
                 double Sag(Utm33 p, Utm33 other, double own, double far, double len)
                 {
-                    if (len < 10 || !wayEnds.TryGetValue(RoadGraph.NodeKey(p), out var l)) return double.NaN;
+                    if (len < 10 || RoadWidths.IsOneway(way.Tags) || !wayEnds.TryGetValue(RoadGraph.NodeKey(p), out var l)) return double.NaN;
                     double2 at = new double2(p.E, p.N), dir = math.normalizesafe(at - new double2(other.E, other.N)); RoadWay on = null; bool fromStart = false; double best = 0.7;
                     foreach (var (w, start) in l)
                     {
                         if (w == way || w.Nodes.Count < 2 || Bridges.IsBridgeTag(w.Tags) || Tunnels.KindOf(w.Tags) != TunnelKind.None) continue;
                         var q = w.Nodes[start ? 1 : w.Nodes.Count - 2]; double c = math.dot(dir, math.normalizesafe(new double2(q.E, q.N) - at)); if (c > best) { best = c; on = w; fromStart = start; }
                     }
-                    if (on == null) return double.NaN;
-                    double y = own, s = 0, kink = RoadLaws.MaxBreak(RoadLaws.RankOf(way.Tags)); double2 from = at;
+                    if (on == null || !double.IsNaN(JoinAt(on.Nodes[fromStart ? on.Nodes.Count - 1 : 0]))) return double.NaN;
+                    double y = own, s = 0, worst = 0, kink = RoadLaws.MaxBreak(RoadLaws.RankOf(way.Tags)); double2 from = at;
                     for (int i = 1; i < on.Nodes.Count && s < SagLook; i++)
                     {
                         var node = on.Nodes[fromStart ? i : on.Nodes.Count - 1 - i]; double2 to = new double2(node.E, node.N); double piece = math.distance(from, to);
-                        for (double t = 5; t <= piece && s + t <= SagLook; t += 5) { double d = s + t; if (d < 10) continue; y = math.max(y, (far * d + Gc(from + (to - from) * t / piece) * len - kink * len * d) / (len + d)); }
+                        for (double t = 5; t <= piece && s + t <= SagLook; t += 5) { double d = s + t; if (d < 10) continue; double g = Gc(from + (to - from) * t / piece); worst = math.max(worst, (g - own) / d + (far - own) / len); y = math.max(y, (far * d + g * len - kink * len * d) / (len + d)); }
                         s += piece; from = to;
                     }
-                    return y > own + 1 ? math.min(y, own + SagMost) : double.NaN;
+                    return worst > SagKink && y > own + 1 ? math.min(y, own + SagMost) : double.NaN;
                 }
                 var chain = DeckChain(way, deckEnds, nodeCount);
                 if (chain.Count < 2)
@@ -1460,6 +1461,8 @@ namespace Rally.Roads
         public static bool SteepEndsRaised = true, SteepEndsCut = true, SagsRaised = true;
         /// <summary>How far (m) along the road beyond a deck's end its climb is looked at, and how much (m) the end is raised over its ground at most.</summary>
         const double SagLook = 60, SagMost = 8;
+        /// <summary>Only from this kink (m per metre) on, twice what the law allows: at every smaller dip decks were raised up under other bridges (room under 4.7 m: 8 -> 17 places in a tenth of the country).</summary>
+        const double SagKink = 0.25;
         /// <summary>The height of a deck's end on the <paramref name="ground"/>, <paramref name="len"/> m from its other end at <paramref name="held"/>: the ground's, or as near to it as the slope <paramref name="law"/> allows. NaN: as the deck's own rules have it.</summary>
         internal static double DeckEndY(double held, double ground, double len, double law)
         {
