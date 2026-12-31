@@ -97,8 +97,21 @@ namespace Rally.Roads
                     if (from[e] == null) continue; int first = e == 0 ? 0 : n - 1, step = e == 0 ? 1 : -1, last = -1; var floor = new double[n];
                     for (int k = first + step; k > 0 && k < n - 1; k += step) { double d = Beside(arm, k, from[e], out _, out double up, out double room); if (d >= room - TubeWalls.NoseGap + 0.2) break; floor[k] = arm.Heights[k] - up; if (math.abs(up) > ArmStep) last = k; }
                     if (last < 0 || math.abs(S(last) - S(first)) > ArmRun) continue; int far = n - 1 - first; double y = floor[last], rest = math.abs(S(far) - S(last)), grade = math.max(0.08, math.abs(arm.Heights[far] - y) / math.max(1, rest)); if (grade > ArmGrade) continue;
+                    var h = (double[])arm.Heights.Clone();
                     for (int k = first + step; k > 0 && k < n - 1; k += step)
-                        if ((k - last) * step <= 0) arm.Heights[k] = floor[k]; else { double at = grade * math.abs(S(k) - S(last)), h = math.clamp(arm.Heights[k], y - at, y + at); if (math.abs(h - arm.Heights[k]) < 1e-3) break; arm.Heights[k] = h; }
+                        if ((k - last) * step <= 0) h[k] = floor[k]; else { double at = grade * math.abs(S(k) - S(last)); h[k] = math.clamp(h[k], y - at, y + at); if (math.abs(h[k] - arm.Heights[k]) < 1e-3) break; }
+                    for (int round = 0; round < 3; round++) { double before = h[0]; for (int k = 1; k + 1 < n; k++) { double was = h[k]; if (math.abs(h[k] - arm.Heights[k]) > 1e-3) h[k] = (before + 2 * was + h[k + 1]) / 4; before = was; } }
+                    // Not at the price of a slope or a kink the law of its class forbids (RoadLaws): then the step stays.
+                    (double slope, double kink) Worst(double[] of)
+                    {
+                        double a = 0, b = 0, g0 = double.NaN; for (int k = 0; k + 2 < n; k += 1) { double l = S(k + 2) - S(k); if (l < 1) continue; double g = (of[k + 2] - of[k]) / l; a = math.max(a, math.abs(g)); if (k + 4 < n && S(k + 4) - S(k + 2) >= 1) b = math.max(b, math.abs((of[k + 4] - of[k + 2]) / (S(k + 4) - S(k + 2)) - g)); }
+                        return (a, b);
+                    }
+                    var rank = RoadLaws.RankOf(arm.Raw.Tags); var old = Worst(arm.Heights); var now = Worst(h); double step0 = 0; for (int k = 0; k < n; k++) step0 = math.max(step0, math.abs(h[k] - arm.Heights[k]));
+                    // (A slip road may take a little more than the law instead of a wedge of over half a metre in the main road's lane.)
+                    bool rather = rank == RoadLaws.Rank.Ramp && step0 > 0.5; double most1 = rather ? ArmGrade : RoadLaws.MaxSlope(rank), most2 = rather ? ArmGrade : RoadLaws.MaxBreak(rank);
+                    if (now.slope > math.max(old.slope, most1) + 1e-3 || now.kink > math.max(old.kink, most2) + 1e-3) continue;
+                    arm.Heights = h;
                 }
                 double most = 0; for (int i = 0; i < n; i++) most = math.max(most, move[i]);
                 net.ArmsMoved++; net.ArmMost = math.max(net.ArmMost, most); Tunnels.Trace?.Invoke(System.FormattableString.Invariant($"arm {arm.Way} aside by {most:0.0} m"));
