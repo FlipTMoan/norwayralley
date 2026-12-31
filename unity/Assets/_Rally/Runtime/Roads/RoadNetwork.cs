@@ -924,7 +924,33 @@ namespace Rally.Roads
                 {
                     double y0 = EndAt(p0), y1 = EndAt(p1), law = RoadLaws.MaxSlope(RoadLaws.RankOf(way.Tags));
                     if (double.IsNaN(y0) && !double.IsNaN(y1)) y0 = DeckEndY(y1, Gc(new double2(p0.E, p0.N)), len, law); else if (double.IsNaN(y1) && !double.IsNaN(y0)) y1 = DeckEndY(y0, Gc(new double2(p1.E, p1.N)), len, law);
+                    if (SagsRaised)
+                    {
+                        double g0 = double.IsNaN(y0) ? Gc(new double2(p0.E, p0.N)) : y0, g1 = double.IsNaN(y1) ? Gc(new double2(p1.E, p1.N)) : y1;
+                        if (double.IsNaN(y0)) y0 = Sag(p0, p1, g0, g1, len); if (double.IsNaN(y1)) y1 = Sag(p1, p0, g1, g0, len);
+                    }
                     return (y0, y1);
+                }
+                // A deck's end in a gorge's ground: the bridge falls to it and the road beyond climbs out again, a kink the law forbids (Sauda, 59.61305, 6.77246: 20 % down and 13 % up). The end lies as high as the road
+                // needs that goes on from it, SagMost at most; NaN: on the ground as before.
+                double Sag(Utm33 p, Utm33 other, double own, double far, double len)
+                {
+                    if (len < 10 || !wayEnds.TryGetValue(RoadGraph.NodeKey(p), out var l)) return double.NaN;
+                    double2 at = new double2(p.E, p.N), dir = math.normalizesafe(at - new double2(other.E, other.N)); RoadWay on = null; bool fromStart = false; double best = 0.7;
+                    foreach (var (w, start) in l)
+                    {
+                        if (w == way || w.Nodes.Count < 2 || Bridges.IsBridgeTag(w.Tags) || Tunnels.KindOf(w.Tags) != TunnelKind.None) continue;
+                        var q = w.Nodes[start ? 1 : w.Nodes.Count - 2]; double c = math.dot(dir, math.normalizesafe(new double2(q.E, q.N) - at)); if (c > best) { best = c; on = w; fromStart = start; }
+                    }
+                    if (on == null) return double.NaN;
+                    double y = own, s = 0, kink = RoadLaws.MaxBreak(RoadLaws.RankOf(way.Tags)); double2 from = at;
+                    for (int i = 1; i < on.Nodes.Count && s < SagLook; i++)
+                    {
+                        var node = on.Nodes[fromStart ? i : on.Nodes.Count - 1 - i]; double2 to = new double2(node.E, node.N); double piece = math.distance(from, to);
+                        for (double t = 5; t <= piece && s + t <= SagLook; t += 5) { double d = s + t; if (d < 10) continue; y = math.max(y, (far * d + Gc(from + (to - from) * t / piece) * len - kink * len * d) / (len + d)); }
+                        s += piece; from = to;
+                    }
+                    return y > own + 1 ? math.min(y, own + SagMost) : double.NaN;
                 }
                 var chain = DeckChain(way, deckEnds, nodeCount);
                 if (chain.Count < 2)
@@ -1431,7 +1457,9 @@ namespace Rally.Roads
         }
 
         /// <summary>A/B switches for previews, scans and tests: false lets a short deck fall to the ground at any slope, and the road beyond take that slope over (before 2026-12-31).</summary>
-        public static bool SteepEndsRaised = true, SteepEndsCut = true;
+        public static bool SteepEndsRaised = true, SteepEndsCut = true, SagsRaised = true;
+        /// <summary>How far (m) along the road beyond a deck's end its climb is looked at, and how much (m) the end is raised over its ground at most.</summary>
+        const double SagLook = 60, SagMost = 8;
         /// <summary>The height of a deck's end on the <paramref name="ground"/>, <paramref name="len"/> m from its other end at <paramref name="held"/>: the ground's, or as near to it as the slope <paramref name="law"/> allows. NaN: as the deck's own rules have it.</summary>
         internal static double DeckEndY(double held, double ground, double len, double law)
         {

@@ -297,6 +297,17 @@ namespace Rally.Tests.World
             var now = Worst(true); Assert.Less(now.step, 0.3, "one floor where the lanes touch"); Assert.AreEqual(0, now.end, 1e-6, "its ends stay");
         }
 
+        /// <summary>Lærdal (60.86323, 7.30579; 31 December 2026): a side tunnel that ends in the rock took the height of the mountain over its end, 870 m, and drew the main road's floor 65 m up between its mouths.</summary>
+        [Test]
+        public void ATubesDeadEndDoesNotPullTheMainRoadUp()
+        {
+            var ways = new List<RoadWay> { Way(1, "secondary", "yes", 500, 0, 500, 485), Way(2, "secondary", "yes", 500, 485, 500, 680), Way(3, "track", "yes", 500, 485, 1100, 485, 1700, 485), Way(4, "secondary", null, 500, -100, 500, 0), Way(5, "secondary", null, 500, 680, 500, 800) };
+            float Ground(Utm33 p) => p.E > 1650 ? 870 : p.N < 5 ? 66 : p.N > 675 ? 107 : 500;
+            bool Open(long k) { for (int i = 3; i < 5; i++) foreach (var q in ways[i].Nodes) if (RoadGraph.NodeKey(q) == k) return true; return false; }
+            double Joint(bool on) { bool was = Tunnels.DeadEndsLow; Tunnels.DeadEndsLow = on; try { var h = Tunnels.NetworkProfiles(ways, Open, Ground, -500, new HashSet<long>())[1].h; return h[h.Length - 1]; } finally { Tunnels.DeadEndsLow = was; } }
+            Assert.Greater(Joint(false), 150, "the floor was drawn up (else this shows nothing)"); Assert.Less(Joint(true), 118); Assert.Greater(Joint(true), 90);
+        }
+
         [Test]
         public void AFloorMovedAtASplit_IsPassedOnBehindTheNextJoint_NoCliff()
         {
