@@ -458,7 +458,7 @@ namespace Rally.Tests.Edit.Vehicle
             var s = CarState.Create(spec, 7); CarSim.Reset(ref s, spec, ground, new float2(bend ? 0f : Edge - 1.1f, bend ? -40f : 0f), 0f); s.Vel = new float2(0f, bend ? 22f : 16f); CarSim.SyncBodyVelocity(ref s);
             for (float t = 0f; t < 8f && (bend || s.Pos.z < Notch + 40f); t += dt)
             {
-                var input = CarController.LearnerInput(guide, ref s, spec, new CarInput { Throttle = 1f, GripMode = SlideMode.Minimal }, probe, dt, out var before); if (guide.Brake > 0f) braked++;
+                var input = CarController.LearnerInput(guide, ref s, spec, new CarInput { Throttle = bend && s.SpeedKmh > 90f ? 0f : 1f, GripMode = SlideMode.Minimal }, probe, dt, out var before); if (guide.Brake > 0f) braked++;   // (the bend's own limit is LearnerBends')
                 CarSim.Step(ref s, spec, input, ground, route, ReadOnlySpan<WallBox>.Empty, dt); CarController.LearnerKerb(guide, ref s, spec, before, probe, dt);
                 for (int w = 0; w < 4; w++) { var at = LearnerGuide.Wheel(CarController.GuideView(s, spec, 0f), s.Pos.xz, s.Yaw, w); if (!on(at)) over = math.max(over, 0.01f + math.distance(at, math.clamp(at, new float2(-Edge, -1000f), new float2(at.y < Notch ? Edge : Edge - 3f, 1000f)))); }
             }
