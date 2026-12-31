@@ -168,10 +168,10 @@ namespace Rally.World
         /// wood where it fits, else full along the road and slowly thinner behind. Cells in the shrub belt's corridor get
         /// <see cref="NearFlag"/>. <paramref name="belt"/> gives a cell's expected belt plants before the density (null = none);
         /// they take what the forest leaves of <paramref name="room"/>, at least room − budget (<paramref name="beltScale"/>, 0..1).
-        /// Returns the share of the asked trees that fit.
+        /// Returns the share of the asked trees that fit; <paramref name="full"/> gets what was asked, for the dense wood near the car (VegetationRenderer.Near.cs).
         /// </summary>
         public static float Budget(NativeArray<Color32> cover, int res, float[] road, System.Func<int, float> belowTreeLine, int budget, float density,
-                                   int room, System.Func<int, float> belt, out float beltScale, float[] kinds = null)
+                                   int room, System.Func<int, float> belt, out float beltScale, float[] kinds = null, NativeArray<byte> full = default)
         {
             int n = res * res;
             const int Bins = 65; const float BinM = 8f;   // 0..512 m from the road: the search for k sums the bins, not the cells
@@ -205,6 +205,7 @@ namespace Rally.World
                 }
             }
             beltScale = beltTotal > 0 ? math.min(1f, math.max(0f, room - placed) / beltTotal) : 1f;
+            if (full.IsCreated) for (int k = 0; k < n; k++) full[k] = ForestCover.Code(density > 0 ? want[k] / density : 0f);
             for (int k = 0; k < n; k++) { var c = cover[k]; c.a = ForestCover.Code(density > 0 ? want[k] * Share(bin[k], scale) / density : 0f); cover[k] = c; }
             return total > 0 ? placed / total : 1f;
         }

@@ -18,7 +18,7 @@ namespace Rally.World
     /// Without compute (WebGL 2) the same scatter runs as <see cref="ScatterJob"/> and the draw falls back
     /// to RenderMeshInstanced from CPU-culled matrices.
     /// </summary>
-    public sealed class VegetationRenderer : System.IDisposable
+    public sealed partial class VegetationRenderer : System.IDisposable
     {
         /// <summary>
         /// The tiles that hold trees: those within <see cref="Reach"/> of the car (at most nine; trees are drawn to 1 km) and a few just
@@ -141,6 +141,12 @@ namespace Rally.World
             (new Color(0.36f, 0.42f, 0.16f), -0.1f), (new Color(0.62f, 0.42f, 0.18f), -0.6f), (new Color(0.82f, 0.78f, 0.24f), 0.2f), (new Color(0.94f, 0.58f, 0.10f), 0.05f),
         };
 
+        /// <summary>
+        /// Where a species' meshes switch: the finest ones (a spruce 3 292 triangles, the next 508) only close by. The dense wood near the car has five times the trees it had (31 Dec 2026), and
+        /// behind its first row nobody sees a tree whole.
+        /// </summary>
+        Vector4 LodOf(int species) { var ld = set.LodFor(species, DrawDistance); ld.x *= phone ? 0.5f : 0.75f; ld.y *= phone ? 0.7f : 0.9f; return ld; }
+
         int MeshOf(int species) => SixTrees ? TreeKinds.Nearest[species] : species;
         readonly Vector4[] meshOf = new Vector4[VegetationSetSO.SpeciesCount];   // Scatter.compute _Mesh
 
@@ -183,7 +189,8 @@ namespace Rally.World
             bySlot = new TerrainTile[slots];
             gpu = GpuCaps.Compute && cs != null;
             Capacity = VegetationQuality.Room(phone);
-            originsCpu = new NativeArray<float4>(slots, Allocator.Persistent);
+            MakeNear();
+            originsCpu = new NativeArray<float4>(slots + nearSlots, Allocator.Persistent);
             zero = new NativeArray<uint>(1, Allocator.Persistent);
             for (int b = 0; b < Buckets; b++)
             {
@@ -214,9 +221,9 @@ namespace Rally.World
             {
                 kScatter = cs.FindKernel("ScatterTile"); kClear = cs.FindKernel("ClearCounts"); kCull = cs.FindKernel("Cull"); kArgs = cs.FindKernel("WriteArgs"); kCopy = cs.FindKernel("CopyTile");
                 if (cs.HasKernel("AppendTrees")) kAppend = cs.FindKernel("AppendTrees");
-                tileOrigins = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots, 16);
-                instances = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots * Capacity, TreeInstance.Stride);
-                counts = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots, 4);
+                tileOrigins = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots + nearSlots, 16);
+                instances = new GraphicsBuffer(GraphicsBuffer.Target.Structured, (slots + nearSlots) * Capacity, TreeInstance.Stride);   // new buffers are all 0: no tree
+                counts = new GraphicsBuffer(GraphicsBuffer.Target.Structured, slots + nearSlots, 4);
                 visible = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Base(Far) + FarVisible, TreeInstance.Stride);
                 drawCounts = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Buckets, 4);
                 args = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments | GraphicsBuffer.Target.Structured, Buckets, GraphicsBuffer.IndirectDrawIndexedArgs.size);
@@ -228,7 +235,8 @@ namespace Rally.World
                     a[b] = new GraphicsBuffer.IndirectDrawIndexedArgs { indexCountPerInstance = mesh.GetIndexCount(0), startIndex = mesh.GetIndexStart(0), baseVertexIndex = mesh.GetBaseVertex(0), instanceCount = 0, startInstance = 0 };
                 }
                 args.SetData(a);
-                var zeros = new NativeArray<uint>(slots, Allocator.Temp);
+                var zeros = new NativeArray<uint>(slots + nearSlots, Allocator.Temp);
+                for (int s = slots; s < slots + nearSlots; s++) zeros[s] = (uint)Capacity;   // the near wood's: every place, those without a tree have scale 0
                 counts.SetData(zeros);
                 zeros.Dispose();
                 Shader.SetGlobalBuffer("_TreeVisible", visible);
@@ -274,6 +282,8 @@ namespace Rally.World
             bool masked = paths != null && paths.Count > 0;
             if (!pathBits.IsCreated) pathBits = new NativeArray<uint>(PathMask.Words, Allocator.Persistent);
             if (masked) PathMask.Fill(pathBits, paths);
+            NearTileChanged(tile, false);   // its blocks near the car follow (VegetationRenderer.Near.cs), with the path mask just made
+            if (tile.Key.RectDistance(nearFocus) < Reaches.y + NearHold) KeepPathMask(tile, pathBits, masked, nearFocus);
             if (gpu)
             {
                 pathBuffer ??= new GraphicsBuffer(GraphicsBuffer.Target.Structured, PathMask.Words, 4);
@@ -386,7 +396,7 @@ namespace Rally.World
         {
             int slot = SlotOf(tile);
             if (slot < 0) return;
-            bySlot[slot] = null; planted[slot] = 0; present[slot] = 0;
+            bySlot[slot] = null; planted[slot] = 0; present[slot] = 0; NearTileChanged(tile, true);
             index.RemoveTile(tile.Key);
             if (gpu) counts.SetData(zero, 0, slot, 1); else cpuCounts[slot] = 0;
         }
@@ -400,6 +410,9 @@ namespace Rally.World
                 var t = bySlot[s];
                 originsCpu[s] = t == null ? float4.zero : new float4(FloatingOrigin.ToWorldXZ(t.Key.Origin), 0, 0);
             }
+            float2 nearAt = FloatingOrigin.ToWorldXZ(nearOrigin);
+            for (int s = 0; s < nearSlots; s++) originsCpu[slots + s] = new float4(nearAt, 0, 0);
+            Shader.SetGlobalVector(TreeKeepId, new Vector4(Reaches.x, Reaches.y, 0, 0));
             GeometryUtility.CalculateFrustumPlanes(cam, planes);
             // new RenderParams(material), not an object initializer: the default struct has renderingLayerMask 0, which URP's
             // colour passes filter out — the trees drew only into the shadow map and were invisible.
@@ -413,19 +426,19 @@ namespace Rally.World
                 for (int p = 0; p < 6; p++) planeVecs[p] = new Vector4(planes[p].normal.x, planes[p].normal.y, planes[p].normal.z, planes[p].distance);
                 cs.SetVectorArray("_FrustumPlanes", planeVecs);
                 cs.SetVector("_CameraPos", cam.transform.position);
-                for (int sp = 0; sp < protoLod.Length; sp++) protoLod[sp] = set.LodFor(MeshOf(sp), DrawDistance);
+                for (int sp = 0; sp < protoLod.Length; sp++) protoLod[sp] = LodOf(MeshOf(sp));
                 cs.SetVectorArray("_ProtoLod", protoLod);
                 SetLodFade();
-                cs.SetInt("_Capacity", Capacity); cs.SetInt("_Slots", slots); cs.SetInt("_MaxVisible", MaxVisible); cs.SetInt("_KindVisible", KindVisible); cs.SetInt("_FarVisible", FarVisible); cs.SetVectorArray("_Mesh", meshOf); cs.SetInt("_Buckets", Buckets);
+                cs.SetInt("_Capacity", Capacity); cs.SetInt("_Slots", slots + nearSlots); cs.SetVector(TreeKeepId, new Vector4(Reaches.x, Reaches.y, 0, 0)); cs.SetInt("_MaxVisible", MaxVisible); cs.SetInt("_KindVisible", KindVisible); cs.SetInt("_FarVisible", FarVisible); cs.SetVectorArray("_Mesh", meshOf); cs.SetInt("_Buckets", Buckets);
                 cs.SetBuffer(kClear, "_DrawCounts", drawCounts);
                 cs.Dispatch(kClear, (Buckets + 31) / 32, 1, 1);
                 cs.SetBuffer(kCull, "_Instances", instances); cs.SetBuffer(kCull, "_Counts", counts); cs.SetBuffer(kCull, "_TileOrigins", tileOrigins);
                 cs.SetBuffer(kCull, "_Visible", visible); cs.SetBuffer(kCull, "_DrawCounts", drawCounts);
-                cs.Dispatch(kCull, (slots * Capacity + 63) / 64, 1, 1);
+                cs.Dispatch(kCull, ((slots + nearSlots) * Capacity + 63) / 64, 1, 1);
                 cs.SetBuffer(kArgs, "_DrawCounts", drawCounts); cs.SetBuffer(kArgs, "_Args", args);
                 cs.Dispatch(kArgs, (Buckets + 31) / 32, 1, 1);
                 Rally.Core.FrameProbe.Stop(".gpu.veg.cull", t0);
-                uint here = 0;
+                uint here = nearSet ? uint.MaxValue : 0;
                 for (int s = 0; s < slots; s++) if (bySlot[s] != null) here |= present[s];
                 for (int b = 0; b < Buckets; b++)
                 {
@@ -445,7 +458,7 @@ namespace Rally.World
                 // rest: LOD + frustum, binned per (species, LOD) bucket, then one instanced draw per bucket. Tint and
                 // snow come from the shader (position hash, _TreeSnowLine).
                 var camPos = (float3)cam.transform.position;
-                for (int sp = 0; sp < protoLod.Length; sp++) { protoLod[sp] = set.LodFor(MeshOf(sp), DrawDistance); cullLod[sp] = protoLod[sp]; }
+                for (int sp = 0; sp < protoLod.Length; sp++) { protoLod[sp] = LodOf(MeshOf(sp)); cullLod[sp] = protoLod[sp]; }
                 SetLodFade();
                 for (int p = 0; p < 6; p++) cullPlanes[p] = new float4((float3)planes[p].normal, planes[p].distance);
                 float snowLine = 0, nearest = float.MaxValue;
@@ -467,6 +480,7 @@ namespace Rally.World
                 {
                     Capacity = Capacity, MaxVisible = MaxVisible, KindVisible = KindVisible, FarVisible = FarVisible, Six = SixTrees, TileCount = tileCount, CamPos = camPos,
                     Instances = cpuInstances, Blocks = cpuBlocks, Origins = originsCpu, Tiles = cullTiles, Planes = cullPlanes, ProtoLod = cullLod,
+                    Near = nearTrees, NearBlocks = nearBlocks, NearCount = nearSet ? places.Length : 0, NearOrigin = nearAt, KeepNear = Reaches,
                     BucketCounts = bucketCounts, Matrices = matrices, Starts = starts, Found = found,
                 };
                 cull.Run();
@@ -526,7 +540,7 @@ namespace Rally.World
 
         public void Dispose()
         {
-            originsCpu.Dispose(); zero.Dispose(); kinds.Dispose(); kindBuffer?.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); tileCopy?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose(); pathBuffer?.Dispose(); if (pathBits.IsCreated) pathBits.Dispose();
+            originsCpu.Dispose(); zero.Dispose(); DisposeNear(); kinds.Dispose(); kindBuffer?.Dispose(); tileOrigins?.Dispose(); extraBuffer?.Dispose(); tileCopy?.Dispose(); if (extraCpu.IsCreated) extraCpu.Dispose(); pathBuffer?.Dispose(); if (pathBits.IsCreated) pathBits.Dispose();
             instances?.Dispose(); counts?.Dispose(); visible?.Dispose(); drawCounts?.Dispose(); args?.Dispose();
             if (cpuInstances.IsCreated) cpuInstances.Dispose();
             if (cpuCounts.IsCreated) { cpuBlocks.Dispose(); cpuCounts.Dispose(); jobCount.Dispose(); matrices.Dispose(); starts.Dispose(); found.Dispose(); bucketCounts.Dispose(); cullTiles.Dispose(); cullPlanes.Dispose(); cullLod.Dispose(); }

@@ -98,6 +98,14 @@ namespace Rally.Editor
                 }
                 o.Dispose(); c.Dispose(); extra.Dispose(); kinds.Dispose();
             }
+            // The dense wood round the car, which no tile holds: double E, N of the origin, int count, then the trees as above.
+            var near = new System.Collections.Generic.List<TreeInstance>(); var o0 = veg.NearTrees(near);
+            using (var w = new BinaryWriter(File.Create(Path.Combine(outDir, "near.bin"))))
+            {
+                w.Write(o0.E); w.Write(o0.N); w.Write(near.Count);
+                foreach (var t in near) { w.Write(t.Pos.x); w.Write(t.Pos.y); w.Write(t.Pos.z); w.Write(t.Scale); w.Write(t.Yaw); w.Write(t.Species); }
+            }
+            sb.AppendLine(veg.NearStats());
             File.WriteAllText(Path.Combine(outDir, "forest.txt"), sb.ToString());
             Debug.Log("PreviewShots forest:\n" + sb);
         }

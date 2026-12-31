@@ -24,6 +24,7 @@ namespace Rally.Gameplay
             if (("&" + BrowserDom.UrlParams().TrimStart('?') + "&").Contains("&scenery=0&")) { RallyLog.Info("scenery: off (&scenery=0)"); CreateSights(); return; }
             scenery = new SceneryLayer(world.Root, new TileSceneryWorld(world, signs, lights)) { PhoneBudget = nearDetail };
             world.Trees.TileAdded += key => scenery?.Invalidate(key.Bounds);   // boulders keep clear of the new trunks
+            world.Trees.NearChanged += b => scenery?.InvalidateCells(b);
             CreateSights();   // GameController.Sights.cs
         }
 

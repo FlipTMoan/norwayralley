@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Rally.Core;
 using Unity.Collections;
 using Unity.Mathematics;
 
@@ -30,6 +31,22 @@ namespace Rally.World
         {
             foreach (var s in segments)
                 if ((s.Flags & CarveSegment.DeckOnly) != 0 && (s.A.y + s.B.y) * 0.5f >= from && (s.A.y + s.B.y) * 0.5f < to) into.Add(new Line { Points = new List<float2> { s.A, s.B }, Width = 2f * (s.HalfWidth + BesideDeck + 0.71f * Cell - Beside) });   // half a cell's diagonal: a tree anywhere in a cell counts by the cell's centre
+        }
+
+        /// <summary>The cleared strip (m) under a power line: a transmission line's towers and a local line's poles. The forest map's 16 m cells have the wide ones here and there, the narrow ones never.</summary>
+        public const float ClearingTower = 28f, ClearingPole = 9f;
+
+        /// <summary>A tile's mapped power lines as strips without trees (cables lie in the ground).</summary>
+        public static void AddPowerLines(List<Geo.PowerLine> power, Utm33 origin, List<Line> into)
+        {
+            foreach (var p in power)
+            {
+                bool tower = SceneryRules.IsTransmission(p.Kind);
+                if (!tower && p.Kind != "minor_line" || p.Points.Count < 2) continue;
+                var l = new Line { Points = new List<float2>(p.Points.Count), Width = tower ? ClearingTower : ClearingPole };
+                foreach (var q in p.Points) l.Points.Add((float2)q.Minus(origin));
+                into.Add(l);
+            }
         }
 
         public static void Fill(NativeArray<uint> bits, List<Line> lines)

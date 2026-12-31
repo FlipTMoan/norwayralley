@@ -27,6 +27,13 @@ namespace Rally.World
         /// <summary>The instance store per tile: the largest budget, a tenth for the shrub belt and 1 000 for placed trees and the scatter's chance.</summary>
         public static int Room(bool phone) => ForestBudget(VegetationLevel.High, phone) * 11 / 10;
 
+        /// <summary>
+        /// The wood as dense as the crowns one sees (ForestCover.Seen) round the car, metres: whole to x, thinning to what the tiles hold at y (VegetationRenderer.Near.cs). A tile's budget is
+        /// a seventh to a third of a closed wood (Maridalen, 31 Dec 2026), and 350 m round the car take fewer trees than one tile. LOW, a slow device's step, draws the reach in, not the density by the road.
+        /// Measured in the wood at Skar, phone size, a quiet machine: 90 / 180 m cost 0.9 ms of a frame of 34 more than the thin woods before, 130 / 260 m 1.3 (the simpler meshes, VegetationRenderer.LodOf, save 0.5 of it).
+        /// </summary>
+        public static float2 NearWood(VegetationLevel l, bool phone) => l == VegetationLevel.Low ? new float2(70f, 140f) : phone ? new float2(90f, 180f) : new float2(180f, 350f);
+
         /// <summary>How far from a road band the edge field reaches (m, ScatterJob.EdgeField), and the birch fringe of a wood along it.</summary>
         public const float EdgeEnd = 64f, Fringe = 16f;
 

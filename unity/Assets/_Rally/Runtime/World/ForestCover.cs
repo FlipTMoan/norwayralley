@@ -59,7 +59,7 @@ namespace Rally.World
         public static float PerCell(int species, float crown, int cls, int hcode, float belowTreeLine, float[] kinds = null, int ground = 0)
         {
             if (crown <= 0f) return 0f;
-            float area, scrub = Scrub(species, belowTreeLine), cover = math.lerp(Cover(math.min(crown, 1f)), math.min(crown, 0.9f), scrub);
+            float area, narrow = 1f, scrub = Scrub(species, belowTreeLine), cover = math.lerp(Cover(math.min(crown, 1f)), math.min(crown, 0.9f), scrub);
             if (cls == LandcoverSplat.Scrub && hcode == 0) area = 0.75f * CrownArea[VegetationSetSO.Shrub] + 0.25f * Area(VegetationSetSO.MountainBirch, MountainTop(belowTreeLine));
             else
             {
@@ -68,12 +68,23 @@ namespace Rally.World
                 bool twisted = kinds != null && cls == LandcoverSplat.Wetland;
                 if (twisted) own = VegetationSetSO.GnarledPine;
                 float mean = kinds != null && !twisted ? TreeKinds.MeanCrown(kinds, own, ground, belowTreeLine) : 1f;
+                narrow = math.min(1f, mean);
                 area = (1f - share) * mean * (hcode > 0 ? Area(own, top) : CrownArea[own] * (cls == LandcoverSplat.Wetland && !twisted ? 0.6f : 1f)) + share * Area(VegetationSetSO.MountainBirch, hcode > 0 ? top : MountainTop(belowTreeLine));
             }
             // Birches stand in groups (TreeVariety.BirchClump), so in a dense wood their crowns overlap more than at random.
             if (species == LandcoverSplat.SpeciesDeciduous && scrub < 0.5f) area *= 1f - 0.35f * crown;
-            return math.min(MaxPerCell, -math.log(1f - cover) * 256f / area);
+            float ask = math.min(MaxPerCell, -math.log(1f - cover) * 256f / area);
+            bool low = cls == LandcoverSplat.Scrub && hcode == 0 || cls == LandcoverSplat.Wetland || scrub > 0f || MountainShare(species, belowTreeLine) > 0.5f;   // (mountain birch and scrub: many stems, counted for themselves)
+            // Broadleaf crowns are round and run into each other: the surface model shows fewer tops than there are, and at its count the birches left the ground bare. Narrow spruces stand closer.
+            float seen = Seen(cover, hcode > 0 ? Top(hcode, 0f) : 15f) * 0.0256f * (species == LandcoverSplat.SpeciesDeciduous ? 1.4f : 1f) / narrow;
+            return low ? ask : math.min(ask, seen);
         }
+
+        /// <summary>
+        /// The crowns one sees from above, per hectare, for a cover (0-1) and a stand's top height (m): treetops counted in Kartverket's 1 m surface model, 16 948 plots of 64 m along
+        /// roads from Agder to Finnmark (closed wood 16-20 m tall: 283, 8-12 m: 449; 31 Dec 2026). The stems under other crowns are more, but nobody sees them from a car.
+        /// </summary>
+        public static float Seen(float cover, float top) => 2043f * math.pow(math.max(cover, 0.01f), 0.98f) * math.pow(math.max(top, 3f), -0.6f);
 
         /// <summary>The mean crown area of a stand of a prototype whose top height is <paramref name="top"/> metres (ScatterJob's scale and <see cref="Width"/>).</summary>
         public static float Area(int proto, float top)

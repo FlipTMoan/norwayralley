@@ -11,6 +11,8 @@
 //   with its world position (tile origin added) for RenderMeshIndirect; in the cross-fade band before a switch
 //   also into the next LOD's bucket (TreeCullJob.cs TreeLod, the CPU twin).
 #pragma kernel ScatterTile
+#pragma kernel ScatterBlock
+#pragma kernel CopyBlock
 #pragma kernel ClearCounts
 #pragma kernel Cull
 #pragma kernel WriteArgs
@@ -158,6 +160,11 @@ float BeltWeight(float h)
     return h > _SnowLine - BELT_SNOW_CLEAR ? 0 : w;
 }
 
+RWStructuredBuffer<TreeInstance> _TileCopy;   // CopyTile, CopyBlock
+
+// A tree's turn: its number for TreeLod.Keep in the lower half (a tile's tree) or the upper (the near wood's). TreeLod.Yaw.
+float YawOf(float u, bool near) { float t = u * 8; return (floor(t) + (near ? 0.505 : 0.005) + 0.49 * frac(t)) * (6.2831853 / 8); }
+
 // ScatterJob.ScatterBelt, line for line: the mountain shrub belt in one cover cell (road corridor only), a clump in 40 % of the
 // cells, each plant kept with the belt's weight at its own height; 0.5–1 m shrubs and now and then a small mountain birch.
 void ScatterBelt(uint2 id, uint cls)
@@ -188,7 +195,7 @@ void ScatterBelt(uint2 id, uint cls)
         TreeInstance t;
         t.pos = float3(local.x, h, local.y);
         t.scale = scale * _Scale;
-        t.yaw = Rand(id.x, id.y, key + 5) * 6.2831853;
+        t.yaw = YawOf(Rand(id.x, id.y, key + 5), false);
         t.species = birch ? 3u : 4u;
         t.tint = Rand(id.x, id.y, key + 6);
         t.snow = saturate((h - _SnowLine + 150) / 150);
@@ -196,82 +203,127 @@ void ScatterBelt(uint2 id, uint cls)
     }
 }
 
+// ScatterJob.Place: tree k of a cell; false where none may stand.
+bool Place(uint2 id, uint k, float4 cover, bool fringe, float maxSlope, float clump, bool near, out TreeInstance t)
+{
+    uint rb = (uint)round(cover.r * 255.0), species = rb >> 6, hcode = rb & 63;   // LandcoverSplat: R = species x 64 + canopy height code (0.75 m)
+    float crown = cover.g;
+    uint cls = (uint)round(cover.b * 255.0 / CLASS_STEP);
+    bool moist = ((uint)round(cover.b * 255.0) % (uint)CLASS_STEP & 4u) != 0;     // LandcoverSplat.MoistFlag
+    float2 local = (float2(id) + frac(float2(Rand(id.x, id.y, 1), Rand(id.x, id.y, 2)) + k * float2(0.7548777, 0.5698403))) * _CoverCell;   // ScatterJob.Spread
+    float h = HeightAt(local);
+    bool ok = h >= 1.5;                                    // stream.js ok(): sea / shore
+    float hx = HeightAt(local + float2(2, 0)) - HeightAt(local - float2(2, 0));
+    float hz = HeightAt(local + float2(0, 2)) - HeightAt(local - float2(0, 2));
+    ok = ok && length(float2(hx, hz)) / 4.0 <= maxSlope;    // too steep
+    ok = ok && MaskAt(local) <= 0.25 && !OnPath(local);      // road band, terrace or building pad
+    float r = Rand(id.x, id.y, 3 + k * 4);
+    int proto = Prototype(species, cls, h, r, hcode > 0);
+    float scaleMul = cls == 5 ? 0.55 : 1;                                     // stunted bog pines
+    ok = ok && proto >= 0;
+    proto = max(proto, 0);
+    float scrub = species == 3 ? saturate((600.0 - (_TreeLine - h)) / 300.0) : 0, top = hcode * 0.75 * (1 - 0.3 * scrub);   // ForestCover.Scrub, Top
+    if (proto == 2 && scrub > 0 && hcode > 0 && top < 6.5) proto = 3;                                                       // birch scrub (BushyTop)
+    if (fringe && proto <= 1 && Rand(id.x, id.y, 0x8000u + k) < 0.3) proto = 2;   // a birch fringe on the road edge
+    // The tree's kind by climate, height, slope and ground (TreeKinds; ScatterJob twin); a rowan here and there under conifers.
+    float tallest = 99; bool groups = false;
+    if (proto <= 2)
+    {
+        float u = Rand(id.x, id.y, 0x9000u + k), rise = hz / 4.0;
+        int ground = cls == 9 ? 2 : moist ? 1 : 0, slope = rise < -0.13 ? 0 : rise > 0.13 ? 2 : 1, band = clamp((int)floor((_TreeLine - h + 100.0) / 80.0), 0, 15);
+        int row = (((proto * 3 + ground) * 3 + slope) * 16 + band) * KINDS, kind = -1;
+        if (cls == 5) kind = 3;                                               // a bog's pines are the twisted ones
+        else if (proto < 2 && u < 0.03) kind = 8;
+        else if (_Kinds[row + KINDS - 1] > 0)
+        {
+            kind = KINDS - 1;
+            for (int q = KINDS - 2; q >= 0; q--) if (u < _Kinds[row + q]) kind = q;
+        }
+        groups = kind == 4 || kind == 5 || kind == 7 || kind == 10;           // TreeKinds.Groups
+        if (kind >= 0) { proto = (int)round(_Kinds[KIND_SHARES + kind]); tallest = _Kinds[KIND_SHARES + KINDS + kind]; }
+        if (kind == 3) scaleMul = 1;
+    }
+    if (groups)
+    {
+        // Birches, aspens and alders in groups: drawn toward a clump centre in the cell (unless that lands on a road or a slope). ScatterJob twin.
+        float2 centre = (float2(id) + 0.2 + 0.6 * float2(Rand(id.x, id.y, 0xA000u), Rand(id.x, id.y, 0xA001u))) * _CoverCell;
+        float2 g = lerp(local, centre, clump);
+        float hg = HeightAt(g);
+        if (MaskAt(g) <= 0.25 && !OnPath(g) && hg >= 1.5 && abs(hg - h) < 3) { local = g; h = hg; }
+    }
+    float scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) * (0.85 + crown * 0.25) * scaleMul * _Scale;
+    // The height of the wood (DOM or SR16, LandcoverSplat; mountain birch without one: by the tree line), each tree spread round it; shrubs as before.
+    if (proto != 4 && (hcode > 0 || proto == 3))
+        scale = InStand(Rand(id.x, id.y, 4 + k * 4)) * StandScale(proto, hcode > 0 ? min(top, tallest) : MountainTop(_TreeLine - h)) * scaleMul * _Scale;
+    t.pos = float3(local.x, h, local.y);
+    t.scale = scale;
+    t.yaw = YawOf(Rand(id.x, id.y, 5 + k * 4), near);
+    t.species = (uint)proto;
+    t.tint = Rand(id.x, id.y, 6 + k * 4);
+    t.snow = saturate((h - _SnowLine + 150) / 150);
+    return ok;
+}
+
+uint Number(uint2 id, float expected) { return min((uint)floor(expected + Rand(id.x, id.y, 0)), (uint)MAX_PER_CELL); }
+
 [numthreads(8, 8, 1)]
 void ScatterTile(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= (uint)_Res || id.y >= (uint)_Res) return;
     float4 cover = _CoverAtlas[uint3(id.xy, _Slice)];
-    uint rb = (uint)round(cover.r * 255.0);
-    uint species = rb >> 6, hcode = rb & 63;                   // LandcoverSplat: R = species × 64 + canopy height code (0.75 m)
-    float crown = cover.g;
-    uint cls = (uint)round(cover.b * 255.0 / CLASS_STEP);
-    uint flags = (uint)round(cover.b * 255.0) % (uint)CLASS_STEP;   // LandcoverSplat.NearFlag 8, MoistFlag 4
-    bool moist = (flags & 4u) != 0;
+    uint cls = (uint)round(cover.b * 255.0 / CLASS_STEP), flags = (uint)round(cover.b * 255.0) % (uint)CLASS_STEP;   // LandcoverSplat.NearFlag 8
     if (_Belt > 0 && flags >= NEAR_FLAG) ScatterBelt(id.xy, cls);
-    if (crown <= 0) return;
+    if (cover.g <= 0) return;
     float expected = cover.a * cover.a * MAX_PER_CELL * _Density;   // cover.a: LandcoverSplat.Budget (ForestCover.Trees)
     bool fringe = (cls == 1 || cls == 0) && AtRoad((float2(id.xy) + 0.5) * _CoverCell);   // forest / open land
-    float maxSlope = cls == 1 ? MAX_FOREST_SLOPE : MAX_SLOPE, clump = BIRCH_CLUMP * (1 - 0.6 * crown);
-    uint n = min((uint)floor(expected + Rand(id.x, id.y, 0)), (uint)MAX_PER_CELL);
+    float maxSlope = cls == 1 ? MAX_FOREST_SLOPE : MAX_SLOPE, clump = BIRCH_CLUMP * (1 - 0.6 * cover.g);
+    uint n = Number(id.xy, expected);
     for (uint k = 0; k < n; k++)
     {
-        float2 local = (float2(id.xy) + float2(Rand(id.x, id.y, 1 + k * 4), Rand(id.x, id.y, 2 + k * 4))) * _CoverCell;
-        float h = HeightAt(local);
-        if (h < 1.5) continue;                                    // stream.js ok(): sea / shore
-        float hx = HeightAt(local + float2(2, 0)) - HeightAt(local - float2(2, 0));
-        float hz = HeightAt(local + float2(0, 2)) - HeightAt(local - float2(0, 2));
-        if (length(float2(hx, hz)) / 4.0 > maxSlope) continue;    // too steep
-        if (MaskAt(local) > 0.25 || OnPath(local)) continue;      // road band, terrace or building pad
-        float r = Rand(id.x, id.y, 3 + k * 4);
-        int proto = Prototype(species, cls, h, r, hcode > 0);
-        float scaleMul = cls == 5 ? 0.55 : 1;                                     // stunted bog pines
-        if (proto < 0) continue;
-        float scrub = species == 3 ? saturate((600.0 - (_TreeLine - h)) / 300.0) : 0, top = hcode * 0.75 * (1 - 0.3 * scrub);   // ForestCover.Scrub, Top
-        if (proto == 2 && scrub > 0 && hcode > 0 && top < 6.5) proto = 3;                                                       // birch scrub (BushyTop)
-        if (fringe && proto <= 1 && Rand(id.x, id.y, 0x8000u + k) < 0.3) proto = 2;   // a birch fringe on the road edge
-        // The tree's kind by climate, height, slope and ground (TreeKinds; ScatterJob twin); a rowan here and there under conifers.
-        float tallest = 99; bool groups = false;
-        if (proto <= 2)
-        {
-            float u = Rand(id.x, id.y, 0x9000u + k), rise = hz / 4.0;
-            int ground = cls == 9 ? 2 : moist ? 1 : 0, slope = rise < -0.13 ? 0 : rise > 0.13 ? 2 : 1, band = clamp((int)floor((_TreeLine - h + 100.0) / 80.0), 0, 15);
-            int row = (((proto * 3 + ground) * 3 + slope) * 16 + band) * KINDS, kind = -1;
-            if (cls == 5) kind = 3;                                               // a bog's pines are the twisted ones
-            else if (proto < 2 && u < 0.03) kind = 8;
-            else if (_Kinds[row + KINDS - 1] > 0)
-            {
-                kind = KINDS - 1;
-                for (int q = KINDS - 2; q >= 0; q--) if (u < _Kinds[row + q]) kind = q;
-            }
-            groups = kind == 4 || kind == 5 || kind == 7 || kind == 10;           // TreeKinds.Groups
-            if (kind >= 0) { proto = (int)round(_Kinds[KIND_SHARES + kind]); tallest = _Kinds[KIND_SHARES + KINDS + kind]; }
-            if (kind == 3) scaleMul = 1;
-        }
-        if (groups)
-        {
-            // Birches, aspens and alders in groups: drawn toward a clump centre in the cell (unless that lands on a road or a slope). ScatterJob twin.
-            float2 centre = (float2(id.xy) + 0.2 + 0.6 * float2(Rand(id.x, id.y, 0xA000u), Rand(id.x, id.y, 0xA001u))) * _CoverCell;
-            float2 g = lerp(local, centre, clump);
-            float hg = HeightAt(g);
-            if (MaskAt(g) <= 0.25 && !OnPath(g) && hg >= 1.5 && abs(hg - h) < 3) { local = g; h = hg; }
-        }
-        float scale = (0.75 + Rand(id.x, id.y, 4 + k * 4) * 0.45) * (0.85 + crown * 0.25) * scaleMul * _Scale;
-        // The height of the wood (DOM or SR16, LandcoverSplat; mountain birch without one: by the tree line), each tree spread round it; shrubs as before.
-        if (proto != 4 && (hcode > 0 || proto == 3))
-            scale = InStand(Rand(id.x, id.y, 4 + k * 4)) * StandScale(proto, hcode > 0 ? min(top, tallest) : MountainTop(_TreeLine - h)) * scaleMul * _Scale;
+        TreeInstance t;
+        if (!Place(id.xy, k, cover, fringe, maxSlope, clump, false, t)) continue;
         uint idx;
         InterlockedAdd(_Counts[_Slot], 1, idx);
         if (idx >= (uint)_Capacity) return;
-        TreeInstance t;
-        t.pos = float3(local.x, h, local.y);
-        t.scale = scale;
-        t.yaw = Rand(id.x, id.y, 5 + k * 4) * 6.2831853;
-        t.species = (uint)proto;
-        t.tint = Rand(id.x, id.y, 6 + k * 4);
-        t.snow = saturate((h - _SnowLine + 150) / 150);
         _Instances[_Slot * _Capacity + idx] = t;
     }
 }
+
+// The dense wood near the car (VegetationRenderer.Near.cs, ScatterJob.NearBlock): the trees a block of 8 x 8 cells lacks of the full wood, each cell in its own NEAR_PER_CELL places from
+// _NearStart on (scale 0: none). _NearOn 0 empties the block.
+#define NEAR_PER_CELL 16
+StructuredBuffer<float> _Full;   // the full wood's trees, a cell of the block each
+int _NearStart, _NearOn;
+int2 _NearCell;                  // the block's first cell
+float2 _NearShift;
+[numthreads(8, 8, 1)]
+void ScatterBlock(uint3 id : SV_DispatchThreadID)
+{
+    uint at = (uint)_NearStart + (id.y * 8 + id.x) * NEAR_PER_CELL, put = 0;
+    if (_NearOn != 0)
+    {
+        uint2 c = id.xy + (uint2)_NearCell;
+        float4 cover = _CoverAtlas[uint3(c, _Slice)];
+        uint cls = (uint)round(cover.b * 255.0 / CLASS_STEP);
+        uint from = Number(c, cover.a * cover.a * MAX_PER_CELL * _Density), to = min(Number(c, _Full[id.y * 8 + id.x] * _Density), from + NEAR_PER_CELL);
+        if (cover.g <= 0) to = from;
+        bool fringe = (cls == 1 || cls == 0) && AtRoad((float2(c) + 0.5) * _CoverCell);
+        float maxSlope = cls == 1 ? MAX_FOREST_SLOPE : MAX_SLOPE, clump = BIRCH_CLUMP * (1 - 0.6 * cover.g);
+        for (uint k = from; k < to; k++)
+        {
+            TreeInstance t;
+            if (!Place(c, k, cover, fringe, maxSlope, clump, true, t)) continue;
+            t.pos.xz += _NearShift;
+            _Instances[at + put++] = t;
+        }
+    }
+    TreeInstance none = (TreeInstance)0;
+    for (; put < NEAR_PER_CELL; put++) _Instances[at + put] = none;
+}
+
+// A near block's places into a buffer of their own for the CPU (collisions), as CopyTile.
+[numthreads(64, 1, 1)]
+void CopyBlock(uint3 id : SV_DispatchThreadID) { if (id.x < 64 * NEAR_PER_CELL) _TileCopy[id.x] = _Instances[(uint)_NearStart + id.x]; }
 
 // The tile's placed trees (VegetationRenderer.ScatterTile extra: cemetery avenues), after the scatter: on the ground, not on a
 // road band or pad, with the scatter's snow. ScatterJob.AppendExtra is the CPU twin.
@@ -288,7 +340,7 @@ void AppendTrees(uint3 id : SV_DispatchThreadID)
     TreeInstance t;
     t.pos = float3(e.x, h, e.y);
     t.scale = e.z * _Scale;
-    t.yaw = Rand(id.x, 0x7000u, 1) * 6.2831853;
+    t.yaw = YawOf(Rand(id.x, 0x7000u, 1), false);
     t.species = (uint)e.w;
     t.tint = Rand(id.x, 0x7000u, 2);
     t.snow = saturate((h - _SnowLine + 150) / 150);
@@ -297,7 +349,6 @@ void AppendTrees(uint3 id : SV_DispatchThreadID)
 
 // One tile's trees and, after them, their number (species of the last element) into a buffer of their own, which the CPU reads from its start: on WebGPU a
 // read-back of a part of a buffer ignored its offset and gave every tile the first tile's trees (VegetationRenderer.ScatterTile, 2026-12-23).
-RWStructuredBuffer<TreeInstance> _TileCopy;
 [numthreads(64, 1, 1)]
 void CopyTile(uint3 id : SV_DispatchThreadID)
 {
@@ -310,16 +361,22 @@ void CopyTile(uint3 id : SV_DispatchThreadID)
 [numthreads(32, 1, 1)]
 void ClearCounts(uint3 id : SV_DispatchThreadID) { if (id.x < (uint)_Buckets) _DrawCounts[id.x] = 0; }
 
+// TreeLod.Keep: the share of the trees still drawn at a distance; the near wood's (numbers over 0.5) go first, between _TreeKeep.x and .y.
+float4 _TreeKeep;
+float KeepFar(float d) { return 0.5 * lerp(1.05, 0.15, saturate((d - 120.0) / 580.0)); }
+float Keep(float d) { return d < _TreeKeep.y ? lerp(1.025, KeepFar(_TreeKeep.y), saturate((d - _TreeKeep.x) / (_TreeKeep.y - _TreeKeep.x))) : KeepFar(d); }
+
 [numthreads(64, 1, 1)]
 void Cull(uint3 id : SV_DispatchThreadID)
 {
     uint slot = id.x / (uint)_Capacity, k = id.x % (uint)_Capacity;
     if (slot >= (uint)_Slots || k >= _Counts[slot]) return;
     TreeInstance t = _Instances[id.x];
+    if (t.scale <= 0) return;   // an empty place of the near wood
     float3 world = t.pos + float3(_TileOrigins[slot].x, 0, _TileOrigins[slot].y);
     float d = distance(world, _CameraPos);
     float4 ld = _ProtoLod[min(t.species, (uint)(SPECIES - 1))];
-    if (d > ld.w || frac(t.yaw * (8.0 / 6.2831853)) >= lerp(1.05, 0.15, saturate((d - 120.0) / 580.0))) return;   // TreeLod.Draw / Keep: far woods in fewer, wider trees
+    if (d > ld.w || frac(t.yaw * (8.0 / 6.2831853)) >= Keep(d)) return;   // TreeLod.Draw / Keep: far woods in fewer, wider trees
     float4 drawn = _Mesh[min(t.species, (uint)(SPECIES - 1))];
     t.scale *= drawn.y;
     d /= clamp(t.scale, 0.45, 1.0);                           // TreeLod.LodDistance: a small tree switches closer up

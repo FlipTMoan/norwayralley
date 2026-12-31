@@ -93,6 +93,17 @@ Not published yet.
   plate, and placing the signs of the whole 2 km square broke off. Now they are known by their number everywhere and left out in the open (`TubeObjects.IdOf`, `SignPlacement`). Tests in `TubePlateTests`.
 
 
+## 2026-12-31 — Unity: dense woods along the road
+
+Not published yet.
+
+- Owner: "density of forest is wrong. Typically not dense enough. Use maridalen to calibrate". The forest map was right; the number of trees a map square may hold cut it down. In Maridalen a closed wood had
+  57 to 116 trees a hectare by the road, now 265 to 280 on phones, as many crowns as Kartverket's height data show in such woods. Finnskogen 19 to 121 (open pine wood), Voss 63 to 273.
+- **Round the car** the woods are whole to 90 m on phones and 180 m on a PC, and thin out to the trees there were before at 180 and 350 m. Hills further off are as before. Trees keep a distance from each other.
+- **No trees under power lines**: 28 m are clear under the large lines and 9 m under the local ones.
+- The finest tree shapes are drawn closer by only. Phone size, Maridalen: the page needs no more memory, a frame takes 0.9 ms longer (34.8 instead of 33.9).
+- `&nearwood=0` in a link shows the woods without it.
+
 ## 2026-12-30 — Unity: LEARNER keeps its own lane, two roads through Sweden are open
 
 **Published 2026-12-30**: the game (release `unity-web`, build 97341ae1), live 10:49 UTC, with all entries that were not out yet; the map data is unchanged (surfaces-data). Rollback: build 48e4acd3.

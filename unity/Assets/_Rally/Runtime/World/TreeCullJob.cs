@@ -29,8 +29,19 @@ namespace Rally.World
         /// the fade's 0.05) falling to 0.15 at 700 m, where the crowns are <see cref="TreeVariety.Shape.Far"/> wider. Each tree dissolves at its own
         /// distance, so there is no ring and no pop. Four trees in five drawn are out there.
         /// </summary>
-        public static float Keep(float d) => math.lerp(1f + KeepBand, 0.15f, math.saturate((d - 120f) / 580f));
-        public const float KeepBand = 0.05f;
+        /// <remarks>
+        /// The trees a tile holds have their number in 0-0.5, those of the dense wood near the car (VegetationRenderer.Near.cs) in 0.5-1 (<see cref="Yaw"/>): one curve thins both, first the
+        /// near ones between <paramref name="near"/>.x and .y metres, then the tile's as before. Scatter.compute and Tree.shader (_TreeKeep) are the twins.
+        /// </remarks>
+        public static float Keep(float d, float2 near) => d < near.y ? math.lerp(1f + KeepBand, Far(near.y), math.saturate((d - near.x) / (near.y - near.x))) : Far(d);
+        static float Far(float d) => 0.5f * math.lerp(1f + 2f * KeepBand, 0.15f, math.saturate((d - 120f) / 580f));
+        public const float KeepBand = 0.025f;
+        /// <summary>A tree's turn for a random 0-1, its <see cref="Draw"/> in the lower half (a tile's tree) or the upper (the near wood's).</summary>
+        public static float Yaw(float u, bool near)
+        {
+            float t = u * 8f, f = math.frac(t);
+            return (math.floor(t) + (near ? 0.505f : 0.005f) + 0.49f * f) * (6.2831853f / 8f);
+        }
         /// <summary>A tree's own 0..1 for <see cref="Keep"/>, from its yaw: the one random number all three twins have.</summary>
         public static float Draw(float yaw) => math.frac(yaw * (8f / 6.2831853f));
 
@@ -90,6 +101,11 @@ namespace Rally.World
         [ReadOnly] public NativeArray<TreeBlock> Blocks;         // slots × TreeBlock.PerTile
         [ReadOnly] public NativeArray<float4> Origins;           // per slot: world xz of the tile origin
         [ReadOnly] public NativeArray<int> Tiles;                // the slots to visit (TileCount of them)
+        /// <summary>The dense wood near the car (VegetationRenderer.Near.cs): its trees, their blocks (<see cref="NearCount"/>), the world xz they are counted from, and where it thins out (<see cref="TreeLod.Keep"/>). May be left out.</summary>
+        [ReadOnly, Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction] public NativeArray<TreeInstance> Near;
+        [ReadOnly, Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction] public NativeArray<TreeBlock> NearBlocks;
+        public int NearCount;
+        public float2 NearOrigin, KeepNear;
         [ReadOnly] public NativeArray<float4> Planes;            // 6 frustum planes, xyz normal (inward), w distance
         [ReadOnly] public NativeArray<float4> ProtoLod;          // per species: LOD 0/1/2 ends, draw distance (Six: the substitute's)
         public NativeArray<int> BucketCounts;
@@ -106,36 +122,8 @@ namespace Rally.World
             int far = BucketCounts.Length - 1;
             for (int p = 0; p < ProtoLod.Length; p++) reach = math.max(reach, ProtoLod[p].w);
             for (int ti = 0; ti < TileCount; ti++)
-            {
-                int s = Tiles[ti];
-                float2 o = Origins[s].xy;
-                int baseIdx = s * Capacity;
-                for (int bi = 0; bi < TreeBlock.PerTile; bi++)
-                {
-                var block = Blocks[s * TreeBlock.PerTile + bi];
-                if (block.Count == 0) continue;
-                float3 lo = block.Lo + new float3(o.x - 12, 0, o.y - 12), hi = block.Hi + new float3(o.x + 12, 45, o.y + 12);   // the crowns round their feet
-                if (math.distancesq(math.clamp(CamPos, lo, hi), CamPos) > reach * reach || !InFrustum((lo + hi) / 2, (hi - lo) / 2)) continue;
-                for (int k = block.Start; k < block.Start + block.Count; k++)
-                {
-                    var t = Instances[baseIdx + k];
-                    var world = new float3(t.Pos.x + o.x, t.Pos.y, t.Pos.z + o.y);
-                    float d2 = math.distancesq(world, CamPos);
-                    var ld = ProtoLod[(int)t.Species];
-                    if (d2 > ld.w * ld.w || d2 > 14400f && TreeLod.Draw(t.Yaw) >= TreeLod.Keep(math.sqrt(d2))) continue;
-                    int species = (int)t.Species, mesh = Six ? TreeKinds.Nearest[species] : species;
-                    float scale = mesh == species ? t.Scale : t.Scale * TreeKinds.Taller(species);
-                    float d = TreeLod.LodDistance(math.sqrt(d2), scale);
-                    int lod = TreeLod.Lod(d, ld);
-                    int b = TreeBuckets.Of(mesh, lod, far);
-                    int next = TreeLod.InFadeBand(d, ld, lod) ? TreeBuckets.Of(mesh, lod + 1, far) : -1;   // also drawn by the next LOD, dithered (Tree.shader _LodFade)
-                    if (BucketCounts[b] >= Room(b, far) && (next < 0 || BucketCounts[next] >= Room(next, far))) continue;
-                    if (!InFrustum(world + new float3(0, 13 * scale, 0), new float3(13, 15, 13) * scale)) continue;   // up to 28 m × scale: the tallest shapes, the widest far crowns (TreeVariety)
-                    if (BucketCounts[b] < Room(b, far)) wanted = Put(wanted, b, baseIdx + k);
-                    if (next >= 0 && BucketCounts[next] < Room(next, far)) wanted = Put(wanted, next, baseIdx + k);
-                }
-                }
-            }
+                for (int bi = 0, s = Tiles[ti]; bi < TreeBlock.PerTile; bi++) wanted = Visit(Blocks[s * TreeBlock.PerTile + bi], Origins[s].xy, s * Capacity, false, far, reach, wanted);
+            for (int bi = 0; bi < NearCount; bi++) wanted = Visit(NearBlocks[bi], NearOrigin, 0, true, far, reach, wanted);
             int at = 0;
             for (int b = 0; b < BucketCounts.Length; b++) { Starts[b] = at; at += BucketCounts[b]; }
             Starts[BucketCounts.Length] = wanted;
@@ -143,7 +131,7 @@ namespace Rally.World
             for (int k = 0; k < wanted; k++)
             {
                 int b = (int)(Found[k] >> BucketShift), i = (int)(Found[k] & ((1u << BucketShift) - 1));
-                var t = Instances[i]; float2 o = Origins[i / Capacity].xy;
+                bool near = i >= Instances.Length; var t = near ? Near[i - Instances.Length] : Instances[i]; float2 o = near ? NearOrigin : Origins[i / Capacity].xy;
                 int species = (int)t.Species; float scale = Six && TreeKinds.Nearest[species] != species ? t.Scale * TreeKinds.Taller(species) : t.Scale;
                 var m = float4x4.TRS(new float3(t.Pos.x + o.x, t.Pos.y, t.Pos.z + o.y), quaternion.RotateY(t.Yaw), new float3(scale));
                 // A far tree (and, with substitutes, every tree) takes its species along in the matrix (m10, which a tree turned about its own stem leaves at 0): the pictures of all species are one draw.
@@ -151,6 +139,34 @@ namespace Rally.World
                 Matrices[Starts[b]++] = m;
             }
             for (int b = 0; b < BucketCounts.Length; b++) Starts[b] -= BucketCounts[b];
+        }
+
+        /// <summary>The trees of a block that are drawn, into their buckets; how many there are by now.</summary>
+        int Visit(in TreeBlock block, float2 o, int baseIdx, bool near, int far, float reach, int wanted)
+        {
+            if (block.Count == 0) return wanted;
+            float3 lo = block.Lo + new float3(o.x - 12, 0, o.y - 12), hi = block.Hi + new float3(o.x + 12, 45, o.y + 12);   // the crowns round their feet
+            if (math.distancesq(math.clamp(CamPos, lo, hi), CamPos) > reach * reach || !InFrustum((lo + hi) / 2, (hi - lo) / 2)) return wanted;
+            int index = near ? Instances.Length : baseIdx;
+            for (int k = block.Start; k < block.Start + block.Count; k++)
+            {
+                var t = near ? Near[k] : Instances[baseIdx + k];
+                var world = new float3(t.Pos.x + o.x, t.Pos.y, t.Pos.z + o.y);
+                float d2 = math.distancesq(world, CamPos);
+                var ld = ProtoLod[(int)t.Species];
+                if (d2 > ld.w * ld.w || TreeLod.Draw(t.Yaw) >= TreeLod.Keep(math.sqrt(d2), KeepNear)) continue;
+                int species = (int)t.Species, mesh = Six ? TreeKinds.Nearest[species] : species;
+                float scale = mesh == species ? t.Scale : t.Scale * TreeKinds.Taller(species);
+                float d = TreeLod.LodDistance(math.sqrt(d2), scale);
+                int lod = TreeLod.Lod(d, ld);
+                int b = TreeBuckets.Of(mesh, lod, far);
+                int next = TreeLod.InFadeBand(d, ld, lod) ? TreeBuckets.Of(mesh, lod + 1, far) : -1;   // also drawn by the next LOD, dithered (Tree.shader _LodFade)
+                if (BucketCounts[b] >= Room(b, far) && (next < 0 || BucketCounts[next] >= Room(next, far))) continue;
+                if (!InFrustum(world + new float3(0, 13 * scale, 0), new float3(13, 15, 13) * scale)) continue;   // up to 28 m × scale: the tallest shapes, the widest far crowns (TreeVariety)
+                if (BucketCounts[b] < Room(b, far)) wanted = Put(wanted, b, index + k);
+                if (next >= 0 && BucketCounts[next] < Room(next, far)) wanted = Put(wanted, next, index + k);
+            }
+            return wanted;
         }
 
         int Put(int n, int bucket, int instance)

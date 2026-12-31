@@ -2813,7 +2813,6 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - A bridge's end wall was drawn from the bridge alone: its own deck, its own ground. It had stood across other roads since 20 November, 227 times in the country, and no survey asked. Rule: whatever is built from one road asks the others first
   (`RoadRoom`), and a count drives a straight line along every lane through everything that is drawn, instead of asking each kind of object about itself.
 - I stopped a waiting job by ending its `flock`: the shell behind it took that as its turn and ran on, in the wrong folder. Rule: end the shell first, then what it started.
-
 ## 2026-12-31 — a fall read as steering, and a slow loop that was not slow
 
 - From pictures I reported that LEARNER ran out to a railing at Kværner. The car had fallen 7 m through the bridge. When a car is somewhere it should not be, look at its height frame by frame first (Tools/drivescan, `DRIVE_FROM` and `DRIVE_TRACE=1`).
@@ -2824,3 +2823,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - The render project had only its Assets copied from the branch: the game did not boot for an hour of queueing. Rule: a render copy takes Assets, ProjectSettings and Packages, and the log is read for "boot failed" after the first minute.
 - An outline that is no longer drawn as a house was still a house to others: cars parked by it, trees grew through it. Rule: whoever hides a building looks at the picture for what else believed in it (`Landmarks.Hidden`, `LandmarkSpec.Clearing`).
 - I judged a new run by the pictures of the old one (same names, another folder). Rule: check the file times before looking.
+
+## 2026-12-31 — Two jobs in one Unity project
+- **Mistake pattern:** to let a test go first I marked a running job as done in its log and then tried to stop it with `kill -- -$g`, where `g` was empty. Nothing stopped, the next job started in the same project and failed on the lock.
+- **Rule:** find the process, print it, check that the number is not empty, stop it, see that it is gone; only then let the next one start. `job.sh` now waits while a Unity has its project open.
