@@ -118,7 +118,7 @@ namespace Rally.Tests.World
                     }
                     return top;
                 }
-                for (double n = 960; n <= 1040; n += 7.3) for (double e = E0 - 3.5; e <= E0 + 12.5; e += 0.5)
+                for (double n = 960; n <= 1040; n += 7.3) for (double e = E0 - 3.25; e <= E0 + 12.5; e += 0.5)   // (off the decks' edges, which lie on whole metres)
                 {
                     var p = new float2((float)e, (float)n); float top = Top(p); if (float.IsNaN(top)) continue;
                     if (roads.Nearest(new Utm33(e, n), 16, RoadLayer.Deck, out var q) && top > q.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift((float)q.Distance, q.Half) + 0.1f) over++;
