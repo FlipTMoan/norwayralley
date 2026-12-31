@@ -388,6 +388,8 @@ namespace Rally.World
             Stortinget(), Nordkapphallen(), NordkappGlobe(), LindesnesFyr(), StavangerDomkirke(), Hakonshallen(), Rosenkrantztarnet(),
             Stegastein(), FredrikstenWalls(), Vikingskipet(), RorosKirke(), VardohusWalls(), Domkirkeodden(), TheTwist(), Frammuseet(), Gjoa(),
             Munkholmen(), MunkholmenWalls(), OlavTryggvason(), Vigelandsparken(), Torghatten(), Espa(),
+            Margaretakirken(), Steinvikholm(), KongsvingerWalls(), Ureddplassen(),
+            Gulldassen(), Hellaga(), Flotane(), Akkarvikodden(), Strombu(), Tautra(), Lysekloster(),
         };
 
         // ---- Tier S: ordinary houses with their landmark's look -----------------------------------------------------------------
@@ -409,6 +411,19 @@ namespace Rally.World
                 case 17693566:   // Kristiansten's donjon: whitewashed stone, hipped stone roof (LHW, OSM)
                     s.Wall = HouseStyles.White; s.Trim = HouseStyles.TrimSame; s.Roof = HouseStyles.Slate; s.Shape = RoofShape.Hipped;
                     s.Cladding = Cladding.Render; s.PitchDeg = 35; s.Jitter = 0; return true;
+                // Kongsvinger festning (OSM names; colours and roofs from photos, no.wikipedia): the yellow arsenal, the white old barracks, the brick new barracks, the commandant's dark red house, the stone store.
+                case 547663195: return Old(ref s, HouseStyles.Ochre, HouseStyles.BrownGlazed, RoofShape.Hipped, 35, Cladding.Render, 5);
+                case 547663196: return Old(ref s, HouseStyles.White, HouseStyles.RedTile, RoofShape.Hipped, 38, Cladding.Render, 2);
+                case 547663197: return Old(ref s, HouseStyles.BrickRed, HouseStyles.RedTile, RoofShape.Gable, 40, Cladding.Brick, 5);
+                case 547663198: return Old(ref s, HouseStyles.Red, HouseStyles.DarkTile, RoofShape.Hipped, 38, Cladding.Horizontal, 2);
+                case 547663199: return Old(ref s, HouseStyles.MidGrey, HouseStyles.DarkTile, RoofShape.Gable, 50, Cladding.Render, 4);
+                case 547663200: return Old(ref s, HouseStyles.White, HouseStyles.BrownGlazed, RoofShape.Hipped, 35, Cladding.Render, 2);
+                case 640515736: case 640515737: case 640515738: case 640515739: case 678750080:   // the fortress's small houses: the colours the game picks, but an old house's windows
+                    s.Kind = HouseKind.Detached; s.Window = WindowStyle.Divided; return true;
+            }
+            static bool Old(ref HouseStyle h, int wall, int roof, RoofShape shape, int pitch, Cladding clad, int storeys2)
+            {
+                h.Wall = (byte)wall; h.Trim = HouseStyles.TrimWhite; h.Roof = (byte)roof; h.Shape = shape; h.PitchDeg = (byte)pitch; h.Cladding = clad; h.Storeys2 = (byte)storeys2; h.Jitter = 0; h.Kind = HouseKind.Detached; h.Window = WindowStyle.Divided; return true;
             }
             if (System.Array.IndexOf(BryggenWays, way) >= 0)
             {

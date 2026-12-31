@@ -303,6 +303,7 @@ namespace Rally.World
 
         public void Houses(Bounds25833 b, List<FootprintBox> output)
         {
+            Landmarks.WallsIn(b, output);
             var set = world.BuildingsAt(new Utm33((b.MinE + b.MaxE) / 2, (b.MinN + b.MaxN) / 2));
             if (set == null) return;
             foreach (var box in set.Boxes)

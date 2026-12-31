@@ -1188,10 +1188,11 @@ namespace Rally.World
 
         readonly List<CarveSegment> clearScratch = new List<CarveSegment>();
 
-        /// <summary>What no tree may grow through besides the carve mask: the tile's paths (<see cref="PathsOf"/>) and its bridge decks.</summary>
+        /// <summary>What no tree may grow through besides the carve mask: the tile's paths (<see cref="PathsOf"/>), the open ground of the landmarks and its bridge decks.</summary>
         List<PathMask.Line> KeepClear(TerrainTile tile)
         {
             var lines = PathsOf?.Invoke(tile.Key) ?? new List<PathMask.Line>();
+            Landmarks.AddClearings(new double2(tile.Key.Origin.E, tile.Key.Origin.N), tile.Key.SizeM, lines);
             if (Roads == null || Roads.BridgeSegmentCount == 0) return lines;
             var b = tile.Key.Bounds; const float r = 12f;
             // In strips (2026-12-27): all segments of a dense Oslo tile at once were 6 MB of doubling arrays in one frame, only to find the few on bridges, and the web heap never gives such a step back.

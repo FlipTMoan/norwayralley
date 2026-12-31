@@ -2813,3 +2813,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - A bridge's end wall was drawn from the bridge alone: its own deck, its own ground. It had stood across other roads since 20 November, 227 times in the country, and no survey asked. Rule: whatever is built from one road asks the others first
   (`RoadRoom`), and a count drives a straight line along every lane through everything that is drawn, instead of asking each kind of object about itself.
 - I stopped a waiting job by ending its `flock`: the shell behind it took that as its turn and ran on, in the wrong folder. Rule: end the shell first, then what it started.
+
+## 2026-12-31 — ruins and rest stops
+- The render project had only its Assets copied from the branch: the game did not boot for an hour of queueing. Rule: a render copy takes Assets, ProjectSettings and Packages, and the log is read for "boot failed" after the first minute.
+- An outline that is no longer drawn as a house was still a house to others: cars parked by it, trees grew through it. Rule: whoever hides a building looks at the picture for what else believed in it (`Landmarks.Hidden`, `LandmarkSpec.Clearing`).
+- I judged a new run by the pictures of the old one (same names, another folder). Rule: check the file times before looking.
