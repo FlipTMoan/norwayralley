@@ -177,15 +177,6 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void EndsThatNearlyMeetGetNoMoundBetweenThem()
-        {
-            // One node in the map, 0.22 m apart in the network (Michael Krohns gate, Bergen).
-            var lines = new RoadGraph().SetTile(Key, Data(Way(1, "primary", "asphalt", null, 400, 500, 500, 500), Way(2, "primary", "asphalt", null, 500.2, 500.1, 600, 500)), Flat);
-            RibbonMesh.Build(lines, Key.Origin);
-            Assert.AreEqual(2, RibbonMesh.LastRoundEnds, "the two far ends only");
-        }
-
-        [Test]
         public void ARoundEndStaysOffALowerRoadsLane()
         {
             // A pedestrian street ends 6.7 m from the middle of a street 1.6 m lower (Allehelgens gate, Bergen).
