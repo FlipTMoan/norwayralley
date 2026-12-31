@@ -35,9 +35,19 @@ namespace Rally.World
         const int PathMasks = 4;
         static readonly int TreeKeepId = Shader.PropertyToID("_TreeKeep");
 
-        /// <summary>For comparing (&amp;nearwood=0): only the tiles' trees.</summary>
-        public static bool NearOff;
-        float2 Reaches => NearOff ? float2.zero : VegetationQuality.NearWood(VegetationQuality.Current, phone);
+        /// <summary>A link's own reach for comparing (&amp;nearwood=0: only the tiles' trees; =200: gone at 200 m, whole to half of it; =90,200; at most the device's own); null: by device and level.</summary>
+        public static float2? NearAsked;
+        float2 Reaches => NearAsked is float2 a ? math.min(a, VegetationQuality.NearWood(VegetationLevel.High, phone)) : VegetationQuality.NearWood(VegetationQuality.Current, phone);
+
+        /// <summary>"0", "200" or "90,200" from a link; null when it is none of them.</summary>
+        public static float2? ParseReach(string s)
+        {
+            var p = s?.Split(','); var inv = System.Globalization.CultureInfo.InvariantCulture; const System.Globalization.NumberStyles num = System.Globalization.NumberStyles.Float;
+            if (p == null || p.Length > 2 || !float.TryParse(p[p.Length - 1], num, inv, out float end) || end < 0) return null;
+            float whole = end / 2;
+            if (p.Length == 2 && !float.TryParse(p[0], num, inv, out whole) || whole < 0 || whole > end || end > 0 && whole == end) return null;
+            return new float2(whole, end);
+        }
         /// <summary>Blocks planted now and their trees (CPU path), the longest a block took (ms): debug window, tests.</summary>
         public string NearStats()
         {

@@ -1499,7 +1499,7 @@ One log line per tile: `overlay: <tile> N trees placed (spruce n, pine n, birch 
   twelfth on phones), so the rest are planted round the car, in blocks of 128 m, one a frame at most, the nearest first: whole to 130 m on phones and 180 m on a PC, thinning to the tiles' trees at 260 and 350 m;
   70 and 140 m on LOW, so a slow device draws the reach in before the wood by the road thins. `LandcoverSplat.Budget` keeps the full count a cell in `TerrainTile.FullWood`; `ScatterJob.NearBlock` /
   Scatter.compute `ScatterBlock` plant numbers n(budget) to n(full) of the cell's lot, so no tree stands twice and none is missing. Every rule of the tile's trees holds (`Place`: roads, pads, paths, slopes).
-  A tree's number for `TreeLod.Keep` is in its turn (`TreeLod.Yaw`): 0-0.5 a tile's, 0.5-1 the near wood's; one curve (`_TreeKeep`) thins the near ones first. `TreeIndex.SetNear`: the car hits them too. `&nearwood=0` compares.
+  A tree's number for `TreeLod.Keep` is in its turn (`TreeLod.Yaw`): 0-0.5 a tile's, 0.5-1 the near wood's; one curve (`_TreeKeep`) thins the near ones first. `TreeIndex.SetNear`: the car hits them too. `&nearwood=0`, `=200` or `=90,200` (whole to, gone at) in a link compares.
 - **As many crowns as one sees** (`ForestCover.Seen`): treetops a hectare = 2 043 x cover^0.98 x height^-0.60, counted in Kartverket's 1 m surface model on 16 948 plots of 64 m along roads (closed wood 16-20 m
   tall 283, 8-12 m 449). `PerCell` is capped there (broadleaf x 1.4, whose round crowns merge in the model; mountain birch and scrub not). A cell's trees are spread evenly (`Spread`, the R2 sequence), not at random.
 - **Clearings under power lines** (`PathMask.AddPowerLines`): 28 m under a transmission line, 9 m under a local one.
