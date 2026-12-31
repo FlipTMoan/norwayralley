@@ -12,7 +12,7 @@ What exists (2026-12-16): weather from MET Norway / season climate / the player'
 (`Core/Precipitation.cs`, `Presentation/PrecipitationView.cs`); ground fog (`Core/GroundFog`); the season's snow cover, snow line,
 leaf season and tree snow (`GameController.Snow`, `World/Shaders/SnowSeason.hlsl`); winter roads by maintenance class and wet /
 winter asphalt (`Core/WinterRoads`, `GameController.RoadsideWinter`, Rally/Road); snow poles and snowbanks
-(`Roads/RoadsideWinter*`). Not yet: lens / windscreen drops and wipers (below), weather in the road grip (`WinterRoads.At` takes
+(`Roads/RoadsideWinter*`); drifting snow in wind (`Core/SnowDrift`, `World/Shaders/SnowDrift.hlsl`, `Presentation/SnowVeilView`). Not yet: lens / windscreen drops and wipers (below), weather in the road grip (`WinterRoads.At` takes
 date and place only). The light is latitude- and date-aware (`Presentation/SkyAndTime.cs`). Plan new parts in
 `tasks/plan_<yyyymmdd>_weather.md`; `tasks/plan_20261209_seasons_daylight_weather.md` is the existing plan.
 

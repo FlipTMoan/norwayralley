@@ -128,6 +128,7 @@ namespace Rally.Gameplay
                 sb.Append(ShipsDebug());       // GameController.Ships.cs
                 sb.Append(TrainsDebug());      // GameController.Trains.cs
                 sb.Append(PrecipDebug()).Append('\n');   // GameController.Weather.cs
+                sb.Append(DescribeSnowDrift()).Append('\n');   // GameController.SnowDrift.cs
             }
             sb.Append("[view and machine]\n");
             if (Rig != null) sb.Append(FormattableString.Invariant($"camera {Rig.CurrentMode} zoom {Rig.Zoom:0.00}   "));

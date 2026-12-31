@@ -1538,6 +1538,9 @@ The sky's clouds, the light and the fog follow the weather (plan_20261209_season
   (`rally.wind`), in the link as `&wind=calm`, the host's in a room. AUTO is MET Norway's wind on a LIVE forecast; under a chosen sky, or outside the
   forecast, a wind from the place, height, hour, date and weather (`Core/WindModel`). It moves the water (mirror, cat's paws, ripples, whitecaps),
   leaves, branches, verges, flags, boats, rain, clouds and fog. The debug window (F10) shows it. How it works: README-world.md "Gust wind" and "Wind on the water".
+- **Drifting snow** (2026-12-31, `tasks/plan_20261230_drifting_snow.md`): where snow lies and it blows (WIND: STRONG, or a windy day on AUTO), dry snow runs in threads
+  along the wind over the land, the roads and the ice, with a low veil round the car; not above +1 °C or in rain, little in woods and towns. `&drift=0` switches it off
+  (comparison). Code: `Core/SnowDrift.cs`, `Gameplay/GameController.SnowDrift.cs`, `World/Shaders/SnowDrift.hlsl`, `Presentation/SnowVeilView.cs`. Tests: `SnowDriftTests`.
 - **Rain, sleet and snow** (2026-12-15, `tasks/plan_20261215_precipitation.md`): when the forecast (or RAIN / SNOW) has
   precipitation it falls around the camera — thin streaks of rain that slant with the forecast wind and towards the car at
   speed, drifting flakes of snow, both for sleet. The kind comes from MET's `symbol_code` (rain, sleet, snow, showers, light /

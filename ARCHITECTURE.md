@@ -2259,6 +2259,13 @@ drift, so the CPU only sets six globals a frame. Hidden when `SkyAndTime.Shelter
 resolution on the QUALITY ladder. RAIN / SNOW presets and `&precip=` (debug) go through `Precipitation.Force`. The wet road
 reads the same `Sky.Weather` (GameController.RoadsideWinter → `_RoadWeather.x`).
 
+**Drifting snow** (2026-12-31, `tasks/plan_20261230_drifting_snow.md`): `Core/SnowDrift` (pure: wind threshold by the days since snowfall, loose snow by
+temperature and rain, open land by crown cover and town) → `GameController.SnowDrift` (once a second the strength, each frame `_DriftSnow`, `_DriftSnowWind`,
+`_DriftSnowOff`: the threads' frame along and across the wind, from the origin's UTM in doubles) → `World/Shaders/SnowDrift.hlsl`, called at the end of
+TerrainClipmap, Road and the ice of Water: colour only, so nothing lies over the car. `Presentation/SnowVeilView` (Rally/SnowVeil) adds ribbons near the ground
+round the camera: one mesh, one draw, the ground's height in a 64 × 64 texture filled by at most 48 `HeightAt` a frame. Snow detail off or a touch
+screen: fewer noise samples and a third of the ribbons; below full resolution no ribbons.
+
 **Look against photos** (2026-12-14, `tasks/report_20261214_scenic_compare.md`): `SceneLook` post exposure = max(night rule,
 day adaptation of the key light against a clear noon, ≤ 2.7 stops, off below −9°); `SkyDim` only against the night part.
 `AirLook.HeightFogThin(weather, groundFog)` → global `_RallyHeightFogThin` scales the style's height fog in TerrainClipmap,
