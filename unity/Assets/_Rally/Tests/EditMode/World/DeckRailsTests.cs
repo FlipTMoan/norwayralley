@@ -120,6 +120,22 @@ namespace Rally.Tests.World
             foreach (var p in Of(new List<RoadPolyline> { Road(1, 0, 0, 50, 0, 50), on }, 0)) Assert.LessOrEqual(math.max(p.A.y, p.B.y), 50.01f);
         }
 
+        /// <summary>59.90954, 10.81230: a path turns sharply just past the bridge, or comes round to itself; the rail stood across it.</summary>
+        [TestCase(8, 0.9, 2.6)] [TestCase(20, 0.36, 9)]
+        public void PastTheBridge_TheRailStandsInNoLaneOfItsOwnRoad(int pieces, double bend, double most)
+        {
+            var on = new RoadPolyline { Id = 2, Lanes = new LaneSpec(1.75f, 0), Samples = new List<RoadSample>() }; var at = new double2(0, 50); double turn = 0;
+            for (int k = 0; k <= pieces; k++) { on.Samples.Add(new RoadSample { P = at, RoadY = 100, S = k * 4 }); turn = math.min(k * bend, most); at += new double2(math.sin(turn), math.cos(turn)) * 4; }
+            var deck = Road(1, 0, 0, 50, 0, 50); deck.Lanes = on.Lanes; int past = 0;
+            foreach (var p in Fitted(new List<RoadPolyline> { deck, on }, 0))
+            {
+                if (p.OnDeck) continue; past++;
+                for (float f = 0; f <= 1; f += 0.1f) for (int k = 0; k < pieces; k++)
+                    { var q = math.lerp(p.A, p.B, f); float2 a = (float2)on.Samples[k].P, ab = (float2)on.Samples[k + 1].P - a; Assert.Greater(math.distance(q, a + ab * math.saturate(math.dot(q - a, ab) / math.lengthsq(ab))), 1.75f, $"piece at {q}"); }
+            }
+            Assert.Greater(past, 0, "the outer side has its rail");
+        }
+
         /// <summary>The railings as they are drawn: <see cref="DeckRails.Of"/>, then <see cref="DeckRails.Fit"/>.</summary>
         static List<DeckRails.Piece> Fitted(List<RoadPolyline> lines, int me)
         {

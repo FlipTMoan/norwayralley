@@ -228,6 +228,19 @@ namespace Rally.Roads
             float off = math.max(W, RoadConstants.DeckHalf(lines[line].Lanes.Half)) - Inset; float2 Nrm(int k) => Normal(pts[math.min(pts.Count - 1, k + 1)].p - pts[math.max(0, k - 1)].p) * (side * dir);
             int n = pts.Count - 1;
             for (int k = 0; k <= n; k++) if (k > 0 && (Blocks(me, -1, pts[k - 1].p + Nrm(k - 1) * off, pts[k].p + Nrm(k) * off, pts[k - 1].y, pts[k].y) || OnRoad(me, line, pts[k].p + Nrm(k) * off, pts[k].y, 1f, next))) { n = k - 1; break; }   // a side road's mouth
+            // Nor in a lane of the very road it follows: on the inside of a sharp bend, or where that comes round to itself (a path's loop, 59.90954, 10.81230).
+            bool InOwnLane(float2 q, float y)
+            {
+                for (int k = 0; k + 1 < s.Count; k++)
+                {
+                    float2 a = At(s, k), ab = At(s, k + 1) - a; float t = math.saturate(math.dot(q - a, ab) / math.max(1e-6f, math.lengthsq(ab)));
+                    if (math.distance(q, a + ab * t) < lines[line].Lanes.Half + LaneClear && math.abs(math.lerp(s[k].RoadY, s[k + 1].RoadY, t) - y) <= Level) return true;
+                }
+                return false;
+            }
+            for (int k = 1; k <= n; k++)
+                for (int j = 1; j <= 10; j++)
+                    if (InOwnLane(math.lerp(pts[k - 1].p + Nrm(k - 1) * (k == 1 ? W - Inset : off), pts[k].p + Nrm(k) * off, j / 10f), math.lerp(pts[k - 1].y, pts[k].y, j / 10f))) { n = k - 1; break; }
             if (n < 1) return;
             for (int k = 0; k < n; k++)
                 list.Add(new Piece { A = pts[k].p + Nrm(k) * (k == 0 ? W - Inset : off), B = pts[k + 1].p + Nrm(k + 1) * off, Na = Nrm(k), Nb = Nrm(k + 1), Ya = RoadConstants.DeckTop(pts[k].y), Yb = RoadConstants.DeckTop(pts[k + 1].y),

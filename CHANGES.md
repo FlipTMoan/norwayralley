@@ -10,6 +10,7 @@ Not published yet.
   instead of over the other's shoulder (`DeckRails.Fit`).
 - Where two arms of a bridge part, the notch between them has railings right up to where the decks meet. A piece of about 5 m was left out whole when any part of it touched the other arm, and a car fell through (Nylandsveien, 59.91235, 10.75838,
   5.6 m over the street). In that map square 203 m of deck edge with a drop had no railing, now 3 m.
+- Past a bridge's end the railing stops where it would stand in a lane of its own road: a sharp bend, or a path that comes round to itself (59.90954, 10.81230).
 - Where the road is wider than the bridge from its end on, the railing ends with the bridge. It ran slanting over the asphalt to the new edge (Kristiansand, 58.14764, 7.98747). Tests in `DeckRailsTests`.
 
 ## 2026-12-30 — Unity: LEARNER keeps its own lane, two roads through Sweden are open
