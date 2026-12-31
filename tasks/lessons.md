@@ -2827,3 +2827,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-31 — Two jobs in one Unity project
 - **Mistake pattern:** to let a test go first I marked a running job as done in its log and then tried to stop it with `kill -- -$g`, where `g` was empty. Nothing stopped, the next job started in the same project and failed on the lock.
 - **Rule:** find the process, print it, check that the number is not empty, stop it, see that it is gone; only then let the next one start. `job.sh` now waits while a Unity has its project open.
+
+## 2026-12-31 — A test line that turned back on itself
+- **Mistake pattern:** I reported "the GPS car leaves the road also without the U-turn" after cutting only the last 9 m off a line that ran 1,124 m out and back; the turn was still in it. Two helpers would have searched for a fault of the game.
+- **Rule:** before a drive's line is used, list its turns over 120 degrees; after changing a line to rule something out, check on the new line that it is gone.
