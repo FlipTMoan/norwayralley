@@ -161,6 +161,20 @@ namespace Rally.Roads
             return math.sqrt(vz * vz + 2f * decel * math.max(0f, to - 5f));
         }
 
+        /// <summary>
+        /// What a car <paramref name="v"/> m/s fast may do towards the stop line at <paramref name="s"/> while its light is red: easily down to a stop before it, and in <paramref name="pull"/> how hard it
+        /// must brake for that (m/s²). ∞ when even <paramref name="most"/> does not stop it: it drives on, and past the line. LEARNER came at 122 to 150 km/h, needed 5 to 6 m/s² and was
+        /// asked whether 5 would do: it slowed for the limit and ran the red light (Fetsund, 31 Dec 2026).
+        /// </summary>
+        public float RedCap(float s, bool withAxis, float v, float most, out float pull)
+        {
+            float ahead = (withAxis ? LineA - s : s - LineB) - 2.5f;   // the car's nose before the stop line
+            pull = v * v / (2f * math.max(0.5f, ahead));
+            if (ahead <= -1.5f || v * v > 2f * most * math.max(0f, ahead) + 1f) { pull = 0f; return float.PositiveInfinity; }
+            pull = math.min(pull * 1.1f, most);
+            return math.sqrt(math.max(0f, ahead - 0.5f) * 4.4f);
+        }
+
         /// <summary>Speed race cars keep past the works (m/s) and what they brake down to it with (m/s²).</summary>
         public const float RaceSpeed = 17f, RaceBrake = 4f;
 

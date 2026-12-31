@@ -191,7 +191,7 @@ namespace Rally.Gameplay
             float crossing = math.min(math.min(CrossingCap(), BorderCap()), WorksCap());   // GameController.Trains.cs, GameController.Border.cs: LEARNER stops at a closed level crossing, at the border's boom and at a roadworks' red light
             float bend = flow.Phase == Phase.Racing ? BendCap(ref s, dt) : float.PositiveInfinity;   // GameController.Learner.cs: and slows for the bends
             float slow = math.min(crossing, bend);
-            bool barrier = slow < top && (s.Governor == 0f || slow < s.Governor); s.GovernorPull = !barrier ? 0f : bend < crossing ? bendPull : Roads.LevelCrossings.Brake;
+            bool barrier = slow < top && (s.Governor == 0f || slow < s.Governor); s.GovernorPull = !barrier ? 0f : bend < crossing ? bendPull : math.max(Roads.LevelCrossings.Brake, worksPull);
             if (barrier) s.Governor = math.max(slow, 0.01f);
             if (limiting)
             {
