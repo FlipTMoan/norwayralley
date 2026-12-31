@@ -154,6 +154,15 @@ namespace Rally.Tests.World
             Assert.Greater(past, 0, "the outer side has its rail");
         }
 
+        /// <summary>The E18 at Drammen, 59.62215, 10.19512: a slip road's deck lies 1.4 to 2 m over the motorway's right lane; its railing stood in that lane.</summary>
+        [TestCase(1.4f, false)] [TestCase(1.9f, false)] [TestCase(2.5f, true)]
+        public void OverAnotherRoadsLane_OnlyWellAboveItsCars(float lower, bool stands)
+        {
+            var other = Road(2, W + 1, -50, 100, 999, 999); for (int i = 0; i < other.Samples.Count; i++) { var q = other.Samples[i]; q.RoadY -= lower; other.Samples[i] = q; }
+            var rails = Fitted(new List<RoadPolyline> { Road(1, 0, -50, 100, 0, 50), other }, 0);
+            Assert.AreEqual(10, rails.FindAll(p => p.OnDeck && p.A.x < 0).Count); Assert.AreEqual(stands ? 10 : 0, rails.FindAll(p => p.OnDeck && p.A.x > 0).Count);
+        }
+
         /// <summary>The railings as they are drawn: <see cref="DeckRails.Of"/>, then <see cref="DeckRails.Fit"/>.</summary>
         static List<DeckRails.Piece> Fitted(List<RoadPolyline> lines, int me)
         {

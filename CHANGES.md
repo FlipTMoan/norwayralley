@@ -28,6 +28,7 @@ Not published yet.
 
 - A railing on another road's shoulder at almost the same height separated nothing and stood in the way: it is left out where the two surfaces are within a metre. Where the other road lies lower, the railing stays, at its own road's edge
   instead of over the other's shoulder (`DeckRails.Fit`).
+- No railing in another road's lane less than 2 m under it: a slip road's stood in the E18's right lane at Drammen (59.62215, 10.19512).
 - Where two arms of a bridge part, the notch between them has railings right up to where the decks meet. A piece of about 5 m was left out whole when any part of it touched the other arm, and a car fell through (Nylandsveien, 59.91235, 10.75838,
   5.6 m over the street). In that map square 203 m of deck edge with a drop had no railing, now 3 m.
 - Past a bridge's end the railing stops where it would stand in a lane of its own road: a sharp bend, or a path that comes round to itself (59.90954, 10.81230).

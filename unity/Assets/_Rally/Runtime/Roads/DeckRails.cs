@@ -98,7 +98,7 @@ namespace Rally.Roads
         public static void Fit(in Piece p, RoadRoom room, float half, List<Piece> into)
         {
             var q = p; int m = math.max(1, (int)math.ceil(math.distance(p.A, p.B) / 0.5f)), from = -1, first = into.Count; float inward = RoadConstants.DeckHalf(half) - Inset - RoadConstants.FlatHalf(half);
-            float Apart(float2 at, float f) => room.Apart(at, math.lerp(q.Ya, q.Yb, f) - RoadConstants.DeckTop(0), q.Line, q.Along);
+            float Apart(float2 at, float f) => room.Apart(at, math.lerp(q.Ya, q.Yb, f) - RoadConstants.DeckTop(0), q.Line, q.Along, q.OnDeck ? RoadRoom.OverLane : RoadRoom.High);   // past the deck's end nothing carries it over a lane
             // Each end by itself, so the next piece, which asks the same point, goes on from it.
             float2 Stand(float f, float2 n) { var at = math.lerp(q.A, q.B, f); return !q.Shared && !float.IsPositiveInfinity(Apart(at, f)) && Apart(at - n * inward, f) > Level ? at - n * inward : at; }
             for (int k = 0; k <= m + 1; k++)
