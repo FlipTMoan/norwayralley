@@ -55,6 +55,34 @@ namespace Rally.Tests.World
             Assert.Less(faults.Where(f => f.Law == RoadLaws.Law.Slope).Select(f => f.Value).DefaultIfEmpty(0).Max(), 0.12);
         }
 
+        /// <summary>
+        /// Ring 3 at Sognsveien (59.94733, 10.72237; 31 December 2026): the last 3 m of the bridge are a way of their own whose far end was put on the ground, 3 m lower, and the road that goes on took that slope over: it swung down to 33 m under
+        /// the ground, the other carriageway half way after it. The short piece falls no more than the law allows, and a road takes no slope over that is steeper.
+        /// </summary>
+        [Test]
+        public void ARoadBeyondAShortSteepDeckStaysByTheGround([Values(true, false)] bool raised)
+        {
+            RoadWay Way(long id, string kind, bool bridge, params double[] xy)
+            {
+                var w = new RoadWay { Id = id }; w.Tags["highway"] = kind; if (bridge) { w.Tags["bridge"] = "yes"; w.Tags["layer"] = "1"; }
+                for (int i = 0; i < xy.Length; i += 2) w.Nodes.Add(new Utm33(xy[i], xy[i + 1])); return w;
+            }
+            // The road runs east; its bridge over a road at the ground splits in the main road and a slip road 3 m before its end.
+            var data = new RoadGraphData();
+            data.Ways.Add(Way(1, "trunk", false, 1000, 500, 1100, 500, 1200, 500)); data.Ways.Add(Way(2, "trunk", true, 1200, 500, 1240, 500)); data.Ways.Add(Way(3, "trunk", true, 1240, 500, 1243, 500)); data.Ways.Add(Way(4, "trunk", false, 1243, 500, 1350, 500, 1500, 500));
+            data.Ways.Add(Way(5, "trunk_link", true, 1240, 500, 1242.7, 498.7)); data.Ways.Add(Way(6, "trunk_link", false, 1242.7, 498.7, 1300, 470, 1400, 430)); data.Ways.Add(Way(7, "secondary", false, 1220, 400, 1220, 500.5, 1220, 600));
+            float Ground(Utm33 p) => 100f; bool r0 = RoadNetwork.SteepEndsRaised; RoadNetwork.SteepEndsRaised = raised;
+            try
+            {
+                RoadNetwork net = null; for (var steps = RoadNetwork.BuildSteps(RegionKey.Of(new double2(1240, 500)), data, Ground, _ => false, x => net = x, 1e9); steps.MoveNext();) { }
+                double Lowest(long way) => net.Pieces.Where(p => p.Way == way).Min(p => p.Heights.Min());
+                Assert.Greater(net.Pieces.First(p => p.Way == 2).Heights.Max(), 104, "the bridge stands over the road below (else this shows nothing)");
+                Assert.Greater(Lowest(4), 97, "the main road beyond"); Assert.Greater(Lowest(6), 97, "the slip road");
+                if (!raised) return; var end = net.Pieces.First(p => p.Way == 3); Assert.Less(math.abs(end.Heights[end.Heights.Length - 1] - end.Heights[0]) / 3, 0.11, "the short piece itself");
+            }
+            finally { RoadNetwork.SteepEndsRaised = r0; }
+        }
+
         /// <summary>The listed bridges with where they are (EPSG:25833): a map bake that gives one another way id, or takes its bridge tag away, must be seen.</summary>
         static readonly (long id, double e, double n)[] Listed =
         {
