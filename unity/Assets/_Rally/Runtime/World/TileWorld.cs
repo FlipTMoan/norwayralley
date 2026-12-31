@@ -1309,13 +1309,17 @@ namespace Rally.World
         public float BaseHeightAt(Utm33 p) => Blended(p, BaseOf);
 
         /// <summary>
-        /// A bridge deck under a point (within its rails) that the asker is up on: <see cref="ReferenceY"/> unset, or not more
-        /// than DeckCatch under the deck top (car.js deckAt). Under the deck the ground below answers.
+        /// The bridge deck under a point (within its rails): of several over each other the highest one the asker can be on, not more than DeckCatch over <see cref="ReferenceY"/>, whichever centre line
+        /// is nearer. On the upper of two decks the lower one answered, and the car fell 7 m through the bridge (Kværner, 59.90342, 10.78315; 31 Dec 2026). Decks up to <see cref="OverlapMost"/> apart lie
+        /// beside or partly on one another: the nearest of them, and <see cref="Drawn"/> finds what is drawn on top. An asker without a height (scenery, a start before its level is known) gets the nearest
+        /// deck of all, as before. Under every deck the ground below answers.
         /// </summary>
         bool OnDeck(Utm33 p, out RoadHit b)
         {
             b = default;
             if (Roads == null || Roads.BridgeSegmentCount == 0) return false;
+            if (!float.IsNaN(ReferenceY) && Roads is IDeckLevels dl)
+                return dl.HighestDeck(p, 16, ReferenceY + RoadConstants.DeckCatch - RoadConstants.DeckTop(0f), OverlapMost, out b) && b.Distance <= RoadConstants.DeckHalf(b.Half);
             if (!Roads.Nearest(p, 16, RoadLayer.Deck, out b) || b.Distance > RoadConstants.DeckHalf(b.Half)) return false;
             return float.IsNaN(ReferenceY) || ReferenceY >= RoadConstants.DeckTop(b.RoadY) - RoadConstants.DeckCatch;
         }
@@ -1468,12 +1472,13 @@ namespace Rally.World
             if (OnDeck(p, out var b))
             {
                 float bd = (float)b.Distance;
-                if (bd <= b.Half + RoadConstants.ShoulderOf(b.Half)) return b.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(bd, b.Half);
+                // Two decks beside each other may lie partly on one another (the halves of a bridge at two heights, Nygårdstangen in Bergen 60.3858, 5.3366): the car stands on the one drawn on top, as on the ground.
+                if (bd <= b.Half + RoadConstants.ShoulderOf(b.Half)) return Drawn(p, b.RoadY + RoadConstants.RoadLift + RoadConstants.SurfaceLift(bd, b.Half));
                 // Past the deck's carriageway (its slab edge, the round end past its last sample) a ground road's carriageway at the deck's height
                 // wins: the street crossing at a bridge end (Oslo, Schweigaards gate 59.9083,10.7558, 2026-12-17: the slab top stood 0.39 m over it).
                 if (CarRoadWins && Roads.Nearest(p, 24, RoadLayer.Ground, out var g) && g.Distance <= g.Half && math.abs(g.RoadY - b.RoadY) < RoadConstants.PassOver)
                     return CarriagewayTop(g, g.RoadY + RoadConstants.RoadLift);
-                return RoadConstants.DeckTop(b.RoadY) + math.max(0f, RoadConstants.SurfaceLift(bd, b.Half) - RoadConstants.CarveLift);
+                return Drawn(p, RoadConstants.DeckTop(b.RoadY) + math.max(0f, RoadConstants.SurfaceLift(bd, b.Half) - RoadConstants.CarveLift));
             }
             // A junction's fillets and mouth: the drawn polygon (RibbonMesh), so the car drives on the drawn corner, not on the carve under it.
             // Where a road's carriageway is drawn over the polygon (a car park's or a piece's shoulder ring lying on it), that carriageway.

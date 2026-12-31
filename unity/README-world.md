@@ -387,7 +387,7 @@ Port of `legacy-js/src/bridges.js` (`Roads/Bridges.cs`, `Roads/BridgeMesh.cs`).
   piers and abutment walls into the ground, never in the free room of another road (`RoadRoom`: band and shoulders, 0.2–4.5 m over it; a wall is cut there, a pier moves to the nearest free sample, `RoadSample.NoPier` keeping it off railways and paths, or is left out). **Railings** (`DeckRails`, 2026-12-27; owner: "Bridge at point is a mess", Ring 3 over
   Gjerdrums vei): one along each outer edge, on the deck's slope, and 12 m on past the abutment down into the ground, not
   across a side road; two decks beside each other (edges within 1.5 m, heights within 1 m) share one rail midway and the slab goes on
-  to it; none where it would stand on a lane. A paved deck is asphalt from railing to railing (`RoadMarkings.DeckBit` 1024 in
+  to it; none where it would stand on a lane, nor on another road's shoulder within 1 m of its height; over a lower road's shoulder it stands at its own road's edge (`Fit`, which takes only the part in the way out of a piece: a notch where two arms part is closed), and it ends with the deck where the road is wider from there on. A paved deck is asphalt from railing to railing (`RoadMarkings.DeckBit` 1024 in
   the ribbon's marking code, `OnDeck` in Rally/Road): no gravel shoulder, no ragged edge.
 - **The ground under a deck** (`DeckShadows`, 2026-12-27): the terrain model has many bridges in it (Ring 3: 121.2 m under the deck, 115.7 m to both sides).
   A road under a tagged bridge takes its ground from both sides of it (the deck's half width + 22 m), and has no mound there; the deck's headroom counts from the road's own line there (`LineUnder`). After the first fit a road
