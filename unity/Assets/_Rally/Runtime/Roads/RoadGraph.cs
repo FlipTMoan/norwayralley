@@ -807,16 +807,6 @@ namespace Rally.Roads
                     }
                     else if (!mouths.ContainsKey(node)) mouths[node] = mouth;
                 }
-            float[] WidthsOf(NetPiece pc, WidthSource[] widthSource, float own, WidthSource ownSource)
-            {
-                // A busway (bus and tram lanes) keeps its own width: NVDB registers the whole street's cross section on its line (Henrik Ibsens
-                // gate, Oslo: 18 m on the tram and bus lanes between the two carriageways, drawn over both; owner 2026-12-17).
-                var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && pc.Raw.Tag("highway") == "busway" ? null : widthIndex, own, ownSource, RoadWidths.IsOneway(pc.Raw.Tags), widthSource, most: BuswayOwnWidth ? RoadWidths.MostOf(pc.Raw.Tags, own) : float.PositiveInfinity, street: Street, split: IsRoundabout(pc.Raw) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
-                LeaveRoom(pc, width, own, beside, 0);
-                AbsorbShortRuns(width, MinWidthRun);
-                return width;
-            }
-            var ringWidth = RingWidths(groups, pc => WidthsOf(pc, new WidthSource[pc.Points.Count], RoadWidths.Quantize(RoadWidths.OfTags(pc.Raw.Tags, out var src)), src));
             {
                 foreach (var group in groups)
                 {
@@ -845,8 +835,11 @@ namespace Rally.Roads
                     // The drawn width per sample (RoadWidths): NVDB where it registers one, else the way's OSM tag or norm width.
                     float ownWidth = RoadWidths.Quantize(RoadWidths.OfTags(way.Tags, out var ownWidthSource));
                     var widthSource = new WidthSource[n];
-                    var width = WidthsOf(pc, widthSource, ownWidth, ownWidthSource);
-                    if (ringWidth.TryGetValue(way.Id, out float round)) for (int i = 0; i < n; i++) width[i] = round;
+                    // A busway (bus and tram lanes) keeps its own width: NVDB registers the whole street's cross section on its line (Henrik Ibsens
+                    // gate, Oslo: 18 m on the tram and bus lanes between the two carriageways, drawn over both; owner 2026-12-17).
+                    var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, most: BuswayOwnWidth ? RoadWidths.MostOf(way.Tags, ownWidth) : float.PositiveInfinity, street: Street, split: IsRoundabout(way) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
+                    LeaveRoom(pc, width, ownWidth, beside, 0);
+                    AbsorbShortRuns(width, MinWidthRun);
                     // In a registered tube the road gives way to the walls (TubeShape.Round), and before its mouth it narrows to it.
                     var tubeAt = new TubeShape[n];
                     bool InTube(int i) => pc.Tunnel == TunnelKind.Tube && i >= pc.OpenStart && i <= n - 1 - pc.OpenEnd;
@@ -1556,30 +1549,6 @@ namespace Rally.Roads
             double v = FitAtZero(xy), low = double.PositiveInfinity;
             foreach (var p in xy) low = math.min(low, p.y);
             return double.IsNaN(v) ? double.PositiveInfinity : math.max(v, low);
-        }
-
-        /// <summary>One width all the way round a roundabout: the middle one of its ways' widths. OSM cuts a ring into a way between every two arms, and NVDB gives each its own width (7.5, 8.25 and 9.25 m at
-        /// 59.91196, 10.75609): the edge and the kerb jumped at every joint. Only a closed ring no larger than <see cref="TilePad"/>: every tile that draws a part of it sees all of it, and finds the same width.</summary>
-        internal static Dictionary<long, float> RingWidths(List<List<NetPiece>> groups, Func<NetPiece, float[]> widthsOf)
-        {
-            var result = new Dictionary<long, float>(LongKeys.Comparer); var ends = new Dictionary<long, List<int>>(LongKeys.Comparer); var rings = new List<List<NetPiece>>();
-            foreach (var g in groups) if (g[0].Ring && g[0].Tunnel == TunnelKind.None && g[0].StartsWayEnd && g[g.Count - 1].EndsWayEnd) rings.Add(g);
-            long End(int i, bool last) { var nodes = rings[i][0].Raw.Nodes; return NodeKey(nodes[last ? nodes.Count - 1 : 0]); }
-            for (int i = 0; i < rings.Count; i++) for (int e = 0; e < 2; e++) { long k = End(i, e == 1); if (!ends.TryGetValue(k, out var l)) ends[k] = l = new List<int>(2); l.Add(i); }
-            var seen = new bool[rings.Count]; var todo = new List<int>();
-            for (int first = 0; first < rings.Count; first++)
-            {
-                if (seen[first]) continue; seen[first] = true; todo.Clear(); todo.Add(first); bool closed = true; double2 lo = double.PositiveInfinity, hi = double.NegativeInfinity;
-                for (int at = 0; at < todo.Count; at++)
-                {
-                    foreach (var pc in rings[todo[at]]) { lo = math.min(lo, pc.Min); hi = math.max(hi, pc.Max); }
-                    for (int e = 0; e < 2; e++) { var l = ends[End(todo[at], e == 1)]; closed &= l.Count == 2; foreach (int o in l) if (!seen[o]) { seen[o] = true; todo.Add(o); } }
-                }
-                if (!closed || math.cmax(hi - lo) > TilePad) continue;
-                var all = new List<float>(); foreach (int i in todo) foreach (var pc in rings[i]) all.AddRange(widthsOf(pc));
-                all.Sort(); foreach (int i in todo) result[rings[i][0].Way] = all[all.Count / 2];
-            }
-            return result;
         }
 
         /// <summary>Runs of one material shorter than <paramref name="min"/> samples take the material before them (or after, at the start).</summary>
