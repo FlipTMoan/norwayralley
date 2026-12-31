@@ -42,9 +42,9 @@ namespace Rally.Roads
         public const double StripReachGrade = 0.5, StripReachBase = 2, StripReachRamp = 2;
         /// <summary>
         /// ... but a path this close (m) past a road's edge runs beside it, whatever its own ground is: at the foot of a cliff the terrain's 8 m grid has the rock there, and the path climbed 5 m up it beside the road
-        /// (Bontelabo, Bergen, 60.40194, 5.31971). The pull fades out by <see cref="StripFar"/>. Not where its ground lies more than <see cref="StripCliff"/> over the road: that path runs above a tunnel's mouth.
+        /// (Bontelabo, Bergen, 60.40194, 5.31971). The pull fades out by <see cref="StripFar"/>. Not where its ground lies <see cref="StripCliff"/> over the road: that path runs on a wall or above a tunnel's mouth (Gulli, 7 to 9 m).
         /// </summary>
-        public const double StripClose = 2, StripFar = 5, StripCliff = 14;
+        public const double StripClose = 4.5, StripFar = 8, StripCliff = 7;
         /// <summary>A/B switch for previews and tests: false pulls strips toward every road within <see cref="AreaBlend"/> (before 2026-12-18).</summary>
         public static bool StripReach = true;
         /// <summary>A strip's kerb lines are carved flat this far (m) past its half width (<see cref="JPoly.KerbFlat"/>; the junction kerb's
