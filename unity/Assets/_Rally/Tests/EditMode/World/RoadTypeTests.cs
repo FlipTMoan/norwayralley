@@ -414,8 +414,9 @@ namespace Rally.Tests.World
         [Test]
         public void APathBesideARoadAtTheFootOfACliffKeepsTheRoadsHeight()
         {
-            // The terrain's grid has the rock 6 m up where the path runs (Bontelabo, Bergen).
-            float Cliff(Utm33 p) => 100f + 6f * (float)math.saturate((p.N - 505) / 2);
+            // The terrain's grid has the rock 4.5 m up where the path runs (Bontelabo, Bergen).
+            float rock = 4.5f;
+            float Cliff(Utm33 p) => 100f + rock * (float)math.saturate((p.N - 505) / 2);
             var d = new RoadGraphData();
             d.Ways.Add(Way(1, "secondary", 8, 300, 500, 500, 500, 700, 500));
             d.Paths.Add(Way(20, "cycleway", 0, 400, 507, 500, 507, 600, 507));
@@ -425,6 +426,10 @@ namespace Rally.Tests.World
                 Assert.IsTrue(b.Roads.JunctionSurfaceAt(new Utm33(500, 507), out float y, out _), "the path is drawn");
                 Assert.Less(y, 100.8f, "level with the road beside it");
             }
+            finally { Destroy(b); }
+            rock = 8;
+            b = Build(d, Cliff);
+            try { Assert.IsTrue(b.Roads.JunctionSurfaceAt(new Utm33(500, 507), out float y, out _)); Assert.Greater(y, 106f, "8 m up it runs on a wall, or over a tunnel's mouth"); }
             finally { Destroy(b); }
         }
 
