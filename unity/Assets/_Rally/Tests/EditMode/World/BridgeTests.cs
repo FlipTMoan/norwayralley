@@ -160,7 +160,7 @@ namespace Rally.Tests.World
 
         /// <summary>A coarse tile of <see cref="Natural"/> with the ways on it, graded and carved as GameController does (CPU path).</summary>
         static (TileWorld world, RoadGraph graph, List<RoadPolyline> lines) MakeWorld(params RoadWay[] ways) => MakeWorld(Natural, ways);
-        static (TileWorld world, RoadGraph graph, List<RoadPolyline> lines) MakeWorld(Func<double, double, float> natural, params RoadWay[] ways)
+        static (TileWorld world, RoadGraph graph, List<RoadPolyline> lines) MakeWorld(System.Func<double, double, float> natural, params RoadWay[] ways)
         {
             FloatingOrigin.Set(new Utm33(0, 0));
             var world = new TileWorld(null, null);
