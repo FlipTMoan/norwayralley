@@ -325,12 +325,12 @@ namespace Rally.Editor
                 return FormattableString.Invariant($"{id},{kind},{half:0.00},{dist:0.00},{lastPast(r):0.00}");
             }
             float lastPast(TyreRow r) => r.Past;
-            var csv = new StringBuilder("cls,tag,way,highway,name,E,N,lat,lon,f,car,carTop,drawn,sink,sinkTop,over,overKind,overHalf,overD,past\n");
+            var csv = new StringBuilder("cls,tag,way,highway,name,E,N,lat,lon,f,car,carTop,drawn,sink,sinkTop,over,overKind,overHalf,overD,past,carGame,sinkGame\n");   // car, sink: the rule before 12 Dec 2026; carTop: a switch that is off; carGame, sinkGame: what the game does
             foreach (var r in rows)
             {
-                if (math.abs(r.Sink) <= 0.05f && math.abs(r.SinkNew) <= 0.05f) continue;
+                if (math.abs(r.Sink) <= 0.05f && math.abs(r.SinkNew) <= 0.05f && math.abs(r.SinkArea) <= 0.05f) continue;
                 var ll = Proj.ToLatLon(new Utm33(r.P.x, r.P.y));
-                csv.Append(string.Format(inv, "{0},{1},{2},{3},\"{4}\",{5:0.0},{6:0.0},{7:0.000000},{8:0.000000},{9:0.00},{10:0.000},{11:0.000},{12:0.000},{13:0.000},{14:0.000},{15}\n", r.Cls, r.Tag, r.Way, r.Highway, r.Name.Replace("\"", "'"), r.P.x, r.P.y, ll.Lat, ll.Lon, r.F, r.Car, r.CarNew, r.Drawn, r.Sink, r.SinkNew, Over(r)));
+                csv.Append(string.Format(inv, "{0},{1},{2},{3},\"{4}\",{5:0.0},{6:0.0},{7:0.000000},{8:0.000000},{9:0.00},{10:0.000},{11:0.000},{12:0.000},{13:0.000},{14:0.000},{15},{16:0.000},{17:0.000}\n", r.Cls, r.Tag, r.Way, r.Highway, r.Name.Replace("\"", "'"), r.P.x, r.P.y, ll.Lat, ll.Lon, r.F, r.Car, r.CarNew, r.Drawn, r.Sink, r.SinkNew, Over(r), r.CarArea, r.SinkArea));
             }
             File.WriteAllText(Path.Combine(outDir, "tyres.csv"), csv.ToString());
             File.WriteAllText(Path.Combine(outDir, "tyres_over.txt"), string.Join("\n", overs.OrderByDescending(o => o.Value.n).Take(60).Select(o => FormattableString.Invariant($"{o.Value.n,7} worst {o.Value.worst:0.00}  {o.Key}"))));
