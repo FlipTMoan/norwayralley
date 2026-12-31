@@ -34,10 +34,13 @@ namespace Rally.World
             public TreeHit At(int2 b) => new TreeHit { Position = new double2((b.x + x / 65535.0) * BucketM, (b.y + z / 65535.0) * BucketM), GroundY = groundY, Radius = radius, Height = height, Species = (byte)species };
         }
         NativeParallelMultiHashMap<int2, Kept> map = new NativeParallelMultiHashMap<int2, Kept>(32768, Allocator.Persistent);   // doubles when full
+        /// <summary>The dense wood near the car (VegetationRenderer.Near.cs), apart from the tiles' trees: a block of 128 m comes and goes on its own.</summary>
+        NativeParallelMultiHashMap<int2, Kept> near = new NativeParallelMultiHashMap<int2, Kept>(16384, Allocator.Persistent);
         readonly Dictionary<TileKey, List<int2>> keysByTile = new Dictionary<TileKey, List<int2>>();
         readonly HashSet<int2> seen = new HashSet<int2>();
 
         public int Count => map.Count();
+        public int NearCount => near.Count();
         /// <summary>A tile's trees were added (the verge plants keep clear of the trunks: VergeLayer rebuilds its cells there).</summary>
         public event System.Action<TileKey> TileAdded;
 
@@ -48,14 +51,7 @@ namespace Rally.World
             seen.Clear();
             for (int i = 0; i < count; i++)
             {
-                var t = instances[i];
-                int own = (int)t.Species, drawn = set != null && own >= set.Prototypes.Length ? TreeKinds.Nearest[own] : own;   // (phones: the substitute's trunk, at the kind's height)
-                var proto = set != null && drawn < set.Prototypes.Length ? set.Prototypes[drawn] : null; float taller = drawn == own ? 1f : TreeKinds.Taller(own);
-                var hit = new TreeHit
-                {
-                    Position = new double2(origin.E + t.Pos.x, origin.N + t.Pos.z), GroundY = t.Pos.y,
-                    Radius = (proto != null ? proto.TrunkRadius : 0.25f) * taller * t.Scale, Height = (proto != null ? proto.Height : 12f) * taller * t.Scale, Species = (byte)t.Species,
-                };
+                var hit = Hit(origin, instances[i], set);
                 var b = new int2((int)math.floor(hit.Position.x / BucketM), (int)math.floor(hit.Position.y / BucketM));
                 if (seen.Add(b)) keys.Add(b);
                 map.Add(b, new Kept(hit, b));
@@ -63,6 +59,34 @@ namespace Rally.World
             keysByTile[key] = keys;
             TileAdded?.Invoke(key);
         }
+
+        static TreeHit Hit(Utm33 origin, in TreeInstance t, VegetationSetSO set)
+        {
+            int own = (int)t.Species, drawn = set != null && own >= set.Prototypes.Length ? TreeKinds.Nearest[own] : own;   // (phones: the substitute's trunk, at the kind's height)
+            var proto = set != null && drawn < set.Prototypes.Length ? set.Prototypes[drawn] : null; float taller = drawn == own ? 1f : TreeKinds.Taller(own);
+            return new TreeHit
+            {
+                Position = new double2(origin.E + t.Pos.x, origin.N + t.Pos.z), GroundY = t.Pos.y,
+                Radius = (proto != null ? proto.TrunkRadius : 0.25f) * taller * t.Scale, Height = (proto != null ? proto.Height : 12f) * taller * t.Scale, Species = (byte)t.Species,
+            };
+        }
+
+        /// <summary>The trees of a near block, in the square of <paramref name="blockM"/> metres from (E, N) on; those it had before go. Places without a tree have scale 0.</summary>
+        public void SetNear(int2 block, float blockM, Utm33 origin, NativeArray<TreeInstance> instances, int count, VegetationSetSO set)
+        {
+            int n = (int)math.round(blockM / BucketM); var first = block * n;
+            for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) near.Remove(first + new int2(i, j));
+            for (int i = 0; i < count; i++)
+            {
+                if (instances[i].Scale <= 0f) continue;
+                var hit = Hit(origin, instances[i], set);
+                var b = math.clamp(new int2((int)math.floor(hit.Position.x / BucketM), (int)math.floor(hit.Position.y / BucketM)), first, first + n - 1);
+                near.Add(b, new Kept(hit, b));
+            }
+            NearChanged?.Invoke(new Bounds25833(first.x * (double)BucketM, first.y * (double)BucketM, (first.x + n) * (double)BucketM, (first.y + n) * (double)BucketM));
+        }
+        /// <summary>A near block's trees changed (the verge plants keep clear of the trunks; mostly far outside their reach).</summary>
+        public event System.Action<Bounds25833> NearChanged;
 
         public void RemoveTile(TileKey key)
         {
@@ -82,16 +106,21 @@ namespace Rally.World
                 for (int i = i0; i <= i1; i++)
                 {
                     var b = new int2(i, j);
-                    if (!map.TryGetFirstValue(b, out var kept, out var it)) continue;
-                    do
-                    {
-                        var hit = kept.At(b);
-                        double dx = hit.Position.x - p.E, dy = hit.Position.y - p.N;
-                        if (dx * dx + dy * dy <= r2) result.Add(hit);
-                    } while (map.TryGetNextValue(out kept, ref it));
+                    Add(map, b, p, r2, result); Add(near, b, p, r2, result);
                 }
         }
 
-        public void Dispose() { if (map.IsCreated) map.Dispose(); }
+        static void Add(in NativeParallelMultiHashMap<int2, Kept> from, int2 b, Utm33 p, double r2, NativeList<TreeHit> result)
+        {
+            if (!from.TryGetFirstValue(b, out var kept, out var it)) return;
+            do
+            {
+                var hit = kept.At(b);
+                double dx = hit.Position.x - p.E, dy = hit.Position.y - p.N;
+                if (dx * dx + dy * dy <= r2) result.Add(hit);
+            } while (from.TryGetNextValue(out kept, ref it));
+        }
+
+        public void Dispose() { if (map.IsCreated) { map.Dispose(); near.Dispose(); } }
     }
 }

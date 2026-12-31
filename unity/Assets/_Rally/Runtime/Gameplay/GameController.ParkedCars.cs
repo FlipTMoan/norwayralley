@@ -41,6 +41,7 @@ namespace Rally.Gameplay
             world.ParkedIn = layer.Circles;
             world.GroundChanged += layer.GroundChanged;   // gone with the world
             world.Trees.TileAdded += key => layer.Invalidate(key.Bounds);
+            world.Trees.NearChanged += b => layer.Invalidate(b);
             RallyLog.Info($"parked cars: on{(parkedFull ? ", every spot taken (&parked=all)" : "")}");
         }
 

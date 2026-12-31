@@ -73,6 +73,10 @@ Shader "Rally/Tree"
     struct TreeInstance { float3 pos; float scale; float yaw; uint species; float tint; float snow; };
     StructuredBuffer<TreeInstance> _TreeVisible;
     #endif
+    // TreeLod.Keep (Scatter.compute twin): x, y where the dense wood near the car thins out to the tile's trees.
+    float4 _TreeKeep;
+    float KeepFar(float d) { return 0.5 * lerp(1.05, 0.15, saturate((d - 120) / 580)); }
+    float KeepShare(float d) { return d < _TreeKeep.y ? lerp(1.025, KeepFar(_TreeKeep.y), saturate((d - _TreeKeep.x) / (_TreeKeep.y - _TreeKeep.x))) : KeepFar(d); }
     int _InstanceOffset;
     float _TreeSnowLine;
     float4 _LodFade;   // per bucket (VegetationRenderer.SetLodFade): x the LOD switch into this bucket (−1 none), y the one out of it
@@ -294,7 +298,7 @@ Shader "Rally/Tree"
         float d = distance(pos, _WorldSpaceCameraPos), dl = d / clamp(scale, 0.45, 1);
         float bandLo = max(8.0, 0.1 * fadeAt.x), bandHi = max(8.0, 0.1 * fadeAt.y);
         fade = float4(fadeAt.x < 0 ? 0 : saturate((fadeAt.x - dl) / bandLo), saturate((fadeAt.y - (_Billboard > 0.5 ? d : dl)) / bandHi), 0, 0);
-        fade.y *= saturate((lerp(1.05, 0.15, saturate((d - 120) / 580)) - frac(yaw * (8 / 6.2831853))) / 0.05);   // TreeLod.Keep: a far tree dissolves at its own distance
+        fade.y *= saturate((KeepShare(d) - frac(yaw * (8 / 6.2831853))) / 0.025);   // TreeLod.Keep: a far tree dissolves at its own distance
         uvB = v.uv;
         float s, c; sincos(yaw, s, c);
         float3 lean;

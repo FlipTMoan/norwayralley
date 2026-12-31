@@ -119,8 +119,8 @@ namespace Rally.World
             return math.sqrt(dx * dx + dy * dy);
         }
 
-        /// <summary>Rebuild the cells reaching into <paramref name="bounds"/> (their roads, houses or trees changed).</summary>
-        public void Invalidate(Bounds25833 bounds)
+        /// <summary>Boulders and the like, not the power lines: trees came or went (a block of the dense wood near the car, every second or so).</summary>
+        public void InvalidateCells(Bounds25833 bounds)
         {
             foreach (var c in cells.Values)
             {
@@ -128,6 +128,12 @@ namespace Rally.World
                 if (x0 >= bounds.MaxE || x0 + CellM <= bounds.MinE || y0 >= bounds.MaxN || y0 + CellM <= bounds.MinN) continue;
                 c.Dirty |= c.Built || c == building;   // a change during its build: built again afterwards
             }
+        }
+
+        /// <summary>Rebuild the cells reaching into <paramref name="bounds"/> (their roads, houses or trees changed).</summary>
+        public void Invalidate(Bounds25833 bounds)
+        {
+            InvalidateCells(bounds);
             // Power tiles too: their poles keep off the roads (PowerLines.OffRoads), so new roads place them again.
             foreach (var kv in power)
             {

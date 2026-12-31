@@ -24,7 +24,7 @@ namespace Rally.Tests.World
             var matrices = new NativeArray<Matrix4x4>(species * lods * maxVisible, Allocator.TempJob); var starts = new NativeArray<int>(species * lods + 1, Allocator.TempJob); var found = new NativeArray<uint>(species * lods * maxVisible, Allocator.TempJob);
             // Tile origin (100, 0): trees at local z 10 (LOD 0), 60 (LOD 1), 150 (LOD 2), 400 (impostor), 2000 (out of range), z −50 (behind).
             float[] z = { 10, 60, 150, 400, 2000, -50 };
-            for (int i = 0; i < z.Length; i++) inst[i] = new TreeInstance { Pos = new float3(-100, 0, z[i]), Scale = 1, Yaw = 0.3f };
+            for (int i = 0; i < z.Length; i++) inst[i] = new TreeInstance { Pos = new float3(-100, 0, z[i]), Scale = 1, Yaw = 0.04f };
             blocks[3] = new TreeBlock { Start = 0, Count = z.Length, Lo = new float3(-100, 0, -50), Hi = new float3(0, 0, 2000) }; origins[0] = new float4(100, 0, 0, 0); tiles[0] = 0;
             lod[0] = new float4(40, 100, 300, 900);
             // A wide frustum looking along +z from the origin: only the near plane z > 0 matters.
@@ -41,7 +41,7 @@ namespace Rally.Tests.World
             var m = matrices[starts[1]];   // LOD 1: the tree at z 60
             Assert.AreEqual(60f, m.m23, 1e-4f);
             Assert.AreEqual(0f, m.m03, 1e-4f);
-            var expected = Matrix4x4.TRS(new Vector3(0, 0, 60), Quaternion.Euler(0, math.degrees(0.3f), 0), Vector3.one);
+            var expected = Matrix4x4.TRS(new Vector3(0, 0, 60), Quaternion.Euler(0, math.degrees(0.04f), 0), Vector3.one);
             for (int i = 0; i < 16; i++) Assert.AreEqual(expected[i], m[i], 1e-4f);
             inst.Dispose(); blocks.Dispose(); origins.Dispose(); tiles.Dispose(); planes.Dispose(); lod.Dispose(); bucketCounts.Dispose(); matrices.Dispose(); starts.Dispose(); found.Dispose();
         }
@@ -116,11 +116,15 @@ namespace Rally.Tests.World
         public void FarWoodsAreDrawnInFewerTreesFromNoneMissingAt120M()
         {
             var rnd = new Unity.Mathematics.Random(3);
-            int Kept(float d) { int k = 0; for (int i = 0; i < 4000; i++) if (TreeLod.Draw(rnd.NextFloat(0, 2 * math.PI)) < TreeLod.Keep(d)) k++; return k; }
-            Assert.AreEqual(4000, Kept(100f)); Assert.AreEqual(4000, Kept(120f), "none missing up to 120 m");
-            Assert.AreEqual(0.15f, Kept(700f) / 4000f, 0.03f); Assert.AreEqual(0.15f, Kept(1000f) / 4000f, 0.03f);
-            float last = 2f;
-            for (float d = 0; d <= 1000f; d += 10f) { float k = TreeLod.Keep(d); Assert.LessOrEqual(k, last); Assert.Less(last - k, last > 1.5f ? 2f : 0.02f, "no step"); last = k; }
+            foreach (var near in new[] { float2.zero, new float2(130, 260), new float2(180, 350) })
+            {
+                float Kept(float d, bool wood) { int k = 0; for (int i = 0; i < 4000; i++) if (TreeLod.Draw(TreeLod.Yaw(rnd.NextFloat(), wood)) < TreeLod.Keep(d, near)) k++; return k / 4000f; }
+                Assert.AreEqual(1f, Kept(100f, false)); Assert.AreEqual(1f, Kept(120f, false), "none of a tile's trees missing up to 120 m");
+                Assert.AreEqual(0.15f, Kept(700f, false), 0.03f); Assert.AreEqual(0.15f, Kept(1000f, false), 0.03f);
+                if (near.y > 0) { Assert.AreEqual(1f, Kept(near.x, true), 1e-3f, "the near wood is whole up to its reach"); Assert.AreEqual(0f, Kept(near.y, true), "and gone at its end"); }
+                float last = 2f;
+                for (float d = 0; d <= 1000f; d += 5f) { float k = TreeLod.Keep(d, near); Assert.LessOrEqual(k, last + 1e-5f); Assert.Less(last - k, last > 1.5f ? 2f : 0.045f, "no step"); last = k; }
+            }
             Assert.AreEqual(TreeLod.Draw(4f), TreeLod.Draw(4f - 2 * math.PI), 1e-3f, "the shader reads the yaw back as -pi..pi");
         }
 

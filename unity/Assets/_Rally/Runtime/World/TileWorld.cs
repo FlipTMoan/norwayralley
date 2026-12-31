@@ -386,7 +386,9 @@ namespace Rally.World
             RecarveQueued(focus);
             FrameProbe.Next(".recarve", ref t0);
             ScatterNext(focus);
-            FrameProbe.Stop(".scatter", t0);
+            FrameProbe.Next(".scatter", ref t0);
+            Vegetation?.PlantNear(focus, keepClear ??= KeepClear);
+            FrameProbe.Stop(".nearwood", t0);
             tp = FrameProbe.Start();
             AdvanceFades(dt);
             FrameProbe.Stop(".w.fades", tp);
@@ -949,9 +951,10 @@ namespace Rally.World
             var key = tile.Key;
             var road = LandcoverSplat.RoadDistance((i, j) => Roads != null && Roads.AnyNear(key.Origin + new double2((i + 0.5) * 64, (j + 0.5) * 64), 48));
             float cell = tile.Key.SizeM / SplatRes;
+            if (!tile.FullWood.IsCreated) tile.FullWood = new NativeArray<byte>(SplatRes * SplatRes, Allocator.Persistent);
             float scale = LandcoverSplat.Budget(cover, SplatRes, road, k => tile.PlantLine - tile.Grid.SampleCells((k % SplatRes + 0.5f) * cell / tile.Grid.CellM, (k / SplatRes + 0.5f) * cell / tile.Grid.CellM),
                 Vegetation?.Budget ?? VegetationQuality.ForestBudget(VegetationQuality.Current, false), Vegetation != null ? Vegetation.Density : 1f,
-                Vegetation?.Capacity ?? VegetationQuality.Room(false), ShrubBeltCells(tile), out float beltScale, tile.Kinds);
+                Vegetation?.Capacity ?? VegetationQuality.Room(false), ShrubBeltCells(tile), out float beltScale, tile.Kinds, tile.FullWood);
             tile.BeltScale = beltScale;
             if (beltScale < 1f) RallyLog.Info($"overlay: {key} shrub belt thinned to {beltScale:P0} (the room the forest leaves in the store)");
             return scale;
@@ -1187,11 +1190,13 @@ namespace Rally.World
         }
 
         readonly List<CarveSegment> clearScratch = new List<CarveSegment>();
+        System.Func<TerrainTile, List<PathMask.Line>> keepClear;
 
-        /// <summary>What no tree may grow through besides the carve mask: the tile's paths (<see cref="PathsOf"/>) and its bridge decks.</summary>
+        /// <summary>What no tree may grow through besides the carve mask: the tile's paths (<see cref="PathsOf"/>), the clearings under its power lines and its bridge decks.</summary>
         List<PathMask.Line> KeepClear(TerrainTile tile)
         {
             var lines = PathsOf?.Invoke(tile.Key) ?? new List<PathMask.Line>();
+            if ((tile.UserData as TileView)?.Features is Features map) PathMask.AddPowerLines(map.PowerLines, tile.Key.Origin, lines);
             if (Roads == null || Roads.BridgeSegmentCount == 0) return lines;
             var b = tile.Key.Bounds; const float r = 12f;
             // In strips (2026-12-27): all segments of a dense Oslo tile at once were 6 MB of doubling arrays in one frame, only to find the few on bridges, and the web heap never gives such a step back.

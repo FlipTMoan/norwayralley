@@ -65,6 +65,15 @@ namespace Rally.World
         [ReadOnly, Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction] public NativeArray<uint> Paths;
         bool OnPath(float2 local) => Paths.IsCreated && PathMask.At(Paths, local);
 
+        /// <summary>Only the trees that <see cref="Block"/> lacks of the full wood (VegetationRenderer.Near.cs), into <see cref="Out"/> from its start; no shrub belt, no placed trees.</summary>
+        public bool Near;
+        public int Block;
+        public float2 Shift;
+        /// <summary>The full wood, a <see cref="ForestCover.Code"/> a cell (TerrainTile.FullWood); needed for <see cref="Near"/> only.</summary>
+        [ReadOnly, Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction] public NativeArray<byte> Full;
+        /// <summary>The most trees the near wood adds to a cell: its room in Scatter.compute's store.</summary>
+        public const int NearPerCell = 16;
+
         void EndBlock(int block, int first, int end)
         {
             if (!Blocks.IsCreated) return;
@@ -206,15 +215,106 @@ namespace Rally.World
                                     : (ShrubBelt.ShrubMinM + ShrubBelt.ShrubRangeM * s) / ProtoHeight[VegetationSetSO.Shrub];
                 Out[count++] = new TreeInstance
                 {
-                    Pos = new float3(local.x, h, local.y), Scale = scale * Scale, Yaw = Rand(i, j, key + 5) * 6.2831853f,
+                    Pos = new float3(local.x, h, local.y), Scale = scale * Scale, Yaw = TreeLod.Yaw(Rand(i, j, key + 5), false),
                     Species = (uint)(birch ? VegetationSetSO.MountainBirch : VegetationSetSO.Shrub), Tint = Rand(i, j, key + 6),
                     Snow = math.saturate((h - SnowLine + 150) / 150),
                 };
             }
         }
 
+        /// <summary>A cell's trees for an expected number: the same lot for the tile's trees and for the full wood near the car, so the first ones are the same.</summary>
+        uint Number(float expected, int i, int j) => math.min((uint)math.floor(expected + Rand((uint)i, (uint)j, 0)), (uint)ForestCover.MaxPerCell);
+
+        /// <summary>
+        /// Where tree <paramref name="k"/> of a cell stands (0-1 of the cell): evenly spread from a random start (the R2 sequence), however many follow. Trees keep a distance from each other; at
+        /// random they stood in heaps with gaps between, and closed the canopy only with half as many again (31 Dec 2026). Scatter.compute twin.
+        /// </summary>
+        float2 Spread(int i, int j, uint k) => math.frac(new float2(Rand((uint)i, (uint)j, 1), Rand((uint)i, (uint)j, 2)) + k * new float2(0.7548777f, 0.5698403f));
+
+        /// <summary>Tree <paramref name="k"/> of a cell, if one may stand there: no road, path, water or slope too steep.</summary>
+        void Place(int i, int j, uint k, Color32 cover, float edge, float maxSlope, float clump, float2 shift, ref int count)
+        {
+            uint species = (uint)cover.r >> 6, hcode = (uint)cover.r & 63u, cls = (uint)math.round(cover.b / (float)LandcoverSplat.ClassStep);   // LandcoverSplat: species × 64 + canopy height code
+            float crown = cover.g / 255f;
+            float2 local = (new float2(i, j) + Spread(i, j, k)) * CoverCell;
+            float h = HeightAt(local);
+            if (h < 1.5f) return;
+            float hx = HeightAt(local + new float2(2, 0)) - HeightAt(local - new float2(2, 0));
+            float hz = HeightAt(local + new float2(0, 2)) - HeightAt(local - new float2(0, 2));
+            if (math.length(new float2(hx, hz)) / 4f > maxSlope) return;
+            if (MaskAt(local) > 0.25f || OnPath(local)) return;
+            float r = Rand((uint)i, (uint)j, 3 + k * 4);
+            int proto = Prototype(species, cls, h, r, TreeLine, hcode > 0, out float scaleMul);
+            if (proto < 0) return;
+            float scrub = ForestCover.Scrub((int)species, TreeLine - h), top = ForestCover.Top((int)hcode, scrub);
+            if (proto == VegetationSetSO.Birch && scrub > 0f && hcode > 0 && top < ForestCover.BushyTop) proto = VegetationSetSO.MountainBirch;   // birch scrub
+            if (edge < VegetationQuality.Fringe && proto <= 1 && Rand((uint)i, (uint)j, 0x8000u + k) < 0.3f) proto = 2;   // a birch fringe on the road edge
+            float tallest = 99f; bool groups = false;
+            if (!Kinds.IsCreated) groups = proto == VegetationSetSO.Birch;
+            else if (proto <= VegetationSetSO.Birch)
+            {
+                // The tree's kind by climate, height, slope and ground (TreeKinds; Scatter.compute twin); a rowan here and there under conifers.
+                float u = Rand((uint)i, (uint)j, 0x9000u + k);
+                int kind = cls == LandcoverSplat.Wetland ? (int)TreeKind.GnarledPine : proto < VegetationSetSO.Birch && u < TreeKinds.RowanUnderConifers ? (int)TreeKind.Rowan
+                         : TreeKinds.Pick(Kinds, TreeKinds.Row(proto, TreeKinds.Ground(cover, (int)cls), hz / 4f, TreeLine - h), u);
+                groups = TreeKinds.Groups(kind);
+                if (kind >= 0) { proto = (int)Kinds[TreeKinds.Shares + kind]; tallest = Kinds[TreeKinds.Shares + TreeKinds.Kinds + kind]; }
+                if (kind == (int)TreeKind.GnarledPine) scaleMul = 1f;
+            }
+            if (groups)
+            {
+                // Birches, aspens (one root, many stems) and alders in groups: drawn toward a clump centre in the cell (unless that lands on a road or a slope).
+                var centre = (new float2(i, j) + 0.2f + 0.6f * new float2(Rand((uint)i, (uint)j, 0xA000u), Rand((uint)i, (uint)j, 0xA001u))) * CoverCell;
+                var g = math.lerp(local, centre, clump);
+                float hg = HeightAt(g);
+                if (MaskAt(g) <= 0.25f && !OnPath(g) && hg >= 1.5f && math.abs(hg - h) < 3f) { local = g; h = hg; }
+            }
+            float scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) * (0.85f + crown * 0.25f) * scaleMul * Scale;
+            // The map's stand height (mountain birch without one: by the tree line). Scatter.compute twin.
+            if (proto != VegetationSetSO.Shrub && (hcode > 0 || proto == VegetationSetSO.MountainBirch))
+                scale = InStand(Rand((uint)i, (uint)j, 4 + k * 4)) * StandScale(proto, hcode > 0 ? math.min(top, tallest) : ForestCover.MountainTop(TreeLine - h)) * scaleMul * Scale;
+            Out[count++] = new TreeInstance
+            {
+                Pos = new float3(local.x + shift.x, h, local.y + shift.y), Scale = scale, Yaw = TreeLod.Yaw(Rand((uint)i, (uint)j, 5 + k * 4), Near),
+                Species = (uint)proto, Tint = Rand((uint)i, (uint)j, 6 + k * 4), Snow = math.saturate((h - SnowLine + 150) / 150),
+            };
+        }
+
+        /// <summary>
+        /// The dense wood near the car: the trees one block (8 x 8 cells) lacks of the full wood (<see cref="Full"/>, ForestCover.Code), past those the tile holds; <paramref name="shift"/> is added to
+        /// their place. Scatter.compute ScatterBlock is the GPU twin.
+        /// </summary>
+        void NearBlock(float2 shift)
+        {
+            int count = 0; const int B = TreeBlock.Cells;
+            for (int q = 0; q < B * B; q++)
+            {
+                int i = Block % (Res / B) * B + q % B, j = Block / (Res / B) * B + q / B;
+                var cover = Cover[j * Res + i];
+                if (cover.g == 0) continue;
+                uint from = Number(ForestCover.Trees(cover.a / 255f) * Density, i, j), to = math.min(Number(ForestCover.Trees(Full[j * Res + i] / 255f) * Density, i, j), from + NearPerCell);
+                if (to <= from) continue;
+                uint cls = (uint)math.round(cover.b / (float)LandcoverSplat.ClassStep); float crown = cover.g / 255f;
+                float edge = cls == LandcoverSplat.Forest || cls == LandcoverSplat.Open ? EdgeClose((new float2(i, j) + 0.5f) * CoverCell) : 1e3f;
+                float maxSlope = cls == LandcoverSplat.Forest ? MaxForestSlope : MaxSlope, clump = TreeVariety.BirchClump * (1f - 0.6f * crown);
+                for (uint k = from; k < to && count < Capacity; k++) Place(i, j, k, cover, edge, maxSlope, clump, shift, ref count);
+            }
+            Count[0] = count;
+        }
+
+        /// <summary>Metres to the nearest road or pad band within two mask cells (as <see cref="EdgeField"/> counts), else past the birch fringe: for a single block, where the whole field costs too much.</summary>
+        float EdgeClose(float2 local)
+        {
+            int c = (int)(local.x / CellM + 0.5f), r = (int)(local.y / CellM + 0.5f); float best = 1e3f;
+            for (int y = math.max(0, r - 2); y <= math.min(N - 1, r + 2); y++)
+                for (int x = math.max(0, c - 2); x <= math.min(N - 1, c + 2); x++)
+                    if (Mask[y * N + x] > 63) { int dx = math.abs(x - c), dy = math.abs(y - r); best = math.min(best, (math.max(dx, dy) * 3 + math.min(dx, dy)) * CellM / 3f); }
+            return best;
+        }
+
         public void Execute()
         {
+            if (Near) { NearBlock(Shift); return; }
             int count = 0;
             var edgeField = EdgeField(Mask, N, CellM, Allocator.Temp);
             // Block by block (8 × 8 cells, 128 m): the CPU cull skips whole blocks (TreeCullJob).
@@ -226,7 +326,6 @@ namespace Rally.World
                 {
                     int i = c % (Res / B) * B + q % B, j = c / (Res / B) * B + q / B;
                     var cover = Cover[j * Res + i];
-                    uint species = (uint)cover.r >> 6, hcode = (uint)cover.r & 63u;   // LandcoverSplat: species × 64 + canopy height code
                     float crown = cover.g / 255f;
                     uint cls = (uint)math.round(cover.b / (float)LandcoverSplat.ClassStep);
                     if (Belt > 0f && LandcoverSplat.Near(cover)) ScatterBelt((uint)i, (uint)j, cls, ref count);
@@ -234,52 +333,8 @@ namespace Rally.World
                     float expected = ForestCover.Trees(cover.a / 255f) * Density;   // LandcoverSplat.Budget
                     float edge = cls == LandcoverSplat.Forest || cls == LandcoverSplat.Open ? EdgeAt(edgeField, N, CellM, (new float2(i, j) + 0.5f) * CoverCell) : 1e3f;
                     float maxSlope = cls == LandcoverSplat.Forest ? MaxForestSlope : MaxSlope, clump = TreeVariety.BirchClump * (1f - 0.6f * crown);
-                    uint n = math.min((uint)math.floor(expected + Rand((uint)i, (uint)j, 0)), (uint)ForestCover.MaxPerCell);
-                    for (uint k = 0; k < n && count < Capacity; k++)
-                    {
-                        float2 local = (new float2(i, j) + new float2(Rand((uint)i, (uint)j, 1 + k * 4), Rand((uint)i, (uint)j, 2 + k * 4))) * CoverCell;
-                        float h = HeightAt(local);
-                        if (h < 1.5f) continue;
-                        float hx = HeightAt(local + new float2(2, 0)) - HeightAt(local - new float2(2, 0));
-                        float hz = HeightAt(local + new float2(0, 2)) - HeightAt(local - new float2(0, 2));
-                        if (math.length(new float2(hx, hz)) / 4f > maxSlope) continue;
-                        if (MaskAt(local) > 0.25f || OnPath(local)) continue;
-                        float r = Rand((uint)i, (uint)j, 3 + k * 4);
-                        int proto = Prototype(species, cls, h, r, TreeLine, hcode > 0, out float scaleMul);
-                        if (proto < 0) continue;
-                        float scrub = ForestCover.Scrub((int)species, TreeLine - h), top = ForestCover.Top((int)hcode, scrub);
-                        if (proto == VegetationSetSO.Birch && scrub > 0f && hcode > 0 && top < ForestCover.BushyTop) proto = VegetationSetSO.MountainBirch;   // birch scrub
-                        if (edge < VegetationQuality.Fringe && proto <= 1 && Rand((uint)i, (uint)j, 0x8000u + k) < 0.3f) proto = 2;   // a birch fringe on the road edge
-                        float tallest = 99f; bool groups = false;
-                        if (!Kinds.IsCreated) groups = proto == VegetationSetSO.Birch;
-                        else if (proto <= VegetationSetSO.Birch)
-                        {
-                            // The tree's kind by climate, height, slope and ground (TreeKinds; Scatter.compute twin); a rowan here and there under conifers.
-                            float u = Rand((uint)i, (uint)j, 0x9000u + k);
-                            int kind = cls == LandcoverSplat.Wetland ? (int)TreeKind.GnarledPine : proto < VegetationSetSO.Birch && u < TreeKinds.RowanUnderConifers ? (int)TreeKind.Rowan
-                                     : TreeKinds.Pick(Kinds, TreeKinds.Row(proto, TreeKinds.Ground(cover, (int)cls), hz / 4f, TreeLine - h), u);
-                            groups = TreeKinds.Groups(kind);
-                            if (kind >= 0) { proto = (int)Kinds[TreeKinds.Shares + kind]; tallest = Kinds[TreeKinds.Shares + TreeKinds.Kinds + kind]; }
-                            if (kind == (int)TreeKind.GnarledPine) scaleMul = 1f;
-                        }
-                        if (groups)
-                        {
-                            // Birches, aspens (one root, many stems) and alders in groups: drawn toward a clump centre in the cell (unless that lands on a road or a slope).
-                            var centre = (new float2(i, j) + 0.2f + 0.6f * new float2(Rand((uint)i, (uint)j, 0xA000u), Rand((uint)i, (uint)j, 0xA001u))) * CoverCell;
-                            var g = math.lerp(local, centre, clump);
-                            float hg = HeightAt(g);
-                            if (MaskAt(g) <= 0.25f && !OnPath(g) && hg >= 1.5f && math.abs(hg - h) < 3f) { local = g; h = hg; }
-                        }
-                        float scale = (0.75f + Rand((uint)i, (uint)j, 4 + k * 4) * 0.45f) * (0.85f + crown * 0.25f) * scaleMul * Scale;
-                        // The map's stand height (mountain birch without one: by the tree line). Scatter.compute twin.
-                        if (proto != VegetationSetSO.Shrub && (hcode > 0 || proto == VegetationSetSO.MountainBirch))
-                            scale = InStand(Rand((uint)i, (uint)j, 4 + k * 4)) * StandScale(proto, hcode > 0 ? math.min(top, tallest) : ForestCover.MountainTop(TreeLine - h)) * scaleMul * Scale;
-                        Out[count++] = new TreeInstance
-                        {
-                            Pos = new float3(local.x, h, local.y), Scale = scale, Yaw = Rand((uint)i, (uint)j, 5 + k * 4) * 6.2831853f,
-                            Species = (uint)proto, Tint = Rand((uint)i, (uint)j, 6 + k * 4), Snow = math.saturate((h - SnowLine + 150) / 150),
-                        };
-                    }
+                    uint n = Number(expected, i, j);
+                    for (uint k = 0; k < n && count < Capacity; k++) Place(i, j, k, cover, edge, maxSlope, clump, float2.zero, ref count);
                 }
                 EndBlock(c, first, count);
             }
@@ -291,7 +346,7 @@ namespace Rally.World
                 if (h < 1.5f || MaskAt(x.xy) > 0.25f) continue;
                 Out[count++] = new TreeInstance
                 {
-                    Pos = new float3(x.x, h, x.y), Scale = x.z * Scale, Yaw = Rand((uint)e, 0x7000u, 1) * 6.2831853f,
+                    Pos = new float3(x.x, h, x.y), Scale = x.z * Scale, Yaw = TreeLod.Yaw(Rand((uint)e, 0x7000u, 1), false),
                     Species = (uint)x.w, Tint = Rand((uint)e, 0x7000u, 2), Snow = math.saturate((h - SnowLine + 150) / 150),
                 };
             }

@@ -399,6 +399,7 @@ namespace Rally.Gameplay
             world.Signals = trafficSignals;
             verges = new VergeLayer(world.Root, new TileVergeWorld(world, signs, lights));
             world.Trees.TileAdded += key => verges?.Invalidate(key.Bounds);   // the plants keep clear of the new trunks
+            world.Trees.NearChanged += b => verges?.Invalidate(b);
             CreateScenery();   // GameController.Scenery.cs
             FrameProbe.Next(".cw.layers", ref tc);
             world.Wake = new WaterWake();

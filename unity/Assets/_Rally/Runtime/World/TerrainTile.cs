@@ -26,6 +26,8 @@ namespace Rally.World
         public float TreeLine, SnowLine;
         /// <summary>The line the wood and the heath go by: <see cref="TreeLine"/>, down to under the sea on the outer coast of the north (HeathLine). Farms, houses, birds and snow poles go by TreeLine.</summary>
         public float PlantLine;
+        /// <summary>The wood as dense as it is, a <see cref="ForestCover.Code"/> a cover cell; the cover's alpha has what the tile's budget leaves of it (VegetationRenderer.Near.cs).</summary>
+        public NativeArray<byte> FullWood;
         /// <summary>The shares of the tree kinds here (TreeKinds.Table).</summary>
         public float[] Kinds;
         /// <summary>The mountain shrub belt's scale (LandcoverSplat.Budget: what the forest leaves of the store; 1 = full).</summary>
@@ -164,6 +166,7 @@ namespace Rally.World
             if (Base.IsCreated) Base.Dispose();
             if (Mask.IsCreated) Mask.Dispose();
             if (Cover.IsCreated) Cover.Dispose();
+            if (FullWood.IsCreated) FullWood.Dispose();
             Atlas.Release(Slice);
         }
     }
