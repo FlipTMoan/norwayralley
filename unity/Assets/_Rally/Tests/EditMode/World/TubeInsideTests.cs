@@ -263,6 +263,40 @@ namespace Rally.Tests.World
             var far = At(290); Assert.AreEqual(far.plain, far.ramp, 0.3, "its own floor again further on");
         }
 
+        /// <summary>
+        /// Tåsentunnelen's east exit (59.95329, 10.76168; 30 December 2026): the arm's mouth is 70 m from the split and 6 m higher, so it climbs while OSM still has it in the main road's lane, and its side turned the car over there.
+        /// Where the floors part the arm stands beside the main road, with a wall's room; the main road and the arm's ends stay.
+        /// </summary>
+        [Test]
+        public void AnArmThatHasToClimbAtOnceStandsBesideTheMainRoad()
+        {
+            var ways = new List<RoadWay>
+            {
+                Way(1, "trunk", "yes", 500, 100, 500, 300), Way(2, "trunk", "yes", 500, 300, 500, 420), Way(3, "trunk_link", "yes", 500, 300, 501.5, 315, 503, 325, 505, 338, 510, 352, 518, 366),
+                Way(4, "trunk", null, 500, 0, 500, 100), Way(5, "trunk", null, 500, 420, 500, 500), Way(6, "trunk_link", null, 518, 366, 540, 400),
+            };
+            float Ground(Utm33 p) => p.E > 512 && p.N > 355 ? 66f : p.N < 110 || p.N > 410 ? 60f : 90f;
+            (double step, double end) Worst(bool aside)
+            {
+                bool was = RoadNetwork.ArmsAside; RoadNetwork.ArmsAside = aside;
+                try
+                {
+                    var data = new RoadGraphData(); data.Ways.AddRange(ways); RoadNetwork net = null; for (var steps = RoadNetwork.BuildSteps(RegionKey.Of(new double2(500, 300)), data, Ground, _ => false, x => net = x, 1e9); steps.MoveNext();) { }
+                    var arm = net.Pieces.Find(p => p.Way == 3); var main = net.Pieces.Find(p => p.Way == 2); double worst = 0;
+                    for (int i = 1; i + 1 < arm.Points.Count; i++)
+                    {
+                        double n = arm.Points[i].y; int k = 0; while (k + 2 < main.Points.Count && main.Points[k + 1].y < n) k++; double y = math.lerp(main.Heights[k], main.Heights[k + 1], math.saturate((n - main.Points[k].y) / (main.Points[k + 1].y - main.Points[k].y)));
+                        if (math.abs(arm.Points[i].x - 500) < arm.Spec.Half + main.Spec.Half) worst = math.max(worst, math.abs(arm.Heights[i] - y));
+                    }
+                    foreach (var q in main.Points) Assert.AreEqual(500, q.x, 1e-6, "the main road stays");
+                    return (worst, math.distance(arm.Points[arm.Points.Count - 1], new double2(518, 366)) + math.distance(arm.Points[0], new double2(500, 300)));
+                }
+                finally { RoadNetwork.ArmsAside = was; }
+            }
+            Assert.Greater(Worst(false).step, 0.6, "without the rule the arm stands in the lane (else this shows nothing)");
+            var now = Worst(true); Assert.Less(now.step, 0.3, "one floor where the lanes touch"); Assert.AreEqual(0, now.end, 1e-6, "its ends stay");
+        }
+
         [Test]
         public void AFloorMovedAtASplit_IsPassedOnBehindTheNextJoint_NoCliff()
         {

@@ -1242,6 +1242,7 @@ namespace Rally.Roads
                 pc.Heights = new double[n];
                 for (int i = 0; i < n; i++) pc.Heights[i] = fit.IsFixed(v[i]) ? fit.X[v[i]] : math.max(RoadGraph.MinGradeGround, fit.X[v[i]]);
             }
+            StandAside(net);
             if (Over()) { Mark(); yield return null; sw.Restart(); }
             Phase(6);
             // ---- Covered flags (rank rule) and sight flags, from the region's own pieces.

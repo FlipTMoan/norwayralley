@@ -50,6 +50,7 @@ namespace Rally.Editor
             // Before and after: junction surfaces stretched between their rim points; roads side by side each at its own height.
             if (Array.IndexOf(args, "-previewStretched") >= 0) Rally.Roads.RibbonMesh.KeepThrough = false;
             if (Array.IndexOf(args, "-previewTwinFloors") >= 0) Rally.Roads.Tunnels.TwinFloors = true;
+            if (Array.IndexOf(args, "-previewArmsOff") >= 0) Rally.Roads.RoadNetwork.ArmsAside = false;   // a split's arm on the map's line, as before 2026-12-31
             if (Array.IndexOf(args, "-previewMouths") >= 0) Rally.Roads.MouthHeights.On = true;
             if (Array.IndexOf(args, "-previewForksOff") >= 0) Rally.Roads.RoadNetwork.TieAbreast = false;
             if (Array.IndexOf(args, "-previewSeaFloorsOff") >= 0) Rally.Roads.Tunnels.SeaFloors = false;
