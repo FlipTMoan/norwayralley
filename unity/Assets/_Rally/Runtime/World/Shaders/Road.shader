@@ -770,9 +770,9 @@ Shader "Rally/Road"
                     color += wet * F * (SampleSH(reflect(-V, nw)) * 1.6 * ao + glint * light.color * light.shadowAttenuation);
                 }
                 // Snow running over the road in the wind (SnowDrift.hlsl); none in a tunnel.
-                float drift = RallySnowDrift(i.positionWS.xz, i.positionWS.y, dist) * open;
-                [branch] if (drift > 0.004)
-                    color = lerp(color, RallySnowDriftLit(light.color * light.shadowAttenuation, light.direction.y, SampleSH(float3(0, 1, 0)), RallyLampOnSnow(lamps)), drift);
+                float blown = RallySnowDrift(i.positionWS.xz, i.positionWS.y, dist) * open;
+                [branch] if (blown > 0.004)
+                    color = lerp(color, RallySnowDriftLit(light.color * light.shadowAttenuation, light.direction.y, SampleSH(float3(0, 1, 0)), RallyLampOnSnow(lamps)), blown);
                 color = lerp(color, albedo * float3(0.70, 0.66, 0.58) * ao, i.inside);   // Rally/Tunnel _TunnelLight
                 color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 if (abs(_RoadDebug - 4) < 0.5) color = float3(onCarriage, jn ? 1 : 0, tyre);
