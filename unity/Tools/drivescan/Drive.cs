@@ -270,6 +270,9 @@ public class Drive
     {
         var m = new Meter(); var spec = CarSpec.For(CarKind.Porsche); var world = place.World; bool learner = who != "race" && who != "free"; bool trace = V("DRIVE_TRACE") != null;
         Func<float2, LearnerGround> probe = place.Rules.LearnerProbe; var guide = new LearnerGuide { Road = place.Rules.LearnerRoad, MayLeave = place.Rules.LearnerMayLeave };
+#if FALLS
+        guide.Falls = place.Rules.LearnerFalls;
+#endif
 #if BENDS
         guide.Ahead = place.Rules.roadAhead; place.Rules.roadAhead.Clear(); place.Rules.stage = who == "gasfree" ? null : stage; place.Rules.bendCap = float.PositiveInfinity; place.Rules.nextBendLook = 0;
 #endif

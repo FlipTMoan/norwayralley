@@ -448,7 +448,7 @@ namespace Rally.Tests.Edit.Vehicle
             Func<float2, bool> on = p => bend ? p.y < 0f ? math.abs(p.x) <= Edge : math.abs(math.distance(p, new float2(R, 0f)) - R) <= Edge : p.x >= -Edge && p.x <= (p.y < Notch ? Edge : Edge - 3f);
             var ground = new RoadGround { On = on }; Func<float2, LearnerGround> probe = p => on(p) ? LearnerGround.Drivable : LearnerGround.Blocked;
             var route = StageRoute.Make(new[] { new Utm33(0, -5000), new Utm33(0, 5000) }, new FlatGround { Height = _ => 100f }, roadWidth: 7f, surface: Surface.Asphalt);
-            var guide = new LearnerGuide { MayLeave = p => what == "ground" || on(p) }; int braked = 0; float over = 0f;
+            var guide = new LearnerGuide { Falls = p => what != "ground" && !on(p) }; int braked = 0; float over = 0f;
             guide.Road = (float2 at, float2 vel, out float2 along, out float2 mid) =>
             {
                 along = new float2(0, 1); mid = new float2(-at.x, 0);

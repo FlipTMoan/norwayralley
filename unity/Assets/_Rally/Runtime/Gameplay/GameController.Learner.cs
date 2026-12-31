@@ -57,11 +57,15 @@ namespace Rally.Gameplay
             car.Learner = learner ? learnerProbe ??= LearnerProbe : null;
             car.Guide.Road = LearnerRoad;
             car.Guide.MayLeave = LearnerMayLeave;
+            car.Guide.Falls = LearnerFalls;
             car.Guide.Ahead = roadAhead;
         }
 
         /// <summary>Off the road at walking pace, to turn round: not into water, not over an edge (a bridge without a railing, a quay), not into the closed lane at roadworks.</summary>
         bool LearnerMayLeave(float2 xz) => !InClosedLane(xz) && world.WaterAt(xz).Depth < 0.3f && math.abs(world.HeightAt(xz) - car.State.Pos.y) < 2.5f;
+
+        /// <summary>Over the edge of the bridge the car is on: the ground there more than a storey under it.</summary>
+        bool LearnerFalls(float2 xz) => world.HeightAt(xz) < car.State.Pos.y - 2.5f && world.RoadUnder(car.State.Pos.xz, 8, out var h) && h.Bridge;
 
         /// <summary>The flow, the car (a new one too: SpawnCar) and the HUD follow the setting.</summary>
         void ApplyLearner()
