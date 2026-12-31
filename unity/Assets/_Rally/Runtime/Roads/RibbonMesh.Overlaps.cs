@@ -14,6 +14,9 @@ namespace Rally.Roads
     {
         /// <summary>A road lying less than this over the other is left to the nearest road's height (m).</summary>
         const float OverlapLeast = 0.03f;
+        /// <summary>A junction polygon or merged surface reaches this far past its ways' flat bands (its fillets and paved gaps), and one up to this much lower still reaches under a street's edge (m).
+        /// The square at Torget lay 1.2 m under Strandkaien's lane, and the car stood on it inside the street (Bergen, 60.39428, 5.32457).</summary>
+        const float PolygonReach = 4f, PolygonDrop = 2f;
 
         /// <summary>
         /// Per segment of a run which strips of it (bits 1 left shoulder, 2 carriageway, 4 right shoulder) lie more than <see cref="OverlapLeast"/> over another run's surface where that
@@ -21,11 +24,12 @@ namespace Rally.Roads
         /// </summary>
         static byte[] OverlapMask(List<Strip> strips, Strip st)
         {
-            if (st.Near == null) return null;
+            if (st.Near == null && st.Lower == null) return null;
             byte[] mask = null; float half = st.Line.Lanes.Half, flat = RoadConstants.FlatHalf(half);
-            foreach (var (seg, o, oseg) in st.Near)
+            for (int list = 0; list < 2; list++) foreach (var (seg, o, oseg) in (list == 0 ? st.Near : st.Lower) ?? NoPairs)
             {
-                var b = strips[o]; double2 a0 = st.P[seg], a1 = st.P[seg + 1], b0 = b.P[oseg], ab = b.P[oseg + 1] - b0; double l2 = math.max(math.lengthsq(ab), 1e-9);
+                var b = strips[o]; if (list == 1 && (IsDrawn(b.Drawn, (b.Smp[oseg].S + b.Smp[oseg + 1].S) * 0.5f) || st.Y[seg] - b.Y[oseg] > PolygonDrop)) continue;   // a drawn lower road is not this one's height
+                double2 a0 = st.P[seg], a1 = st.P[seg + 1], b0 = b.P[oseg], ab = b.P[oseg + 1] - b0; double l2 = math.max(math.lengthsq(ab), 1e-9);
                 float halfB = b.Line.Lanes.Half, flatB = RoadConstants.FlatHalf(halfB);
                 bool polygon = !IsDrawn(b.Drawn, (b.Smp[oseg].S + b.Smp[oseg + 1].S) * 0.5f);
                 for (int k = 0; k < 5; k++)
@@ -37,7 +41,7 @@ namespace Rally.Roads
                         var p = math.lerp(a0 + st.N[seg] * off, a1 + st.N[seg + 1] * off, t * 0.5);
                         double along = math.dot(p - b0, ab) / l2; if (along < -0.1 || along > 1.1) continue;
                         float d = (float)math.distance(p, b0 + ab * along);
-                        if (d > flatB || !polygon && d - flatB > math.abs(off) - flat + 0.3f) continue;
+                        if (d > (polygon ? flatB + PolygonReach : flatB) || !polygon && d - flatB > math.abs(off) - flat + 0.3f) continue;
                         if (math.lerp(st.Y[seg], st.Y[seg + 1], t * 0.5f) + RoadConstants.SurfaceLift(math.abs(off), half) - math.lerp(b.Y[oseg], b.Y[oseg + 1], (float)along) - RoadConstants.SurfaceLift(d, halfB) <= OverlapLeast) continue;
                         mask ??= new byte[st.P.Length]; mask[seg] |= bit; break;
                     }
@@ -46,6 +50,7 @@ namespace Rally.Roads
             return mask;
         }
 
+        static readonly List<(int seg, int strip, int oseg)> NoPairs = new List<(int, int, int)>();
         static readonly List<double2> ovP = new List<double2>(); static readonly List<float> ovY = new List<float>(); static readonly List<int> ovT = new List<int>();
 
         /// <summary>Of a drawn quad between the stations at <paramref name="sa"/> and <paramref name="sb"/> the parts <see cref="OverlapMask"/> names (a shoulder only where it is drawn).</summary>

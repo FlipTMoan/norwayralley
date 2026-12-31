@@ -65,6 +65,18 @@ namespace Rally.Editor
         }
         static string LLOf(float2 p) { var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(p)); return FormattableString.Invariant($"{ll.Lat:0.00000},{ll.Lon:0.00000}"); }
 
+        static bool PatchY(JunctionPatch jp, Utm33 p, out float y)
+        {
+            y = 0; if (jp?.Tri == null) return false; var q = new double2(p.E, p.N);
+            for (int t = 0; t + 2 < jp.Tri.Length; t += 3)
+            {
+                double2 a = jp.TriP[jp.Tri[t]], u = jp.TriP[jp.Tri[t + 1]] - a, v = jp.TriP[jp.Tri[t + 2]] - a, w = q - a; double d = u.x * v.y - u.y * v.x; if (math.abs(d) < 1e-9) continue;
+                double g = (w.x * v.y - w.y * v.x) / d, h = (u.x * w.y - u.y * w.x) / d; if (g < 0 || h < 0 || g + h > 1) continue;
+                y = (float)(jp.TriY[jp.Tri[t]] * (1 - g - h) + jp.TriY[jp.Tri[t + 1]] * g + jp.TriY[jp.Tri[t + 2]] * h); return true;
+            }
+            return false;
+        }
+
         static void BandReport()
         {
             var tris = new List<RoadTri>(); var square = new Dictionary<(int, int), List<int>>();
@@ -127,24 +139,29 @@ namespace Rally.Editor
             }
             string LL(float2 p) { var ll = Proj.ToLatLon(FloatingOrigin.ToUtm(p)); return FormattableString.Invariant($"{ll.Lat:0.00000},{ll.Lon:0.00000}"); }
             CoverReport(tris, square);
-            // -previewBandProbe lat,lon,lat,lon: every road surface along the line, a metre apart (DIR/probe.txt).
+            // -previewBandProbe lat,lon,lat,lon[;…]: every road surface along the line, a metre apart, and the junction and area polygons the car's ground knows there (DIR/probe.txt).
             string line = Arg(Environment.GetCommandLineArgs(), "-previewBandProbe");
             if (line != null)
             {
-                var w = line.Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); var ps = new StringBuilder();
-                float2 p0 = FloatingOrigin.ToWorldXZ(Proj.ToUtm(new LatLon(w[0], w[1]))), p1 = FloatingOrigin.ToWorldXZ(Proj.ToUtm(new LatLon(w[2], w[3]))); int n = (int)math.ceil(math.distance(p0, p1));
-                for (int k = 0; k <= n; k++)
+                var ps = new StringBuilder();
+                foreach (string one in line.Split(';'))
                 {
-                    var q = math.lerp(p0, p1, (float)k / n); ps.Append(FormattableString.Invariant($"{k} m {LL(q)}"));
-                    if (graph != null && graph.Nearest(FloatingOrigin.ToUtm(q), 16, RoadLayer.Ground, out var h)) ps.Append(FormattableString.Invariant($" | way {h.Id} {graph.KindOf(h.Id)} {h.Distance:0.0} of {h.Half:0.0} m, y {h.RoadY:0.00}"));
-                    ps.Append(FormattableString.Invariant($" | ground {world.CarvedHeightAt(FloatingOrigin.ToUtm(q)):0.00}\n"));
-                    if (!square.TryGetValue(((int)math.floor(q.x / 4), (int)math.floor(q.y / 4)), out var l)) continue;
-                    foreach (int i in l)
+                    var w = one.Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); ps.Append($"== {one}\n");
+                    float2 p0 = FloatingOrigin.ToWorldXZ(Proj.ToUtm(new LatLon(w[0], w[1]))), p1 = FloatingOrigin.ToWorldXZ(Proj.ToUtm(new LatLon(w[2], w[3]))); int n = (int)math.ceil(math.distance(p0, p1));
+                    for (int k = 0; k <= n; k++)
                     {
-                        var r = tris[i]; float area = Cross(r.B.xz - r.A.xz, r.C.xz - r.A.xz), wb = Cross(q - r.A.xz, r.C.xz - r.A.xz) / area, wc = Cross(r.B.xz - r.A.xz, q - r.A.xz) / area, wa = 1 - wb - wc;
-                        if (wb < 0 || wc < 0 || wa < 0) continue;
-                        var u = r.Ua * wa + r.Ub * wb + r.Uc * wc; var mo = r.Ma * wa + r.Mb * wb + r.Mc * wc;
-                        ps.Append(FormattableString.Invariant($"      y {r.A.y * wa + r.B.y * wb + r.C.y * wc:0.00} {(r.Poly ? "polygon" : "ribbon")} tag {r.Tag:0.0} half {r.Half:0.0} layer {r.Layer:0} {(r.Paved ? "paved" : "GRAVEL")} code {r.Code} past edge {(r.Poly ? -u.x : math.abs(u.x - 0.5f) * 2 * r.Half - r.Half):0.00} cover {r.Ca * wa + r.Cb * wb + r.Cc * wc:0.00} mouth {mo.x:0.0} {mo.y:0.0}\n"));
+                        var q = math.lerp(p0, p1, (float)k / n); ps.Append(FormattableString.Invariant($"{k} m {LL(q)}"));
+                        if (graph != null && graph.Nearest(FloatingOrigin.ToUtm(q), 16, RoadLayer.Ground, out var h)) ps.Append(FormattableString.Invariant($" | way {h.Id} {graph.KindOf(h.Id)} {h.Distance:0.0} of {h.Half:0.0} m, y {h.RoadY:0.00}"));
+                        ps.Append(FormattableString.Invariant($" | ground {world.CarvedHeightAt(FloatingOrigin.ToUtm(q)):0.00} | car {world.HeightAt(q):0.00}\n"));
+                        foreach (var pt in (System.Collections.IEnumerable)Field(graph, "patchTiles")) foreach (var jp in (JunctionPatch[])Field(pt, "Patches")) if (PatchY(jp, FloatingOrigin.ToUtm(q), out float py)) ps.Append(FormattableString.Invariant($"      patch y {py:0.00} of tile {Field(pt, "Key")} at {jp.At.x:0.0},{jp.At.y:0.0} {(jp.Road ? "road-overlap " : "")}{(jp.Area ? "area " : "")}{(jp.NoCars ? "no-cars " : "")}triangles {jp.Tri.Length / 3}\n"));
+                        if (!square.TryGetValue(((int)math.floor(q.x / 4), (int)math.floor(q.y / 4)), out var l)) continue;
+                        foreach (int i in l)
+                        {
+                            var r = tris[i]; float area = Cross(r.B.xz - r.A.xz, r.C.xz - r.A.xz), wb = Cross(q - r.A.xz, r.C.xz - r.A.xz) / area, wc = Cross(r.B.xz - r.A.xz, q - r.A.xz) / area, wa = 1 - wb - wc;
+                            if (wb < 0 || wc < 0 || wa < 0) continue;
+                            var u = r.Ua * wa + r.Ub * wb + r.Uc * wc; var mo = r.Ma * wa + r.Mb * wb + r.Mc * wc;
+                            ps.Append(FormattableString.Invariant($"      y {r.A.y * wa + r.B.y * wb + r.C.y * wc:0.00} {(r.Poly ? "polygon" : "ribbon")} tag {r.Tag:0.0} half {r.Half:0.0} layer {r.Layer:0} {(r.Paved ? "paved" : "GRAVEL")} code {r.Code} past edge {(r.Poly ? -u.x : math.abs(u.x - 0.5f) * 2 * r.Half - r.Half):0.00} cover {r.Ca * wa + r.Cb * wb + r.Cc * wc:0.00} mouth {mo.x:0.0} {mo.y:0.0}\n"));
+                        }
                     }
                 }
                 File.WriteAllText(Path.Combine(outDir, "probe.txt"), ps.ToString());

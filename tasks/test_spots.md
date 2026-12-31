@@ -270,3 +270,12 @@ Survey: `PreviewShots.Run -previewFalls` (falls.txt: streams and falls against t
 | 60.79, 11.03 | pitches among streets in Hamar | no stutter when they are built | 31 Dec 2026: 387 ms in one frame, all in joining the road pieces |
 | 59.91235, 10.75838 | the bridge at Nylandsveien, a notch in the right-hand edge of its deck | LEARNER keeps the car on the deck, with or without a railing | OPEN, 31 Dec 2026 (drive survey, without the game's railings): it comes too fast into the notch, `LearnerGuide.Hold` lets it past, and it falls 6 m. Holding or slowing it there was tried three ways: it hung in the notch or fell a little later |
 | no place yet; test `TyreGroundTests.OnTwoDecksLyingPartlyOnEachOther_...` with `Apart = 7` | two roads or decks whose lanes overlap by less than some 1.3 m | the car stands on the one drawn on top | OPEN, 31 Dec 2026: `RibbonMesh.OverlapMask` asks at 0 and 0.8 of the half width and misses the strip at the edge, at most 0.65 m wide; there the car stands on the lower one |
+
+## 31 December 2026: things on a road's lanes in Bergen
+
+| Lat, lon | Place | What to see | Status |
+|---|---|---|---|
+| 60.39245, 5.32995 | Allehelgens gate, end of a pedestrian street | no gravel mound on the lanes | repaired, seen in pictures |
+| 60.40194, 5.31971 | Bontelabo, path at the foot of the cliff | a low whole strip beside the road, no holes | repaired, seen in pictures; still a small bulge and white kerb slivers |
+| 60.39428, 5.32457 | Strandkaien, street over the square | the car stands on the street up to its edge | the car's ground repaired; the wall of about 1 m is OPEN (heights) |
+| 60.38275, 5.31371 | Michael Krohns gate | no rounded gravel end on the lanes; no hump in the road (13.7 - 17.1 - 16.5 m in some 20 m) | the end repaired, seen in pictures; the hump is OPEN (heights) |
