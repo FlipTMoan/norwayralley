@@ -438,6 +438,35 @@ namespace Rally.Tests.Edit.Vehicle
         }
 
         /// <summary>
+        /// 31 Dec 2026, the bridge on Nylandsveien (59.91235, 10.75838): full gas towards a deck that is suddenly 3 m narrower. Over a drop it brakes and no wheel goes over the edge; on the ground it does
+        /// not slow for the roadside. A bridge in an even bend slows it nowhere.
+        /// </summary>
+        [Test]
+        public void BeforeAnEdgeThatFallsAwayItBrakes([Values(60, 20)] int fps, [Values("notch", "ground", "bend")] string what)
+        {
+            const float Notch = 60f, R = 150f; float dt = 1f / fps; var spec = CarSpec.For(CarKind.Porsche); bool bend = what == "bend";
+            Func<float2, bool> on = p => bend ? p.y < 0f ? math.abs(p.x) <= Edge : math.abs(math.distance(p, new float2(R, 0f)) - R) <= Edge : p.x >= -Edge && p.x <= (p.y < Notch ? Edge : Edge - 3f);
+            var ground = new RoadGround { On = on }; Func<float2, LearnerGround> probe = p => on(p) ? LearnerGround.Drivable : LearnerGround.Blocked;
+            var route = StageRoute.Make(new[] { new Utm33(0, -5000), new Utm33(0, 5000) }, new FlatGround { Height = _ => 100f }, roadWidth: 7f, surface: Surface.Asphalt);
+            var guide = new LearnerGuide { MayLeave = p => what == "ground" || on(p) }; int braked = 0; float over = 0f;
+            guide.Road = (float2 at, float2 vel, out float2 along, out float2 mid) =>
+            {
+                along = new float2(0, 1); mid = new float2(-at.x, 0);
+                if (bend && at.y > 0f) { var o = at - new float2(R, 0f); float d = math.length(o); along = new float2(o.y, -o.x) / d; mid = o / d * (R - d); }
+                return true;
+            };
+            var s = CarState.Create(spec, 7); CarSim.Reset(ref s, spec, ground, new float2(bend ? 0f : Edge - 1.1f, bend ? -40f : 0f), 0f); s.Vel = new float2(0f, bend ? 22f : 16f); CarSim.SyncBodyVelocity(ref s);
+            for (float t = 0f; t < 8f && (bend || s.Pos.z < Notch + 40f); t += dt)
+            {
+                var input = CarController.LearnerInput(guide, ref s, spec, new CarInput { Throttle = 1f, GripMode = SlideMode.Minimal }, probe, dt, out var before); if (guide.Brake > 0f) braked++;
+                CarSim.Step(ref s, spec, input, ground, route, ReadOnlySpan<WallBox>.Empty, dt); CarController.LearnerKerb(guide, ref s, spec, before, probe, dt);
+                for (int w = 0; w < 4; w++) { var at = LearnerGuide.Wheel(CarController.GuideView(s, spec, 0f), s.Pos.xz, s.Yaw, w); if (!on(at)) over = math.max(over, 0.01f + math.distance(at, math.clamp(at, new float2(-Edge, -1000f), new float2(at.y < Notch ? Edge : Edge - 3f, 1000f)))); }
+            }
+            if (what == "notch") { Assert.Greater(braked, 0, "it brakes"); Assert.Greater(s.Pos.z, Notch + 5f, "and goes on"); Assert.Less(over, 0.15f, "no wheel over the edge"); }
+            else { Assert.AreEqual(0, braked); Assert.Greater(s.SpeedKmh, 60f); }
+        }
+
+        /// <summary>
         /// 27 Dec 2026 (Tools/drivescan): full gas and no steering to a street corner of 12 m radius from 100 km/h. Without the road ahead the roadside throws the car round; with it
         /// (<see cref="LearnerBends"/>) it slows late, is steered round on its tyres, and is on its way again. A bend of 400 m radius costs it nothing.
         /// </summary>
