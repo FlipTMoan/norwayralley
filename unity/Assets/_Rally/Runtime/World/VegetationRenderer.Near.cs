@@ -49,10 +49,10 @@ namespace Rally.World
             return new float2(whole, end);
         }
 
-        /// <summary>&amp;canopy=1, a trial: closed wood past the reach as a surface at the crowns' height (TerrainGround.hlsl CanopyHeight), no triangle more.</summary>
-        public static bool Canopy;
-        static readonly int CanopyLiftId = Shader.PropertyToID("_CanopyLift");
-        Vector4 CanopyLift() { float2 r = Reaches; return new Vector4(r.y * 0.9f, r.y * 1.6f, 0.5f, Canopy ? 1 : 0); }
+        /// <summary>The ground under closed wood goes over to the tone of the crowns where the dense wood thins out (TerrainGround.hlsl CanopyTone); &amp;canopy=0: from 450 m on.</summary>
+        public static bool Canopy = true;
+        static readonly int CanopyToneId = Shader.PropertyToID("_CanopyTone");
+        Vector4 CanopyTone() { float r = math.max(Reaches.y, 140f); return new Vector4(r * 0.9f, r * 1.6f, Canopy ? 1 : 0, 0); }
 
         /// <summary>Blocks planted now and their trees (CPU path), the longest a block took (ms): debug window, tests.</summary>
         public string NearStats()

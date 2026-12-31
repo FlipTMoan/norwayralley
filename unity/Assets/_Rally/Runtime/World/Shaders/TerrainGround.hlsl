@@ -269,20 +269,8 @@ float GroundCrown(float2 wxz)
     return SAMPLE_TEXTURE2D_ARRAY_LOD(_CoverAtlas, sampler_CoverAtlas, local / _CoarseWindow.z, slice, 0).g;
 }
 
-// The closed canopy past the dense wood (&canopy=1, a trial, 31 Dec 2026): how high its surface lies over the ground, 0 in open land and thin wood. x, y the distances between which it
-// rises, z its share of the stand's top height (the far trees stand in it and look out), w 1 on. Drawn only: the car's ground, roads, houses and water know nothing of it.
-float4 _CanopyLift;
-float CanopyHeight(float2 wxz)
-{
-    float2 local;
-    int slice = CoarseTile(wxz, local);
-    if (slice < 0) return 0;
-    float2 uv = local / _CoarseWindow.z;
-    float crown = SAMPLE_TEXTURE2D_ARRAY_LOD(_CoverAtlas, sampler_CoverAtlas, uv, slice, 0).g;
-    uint w, t, n; _CoverAtlas.GetDimensions(w, t, n);
-    float code = fmod(round(LOAD_TEXTURE2D_ARRAY(_CoverAtlas, min((int2)(uv * w), (int)w - 1), slice).r * 255), 64);   // LandcoverSplat: species x 64 + height code (0.75 m)
-    float top = code > 0.5 ? code * 0.75 : 12;
-    return top * _CanopyLift.z * smoothstep(0.35, 0.7, crown) * (0.8 + 0.4 * frac(sin(dot(floor(wxz / 8), float2(12.9898, 78.233))) * 43758.5453));
-}
-float CanopyRise(float2 wxz, float2 eye) { return _CanopyLift.w > 0.5 ? smoothstep(_CanopyLift.x, _CanopyLift.y, distance(wxz, eye)) : 0; }
+// How far the ground under closed wood has gone over to the tone of the crowns: from where the dense wood near the car thins out, instead of from 450 m on. x, y the
+// distances, z 1 on (&canopy=0 off). Colour only.
+float4 _CanopyTone;
+float CanopyTone(float2 wxz, float2 eye) { return _CanopyTone.z > 0.5 ? smoothstep(_CanopyTone.x, _CanopyTone.y, distance(wxz, eye)) : 0; }
 #endif
