@@ -6,9 +6,9 @@ _Updated 2026-12-28 (Unity: mountain heath down to the shore in the far north; t
 
 Not published yet.
 
-- The terrain map has the mountain at a tunnel's mouth, up to 18 m over the road, and the road climbed to it and fell again inside. At 1,552 tunnels the mouth and the road outside it (up to 200 m) now lie where the road was surveyed. Source: NVDB road lines (Statens vegvesen).
-- Counted over all 938 squares with a tunnel: too steep 7,954 -> 7,663 places, sudden changes 1,285 -> 1,075, crossings under 3 m 6 -> 4. A car driven through 1,792 km of tunnels met 39 of the 65 steps known before, and one new one of 1 m.
-- Left as it was at 170 places, worked out by a script (`bake/mouths_left_out.txt`): there a road got worse, or ground would have hung over the tunnel's roof.
+- The terrain map has the mountain at a tunnel's mouth, up to 18 m over the road, and the road climbed to it and fell again inside. At 1,531 tunnels the mouth and the road outside it (up to 200 m) now lie where the road was surveyed. Source: NVDB road lines (Statens vegvesen).
+- Counted over all 938 squares with a tunnel: too steep 7,923 -> 7,637 places, sudden changes 1,342 -> 1,135, crossings under 4.7 m 63 -> 48. A car driven through 1,792 km of tunnels (with a slightly larger table) met 39 of the 65 steps known before, and one new one of 1 m.
+- Left as it was around 208 places, worked out by scripts (`bake/mouths_left_out.txt`): there a road got worse, two roads side by side came apart, or ground would have hung over the tunnel's roof.
 
 ## 2026-12-31 — Unity: a hydrant beside an open road no longer costs Bergen's map squares their signs
 

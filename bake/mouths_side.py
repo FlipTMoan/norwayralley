@@ -25,6 +25,16 @@ bad.sort(reverse=True); P=[]
 for n,o,i,j in bad:
     if all(np.hypot(*(xb[i]-xb[k[2]]))>120 for k in P): P.append((n,o,i,j))
 print('pairs of samples',len(bad),'places',len(P),'outside tubes',sum(not(tb[p[2]] and tb[p[3]]) for p in P))
-with open(sys.argv[3],'a') as f:
-    for n,o,i,j in P:
-        lo,la=lonlat(*xb[i]); f.write('%.5f,%.5f 150 Side ways %d %d %.1f m, before %.1f\n'%(la,lo,wb[i],wb[j],n,o))
+# A place that is in the list already gets a wider circle (its mouth lies further off), as in mouths_worse.py.
+L=[]
+if os.path.exists(sys.argv[3]):
+    for l in open(sys.argv[3]):
+        if l[0]!='#': v=l.split(None,2); L.append([*map(float,v[0].split(',')),int(v[1]),v[2]])
+head=[l for l in open(sys.argv[3]) if l[0]=='#'] if os.path.exists(sys.argv[3]) else []; new=wider=0
+for n,o,i,j in P:
+    lo,la=lonlat(*xb[i]); D=lambda e:np.hypot((la-e[0])*111e3,(lo-e[1])*111e3*np.cos(np.radians(la))); near=[e for e in L if D(e)<e[2]+60]
+    if not near: L.append([la,lo,150,'Side ways %d %d %.1f m, before %.1f\n'%(wb[i],wb[j],n,o)]); new+=1
+    else:
+        e=min(near,key=D)
+        if e[2]<1500: e[2]=min(1500,e[2]*2); wider+=1
+open(sys.argv[3],'w').write(''.join(head)+''.join('%.5f,%.5f %d %s'%tuple(e) for e in L)); print('new in the list',new,'wider',wider,'in all',len(L))
