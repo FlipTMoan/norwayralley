@@ -105,7 +105,7 @@ namespace Rally.Roads
         internal static void Fill(List<RoadPolyline> lines, Utm33 origin, Func<Utm33, float> ground, Buf draw, Buf solid, Bounds25833? own = null, List<(int v0, string kind, long way)> parts = null, List<DeckRails.Piece> pieces = null)
         {
             var o = new double2(origin.E, origin.N);
-            DeckRails rails = null; RoadRoom room = null; var clear = new List<float2>(4);
+            DeckRails rails = null; RoadRoom room = null; var clear = new List<float2>(4); var fits = new List<DeckRails.Piece>(4);
             bool DeckGoesOn(int me, double2 p)
             {
                 for (int li = 0; li < lines.Count; li++)
@@ -194,8 +194,9 @@ namespace Rally.Roads
                     parts?.Add((draw.V.Count, "rail", line.Id));
                     foreach (var piece in (rails ??= new DeckRails(lines, o)).Of(lineIndex, sp, !Cut(sp.I0), !Cut(sp.I1)))
                     {
-                        var r = piece; if (r.Drawn && !DeckRails.Fit(ref r, room ??= new RoadRoom(lines, o), lines[r.Along].Lanes.Half)) r.Drawn = false;   // (the slab still goes on to a rail two decks would share)
-                        DrawRail(r, draw, solid); if (r.Drawn) pieces?.Add(r);
+                        var slab = piece; slab.Drawn = false; DrawRail(slab, draw, solid); if (!piece.Drawn) continue;   // the slab goes on to a rail two decks share, also where that is left out
+                        fits.Clear(); DeckRails.Fit(piece, room ??= new RoadRoom(lines, o), lines[piece.Along].Lanes.Half, fits);
+                        foreach (var r in fits) { DrawRail(r, draw, solid); pieces?.Add(r); }
                     }
                     parts?.Add((draw.V.Count, "end face", line.Id));
                     for (int end = 0; end < 2; end++)
