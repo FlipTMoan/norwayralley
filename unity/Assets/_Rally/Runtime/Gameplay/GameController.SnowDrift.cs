@@ -1,6 +1,7 @@
 using System;
 using Rally.Core;
 using Rally.Geo;
+using Rally.Presentation;
 using Rally.World;
 using Unity.Mathematics;
 using UnityEngine;
@@ -44,6 +45,23 @@ namespace Rally.Gameplay
             Shader.SetGlobalVector(DriftId, new Vector4(driftShown, to.x, to.y, QualityLadder.SnowLite(QualityLadder.Current) > 0.5f || BrowserDom.TouchUi() ? 0f : 1f));
             Shader.SetGlobalVector(DriftWindId, new Vector4(windNow, edge.x, edge.y, 0f));
             Shader.SetGlobalVector(DriftOffId, new Vector4(off.x, off.y, 0f, 0f));
+            if (Sky == null || driftShown <= 0f && veil == null) return;
+            if (veil == null) { veil = Sky.gameObject.AddComponent<SnowVeilView>(); veil.Ground = VeilGround; }
+            bool lite = QualityLadder.SnowLite(QualityLadder.Current) > 0.5f || BrowserDom.TouchUi();
+            var origin = FloatingOrigin.ToUtm(float3.zero);
+            // The veil stands higher than the streamers on the ground and needs more wind; phones draw a third of it, slow machines none.
+            veil.Draw(driftShown <= 0.004f || Sky.Sheltered || !QualityLadder.IsOn(QualityFeature.FullResolution) ? 0f : lite ? 0.33f : 1f, new Vector2(to.x, to.y), windNow, origin.E, origin.N);
+        }
+
+        SnowVeilView veil;
+
+        /// <summary>The ground the car would drive on at a scene point, the deck it is on rather than the road below; NaN before the square is there.</summary>
+        float VeilGround(float x, float z)
+        {
+            var at = new float2(x, z);
+            if (world == null || !world.IsLoaded(at)) return float.NaN;
+            float was = world.ReferenceY; if (car != null) world.ReferenceY = car.State.Pos.y;
+            float h = world.HeightAt(at); world.ReferenceY = was; return h;
         }
 
         /// <summary>The debug window's line.</summary>

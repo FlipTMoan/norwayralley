@@ -60,6 +60,7 @@ Shader "Rally/Water"
             #include "TerrainGround.hlsl"
             #include "DrawnGround.hlsl"
             #include "SnowSeason.hlsl"
+            #include "SnowDrift.hlsl"
             #include "Foliage.hlsl"
             #include "SkyClouds.hlsl"
             #include "AtmosphereCommon.hlsl"
@@ -267,6 +268,8 @@ Shader "Rally/Water"
                 float3 sky = lerp(unity_FogColor.rgb, unity_FogColor.rgb * float3(0.55, 0.72, 1.0), 0.3);
                 float spec = pow(saturate(dot(float3(0, 1, 0), normalize(light.direction + view))), 90) * shadow;
                 color += bare * (sky * fresnel * 0.6 + light.color * spec * 0.5);
+                float drift = RallySnowDrift(p, i.positionWS.y, distance(i.positionWS, _WorldSpaceCameraPos)) * snow;   // snow running over the ice (SnowDrift.hlsl)
+                [branch] if (drift > 0.004) color = lerp(color, RallySnowDriftLit(light.color * shadow, light.direction.y, ambient, 0), drift);
                 color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 return half4(color, saturate(depth / 0.1));
             }
