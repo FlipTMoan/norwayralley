@@ -53,6 +53,18 @@ namespace Rally.Tests.World
             Assert.AreEqual(0, b.FindAll(p => p.A.x < W && !p.Shared).Count); Assert.AreEqual(11, b.FindAll(p => p.OnDeck && p.A.x > 2 * W).Count, "the outer edge has all of it");
         }
 
+        /// <summary>A narrow slip road that has just left lies within the main deck: the main deck keeps its rail on that side (Drammen, 59.62282, 10.19574: each left it to the other).</summary>
+        [Test]
+        public void ADeckWithinAnother_DoesNotTakeItsRail()
+        {
+            foreach (double off in new[] { 0.8, 1.5 })
+            {
+                var main = Road(1, 0, -50, 100, 0, 50); var slip = Road(2, off, -50, 100, 0, 50); main.Lanes = new LaneSpec(Half + 3, 0);
+                var alone = Of(new List<RoadPolyline> { main }, 0).FindAll(p => p.OnDeck).Count; var lines = new List<RoadPolyline> { main, slip };
+                Assert.Greater(alone, 10); Assert.AreEqual(alone, Of(lines, 0).FindAll(p => p.OnDeck).Count, $"both rails of the main deck, slip road {off} m off its middle"); Assert.AreEqual(0, Of(lines, 1).FindAll(p => p.OnDeck).Count, "none on the lane");
+            }
+        }
+
         [Test]
         public void DecksApart_OrAtOtherHeights_KeepTheirOwn()
         {

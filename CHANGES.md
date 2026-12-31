@@ -7,6 +7,7 @@ _Updated 2026-12-28 (Unity: mountain heath down to the shore in the far north; t
 Not published yet.
 
 - Where a bridge ends on the middle of another bridge, the two had their own heights: up to 6 m apart at one point. Now the lower one comes up to the higher one, at 5 %, and no bridge sinks.
+- A slip road that leaves a bridge at a small angle keeps the bridge's height while the two overlap, and the bridge keeps its railing there (E18 at Drammen).
 - In the whole country there are 39 such places. 28 are mended; 11 stay as they were, because another bridge lies close above (Kværner in Oslo is one: it needs the surveyed height).
 
 ## 2026-12-31 — Unity: a hydrant beside an open road no longer costs Bergen's map squares their signs
