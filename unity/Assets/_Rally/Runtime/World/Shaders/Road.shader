@@ -134,7 +134,7 @@ Shader "Rally/Road"
     {
         float across = abs(AcrossOf(i)), outer = i.halfW + RALLY_SHOULDER_OF(i.halfW);
         if (across > i.halfW && InMouth(i, across - i.halfW) > 0.5) return -1;
-        bool kerbed = fmod(round(i.mark.x), 1024) > 511.5 && fmod(round(i.mark.x), 32) < 15.5;   // RoadMarkings.KerbBit: the pavement ends straight
+        bool kerbed = fmod(round(i.mark.x), 1024) > 511.5 && fmod(round(i.mark.x), 32) < 15.5 && !OnDeck(i);   // RoadMarkings.KerbBit: the pavement ends straight
         if (OnDeck(i) && i.cover <= 0) return 1;                // asphalt out to the railing, no ragged edge over the slab
         // A shoulder lying on another road's carriageway (UV3.y = metres inside it, RibbonMesh.CoverDepth): that road's surface is there.
         if (!Junction(i) && across > i.halfW + 0.02 && i.cover > 0) return -1;
@@ -378,7 +378,7 @@ Shader "Rally/Road"
                 bool setts = fmod(styleCode, 64) > 31.5;
                 bool unmarked = fmod(styleCode, 128) > 63.5;           // RoadMarkings.UnmarkedBit: a residential or service street
                 bool plain = fmod(styleCode, 32) > 15.5;
-                bool kerbed = fmod(styleCode, 1024) > 511.5 && !plain;  // RoadMarkings.KerbBit: a town street, kerb and pavement (KerbMesh)
+                bool kerbed = fmod(styleCode, 1024) > 511.5 && !plain && !OnDeck(i);  // RoadMarkings.KerbBit: a town street, kerb and pavement (KerbMesh); a deck has no kerbs and is asphalt to the railing (Nylandsveien: the band lay as white slabs across the arms)
                 float markCode = fmod(styleCode, 16);
                 float across = AcrossOf(i);                            // metres from the centre line
                 // A narrow junction polygon (half width up to 3 m, RibbonMesh.Lined) says 0 m inside its kerb all over: that is its inside, not one great edge. Drawn as an edge its asphalt
@@ -461,7 +461,7 @@ Shader "Rally/Road"
                     float edgeA = kerbed ? i.halfW : i.halfW - 0.125 + 0.25 * VNoise(float2(along * 0.9, across > 0 ? 2 : 8));   // a kerbed street: a straight edge
                     float onAsphalt = InTube(i) ? 1 : 1 - smoothstep(edgeA - 0.03, edgeA + 0.03, side);
                     onCarriage = onAsphalt;                             // the winter's snow lies beside the lanes on a deck too
-                    if (OnDeck(i) && !kerbed) onAsphalt = 1;
+                    if (OnDeck(i)) onAsphalt = 1;
                     // Ravelling near the edge: aggregate lost in spots, darker binder holes.
                     // (none in a mouth: the surface goes on past the edge there)
                     float ravel = kerbed || InTube(i) || OnDeck(i) ? 0 : smoothstep(edgeA - 0.6, edgeA, side) * smoothstep(0.55, 0.75, VNoise(wxz * 3.3)) * (1 - InMouth(i, 0));

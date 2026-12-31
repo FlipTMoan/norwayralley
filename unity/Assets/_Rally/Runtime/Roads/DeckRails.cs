@@ -231,12 +231,13 @@ namespace Rally.Roads
                 float y = s[k].RoadY; if (run + len > past) { float f = (past - run) / len; p = math.lerp(pts[pts.Count - 1].p, p, f); y = math.lerp(pts[pts.Count - 1].y, y, f); len = past - run; }
                 run += len; pts.Add((p, y));
             }
-            // The edge is the wider of the two: the next way may have wider lanes than the deck.
+            // From the deck's edge over to the road's own (a road narrower than its bridge had its rail beside it in the air, 59.90345, 10.78325), and to the next deck's edge at the other end.
             // A road that is wider than the deck from the bridge's end on: the rail would run slanting over its asphalt to the new edge (Kristiansand, 58.14764, 7.98747). It ends with the deck.
             if (!between && RoadConstants.FlatHalf(lines[line].Lanes.Half) > W - Inset + 0.1f) return;
-            float off = math.max(W, RoadConstants.DeckHalf(lines[line].Lanes.Half)) - Inset; float2 Nrm(int k) => Normal(pts[math.min(pts.Count - 1, k + 1)].p - pts[math.max(0, k - 1)].p) * (side * dir);
+            float Off(int k) => (k == 0 ? W : RoadConstants.DeckHalf(lines[between && k == pts.Count - 1 ? next : line].Lanes.Half)) - Inset;
+            float2 Nrm(int k) => Normal(pts[math.min(pts.Count - 1, k + 1)].p - pts[math.max(0, k - 1)].p) * (side * dir);
             int n = pts.Count - 1;
-            for (int k = 0; k <= n; k++) if (k > 0 && (Blocks(me, -1, pts[k - 1].p + Nrm(k - 1) * off, pts[k].p + Nrm(k) * off, pts[k - 1].y, pts[k].y) || OnRoad(me, line, pts[k].p + Nrm(k) * off, pts[k].y, 1f, next))) { n = k - 1; break; }   // a side road's mouth
+            for (int k = 0; k <= n; k++) if (k > 0 && (Blocks(me, -1, pts[k - 1].p + Nrm(k - 1) * Off(k - 1), pts[k].p + Nrm(k) * Off(k), pts[k - 1].y, pts[k].y) || OnRoad(me, line, pts[k].p + Nrm(k) * Off(k), pts[k].y, 1f, next))) { n = k - 1; break; }   // a side road's mouth
             // Nor in a lane of the very road it follows: on the inside of a sharp bend, or where that comes round to itself (a path's loop, 59.90954, 10.81230).
             bool InOwnLane(float2 q, float y)
             {
@@ -249,10 +250,10 @@ namespace Rally.Roads
             }
             for (int k = 1; k <= n; k++)
                 for (int j = 1; j <= 10; j++)
-                    if (InOwnLane(math.lerp(pts[k - 1].p + Nrm(k - 1) * (k == 1 ? W - Inset : off), pts[k].p + Nrm(k) * off, j / 10f), math.lerp(pts[k - 1].y, pts[k].y, j / 10f))) { n = k - 1; break; }
+                    if (InOwnLane(math.lerp(pts[k - 1].p + Nrm(k - 1) * Off(k - 1), pts[k].p + Nrm(k) * Off(k), j / 10f), math.lerp(pts[k - 1].y, pts[k].y, j / 10f))) { n = k - 1; break; }
             if (n < 1) return;
             for (int k = 0; k < n; k++)
-                list.Add(new Piece { A = pts[k].p + Nrm(k) * (k == 0 ? W - Inset : off), B = pts[k + 1].p + Nrm(k + 1) * off, Na = Nrm(k), Nb = Nrm(k + 1), Ya = RoadConstants.DeckTop(pts[k].y), Yb = RoadConstants.DeckTop(pts[k + 1].y),
+                list.Add(new Piece { A = pts[k].p + Nrm(k) * Off(k), B = pts[k + 1].p + Nrm(k + 1) * Off(k + 1), Na = Nrm(k), Nb = Nrm(k + 1), Ya = RoadConstants.DeckTop(pts[k].y), Yb = RoadConstants.DeckTop(pts[k + 1].y),
                     Ha = 1, Hb = k + 1 == n && !(between && n == pts.Count - 1) ? 0 : 1, Drawn = true, Line = me, Along = line });
         }
     }
