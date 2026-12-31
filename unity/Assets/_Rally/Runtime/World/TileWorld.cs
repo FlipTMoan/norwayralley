@@ -1479,7 +1479,7 @@ namespace Rally.World
             // Where a road's carriageway is drawn over the polygon (a car park's or a piece's shoulder ring lying on it), that carriageway.
             var js = Roads as IJunctionSurfaces;
             if (js != null && js.JunctionSurfaceAt(p, Over, out float jy, out _, out bool area, out _))
-                return Drawn(p, TopSurface && (area || TopOverPieces) && GroundRoad(p, 24, out var jq) && OnCarriageway(jq, p) ? math.max(jy, CarriagewayTop(jq, jy)) : jy);
+                return Drawn(p, TopSurface && (area || TopOverPieces) && GroundRoad(p, 24, out var jq) && OnCarriageway(jq, p) ? math.max(jy, CarriagewayTop(jq, jy)) : jy, OverPolygonMost);
             if (GroundRoad(p, 24, out var q) && q.Distance <= RoadConstants.CorridorReach(q.Half, q.Cut))
             {
                 float ground = BaseHeightAt(p);
@@ -1551,7 +1551,10 @@ namespace Rally.World
         /// <summary>Another road's surface lies at most this far over the car's for it to be the one the car stands on (m); higher it passes over.</summary>
         const float OverlapMost = 1f;
 
-        float Drawn(Utm33 p, float y) => OverlapsCount && Roads is IRoadOverlaps o && o.OverlapTop(p, y + OverlapMost, out float top) && top > y ? top : y;
+        /// <summary>... over a junction's polygon, which reaches under the edge of a street more than a metre higher (Strandkaien, Bergen).</summary>
+        const float OverPolygonMost = 1.5f;
+
+        float Drawn(Utm33 p, float y, float most = OverlapMost) => OverlapsCount && Roads is IRoadOverlaps o && o.OverlapTop(p, y + most, out float top) && top > y ? top : y;
 
         static float CarriagewayTop(in RoadHit r, float below)
         {

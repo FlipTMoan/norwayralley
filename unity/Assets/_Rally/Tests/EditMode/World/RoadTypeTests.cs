@@ -393,6 +393,25 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void AStreetOverTheEdgeOfALowerSquareIsHandedToTheCarsGround()
+        {
+            // The junction of two pedestrian streets 1.2 m under the street beside it, reaching to its edge (Strandkaien, Bergen).
+            float Quay(Utm33 p) => p.N > 495.5 ? 101.2f : 100f;
+            var d = new RoadGraphData();
+            d.Ways.Add(Way(1, "secondary", 7, 300, 500, 500, 500, 700, 500));
+            d.Ways.Add(Way(2, "pedestrian", 8, 400, 491, 500, 491, 600, 491));
+            d.Ways.Add(Way(3, "pedestrian", 8, 500, 400, 500, 491));
+            var b = Build(d, Quay);
+            try
+            {
+                Assert.IsTrue(b.Roads.OverlapTop(new Utm33(500, 497.5), out float y), "the street's own quads beside the junction");
+                Assert.AreEqual(101.25f, y, 0.15f);
+                Assert.IsFalse(b.Roads.OverlapTop(new Utm33(450, 497.5), out _), "none where the lower street is a drawn ribbon");
+            }
+            finally { Destroy(b); }
+        }
+
+        [Test]
         public void APathBesideARoadAtTheFootOfACliffKeepsTheRoadsHeight()
         {
             // The terrain's grid has the rock 6 m up where the path runs (Bontelabo, Bergen).
