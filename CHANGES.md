@@ -7,7 +7,8 @@ _Updated 2026-12-28 (Unity: mountain heath down to the shore in the far north; t
 Not published yet.
 
 - What lies in each 16 m of a tile's roads is one flat store outside the managed heap, its index of cells too (`RibbonMesh.Cells.cs`). It was a list for every cell, up to 18,000 for a dense tile, and an index that doubles to 0.9 MB in one
-  piece at 17,519 cells, made anew with every tile: the web heap grew by 64 to 94 MB in one frame for it and never gives back.
+  piece at 17,519 cells, made anew with every tile.
+- What keeps bridge walls and piers off the roads (`RoadRoom`) reads the roads where they are, by the same store. It copied every piece of road of the tile, 11.7 MB in one frame in Oslo.
 
 ## 2026-12-31 — Unity: a hydrant beside an open road no longer costs Bergen's map squares their signs
 

@@ -10,7 +10,7 @@ namespace Rally.Roads
         /// cells in the order they were first met. A list for every cell was 16 000 lists for a dense tile: kept in a pool they were 9 MB for the whole visit, made anew with each build they asked for 8 to
         /// 16 MB in one frame, and the web heap grew by up to 80 MB for it (2026-12-28). Filled in two rounds: <see cref="Count"/> every entry, <see cref="Ready"/>, <see cref="Put"/> every entry.
         /// </summary>
-        sealed class SegCells
+        internal sealed class SegCells
         {
             // Cell key -> its number, open addressing, in blocks outside the managed heap: a dense square has 17,300 to 18,100 cells, and a Dictionary doubles at 17,519 to 0.9 MB in one piece, anew with
             // every build (the likely cause of the heap's step from 221 to 299 MB in one frame of .ov.ribbon, 2026-12-28). A slot holds number + 1, 0: free.

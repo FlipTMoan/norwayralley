@@ -378,7 +378,7 @@ namespace Rally.Roads
 
         /// <summary>A scratch array in blocks outside the managed heap, given back after each build (<see cref="Free"/>). Kept from build to build in managed blocks of 200 kB they were 30 MB of central
         /// Oslo's 190 in use, and for a block of that size the web heap grows several times over when it is in pieces (2026-12-28, tasks/plan_20261227_phone_memory.md).</summary>
-        sealed class Blocks<T> where T : unmanaged
+        internal sealed class Blocks<T> where T : unmanaged
         {
             const int Bits = 12, Size = 1 << Bits;
             readonly List<NativeArray<T>> blocks = new List<NativeArray<T>>();
@@ -1189,7 +1189,7 @@ namespace Rally.Roads
         /// </summary>
         /// <summary>Grid cell (m) of <see cref="Grid"/>.</summary>
         const double GridCell = 16;
-        static long GridKey(int x, int z) => ((long)x << 32) ^ (uint)z;
+        internal static long GridKey(int x, int z) => ((long)x << 32) ^ (uint)z;
 
         static SegCells scratchGrid = new SegCells();
 

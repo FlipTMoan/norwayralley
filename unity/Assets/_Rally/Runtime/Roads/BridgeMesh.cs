@@ -265,6 +265,7 @@ namespace Rally.Roads
                     }
                 }
             }
+            room?.Free(); rails?.Free();
         }
 
         /// <summary>One piece of railing: kerb beam (on a deck), rail, post and the solid band, all along the road's slope.</summary>

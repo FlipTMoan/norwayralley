@@ -15,36 +15,46 @@ namespace Rally.Roads
         public const float High = 4.5f, Low = 0.2f;
         const float Cell = 20f, Step = 0.25f;
 
-        readonly struct Seg { public readonly float2 A, B; public readonly float Ya, Yb, Lane, Edge; public readonly int Line; public Seg(float2 a, float2 b, float ya, float yb, float lane, float edge, int line) { A = a; B = b; Ya = ya; Yb = yb; Lane = lane; Edge = edge; Line = line; } }
-        readonly List<Seg> segs = new List<Seg>(); readonly Dictionary<(int, int), List<int>> cells = new Dictionary<(int, int), List<int>>();
+        // The pieces by cell, as (run, piece) numbers in a store outside the managed heap; where they lie is read from the runs. A copy of every piece in one list, and a list for every cell, were 11.7 MB
+        // in one frame of .ov.bridges for an Oslo tile (2026-12-31).
+        readonly List<RoadPolyline> lines; readonly double2 origin; readonly RibbonMesh.SegCells cells = new RibbonMesh.SegCells();
 
         public RoadRoom(List<RoadPolyline> lines, double2 origin)
         {
-            for (int li = 0; li < lines.Count; li++)
+            this.lines = lines; this.origin = origin;
+            for (int round = 0; round < 2; round++)
             {
-                var s = lines[li].Samples; if (s == null) continue; float lane = lines[li].Lanes.Half, edge = lane + RoadConstants.ShoulderOf(lane);
-                for (int i = 0; i + 1 < s.Count; i++)
+                for (int li = 0; li < lines.Count; li++)
                 {
-                    if (s[i].Tunnel || s[i + 1].Tunnel) continue;
-                    float2 a = (float2)(s[i].P - origin), b = (float2)(s[i + 1].P - origin), lo = math.min(a, b) - edge - 1, hi = math.max(a, b) + edge + 1;
-                    for (int x = (int)math.floor(lo.x / Cell); x <= (int)math.floor(hi.x / Cell); x++)
-                        for (int y = (int)math.floor(lo.y / Cell); y <= (int)math.floor(hi.y / Cell); y++)
-                        { if (!cells.TryGetValue((x, y), out var l)) cells[(x, y)] = l = new List<int>(); l.Add(segs.Count); }
-                    segs.Add(new Seg(a, b, s[i].RoadY, s[i + 1].RoadY, lane, edge, li));
+                    var s = lines[li].Samples; if (s == null) continue; float edge = Edge(lines[li].Lanes.Half);
+                    for (int i = 0; i + 1 < s.Count; i++)
+                    {
+                        if (s[i].Tunnel || s[i + 1].Tunnel) continue;
+                        float2 a = (float2)(s[i].P - origin), b = (float2)(s[i + 1].P - origin), lo = math.min(a, b) - edge - 1, hi = math.max(a, b) + edge + 1;
+                        for (int x = (int)math.floor(lo.x / Cell); x <= (int)math.floor(hi.x / Cell); x++)
+                            for (int y = (int)math.floor(lo.y / Cell); y <= (int)math.floor(hi.y / Cell); y++)
+                                if (round == 0) cells.Count(RibbonMesh.GridKey(x, y)); else cells.Put(RibbonMesh.GridKey(x, y), li, i);
+                    }
                 }
+                if (round == 0) cells.Ready();
             }
         }
+
+        static float Edge(float lane) => lane + RoadConstants.ShoulderOf(lane);
+
+        /// <summary>Asked no more: its store is given back.</summary>
+        public void Free() => cells.Clear();
 
         /// <summary>Something that reaches from height <paramref name="y0"/> to <paramref name="y1"/> at p stands in a road's room: within <paramref name="grow"/> m of the road's edge, or (<paramref name="lanes"/>)
         /// of its lanes only. <paramref name="not"/>: a run not asked; <paramref name="high"/>: how much room over the road.</summary>
         public bool Taken(float2 p, float y0, float y1, float grow = 0f, bool lanes = false, int not = -1, float high = High)
         {
-            if (!cells.TryGetValue(((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell)), out var l)) return false;
-            foreach (int k in l)
+            if (!cells.TryGetValue(RibbonMesh.GridKey((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell)), out var l)) return false;
+            foreach (var (li, i) in l)
             {
-                var s = segs[k]; if (s.Line == not) continue;
-                var ab = s.B - s.A; float t = math.saturate(math.dot(p - s.A, ab) / math.max(1e-6f, math.lengthsq(ab))), y = math.lerp(s.Ya, s.Yb, t);
-                if (y1 > y + Low && y0 < y + high && math.distance(p, s.A + ab * t) < (lanes ? s.Lane : s.Edge) + grow) return true;
+                if (li == not) continue; var q = lines[li].Samples; float2 a = (float2)(q[i].P - origin), b = (float2)(q[i + 1].P - origin); float lane = lines[li].Lanes.Half;
+                var ab = b - a; float t = math.saturate(math.dot(p - a, ab) / math.max(1e-6f, math.lengthsq(ab))), y = math.lerp(q[i].RoadY, q[i + 1].RoadY, t);
+                if (y1 > y + Low && y0 < y + high && math.distance(p, a + ab * t) < (lanes ? lane : Edge(lane)) + grow) return true;
             }
             return false;
         }
