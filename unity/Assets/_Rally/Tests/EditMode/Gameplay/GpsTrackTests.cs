@@ -445,8 +445,8 @@ namespace Rally.Tests.Gameplay
 
         /// <summary>A ferry: no road for 8 km; the car follows the plain position, on and off the quays' roads.</summary>
         /// <summary>
-        /// A driver turns round on the road itself, or at its end, and drives back (31 Dec 2026): a guess never turns back on its own road, so for some seconds none fits and the car is drawn where the
-        /// positions are; then the same road the other way.
+        /// A driver turns round on the road itself, or at its end, and drives back (31 Dec 2026): the car stays on the road and turns with it. Before <see cref="GpsMatcher.TurnBack"/> it was drawn off the
+        /// roads for 5 to 7 s, at most 12 to 23 m from the real one.
         /// </summary>
         [Test]
         public void TurningRoundOnTheRoad([Values(false, true)] bool atItsEnd, [Values(2.2, 4.2)] double speed)
@@ -457,14 +457,14 @@ namespace Rally.Tests.Gameplay
             for (double x = turnAt; x >= 1010; x -= 2) line.Add((new double2(x, 1000 + Lane), 1));
             var d = new Drive(); double turns = turnAt - 1010; d.Along(line, x => math.abs(x - turns - 5) < 12 ? speed : 14, 8, 3);
             double off = 0, wrong = 0, worst = 0; int runs = 6, jumps = 0;
-            for (ulong s = 1; s <= (ulong)runs; s++) jumps += Follow(g, d, 6, s * 7919, null, false, (now, p) =>
+            for (ulong s = 1; s <= (ulong)runs; s++) Follow(g, d, 6, s * 7919, null, false, (now, p) =>
             {
                 double dt = 1 / 30.0; int k = math.clamp((int)((now - GpsFollower.Lag) * 10), 1, d.Count - 2); if (now < 10) return;
-                if (!p.OnRoad) off += dt; worst = math.max(worst, math.distance(p.P, d.P[k]));
+                if (p.Jump) jumps++; if (!p.OnRoad) off += dt; worst = math.max(worst, math.distance(p.P, d.P[k]));
                 double2 dir = d.P[k + 1] - d.P[k - 1]; if (math.dot(dir, new double2(math.sin(p.Yaw), math.cos(p.Yaw))) < 0) wrong += dt;
-            }).Jumps;
+            });
             TestContext.WriteLine(FormattableString.Invariant($"gps turning round {(atItsEnd ? "at the end" : "on the road")} at {speed * 3.6:0} km/h: off the roads {off / runs:0.0} s, pointing the wrong way {wrong / runs:0.0} s, at most {worst:0} m from the car, jumps {jumps} in {runs}"));
-            Assert.Less(worst, 60); Assert.Less(wrong / runs, 12);
+            Assert.Less(worst, 25); Assert.Less(off / runs, 2); Assert.Less(wrong / runs, 6); Assert.AreEqual(0, jumps);
         }
 
         [Test]

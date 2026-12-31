@@ -93,6 +93,8 @@ namespace Rally.Gameplay
         public double S, V, Pss, Psv, Pvv, Cost;
         /// <summary>It goes on from the guess that was shown.</summary>
         public bool FromShown;
+        /// <summary>The guess it turned back from on the same road (<see cref="GpsMatcher.TurnBack"/>); null for any other.</summary>
+        public GpsStep TurnedFrom;
         public GpsGuess Copy() => (GpsGuess)MemberwiseClone();
     }
 
@@ -243,6 +245,7 @@ namespace Rally.Gameplay
             }
             guesses.Clear(); guesses.AddRange(next);
             foreach (var g in guesses) Score(g, f, keep);
+            TurnBack(f);
             freeCost += (f.Speed > 5.5 ? FreePerFixFast : FreePerFix) * keep;
             Afresh(f, first);
             Thin();
@@ -272,6 +275,33 @@ namespace Rally.Gameplay
                 }
             if (over <= 0) next.Add(g);
             else if (!on) { g.S = l.Length; g.Cost += 1.5; next.Add(g); }   // a dead end, or the roads beyond are not loaded
+        }
+
+        /// <summary>A driver turns round on a road at no more than this (m/s), with a course at least this far (cosine) off the road's; what it costs to believe it.</summary>
+        const double TurnSpeed = 8, TurnCourse = -0.35, TurnBackPrice = 0.5;
+
+        /// <summary>
+        /// The driver turned round on the road itself: the shown guess goes on the other way too, from where it is. No guess ever did (a link's other direction is never "on"), so for 5 to 7 s no road fitted,
+        /// the car was drawn beside the roads and leapt back (31 Dec 2026). The way come does not go with it: the path would run to the link's end and back.
+        /// </summary>
+        void TurnBack(in GpsFix f)
+        {
+            if (Shown == null || f.Still || !(f.Speed < TurnSpeed) || math.lengthsq(f.Course) == 0) return;
+            GpsGuess on = null; foreach (var g in guesses) if (g.FromShown && (on == null || g.Cost < on.Cost)) on = g;
+            if (on == null) return;
+            var l = on.Step.L; l.Pose(on.S, l.Middle, out _, out var way);
+            double c = math.dot(way, f.Course), away = math.acos(math.clamp(c, -1, 1));
+            if (c > TurnCourse || away * away / (2 * f.CourseSigma * f.CourseSigma) < MostCourse) return;   // (a slow car's course is a guess itself)
+            var outs = roads.LinksFrom(l.Link.To);
+            if (outs == null) return;
+            foreach (var o in outs)
+            {
+                if (!Back(o, l.Link) || o.Oneway < 0) continue;
+                var b = Of(o); double s = math.clamp(l.Length - on.S, 0, b.Length);
+                foreach (var g in guesses) if (Same(g.Step.L.Link, o) && math.abs(g.S - s) < 30) return;
+                guesses.Add(new GpsGuess { Step = new GpsStep { L = b }, S = s, V = f.Speed, Pss = on.Pss + 9, Pvv = 1, Cost = on.Cost + TurnBackPrice, TurnedFrom = on.Step });
+                return;
+            }
         }
 
         static void Score(GpsGuess g, in GpsFix f, double keep)
@@ -374,7 +404,7 @@ namespace Rally.Gameplay
             if (Shown != null && on != null)
             {
                 // Another road only once it is clearly better: a way at a fork just passed sooner than a road out of nowhere.
-                if (best != on && (best.Cost < on.Cost - (Kin(best, on) ? 1.5 : 4) || freeCost < on.Cost - 4)) on = best;
+                if (best != on && (best.Cost < on.Cost - (Kin(best, on) || best.TurnedFrom == on.Step ? 1.5 : 4) || freeCost < on.Cost - 4)) on = best;
                 Shown = freeCost < on.Cost - 4 ? null : on;
             }
             else Shown = best != null && best.Cost < freeCost - (first ? still ? -1.5 : -0.5 : 1.5) ? best : null;   // a car that stands at the start stands on a road more often than 10 m beside one
