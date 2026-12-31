@@ -15,7 +15,7 @@ namespace Rally.Core
         public static float2 Threshold(float daysSinceSnow)
         {
             float old = math.saturate(daysSinceSnow / 6f);
-            return new float2(math.lerp(8f, 10f, old), math.lerp(16f, 18f, old));
+            return new float2(math.lerp(8f, 10f, old), math.lerp(14f, 16f, old));
         }
 
         /// <summary>How loose the snow is 0..1: all of it at −2 °C and colder, none from +1 °C or in rain; an unknown temperature (NaN) leaves it to the season.</summary>

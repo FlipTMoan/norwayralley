@@ -42,13 +42,11 @@ Shader "Rally/SnowVeil"
                 float2 d = _DriftSnow.yz;
                 float len = 3 + 5 * frac(r * 7.3), high = 0.25 + 0.8 * frac(r * 13.7) * frac(r * 13.7);
                 float dist = distance(at, cam.xz);
-                float2 q = at + _DriftSnowOff.xy;
-                float gust = saturate(0.7 * RallySnowNoise(RallyDriftWrap(q), 64) + 0.3 * RallySnowNoise(RallyDriftWrap(q), 16));
                 float2 end = at + d * len * v.uv.x;
                 float ground = Ground(end), mid = Ground(at);
-                float k = smoothstep(_DriftSnowWind.y, _DriftSnowWind.z, _DriftSnowWind.x * (0.45 + 1.1 * gust)) * _DriftSnow.x * RallySnowCover(mid);
+                float k = RallyDriftForce(at, mid);
                 // No ribbon over a step in the ground (a wall, a deck's edge) or where the ground is not known.
-                float a = k * k * smoothstep(3, 9, dist) * (1 - smoothstep(38, 60, dist)) * (1 - smoothstep(0.8, 2, abs(ground - mid)));
+                float a = k * smoothstep(3, 9, dist) * (1 - smoothstep(38, 60, dist)) * (1 - smoothstep(0.8, 2, abs(ground - mid)));
                 if (a < 0.004 || mid < -900) return o;
                 float3 p = float3(end.x, ground + 0.03 + high * v.uv.y, end.y);
                 p.xz += float2(-d.y, d.x) * 0.35 * sin(_VeilMove.w * 1.3 + r * 40 + v.uv.x);   // they snake
@@ -61,7 +59,7 @@ Shader "Rally/SnowVeil"
             {
                 float ends = 1 - i.q.x * i.q.x, up = 1 - i.q.y;
                 float n = RallySnowNoise(RallyDriftWrap(float2(i.q.x * 3 + i.q.w * 97 - _VeilMove.w * 1.5, i.q.y * 1.5 + i.q.w * 31) + 64), 0.5);
-                float a = i.q.z * ends * ends * up * up * (0.35 + 1.1 * n) * 0.5;
+                float a = i.q.z * ends * ends * up * up * (0.35 + 1.1 * n) * 0.6;
                 float2 uv = GetNormalizedScreenSpaceUV(i.positionCS);
                 float scene = LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams), here = LinearEyeDepth(i.positionCS.z, _ZBufferParams);
                 a *= saturate((scene - here) / 0.35);

@@ -21,6 +21,7 @@ namespace Rally.Gameplay
         public static bool SnowDriftOn = true;
         bool driftAsked;
         float nextDrift, driftShown, driftTarget, driftSince;
+        float2 driftDir = new float2(1f, 0f); bool driftDirSet; double driftRun;
 
         /// <summary>Every frame after the wind (UpdateVegetationFrame): <paramref name="to"/> is the way it blows.</summary>
         void UpdateSnowDrift(float2 to)
@@ -38,19 +39,27 @@ namespace Rally.Gameplay
                 driftTarget = SnowDriftOn && Sky != null && !Sky.Sheltered && SnowCover.CoverFromParams(snowSeason, winterHeight + 600f) > 0f
                     ? SnowDrift.Strength(math.max(windNow, float.IsNaN(w.WindMs) ? 3f : w.WindMs), driftSince, w.TempC, rain, SnowDrift.Open(crown, town)) : 0f;
             }
-            driftShown = math.abs(driftTarget - driftShown) < 2e-3f ? driftTarget : math.lerp(driftShown, driftTarget, math.saturate(Time.unscaledDeltaTime * 0.5f));
+            float aim = driftDirSet && math.dot(driftDir, to) < 0.94f ? 0f : driftTarget;
+            driftShown = math.abs(aim - driftShown) < 2e-3f ? aim : math.lerp(driftShown, aim, math.saturate(Time.unscaledDeltaTime * 0.5f));
             var edge = SnowDrift.Threshold(driftSince);
-            var o = Shader.GetGlobalVector(DriftOriginId); var off = new float2(o.x, o.y) - windDrift; const float period = 8192f;
-            off -= math.floor(off / period) * period;
-            Shader.SetGlobalVector(DriftId, new Vector4(driftShown, to.x, to.y, QualityLadder.SnowLite(QualityLadder.Current) > 0.5f || BrowserDom.TouchUi() ? 0f : 1f));
+            // The threads' frame turns only when the wind has: the old ones fade out first (their strength is eased to 0), then the new way counts.
+            bool turned = math.dot(driftDir, to) < 0.94f;   // some 20 degrees
+            if (!driftDirSet || turned && driftShown <= 0.01f) { driftDir = to; driftDirSet = true; turned = false; }
+            driftRun = (driftRun + windNow * 0.85 * math.min(Time.deltaTime, 0.1f)) % 8192.0;
+            var o = Shader.GetGlobalVector(DriftOriginId); var gusts = new float2(o.x, o.y) - windDrift; const float period = 8192f;
+            gusts -= math.floor(gusts / period) * period;
+            var org = FloatingOrigin.ToUtm(float3.zero);
+            static double Wrap(double x) => x - Math.Floor(x / 8192.0) * 8192.0;
+            var off = new float2((float)Wrap(org.E * driftDir.x + org.N * driftDir.y - driftRun), (float)Wrap(org.N * driftDir.x - org.E * driftDir.y));
+            Shader.SetGlobalVector(DriftId, new Vector4(driftShown, driftDir.x, driftDir.y, QualityLadder.SnowLite(QualityLadder.Current) > 0.5f || BrowserDom.TouchUi() ? 0f : 1f));
             Shader.SetGlobalVector(DriftWindId, new Vector4(windNow, edge.x, edge.y, 0f));
-            Shader.SetGlobalVector(DriftOffId, new Vector4(off.x, off.y, 0f, 0f));
+            Shader.SetGlobalVector(DriftOffId, new Vector4(off.x, off.y, gusts.x, gusts.y));
             if (Sky == null || driftShown <= 0f && veil == null) return;
             if (veil == null) { veil = Sky.gameObject.AddComponent<SnowVeilView>(); veil.Ground = VeilGround; }
             bool lite = QualityLadder.SnowLite(QualityLadder.Current) > 0.5f || BrowserDom.TouchUi();
             var origin = FloatingOrigin.ToUtm(float3.zero);
             // The veil stands higher than the streamers on the ground and needs more wind; phones draw a third of it, slow machines none.
-            veil.Draw(driftShown <= 0.004f || Sky.Sheltered || !QualityLadder.IsOn(QualityFeature.FullResolution) ? 0f : lite ? 0.33f : 1f, new Vector2(to.x, to.y), windNow, origin.E, origin.N);
+            veil.Draw(driftShown <= 0.004f || Sky.Sheltered || !QualityLadder.IsOn(QualityFeature.FullResolution) ? 0f : lite ? 0.33f : 1f, new Vector2(driftDir.x, driftDir.y), windNow, origin.E, origin.N);
         }
 
         SnowVeilView veil;

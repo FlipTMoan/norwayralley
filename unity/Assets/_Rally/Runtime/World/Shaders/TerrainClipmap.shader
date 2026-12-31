@@ -544,9 +544,9 @@ Shader "Rally/TerrainClipmap"
                     color = lerp(color, water, puddle);
                 }
                 // Snow running over the ground in the wind (SnowDrift.hlsl); not down in a pit or under a cliff's foot (i.sky).
-                float drift = RallySnowDrift(i.positionWS.xz, i.positionWS.y, dist) * saturate(i.sky * 1.5 - 0.5);
-                UNITY_BRANCH if (drift > 0.004)
-                    color = lerp(color, RallySnowDriftLit(light.color * light.shadowAttenuation, light.direction.y, ambient * i.sky, RallyLampOnSnow(addLight)), drift);
+                float force, drift = RallySnowDrift(i.positionWS.xz, i.positionWS.y, dist, force), lee = saturate(i.sky * 1.5 - 0.5);
+                UNITY_BRANCH if (force * lee > 0.004)   // white on white: the ground between the threads a little darker, in the air's shade
+                    color = lerp(color * (1 - 0.13 * force * lee), RallySnowDriftLit(light.color * light.shadowAttenuation, light.direction.y, ambient * i.sky, RallyLampOnSnow(addLight)), drift * lee);
                 // Fog: URP distance fog, then a height fog that pools in the valleys.
                 float fogFactor = ComputeFogFactor(TransformWorldToHClip(i.positionWS).z);   // clip z from the world position: SV_Position.z here is window depth (no fog on WebGL 2)
                 color = MixFog(color, fogFactor);

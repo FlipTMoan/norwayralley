@@ -770,7 +770,7 @@ Shader "Rally/Road"
                     color += wet * F * (SampleSH(reflect(-V, nw)) * 1.6 * ao + glint * light.color * light.shadowAttenuation);
                 }
                 // Snow running over the road in the wind (SnowDrift.hlsl); none in a tunnel.
-                float blown = RallySnowDrift(i.positionWS.xz, i.positionWS.y, dist) * open;
+                float blownBy, blown = RallySnowDrift(i.positionWS.xz, i.positionWS.y, dist, blownBy) * open;
                 [branch] if (blown > 0.004)
                     color = lerp(color, RallySnowDriftLit(light.color * light.shadowAttenuation, light.direction.y, SampleSH(float3(0, 1, 0)), RallyLampOnSnow(lamps)), blown);
                 color = lerp(color, albedo * float3(0.70, 0.66, 0.58) * ao, i.inside);   // Rally/Tunnel _TunnelLight
