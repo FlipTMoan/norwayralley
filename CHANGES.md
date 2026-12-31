@@ -42,6 +42,14 @@ Not published yet.
 - A slip road that leaves a bridge at a small angle keeps the bridge's height while the two overlap, and the bridge keeps its railing there (E18 at Drammen).
 - In the whole country there are 39 such places. 28 are mended; 11 stay as they were, because another bridge lies close above (Kværner in Oslo is one: it needs the surveyed height).
 
+## 2026-12-31 — Unity: the road goes into tunnels at its real height
+
+Not published yet.
+
+- The terrain map has the mountain at a tunnel's mouth, up to 18 m over the road, and the road climbed to it and fell again inside. At 1,528 tunnels the mouth and the road outside it (up to 200 m) now lie where the road was surveyed. Source: NVDB road lines (Statens vegvesen).
+- Counted over all 938 squares with a tunnel: too steep 7,792 -> 7,517 places, sudden changes 1,255 -> 1,052, crossings under 4.7 m 64 -> 49. A car driven through 1,792 km of tunnels (with a slightly larger table) met 39 of the 65 steps known before, and one new one of 1 m.
+- Left as it was around 213 places, worked out by scripts (`bake/mouths_left_out.txt`): there a road got worse, two roads side by side came apart, or ground would have hung over the tunnel's roof.
+
 ## 2026-12-31 — Unity: bridge railings only where they keep a car up
 
 Not published yet.

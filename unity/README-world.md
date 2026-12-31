@@ -492,9 +492,10 @@ stood over the deck and the deck fell 26 m across the fjord. NVDB 69 surveyed th
     every mouth keep the terrain's floor, from there it goes to the register's at `SeaGrade` (9.8 %) at most, never above the floor it had; between two mouths that grade does not join it stays as it was. The sea bed is not known:
     the register's floor is used as it is. 76 regions, 168 km of tube: two thirds of the length within 2 m of the register (1 % before); no road outside a tube moves; one height on both sides of every region border.
     `Tunnels.RegisterFloors` (off) takes the floors of all tubes from there, mouths too.
-- **Surveyed heights** (2026-12-27, all off until the pit survey is done; `-previewTubeSurvey`, `-previewDeckSurvey`):
+- **Surveyed heights** (2026-12-27; the mouths on since 2026-12-28, the others off; `-previewMouthsOff`, `-previewTubeSurvey`, `-previewDeckSurvey`):
   - tunnel floors from NVDB 67, 3 % at the mouth and at most 8 % from 50 m in; where no such road joins two mouths, the old floor;
-  - `MouthHeights` (`Mouths.bytes`, bake/gen_mouth_heights.py): the mouth and the road outside at their surveyed height, faded into the terrain's within 200 m, so the mouth stands in a cutting;
+  - `MouthHeights` (`Mouths.bytes`, bake/gen_mouth_heights.py): the mouth and the road outside at their surveyed height, faded into the terrain's within 200 m, so the mouth stands in a cutting. Left out by script (`bake/mouths_left_out.txt`) where a road broke a law more than before or ground came to hang over the tube's roof;
+    made again when the road data, the terrain or the fit changes (bake/README.md). The file stays packed in memory, a way is unpacked when asked for;
   - `BridgeHeights` (`Heights.bytes`, bake/gen_bridge_heights.py): ordinary decks at their surveyed height, not where that leaves no room for what they cross; `RoadNetwork.HoldUnder` holds the road beneath
     where the headroom was counted from and digs it down by 3 m at most.
   - Checked with `unity/Tools/roadscan` over the whole country.

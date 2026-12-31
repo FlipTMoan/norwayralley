@@ -136,7 +136,7 @@ namespace Rally.Roads
         }
 
         /// <summary><see cref="DuplicateWays"/> in pieces: it yields where <paramref name="pause"/> says so (a town region at once took 100–480 ms).</summary>
-        static IEnumerator DuplicateWaysSteps(List<RoadWay> ways, Func<bool> pause, List<(long, long)> result)
+        public static IEnumerator DuplicateWaysSteps(List<RoadWay> ways, Func<bool> pause, List<(long, long)> result)
         {
             const double cell = 25;
             var grid = new Dictionary<(int, int), List<(RoadWay w, int i)>>();
@@ -601,8 +601,11 @@ namespace Rally.Roads
             if (droppedTubes.Count > 0) RallyLog.Info($"roads: region {key} leaves out {droppedTubes.Count} service / track tube ways (mines, private tunnel systems)");
             var twice = new List<(long dup, long of)>();
             for (var steps = DuplicateWaysSteps(ways, Over, twice); steps.MoveNext();) { Mark(); yield return null; sw.Restart(); }
+            // What the regions decided together holds for all of them.
+            if (shared != null) { droppedTubes.ExceptWith(shared.Judged); droppedTubes.UnionWith(shared.Dropped); }
             foreach (var (dup, of) in twice)
             {
+                if (shared != null && shared.Judged.Contains(dup)) continue;
                 droppedTubes.Add(dup);
                 RallyLog.Info($"roads: way {dup} lies on way {of} (mapped twice in OSM): drawn once");
             }
