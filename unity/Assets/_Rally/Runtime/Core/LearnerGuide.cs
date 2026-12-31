@@ -126,8 +126,6 @@ namespace Rally.Core
         public bool Out { get; private set; }
         /// <summary>Where a wheel may go off the road at walking pace (not into water, over a drop, into a closed lane). Null: anywhere.</summary>
         public Func<float2, bool> MayLeave;
-        /// <summary>The car is on a bridge, and at this point it would fall from it (<see cref="OverAnEdge"/>). Not a bank, a quay or a tunnel's wall: LEARNER slows for no roadside.</summary>
-        public Func<float2, bool> Falls;
         /// <summary>A car standing against a wall with the gas down is led along the road after so long (s): time enough to change gear while turning round.</summary>
         const float PinnedFor = 1.5f;
         float pinned;
@@ -328,7 +326,6 @@ namespace Rally.Core
                 float to = Wrap(math.atan2(roadWay.x, roadWay.y) - c.Yaw);
                 target = MaxBias * math.clamp(to * 3f, -1f, 1f);
             }
-            if (Armed && !turning && vf > BrakeFrom && OverAnEdge(c, ground, vf)) brake = 1f;
             float going = math.length(c.Vel);
             if (Armed && going > RoadSpeed && math.length(c.Vel + push) < Kept * going && AlongRoad(c.Pos, c.Vel, out var cushionWay, out _))
                 { var to = Toward(c.Vel, cushionWay, RoadTurn * dt); push = math.normalizesafe(to) * SpeedOn(c.Vel, cushionWay, going) - c.Vel; }
@@ -336,29 +333,6 @@ namespace Rally.Core
             if (math.abs(Bias) < 1e-3f && target == 0f) Bias = 0f;
             Brake = brake;
             return new LearnerAssist { Steer = Bias, Brake = brake, Push = push, Turn = turn, Shift = shift };
-        }
-
-        /// <summary>What the car brakes with before an edge that falls away (m/s²).</summary>
-        const float EdgeBrake = 7f;
-
-        /// <summary>
-        /// Every way the tyres can hold leaves the road within half of what the car needs to stop, and beyond it the car would fall from the bridge (<see cref="Falls"/>): the only place where the edge of a road
-        /// slows the car. At the notch in the bridge on Nylandsveien (59.91235, 10.75838) it steered with all it had for 0.7 s, went from 62 to 70 km/h meanwhile, and fell 6 m (31 Dec 2026, Tools/drivescan).
-        /// </summary>
-        bool OverAnEdge(in LearnerCar c, Func<float2, LearnerGround> ground, float v)
-        {
-            if (Falls == null) return false;
-            float reach = v * v / (4f * EdgeBrake), most = math.min(math.min(math.abs(c.LockCurvature), MaxCurvature), GripAccel / (v * v));
-            bool falls = false;
-            for (int j = -2; j <= 2; j++)
-            {
-                float k = most * 0.5f * j, free = FreeAlong(c, ground, k, 1f, reach, out _);
-                if (free >= reach) return false;
-                float yaw = c.Yaw + k * (free + 1f), z = c.FrontAxle; var at = c.Pos + new float2(math.sin(0.5f * (c.Yaw + yaw)), math.cos(0.5f * (c.Yaw + yaw))) * (free + 1f);
-                var f = new float2(math.sin(yaw), math.cos(yaw)); var side = new float2(f.y, -f.x) * c.HalfTrack;
-                falls |= Falls(at + f * z - side) || Falls(at + f * z + side);
-            }
-            return falls;
         }
 
         /// <summary>
