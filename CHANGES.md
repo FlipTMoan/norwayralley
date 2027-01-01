@@ -4,7 +4,10 @@ _Updated 2026-12-31 (Unity: roads at bridges and tunnels; ruins, Kongsvinger fes
 
 ## 2026-12-31 — Unity: town streets on bridges are asphalt to the railing; railings follow a narrower road
 
-Not published yet.
+**Published 2027-01-01**: the game (release `unity-web`, build ab1252d3), live 11:26 UTC, with all entries that were not out yet; the map data is unchanged (surfaces-data). Rollback: build ca299162.
+Full suite on this build: 3,282 tests, 3,276 passed, 0 failed, 6 skipped. Site 938 MB of 1,000.
+Frame time on the same road at phone size, quiet PC (GTX 1060), three rounds: 33.2 ms against 33.3 for ca299162; drifting snow adds 0.6 ms on Dovre in strong wind. RAM at phone size on a long drive, page alone: 933 to 952 MB on a build of the evening before; this build is being measured.
+Known: on WebGPU the ground beside roads can be up to 5 m off in town squares with over 2,048 lines (older than this release; cured in the next); in Bjørvikatunnelen from Festning the car can roll into a stretch not drawn yet (older; 59.90, 10.75); houses close to a railway cutting stand on walls of up to 8 m (59.94851, 10.91904); at Nylandsveien LEARNER touches the ramp's railing (59.91240, 10.75766); a 3 m step where the slip roads meet at Kværner (59.90345, 10.78325); most of the steps between bridge decks in Bergen; the amber light at roadworks is covered by a test only. Not tried on a real phone.
 
 - A town street on a bridge was drawn with a light pavement band along each edge, though a bridge has no kerbs here. Where bridge arms part or meet, the band lay as white slabs across the other arm's lanes (Nylandsveien, 59.91235, 10.75838).
   It is asphalt out to the railing now, as on every other bridge, also where one arm's asphalt ends at the other's edge and the bare concrete showed (`Road.shader`).
@@ -12,14 +15,12 @@ Not published yet.
 
 ## 2026-12-31 — Unity: the LOG says what the page copies outside the game's memory
 
-Not published yet.
-
 - Owner: "Try to add more logging to work out where the 60mb rubbish comes from". Files downloaded, read from and written to the map store, handed to the unpacking worker, sounds, pictures and messages are counted by origin
   (`lib/made.js`). One line with every timings line in the LOG and in the debug text; with `&memlog` every origin once a minute and how much of it the browser has not cleared yet; `&memlog=made`: those lines alone.
 - What it showed: phones read the same map files from the store again and again, 55 to 64 MB over 12 km, and the browser makes several copies each time. Keeping 16 of them instead of 8 did not make the page smaller and is
   not in. The start diagnostics are saved every 15 s on the road, not every second.
 
-## 2026-12-31 — Unity: roads side by side all count, no car park in a tunnel (not published)
+## 2026-12-31 — Unity: roads side by side all count, no car park in a tunnel
 
 - Two roads side by side were compared only when both lay in the same 16 m cell of the look-up; with a cell's border between them the car stood under the edge of the higher one, and a shoulder lay on the other's lane. Every pair within
   reach is compared now, each once (`RibbonMesh.AssignLayers`, `GridRoom`). Points on driven roads where the car stands more than 5 / 20 cm under the drawn surface, 3 x 3 km each: Bergen 3,244 / 1,339 -> 2,608 / 1,010,
@@ -30,16 +31,12 @@ Not published yet.
 
 ## 2026-12-31 — Unity: LEARNER stops at the red light at roadworks; FOLLOW MY GPS turns round with the car
 
-Not published yet.
-
 - At Fetsund LEARNER came at 122 to 150 km/h, slowed for the limit and drove through the red light at 50: it asked whether a braking of 5 m/s² would do, and needed 5 to 6. It now brakes as hard as the way left needs, up to 0.8 of the tyres'
   grip; only a car too near even for that drives on (`RoadworksSite.RedCap`). For amber it stops where 6 m/s² is enough. Test: `RoadworksWayRoundTests.AFastCarStopsAtTheRedLight`.
 - FOLLOW MY GPS: when the driver turns round on the road itself, or at its end, the car in the game stays on the road and turns too. It was drawn beside the roads for 5 to 7 s. In made-up drives with a phone's errors, at 8 and 15 km/h: off
   the roads 1.4 s and 0 s, pointing the wrong way for some 3 to 5 s, as before (`GpsMatcher.TurnBack`). Test: `GpsTrackTests.TurningRoundOnTheRoad`.
 
 ## 2026-12-31 — Unity: drifting snow
-
-Not published yet.
 
 - Owner: "in winter when ground is snow covered and it is windy we want drifting snow low over the landscape and over roads." Dry snow runs in long threads along the wind over the land, the roads, bridges and frozen lakes, faster and thicker in the gusts that bend the trees, and a low veil of it blows round the car. It starts at a mean wind of some 6 m/s with fresh snow and 8 with old; never above +1 °C or in rain; little in woods and towns, none in tunnels. WIND: STRONG shows it.
 - It is colour in the ground's and the road's own shaders, so the car is never under it (`World/Shaders/SnowDrift.hlsl`); the veil is one draw call (`Presentation/SnowVeilView`), none on phones. `&drift=0` for a comparison. Its noise comes from one small texture: as hashes it cost 2.6 ms a frame. `&drift=ground` leaves the veil out. Grip is unchanged. Tests: `SnowDriftTests`.
@@ -49,8 +46,6 @@ Not published yet.
   31 December now go down past the lowest ground within 64 m (`LandmarkSpec.Deep`; at most 20 m), on every device. Before, by the maps' own heights: gaps far off of up to 3.5 m there, 11 m at Kongsvinger and Fredriksten. Test: `EveryFootIsUnderTheDrawnGround`.
 - **Kongsvinger's arsenal** has its hipped roof, the steep wing and the striped gates; its side to the yard is an estimate (no photo found). The stones inside **Tautra** are smaller.
 ## 2026-12-31 — Unity: the loading screen is really gone while you drive
-
-Not published yet.
 
 - The loading screen was only made see-through when the game started. The glint along the letters of the name went on unseen for the whole visit: the browser worked out styles in every frame and left up to 66 MB of waste after 12 km of
   road. It is taken out of the page now (`index.html`, `#loading.hidden`).
@@ -124,8 +119,6 @@ Known: sharper kinks at some bridge ends (67.28943, 14.43665; 60.86323, 7.30579;
 - Where the road is wider than the bridge from its end on, the railing ends with the bridge. It ran slanting over the asphalt to the new edge (Kristiansand, 58.14764, 7.98747). Tests in `DeckRailsTests`.
 
 ## 2026-12-31 — Unity: no pits beside long buildings; bridge ends and tunnels' side arms at the right height
-
-Not published yet.
 
 - The level ground under a house was a circle as wide as the house is long, so beside a long block on a slope it dug a pit up to 7 m deep (Oslo, 59.93633, 10.71782). It now follows the house (`Buildings.PadOf`), at most 2.5 m under or over the natural ground, and a road's own band is never
   levelled to a house beside it (`CarveSegment.IsPad`, both carves).
