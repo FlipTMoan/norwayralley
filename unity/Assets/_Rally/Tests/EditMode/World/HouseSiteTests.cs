@@ -82,6 +82,37 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void PlinthReachesDownToARailwayBed()
+        {
+            // The garage by Hovedbanen (59.94851, 10.91904, OSM 182086140; 28 Dec 2026): natural ground 156.7 m, its foot 154.1 m, the drawn ground 149.1 m, dug for the railway 16 m away.
+            const string dir = "Assets/_Rally/Runtime/World/Resources/Trains/"; var was = RailLines.InUse;
+            var rail = new RailLines(System.IO.File.ReadAllBytes(dir + "Lines.bytes"), System.IO.File.ReadAllBytes(dir + "Timetable.bytes"));
+            var ring = new List<float2> { new float2(-3, -3), new float2(3, -3), new float2(3, 3), new float2(-3, 3) };
+            float Low(Utm33 at, float ground) => Buildings.GroundUnderRing(ring, at, _ => ground, null);
+            try
+            {
+                var garage = new Utm33(272116, 6652706.1);
+                RailLines.InUse = null; Assert.AreEqual(156.7f, Low(garage, 156.7f), 1e-3f, "without the table as before");
+                RailLines.InUse = rail; Assert.That(Low(garage, 156.7f), Is.InRange(146f, 149.1f), "down to the bed, not through it");
+                Assert.AreEqual(140f, Low(garage, 140f), 1e-3f, "a railway on a bank over the house digs nothing");
+
+                // Beside every kind of stretch of the table: only one on the ground digs.
+                int ground = 0, other = 0;
+                for (int l = 0; l < rail.Links.Length && (ground < 20 || other < 20); l++)
+                {
+                    float s = rail.Links[l].Length / 2; byte kind = rail.KindAt(l, s); if (kind == RailLines.Ground ? ground >= 20 : other >= 20) continue;
+                    var on = rail.At(l, s, out var along); var at = on + new double2(-along.y, along.x) * 12; float y = rail.Height(l, s) + 8f;
+                    bool alone = true; for (int k = 0; k < 24; k++) { double a = k * math.PI_DBL / 12; if (rail.Nearest(at + new double2(math.cos(a), math.sin(a)) * 9, default, 45, out int m, out float ms, out _) && rail.KindAt(m, ms) != kind) alone = false; }
+                    if (!alone) continue;
+                    float low = Low(new Utm33(at.x, at.y), y);
+                    if (kind == RailLines.Ground) { ground++; Assert.Less(low, y - 5f, $"link {l}"); } else { other++; Assert.AreEqual(y, low, 1e-3f, $"link {l}: a bridge or a tunnel digs nothing"); }
+                }
+                Assert.Greater(ground, 10); Assert.Greater(other, 3);
+            }
+            finally { RailLines.InUse = was; }
+        }
+
+        [Test]
         public void NoHouseOnARoadBand()
         {
             // Road half 3 m, shoulder 1 m: the band reaches 4 m from the centre line. Houses 12 × 10 m, centres 8 m or more away.

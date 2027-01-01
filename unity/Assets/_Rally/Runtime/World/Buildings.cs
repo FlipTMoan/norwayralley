@@ -613,15 +613,24 @@ namespace Rally.World
         /// earthwork (<see cref="RoadConstants.MaxEarthwork"/>) past the coarse carve's band, widened by 1.5 cells (TileWorld.Carve).
         /// </summary>
         public const float RoadBodyReachM = RoadConstants.MaxEarthwork + 1.5f * TileScheduler.CoarseCell;
+        /// <summary>The same for a railway, from its middle: half its bed and the apron (RibbonMesh.Areas RailBedWidth, StripKerbApron) and a road's reach.</summary>
+        public const float RailBodyReachM = 2.7f + RoadBodyReachM;
 
         /// <summary>
         /// The lowest ground that can be drawn under a footprint's walls (<paramref name="ring"/> in metres from <paramref name="origin"/>):
         /// the natural ground every <see cref="RingSampleM"/> m round the ring and at the coarse grid's nodes round each sample, within <see cref="RoadBodyReachM"/> of a road on the
-        /// ground, that road's ditch under the natural ground or the road (its cut slope runs down to it).
+        /// ground, that road's ditch under the natural ground or the road (its cut slope runs down to it), and within <see cref="RailBodyReachM"/> of a railway on the ground its bed.
         /// </summary>
         public static float GroundUnderRing(List<float2> ring, Utm33 origin, Func<Utm33, float> ground, IRoadQuery roads)
         {
             float low = float.PositiveInfinity;
+            // A railway in a cutting is dug like a road. Its height from the trains' table: its bed is drawn with the near roads only, often long after the houses.
+            var rail = RailLines.InUse;
+            if (rail != null)   // one look a house: few stand by a railway
+            {
+                float2 lo = ring[0], hi = ring[0]; foreach (var q in ring) { lo = math.min(lo, q); hi = math.max(hi, q); }
+                var mid = origin + (double2)((lo + hi) / 2); if (!rail.Nearest(new double2(mid.E, mid.N), default, RailBodyReachM + math.distance(lo, hi) / 2, out _, out _, out _)) rail = null;
+            }
             for (int i = 0; i < ring.Count; i++)
             {
                 float2 a = ring[i], b = ring[(i + 1) % ring.Count];
@@ -640,6 +649,8 @@ namespace Rally.World
                         float gn = ground(new Utm33(nx + (c & 1) * TileScheduler.CoarseCell, ny + (c >> 1) * TileScheduler.CoarseCell));
                         if (!float.IsNaN(gn)) low = math.min(low, gn);
                     }
+                    if (rail != null && rail.Nearest(new double2(p.E, p.N), default, RailBodyReachM, out int link, out float s, out _) && rail.KindAt(link, s) == RailLines.Ground)
+                        low = math.min(low, rail.Height(link, s) - RoadBody.DeepDepth - RoadConstants.CarveMargin);
                     if (roads == null || !roads.Nearest(p, RoadBodyReachM + 12f, RoadLayer.Ground, out var hit) || hit.Tunnel || hit.Bridge) continue;
                     // Its ditch dips under the natural ground at a fill's toe, its cut runs down to the road (RoadBody.Height); the coarse carve
                     // sinks its band by CarveMargin.
