@@ -4,14 +4,15 @@ _Updated 2026-12-31 (Unity: roads at bridges and tunnels; ruins, Kongsvinger fes
 
 ## 2027-01-01 — Unity: less grass planted twice beside the dense wood
 
-Not published yet.
+**Published 2027-01-01**: the game (release `unity-web`, build e75c7b15), live 20:51 UTC, with all entries that were not out yet; the map data is unchanged (surfaces-data). Rollback: build ab1252d3.
+Full suite on this build: 3,302 tests, 3,294 passed, 0 failed, 8 skipped. Site 938 MB of 1,000.
+Frame time on the same road at phone size, quiet PC (GTX 1060), three rounds: 33.35 ms against 33.40 for ab1252d3; start 25.7 against 26.1 s. RAM at phone size over 12.5 km in Oslo, the page's own process: peak 936 MB, mean 815 (ab1252d3: 901 to 936); with the browser's other processes, an empty Chrome's 280 MB taken off, about 1,280 MB.
+Known: many road edges hang in the air and some holes lie beside small roads on steep slopes; houses close to a railway cutting stand on walls of up to 8 m (59.94851, 10.91904); ground over the edge of a lane beside tunnel mouths (59.93615, 10.78930); HOLD lets go when LEARNER brakes for a bend; LEARNER runs wide in very small roundabouts (59.90172, 10.76039) and does not stop at ordinary red lights; a 3 m step where the slip roads meet at Kværner (59.90345, 10.78325). Not tried on a real phone.
 
 - Every block of dense wood by the road told the grass of its whole square to be planted again, also where no tree had changed and when it was left behind. It tells only where its trees changed now (`TreeIndex.SetNear`).
   On the 12.5 km road 3,843 and 3,509 patches of grass against 4,136 and 4,177; the time for them is hardly less (15.9 and 15.2 s against 15.8 and 17.2 s). Test: `TreeCullJobTests.ANearBlockTellsOnlyWhereItsTreesChanged`.
 
 ## 2027-01-01 — main roads with a surface treatment are asphalt, not gravel
-
-Not published yet.
 
 - Owner at Rv 27 over Venabygdsfjellet (61.71573, 10.16846): "Why not asphalt here? All major roads should have". NVDB calls that surface "Enkel overflatebehandling grus": gravel bound with bitumen, a paved road. The game read the word "grus".
   717 km of road have that name or "Dobbel overflatebehandling grus"; OpenStreetMap has 95 % of them as paved. Both games draw them as asphalt now (`NvdbSource.SurfaceFromMassetype`, `roads.js`).
@@ -19,15 +20,11 @@ Not published yet.
 
 ## 2027-01-01 — Unity: the ground beside roads in crowded town squares, on WebGPU
 
-Not published yet.
-
 - The graphics card cuts the roads, streams and plots into the ground in batches of 2,048 lines, and lowered the ground under the lowest road after every batch. In a map square with more lines the next batch took the lowered ground for its own:
   in the centre of Oslo 41 of 62 squares had points of the coarse ground too low, up to 18.4 m (pits seen from a distance; the near ground round the car was at most 4 cm off). It is done once now, after the last batch, and no square is more than
   4 cm off the processor's. Phones on WebGL 2 use the processor and never had it. A test cuts the same ground on the card and on the processor and compares them (`Carve.compute`, `Carver`).
 
 ## 2027-01-01 — Unity: the car stops before a stretch of tunnel or bridge not drawn yet
-
-Not published yet.
 
 - Where the road ahead is not drawn yet the car rolled on at up to 35 km/h as long as the ground there was loaded. Over a tunnel that ground is the hill above, and the car rolled into a tube that was not there
   (Bjørvikatunnelen, 59.9066, 10.7440). In a tunnel and on a bridge it now stops before the gap and goes on when the road is drawn; after 30 s it may roll on all the same (a map square that never comes). In the open as before.
@@ -36,8 +33,6 @@ Not published yet.
   second time at 120 km/h (4 s eased off).
 
 ## 2027-01-01 — Unity: no bridge railing in the corner of a bend
-
-Not published yet.
 
 - Where two parts of a road meet at an angle, the outer corner between their ends counted as no road, and a piece of another arm's railing could stand there, inside the lane. At Nylandsveien (59.91240, 10.75766) a car hit one at 42 km/h. That corner is
   road now, as wide as the narrower of the two parts (`RoadRoom.Apart`).
