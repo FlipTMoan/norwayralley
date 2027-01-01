@@ -131,7 +131,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
         float roadY = lerp(seg.ha, seg.hb, t);
         if ((seg.flags & BODY_STREAM) != 0u)                   // a drawn stream (after every ground road, before the layers): a face or blend
         {                                                      // over it stays down at the natural ground; no claim (CarveJob inStream)
-            if (d <= seg.halfWidth && bestD < 1e29 && mask > 0.25 && mask < 0.75) h = min(h, ground);
+            if (d <= seg.halfWidth && bestD < 1e29 && mask > 0.25 && mask < 0.75) { h = min(h, ground); if (cuts.y < 1e29) cuts.y = min(cuts.y, ground); }   // (the joined cut below goes no higher either)
             continue;
         }
         if ((seg.flags & 3u) != 0)                             // bridge span / tunnel: decided after the loop
