@@ -171,6 +171,19 @@ namespace Rally.Tests.World
         /// median barrier stands between them.
         /// </summary>
         [Test]
+        public void MedianBarrier_OfCarriagewaysOnTwoLevels_StandsBesideTheHigherOne()
+        {
+            // The ramp beside it lies 6 m lower (Bjørvika): between the two heights the barrier hung in the air.
+            var tags = T("highway", "trunk", "oneway", "yes", "ref", "E6", "motorroad", "yes"); double off = 2.2 + RoadConstants.ShoulderOf(2.2f);
+            foreach (bool upperFirst in new[] { true, false })
+            {
+                var a = Line(1, 1, 2.2f, upperFirst ? 10f : 4f, tags, 0, 0, 0, 300); var b = Line(2, -1, 2.2f, upperFirst ? 4f : 10f, tags, 10, 0, 10, 300);
+                var chains = MedianBarrier.Lines(new List<RoadPolyline> { a, b }); Assert.AreEqual(1, chains.Count);
+                foreach (var (p, y) in chains[0]) { Assert.AreEqual(10f, y, 1e-4f); Assert.AreEqual(upperFirst ? off : 10 - off, p.x, 0.01); }
+            }
+        }
+
+        [Test]
         public void Granrudmoen_Carriageways_OneCrossSection_AndAMedianBarrier()
         {
             var (lines, _) = Build("granrudmoen", Spot);

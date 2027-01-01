@@ -28,6 +28,8 @@ namespace Rally.Roads
         /// <summary>A registered barrier between paired carriageways stands at least this far from each centre line (half a 3.5 m lane plus
         /// 0.25 m): NVDB says it is there, so the drawn widths (paved width, inner shoulders included) may meet over it.</summary>
         public const double DataLaneClear = 2.0;
+        /// <summary>Carriageways that differ by more than this (m) lie on two levels (<see cref="Between"/>).</summary>
+        public const float SplitLevel = 1f;
         /// <summary>Off: no barrier (A/B surveys only).</summary>
         public static bool Enabled = true;
         static readonly Color32 Rail = new Color32(0xc4, 0xc7, 0xc6, 255), Post = new Color32(0x77, 0x79, 0x7a, 255),
@@ -108,6 +110,18 @@ namespace Rally.Roads
             return free > 0 ? (half + free / 2) / apart : 0.5;
         }
 
+        /// <summary>
+        /// Where the barrier of two carriageways stands and how high: on one level in the middle of the strip between them (<see cref="Across"/>); where one lies more than <see cref="SplitLevel"/> over the other, along
+        /// the higher one, outside its lane and shoulder, at its height. Between the two heights it hung in the air over a ramp 6 m lower (Bjørvika, 59.90597, 10.74419; 2027-01-01). Never on the lower one's lanes.
+        /// </summary>
+        static (double2 at, float y) Between(double2 a, float ya, float halfA, double2 b, float yb, float halfB)
+        {
+            double d = math.distance(a, b);
+            if (math.abs(ya - yb) <= SplitLevel) { double t = Across(d, halfA, halfB); return (math.lerp(a, b, t), math.lerp(ya, yb, (float)t)); }
+            if (ya < yb) { (a, b) = (b, a); ya = yb; (halfA, halfB) = (halfB, halfA); }
+            double off = math.min(halfA + RoadConstants.ShoulderOf(halfA), math.max(halfA, d - halfB - MinClear)); return (math.lerp(a, b, math.min(off, d) / math.max(d, 1e-6)), ya);
+        }
+
         /// <summary>The barrier line: chains of (plan point, height) midway between paired carriageways, one chain per stretch.</summary>
         public static List<List<(double2 p, float y)>> Lines(List<RoadPolyline> lines)
         {
@@ -141,10 +155,9 @@ namespace Rally.Roads
                     bool ok = best != null && bestD <= RoadNetwork.PairMaxGap && L.Id < best.Id   // one barrier per pair: the lower way id draws it
                         && !q.Bridge && !q.Tunnel && !footLayered
                         && bestD - L.Lanes.Half - best.Lanes.Half >= 2 * MinClear;
-                    double across = best == null ? 0.5 : Across(bestD, L.Lanes.Half, best.Lanes.Half); var mid = math.lerp(q.P, foot, across);
+                    var (mid, y) = best == null ? (q.P, q.RoadY) : Between(q.P, q.RoadY, L.Lanes.Half, foot, footY, best.Lanes.Half);
                     if (ok && OtherRoadNear(lines, near, L, best, mid)) ok = false;
                     if (!ok) { chain = null; continue; }
-                    float y = math.lerp(q.RoadY, footY, (float)across);
                     if (chain != null && math.distance(chain[chain.Count - 1].Item1, mid) > MaxLink) chain = null;
                     if (chain == null) { chain = new List<(double2, float)>(); result.Add(chain); }
                     chain.Add((mid, y));
@@ -247,7 +260,7 @@ namespace Rally.Roads
             if (other == null) return Reason.NoPair;
             if (layered) return Reason.Layered;
             if (bd < 2 * DataLaneClear) return Reason.NoRoom;
-            double across = Across(bd, host.Lanes.Half, other.Lanes.Half); at = math.lerp(foot, of, across); y = math.lerp(fy, oy, (float)across);
+            (at, y) = Between(foot, fy, host.Lanes.Half, of, oy, other.Lanes.Half);
             return Reason.Drawn;
         }
 

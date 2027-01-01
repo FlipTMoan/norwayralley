@@ -14,7 +14,7 @@ game builds them, `CarSim`, `LearnerGuide` and the RACE's driver as they are. LE
 | `TUBES_KIND=bridge tubes.sh TAG OUT [N]` | the same on every road bridge |
 | `over.sh TAG OUT [N]` | junctions up on a bridge near a lower road; `OVER_CHECK=file run.sh` then measures them |
 | `BEDS=lat,lon;… run.sh TAG OUT` | the drawn ground of the 8 m tiles there: metres of lane under it, metres of road edge over a metre above it (`BEDS_LIST=1`: where) |
-| `BARRIERS=lat,lon;… run.sh TAG OUT` | central barriers as drawn: metres in a roundabout, in another road's lanes, in their own carriageway's (`BARRIERS_LIST=1`: where) |
+| `BARRIERS=lat,lon;… run.sh TAG OUT` | central barriers as drawn: metres in a roundabout, in another road's lanes, in their own carriageway's, and hanging (no road within 0.6 m of their foot's height) (`BARRIERS_LIST=1`: where; `HEIGHTS=folder`: with solved road heights) |
 | `SKY=lat,lon,heading run.sh TAG OUT` | what of bridges and tubes stands over the horizon there; `SKY_ROADS=1` the roads round it, `SKY_LINES=1` the carve lines, `SKY_GROUND=8` a map of the carved ground (`SKY_WHOLE=1`: with the junctions) |
 | `SPOT=lat,lon run.sh TAG OUT` | the roads of each layer at a point and the ground round it |
 
