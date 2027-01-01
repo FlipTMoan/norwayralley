@@ -708,6 +708,8 @@ namespace Rally.World
         /// <summary>How far below the drawn lake surface <see cref="LowerBeds"/> puts the ground inside a lake outline.</summary>
         public const float BedDepth = 0.5f;
 
+        static readonly Comparison<(int row, float x)> byRow = (p, q) => p.row != q.row ? p.row.CompareTo(q.row) : p.x.CompareTo(q.x);
+
         /// <summary>
         /// Lowers a height grid (row-major from <paramref name="origin"/>, <paramref name="n"/> × <paramref name="n"/> samples
         /// <paramref name="cellM"/> apart) to <see cref="BedDepth"/> below the surface of every lake of <paramref name="near"/>
@@ -718,7 +720,7 @@ namespace Rally.World
         public static int LowerBeds(IReadOnlyList<WaterBodies> near, NativeArray<float> heights, int n, float cellM, Utm33 origin, float depth = BedDepth)
         {
             int changed = 0;
-            var xs = new List<float>(16);
+            var xs = new List<(int row, float x)>(64);
             foreach (var bodies in near)
             {
                 if (bodies == null) continue;
@@ -732,28 +734,32 @@ namespace Rally.World
                     float bed = lake.Level - depth;   // a sloped river's bed follows its surface (LevelAt) below
                     var ring = lake.Ring;
                     // Scanlines (a piece of Mjøsa has thousands of points): the outline's crossings of each grid row, filled
-                    // between pairs: the even-odd rule of Geometry2D.PointInRing.
-                    for (int r = r0; r <= r1; r++)
+                    // between pairs: the even-odd rule of Geometry2D.PointInRing. Each edge looks only at the rows it passes: every row at every
+                    // edge was most of a 70–180 ms frame by a long shore (2027-01-01).
+                    xs.Clear();
+                    for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
                     {
-                        float y = r * cellM - off.y;
-                        xs.Clear();
-                        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+                        float2 a = ring[i], b = ring[j];
+                        int from = math.max(r0, (int)math.floor((math.min(a.y, b.y) + off.y) / cellM)), to = math.min(r1, (int)math.ceil((math.max(a.y, b.y) + off.y) / cellM));
+                        for (int r = from; r <= to; r++)
                         {
-                            float2 a = ring[i], b = ring[j];
-                            if ((a.y > y) != (b.y > y)) xs.Add((b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x + off.x);
+                            float y = r * cellM - off.y;
+                            if ((a.y > y) != (b.y > y)) xs.Add((r, (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x + off.x));
                         }
-                        xs.Sort();
-                        for (int k = 0; k + 1 < xs.Count; k += 2)
+                    }
+                    xs.Sort(byRow);
+                    for (int k = 0; k + 1 < xs.Count; k += 2)   // a closed outline crosses a row an even number of times
+                    {
+                        int r = xs[k].row;
+                        float y = r * cellM - off.y;
+                        int ca = math.max(c0, (int)math.floor(xs[k].x / cellM) + 1), cb = math.min(c1, (int)math.ceil(xs[k + 1].x / cellM) - 1);
+                        for (int c = ca; c <= cb; c++)
                         {
-                            int ca = math.max(c0, (int)math.floor(xs[k] / cellM) + 1), cb = math.min(c1, (int)math.ceil(xs[k + 1] / cellM) - 1);
-                            for (int c = ca; c <= cb; c++)
-                            {
-                                int idx = r * n + c;
-                                float b = lake.Surface == null ? bed : lake.LevelAt(new float2(c * cellM, y + off.y) - off) - depth;
-                                if (heights[idx] <= b) continue;
-                                heights[idx] = b;
-                                changed++;
-                            }
+                            int idx = r * n + c;
+                            float b = lake.Surface == null ? bed : lake.LevelAt(new float2(c * cellM, y + off.y) - off) - depth;
+                            if (heights[idx] <= b) continue;
+                            heights[idx] = b;
+                            changed++;
                         }
                     }
                 }

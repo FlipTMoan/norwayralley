@@ -375,5 +375,26 @@ namespace Rally.Tests.World
             Assert.IsTrue(Water.SameLakes(whole, parts)); Assert.IsTrue(Water.SameRivers(whole, parts));
             for (int i = 0; i < whole.Lakes.Count; i++) CollectionAssert.AreEqual(whole.Lakes[i].Ring, parts.Lakes[i].Ring);
         }
+
+        [Test]
+        public void TheBedOfARaggedLakeIsWhatLiesInsideItsOutline()
+        {
+            // Each edge looks only at the grid rows it passes (2027-01-01): the same ground as asking every point.
+            const int n = 65; var origin = new Utm33(100 * S, 3000 * S); var lake = new WaterBodies { Origin = new Utm33(99 * S, 3000 * S) };
+            var rng = new Unity.Mathematics.Random(7); var ring = new List<float2>(); float2 lo = float.MaxValue, hi = float.MinValue;
+            for (int k = 0; k < 900; k++) { float a = k * 2f * math.PI / 900f, d = rng.NextFloat(90f, 260f); ring.Add(new float2(S + 300f + d * math.cos(a), 320f + d * math.sin(a))); lo = math.min(lo, ring[k]); hi = math.max(hi, ring[k]); }
+            ring.Add(new float2(S + 560f, 320f)); ring.Add(new float2(S + 560f, 330f)); hi = math.max(hi, ring[ring.Count - 1]);   // points and an edge on the grid's own lines
+            lake.Lakes.Add(new WaterBodies.Lake { Ring = ring, Level = 50f, Min = lo, Max = hi });
+            var heights = new NativeArray<float>(n * n, Allocator.Temp); for (int i = 0; i < heights.Length; i++) heights[i] = 60f;
+            int changed = Water.LowerBeds(new List<WaterBodies> { lake }, heights, n, 10f, origin), inside = 0, wrong = 0;
+            for (int r = 0; r < n; r++)
+                for (int c = 0; c < n; c++)
+                {
+                    bool wet = Geometry2D.PointInRing(new float2(S + c * 10f, r * 10f), ring); if (wet) inside++;
+                    if (wet != (heights[r * n + c] < 55f)) wrong++;
+                }
+            heights.Dispose();
+            Assert.Greater(inside, 500); Assert.LessOrEqual(wrong, 2, "but for a point on the outline itself"); Assert.LessOrEqual(math.abs(changed - inside), 2);
+        }
     }
 }
