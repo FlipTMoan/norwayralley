@@ -268,6 +268,7 @@ namespace Rally.Gameplay
             Rally.World.Clipmap.Asked = Rally.World.Clipmap.AskedBy(query);   // comparing: how the landscape's rings meet
             bench = query.Contains("bench");
             benchToFinish = query.Contains("benchfinish");
+            GcPace.Begin(query);
             memLog = query.Contains("memlog");   // GameController.MemLog.cs
             // &noareas / &nopaths: car parks and squares, paths and railway beds left out (A/B of their cost, tasks/road_types_20261211.md).
             noAreas = query.Contains("noareas"); noPaths = query.Contains("nopaths");

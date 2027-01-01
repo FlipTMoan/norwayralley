@@ -44,11 +44,13 @@ namespace Rally.Gameplay
             StartStep(null);
             string line = FormattableString.Invariant($"{Time.realtimeSinceStartup - loadStarted:0.0} s in all until the car stood on the road");
             startSteps.Add(line); RallyLog.Info("start-up: " + line);
+            GcPace.Driving(nearDetail);
         }
 
         /// <summary>Every picture, right after its time is counted.</summary>
         void TimingsTick()
         {
+            GcPace.Tick();
             bool drives = flow.Phase == Phase.Racing && car != null;
             float now = Time.unscaledTime;
             if (now >= nextSlowLine)
@@ -78,6 +80,7 @@ namespace Rally.Gameplay
             var sb = new StringBuilder("[timings]\n");
             sb.Append(timingsLine ?? "timings: none yet, the first after 10 s of driving").Append('\n');
             if (!string.IsNullOrEmpty(madeLine)) sb.Append(madeLine).Append('\n');
+            if (GcPace.Last != null) sb.Append(GcPace.Last).Append('\n');
             foreach (var s in slowPictures) sb.Append(s).Append('\n');
             foreach (var s in startSteps) sb.Append("start-up: ").Append(s).Append('\n');
             return sb.Append(FrameTimes.CostLine).Append('\n').ToString();
