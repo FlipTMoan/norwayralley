@@ -9,6 +9,7 @@
 #define BODY_DEEP 32u              // RoadBody.Deep
 #define BODY_ROCK 64u              // RoadBody.Rock
 #define BODY_STREAM 128u           // RoadBody.Stream
+#define BODY_MOUTH 8192u           // RoadBody.Mouth
 #define BODY_FILL_RUN 3.0          // RoadBody.FillRun
 #define BODY_FILL_KNEE 1.5         // RoadBody.FillKnee
 #define BODY_FILL_RUN_LOW 1.5      // RoadBody.FillRunLow

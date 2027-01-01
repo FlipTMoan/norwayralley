@@ -46,20 +46,22 @@ namespace Rally.Tests.World
             {
                 float Ground(float x, float y) => 100 + 12 * Mathf.Sin(x * 0.013f) + 9 * Mathf.Cos(y * 0.017f);
                 for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) dtm[j * n + i] = Ground(i * key.CellM, j * key.CellM);
-                tile.SetBase(dtm); var rnd = new Unity.Mathematics.Random(7); float size = key.SizeM;
+                tile.SetBase(dtm); var rnd = new Unity.Mathematics.Random(7); float size = key.SizeM; bool fit = kind == TileKind.Coarse;
                 for (int k = 0; k < segs.Length; k++)
                 {
                     var a = rnd.NextFloat2(-20, size + 20); var b = a + rnd.NextFloat2Direction() * rnd.NextFloat(4, 30); float ya = Ground(a.x, a.y) + rnd.NextFloat(-7, 5), yb = ya + rnd.NextFloat(-1, 1); int what = k < 1700 ? k % 3 : k < 2200 ? 3 : k < 2300 ? 4 : 5;   // in the order of TileWorld.CollectSegments
                     segs[k] = what switch
                     {
-                        0 => new CarveSegment { A = a, B = b, Ha = ya, Hb = yb, HalfWidth = 5, Shoulder = 3, Flags = RoadBody.Body | (k % 2 == 0 ? RoadBody.Ditches : 0u), BankA = 0.04f, BankB = -0.02f, CrossHalf = 5 },
-                        1 => new CarveSegment { A = a, B = b, Ha = ya, Hb = yb, HalfWidth = 2.7f, Shoulder = 8, Flags = CarveSegment.Path },
+                        0 => new CarveSegment { A = a, B = b, Ha = ya, Hb = yb, HalfWidth = 5, Shoulder = 3, Flags = RoadBody.Body | (k % 2 == 0 ? RoadBody.Ditches : 0u) | (k % 5 < 2 ? RoadBody.Rock | RoadBody.Mouth : k % 5 < 4 ? RoadBody.Mouth : 0u), BankA = 0.04f, BankB = -0.02f, CrossHalf = 5 },
+                        1 => new CarveSegment { A = a, B = b, Ha = ya, Hb = yb, HalfWidth = 2.7f, Shoulder = 8, Flags = CarveSegment.Path | (fit ? CarveSegment.Fit : 0u) },
                         2 => new CarveSegment { A = a, B = b, Ha = ya, Hb = yb, HalfWidth = 7, Shoulder = 8, Flags = CarveSegment.Kerb },
                         3 => Buildings.PadOf(a, Unity.Mathematics.math.normalize(b - a), rnd.NextFloat(6, 60), rnd.NextFloat(5, 20), ya),
                         4 => new CarveSegment { A = a, B = b, HalfWidth = 3, Flags = RoadBody.Stream },
                         _ => new CarveSegment { A = a, B = b, Ha = ya, Hb = yb, HalfWidth = 5, Shoulder = RoadConstants.MaxEarthwork, Flags = k % 2 == 0 ? CarveSegment.DeckOnly : CarveSegment.TunnelOnly },
                     };
                 }
+                // a coarse tile's bands as the game widens them (TileWorld.CollectSegments)
+                if (kind == TileKind.Coarse) for (int k = 0; k < segs.Length; k++) { var c = segs[k]; if ((c.Flags & (RoadBody.Body | CarveSegment.Path | CarveSegment.Kerb)) != 0 && (c.Flags & CarveSegment.Fit) == 0) { c.HalfWidth += CarveSegment.CoarseWiden; c.Flags |= CarveSegment.Widened; segs[k] = c; } }
                 CpuCarver.CarveRows(tile, segs, segs.Length, 0, n, mine, mask);
                 gpu.Carve(tile, segs, segs.Length);
                 var h = UnityEngine.Rendering.AsyncGPUReadback.Request(atlas.Heights, 0, 0, n, 0, n, tile.Slice, 1, TextureFormat.RFloat); h.WaitForCompletion(); Assert.IsFalse(h.hasError); var card = h.GetData<float>(0);

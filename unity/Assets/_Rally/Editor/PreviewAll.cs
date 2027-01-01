@@ -45,6 +45,7 @@ namespace Rally.Editor
             if (Array.IndexOf(args, "-previewStripReachOff") >= 0) Rally.Roads.RibbonMesh.StripReach = false;   // strips pulled by every road near (before 2026-12-18)
             if (Array.IndexOf(args, "-previewStripKerbOff") >= 0) Rally.Roads.RibbonMesh.StripKerbOwnWidth = false;   // strips carved at the junction kerb width (before 2026-12-18)
             // The surveyed heights of step D (tasks/plan_20261226_road_laws.md): tunnel floors and mouths; bridges and the roads under them.
+            if (Array.IndexOf(args, "-previewWideBeds") >= 0) Rally.World.TileWorld.FitPaths = false;   // before 2027-01-01: paths and railways dug 12 m wider in the coarse ground
             if (Array.IndexOf(args, "-previewNearestLine") >= 0) Rally.World.LowerRoads.KeepDown = false;   // before 2026-12-27: the ground by the nearest road alone
             if (Array.IndexOf(args, "-previewTubeSurvey") >= 0) Rally.Roads.Tunnels.RegisterFloors = Rally.Roads.MouthHeights.On = true;
             // Before and after: junction surfaces stretched between their rim points; roads side by side each at its own height.
@@ -53,6 +54,8 @@ namespace Rally.Editor
             if (Array.IndexOf(args, "-previewMouthsOff") >= 0) Rally.Roads.MouthHeights.On = false;
             if (Array.IndexOf(args, "-previewArmsOff") >= 0) Rally.Roads.RoadNetwork.ArmsAside = false;   // a split's arm on the map's line, as before 2026-12-31
             if (Array.IndexOf(args, "-previewSteepEnds") >= 0) Rally.Roads.RoadNetwork.SteepEndsRaised = Rally.Roads.RoadNetwork.SteepEndsCut = false;   // before 2026-12-31: Ring 3 15 m under the ground at Sognsveien
+            if (Array.IndexOf(args, "-previewSplitCuts") >= 0) Rally.Roads.RoadGraph.JoinCuts = false;   // a fin of rock between the rock cut by a tunnel's mouth and the soil's
+            if (Array.IndexOf(args, "-previewRailPits") >= 0) Rally.Roads.RailTracks.HoldHills = false;   // railway beds cut craters behind their tunnels' mouths
             if (Array.IndexOf(args, "-previewSags") >= 0) { Rally.Roads.RoadNetwork.SagsRaised = false; Rally.Roads.Tunnels.DeadEndsLow = false; }   // bridge ends in gorges on their ground, side arms' dead ends drawing the tunnel up
             if (Array.IndexOf(args, "-previewForksOff") >= 0) Rally.Roads.RoadNetwork.TieAbreast = false;
             if (Array.IndexOf(args, "-previewDeckNodesOff") >= 0) Rally.Roads.RoadNetwork.DeckNodes = false;   // decks that share a node keep their own heights

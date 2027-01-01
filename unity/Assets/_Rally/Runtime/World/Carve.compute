@@ -43,11 +43,12 @@ struct CarveSegment            // mirrors Rally.World.CarveSegment (48 bytes)
 Texture2DArray<float> _Base;              // untouched DTM, one slice per tile
 RWTexture2DArray<float> _Heights;         // carved result, same slice index
 RWTexture2DArray<float> _Mask;            // 1 on the flat band, 0.5 on the blend, 0 untouched (scatter avoidance)
-RWTexture2D<float> _BestD;                // scratch, N x N, distance of the nearest ground road that claimed the texel so far
+RWTexture2D<float> _BestD;                // scratch, N x N, distance of the nearest ground road that claimed the texel so far; -(that + 1): the texel is on a line's own band (onBand)
 RWTexture2D<float> _BestY;                // scratch, its road height there
 RWTexture2D<float> _LayerD;               // scratch, distance of the nearest layer segment so far
 RWTexture2D<float> _Low;                  // scratch, the lowest road whose own band covers the texel so far (CarveSegment.Keeps)
 RWTexture2D<float> _LowWide;              // scratch, the lowest that only reaches it by CarveSegment.WideOf
+RWStructuredBuffer<float3> _Cuts;         // scratch, N x N: the lowest cut of a road piece by a tunnel's mouth (RoadBody.Mouth), the nearest piece's own cut in soil if that is rock (1e30: it is not), and how high the ground may be beside a path or bed (CarveSegment.Limit). A buffer: a card may take no more than eight such textures
 StructuredBuffer<CarveSegment> _Segments;
 int _SegmentCount;
 int _Slice;
@@ -71,8 +72,19 @@ float _CellM;
 #define HOUSE_MOST 2.5        // CarveSegment.HouseMost
 #define KERB_KEEP 3.5         // CarveSegment.KerbKeep
 #define KEEP_PAST 0.5         // CarveSegment.KeepPast
-#define WIDE_FROM 0.6         // CarveSegment.WideFrom
+#define WIDE_FROM 0.3         // CarveSegment.WideFrom
 #define KEEP_FROM 0.04        // CarveSegment.KeepFrom
+#define FIT_FLAG 16384u       // CarveSegment.Fit
+#define FIT_REACH 12.0        // CarveSegment.CoarseWiden
+#define FIT_LIFT 0.12         // CarveSegment.FitLift
+#define FIT_FRINGE 0.12       // CarveSegment.FitFringe
+#define FRINGE 2e30           // _Cuts.y: the nearest line is a path or bed close enough that a lower road beside it still lowers the texel
+#define FIT_BAND 0.4          // CarveSegment.FitBand
+#define WIDE_PAST 1.0          // CarveSegment.WidePast
+#define WIDENED_FLAG 4096u    // CarveSegment.Widened
+#define COARSE_WIDEN 12.0     // CarveSegment.CoarseWiden
+#define COARSE_CLEAR 0.3      // CarveSegment.CoarseClear
+#define CARVE_APRON 2.0       // RoadConstants.CarveApron
 
 float Smoothstep01(float t) { t = saturate(t); return t * t * (3.0 - 2.0 * t); }
 float EarthworkWidth(float roadY, float ground, float shoulder)
@@ -91,12 +103,15 @@ void Carve(uint3 id : SV_DispatchThreadID)
     float2 p = float2(id.xy) * _CellM;
 
     float bestD = _First ? 1e30 : _BestD[id.xy];
+    bool onBand = bestD < 0.0; if (onBand) bestD = -bestD - 1.0;   // on a road's, path's or kerb's own band, which no house's level ground takes (CarveJob)
     float bestY = _First ? 0.0 : _BestY[id.xy];
     float layD = _First ? 1e30 : _LayerD[id.xy];
     float h = _First ? ground : _Heights[texel];
     float mask = _First ? 0.0 : _Mask[texel];
     float low = _First ? 1e30 : _Low[id.xy];
     float lowWide = _First ? 1e30 : _LowWide[id.xy];
+    uint cell = id.y * (uint)_N + id.x;
+    float3 cuts = _First ? float3(1e30, 1e30, 1e30) : _Cuts[cell];
     float layY = 0.0, layFlat = 0.0;
     uint layFlags = 0u;
     bool layNew = false;
@@ -105,7 +120,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
     for (int s = 0; s < count; s++)
     {
         CarveSegment seg = _Segments[s];
-        float reach = (seg.flags & BODY_STREAM) != 0u ? seg.halfWidth : seg.halfWidth + max(seg.shoulder, MAX_EARTHWORK);   // CarveSegment.Reach
+        float reach = (seg.flags & BODY_STREAM) != 0u ? seg.halfWidth : seg.halfWidth + max(seg.shoulder, (seg.flags & FIT_FLAG) != 0u ? FIT_REACH : MAX_EARTHWORK);   // CarveSegment.Reach
         float2 lo = min(seg.a, seg.b) - reach, hi = max(seg.a, seg.b) + reach;
         if (any(p < lo) || any(p > hi)) continue;             // box reject
         float2 ab = seg.b - seg.a;
@@ -116,7 +131,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
         float roadY = lerp(seg.ha, seg.hb, t);
         if ((seg.flags & BODY_STREAM) != 0u)                   // a drawn stream (after every ground road, before the layers): a face or blend
         {                                                      // over it stays down at the natural ground; no claim (CarveJob inStream)
-            if (d <= seg.halfWidth && bestD < 1e29 && mask > 0.25 && mask < 0.75) h = min(h, ground);
+            if (d <= seg.halfWidth && bestD < 1e29 && mask > 0.25 && mask < 0.75) { h = min(h, ground); if (cuts.y < 1e29) cuts.y = min(cuts.y, ground); }   // (the joined cut below goes no higher either)
             continue;
         }
         if ((seg.flags & 3u) != 0)                             // bridge span / tunnel: decided after the loop
@@ -124,9 +139,23 @@ void Carve(uint3 id : SV_DispatchThreadID)
             if (d < layD) { layD = d; layY = roadY; layFlat = seg.halfWidth; layFlags = seg.flags; layNew = true; }
             continue;
         }
-        float len = sqrt(len2), keeps = (seg.flags & (BODY_FLAG | PATH_FLAG)) != 0u ? seg.halfWidth : (seg.flags & KERB_FLAG) != 0u ? KERB_KEEP : 0.0;
-        float wide = keeps > 0.0 ? keeps + max(0.0, 0.71 * _CellM - 2.0) : 0.0;   // CarveSegment.WideOf
-        if (d >= bestD && d > wide) continue;
+        if ((seg.flags & PATH_FLAG) != 0u) { float2 wt = saturate(1.0 - abs(p - seg.a - ab * t) / _CellM); if (wt.x * wt.y > 0.0) cuts.z = min(cuts.z, roadY + FIT_LIFT / (wt.x * wt.y)); }   // CarveSegment.Limit, from the drawn edge itself
+        if ((seg.flags & FIT_FLAG) != 0u)                      // a path or railway on the coarse grid (CarveSegment.FitHeight)
+        {
+            float over = max(0.0, d - seg.halfWidth), l = sqrt(len2), at = l > 1e-3 ? dot(p - seg.a, ab) / l : 0.0;
+            float2 off = d > 1e-6 ? saturate(1.0 - abs(p - seg.a - ab * t) / d * over / _CellM) : float2(1.0, 1.0);
+            float pull = off.x * off.y, most = FIT_LIFT / max(pull, 1e-4);
+            if (pull > 0.0 && at >= -KEEP_PAST && at <= l + KEEP_PAST) { low = min(low, over <= 0.0 ? roadY : roadY + most); onBand = onBand || pull > FIT_BAND; }
+            if (d >= bestD) continue;
+            bestD = d; bestY = roadY; cuts.y = pull > FIT_FRINGE ? FRINGE : 1e30;
+            float run = EarthworkWidth(roadY, ground, seg.shoulder);
+            h = over <= 0.0 ? roadY : clamp(over < run ? lerp(roadY, ground, Smoothstep01(over / run)) : ground, roadY - most, roadY + most);
+            mask = pull > FIT_BAND ? 1.0 : 0.5;
+            continue;
+        }
+        float len = sqrt(len2), keeps = (seg.flags & (BODY_FLAG | PATH_FLAG)) != 0u ? seg.halfWidth - ((seg.flags & WIDENED_FLAG) != 0u ? COARSE_WIDEN : 0.0) : (seg.flags & KERB_FLAG) != 0u ? KERB_KEEP : 0.0;
+        float wide = keeps > 0.0 ? keeps + (_CellM > 2.5 ? 1.42 * _CellM - CARVE_APRON : 0.0) : 0.0;   // CarveSegment.WideOf
+        if (d >= bestD && d > wide && (seg.flags & BODY_MOUTH) == 0u) continue;
         // Banked bend (RoadProfile.BankedY / RoadConstants.BankHeight): the signed offset to the left of a->b, held at crossHalf.
         float u = 0.0;                                         // RoadProfile.Lateral
         if (len > 1e-6)
@@ -138,9 +167,21 @@ void Carve(uint3 id : SV_DispatchThreadID)
         if (keeps > 0.0 && d <= wide)                          // a road keeps the ground down over its own band, beside it only (CarveSegment.Keeps)
         {
             float along = len > 1e-3 ? dot(p - seg.a, ab) / len : 0.0;
-            if (along >= -KEEP_PAST && along <= len + KEEP_PAST) { if (d <= keeps) low = min(low, roadY); else lowWide = min(lowWide, roadY); }
+            float past1 = KEEP_PAST + WIDE_PAST * max(0.0, d - keeps);
+            if (along >= -past1 && along <= len + past1)
+            {
+                if (d <= keeps) { low = min(low, roadY); onBand = true; }
+                else                                           // CarveSegment.WideCap
+                {
+                    float2 past = abs(p - (seg.a + ab * t)) * max(0.0, 1.0 - max(0.0, keeps - CARVE_APRON) / max(1e-3, d));
+                    float weight = 1.0 - max(past.x, past.y) / _CellM;
+                    if (weight > 0.0) lowWide = min(lowWide, roadY + COARSE_CLEAR * (1.0 / weight - 1.0));
+                }
+            }
         }
-        if (d >= bestD || (keeps <= 0.0 && (seg.flags & YIELDS_FLAG) == 0u && low < 1e29)) continue;   // CarveSegment.IsPad: a road's own band is not levelled to a house beside it (the pads come after the roads)
+        if ((seg.flags & BODY_MOUTH) != 0u && d > seg.halfWidth && roadY < ground && BodyClaims(roadY, ground, d - seg.halfWidth, seg.flags, u, reach - seg.halfWidth))
+            cuts.x = min(cuts.x, BodyHeight(roadY, ground, d - seg.halfWidth, seg.flags, u, reach - seg.halfWidth));
+        if (d >= bestD || (keeps <= 0.0 && (seg.flags & YIELDS_FLAG) == 0u && onBand)) continue;   // CarveSegment.IsPad: a road's own band is not levelled to a house beside it (the pads come after the roads)
         if ((seg.flags & BODY_FLAG) != 0u)                     // a road: its body (RoadBody)
         {
             float x = d - seg.halfWidth;
@@ -149,16 +190,18 @@ void Carve(uint3 id : SV_DispatchThreadID)
             bestY = roadY;
             h = BodyHeight(roadY, ground, x, seg.flags, u, reach - seg.halfWidth);
             mask = d <= seg.halfWidth ? 1.0 : 0.5;
+            cuts.y = x > 0.0 && (seg.flags & BODY_ROCK) != 0u ? BodyHeight(roadY, ground, x, seg.flags & ~BODY_ROCK, u, reach - seg.halfWidth) : 1e30;
             continue;
         }
         if ((seg.flags & HOUSE_FLAG) != 0u) roadY = clamp(roadY, ground - HOUSE_MOST, ground + HOUSE_MOST);
         float w = EarthworkWidth(roadY, ground, seg.shoulder);
         if (d > seg.halfWidth + w) continue;
         bestD = d;
-        bestY = roadY;
+        bestY = roadY; cuts.y = 1e30;
         if (d <= seg.halfWidth) { h = roadY; mask = 1.0; }
         else { h = lerp(roadY, ground, Smoothstep01((d - seg.halfWidth) / w)); mask = 0.5; }
     }
+    if (_Last && cuts.y < 1e29) h = max(cuts.y, min(h, cuts.x));   // RoadBody.Joined, once after all lines
     bool layer = layNew && layD < bestD && (bestD >= 1e29 || abs(layY - bestY) < PASS_OVER);
     if (layer)
     {
@@ -173,18 +216,19 @@ void Carve(uint3 id : SV_DispatchThreadID)
             }
             h = min(ground, cap);
         }
-        else low = lowWide = 1e30;                                       // a road beside a tube does not dig the hill over it (the layers come last)
+        else { low = lowWide = 1e30; h = min(h, cuts.z); }                                       // a road beside a tube does not dig the hill over it (the layers come last)
         bool footprint = layD <= layFlat + ((layFlags & 1u) != 0 ? 0.0 : TUNNEL_TREE_MARGIN) && ((layFlags & 1u) != 0 || ground - layY < TUNNEL_MASK_COVER);
         mask = footprint ? 0.5 : 0.0;
     }
-    if (!_Last) {}
-    else if (low < h - KEEP_FROM) { h = low; if (!layer) mask = 1.0; }   // the lowest road whose own band covers the texel, whichever line is nearer
-    else if (!layer && mask > 0.75 && lowWide < h - WIDE_FROM) h = lowWide;   // a cell on a road's own band: also a lower road that reaches it by its wider coarse band
-    _BestD[id.xy] = bestD;
+    bool lowered = _Last && low < h - KEEP_FROM;
+    if (lowered) { h = low; if (!layer && onBand) mask = 1.0; }   // the lowest road whose own band covers the texel, whichever line is nearer
+    if (_Last && (layer || lowered || mask > 0.75 || cuts.y > 1.5e30) && lowWide < h - WIDE_FROM) h = lowWide;   // a cell on a road's own band or under a deck (a tube's has none left): also a lower road that reaches it from a cell away
+    _BestD[id.xy] = onBand ? -(bestD + 1.0) : bestD;
     _BestY[id.xy] = bestY;
     _LayerD[id.xy] = layD;
     _Low[id.xy] = low;
     _LowWide[id.xy] = lowWide;
+    _Cuts[cell] = cuts;
     _Heights[texel] = h;
     _Mask[texel] = mask;
 }

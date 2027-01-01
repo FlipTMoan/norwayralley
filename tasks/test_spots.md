@@ -29,6 +29,7 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
 |---|---|---|---|---|---|
+| 59.92898, 10.80638 | Økerntunnelen, the east mouth, from the road down to it | dark sheets of grass across the lanes inside, until 45 m before the mouth | the tube is whole for who comes down a road falling to it (12 m in 100) | TunnelTests.ADriverBeforeThePortalLooksIntoTheTube | repaired 2027-01-01, not seen in the browser yet |
 | 59.90660, 10.74400 | Bjørvikatunnelen, driving east | the car rolled at 30 km/h into a stretch of tunnel not drawn yet | no crawl over undrawn road in a tunnel or on a bridge; the squares on the road ahead are built first | StreamGovernorTests, WayAheadTests | fixed 2027-01-01, not published |
 | 60.69710, 9.00057 | Ål | Canyon along the road (railway tunnels) | Short underpasses on flat ground are drawn open; no pits at unread tiles | tunnel round counts | fixed |
 | 61.09189, 10.43352 | Service pipe under the E6 | Tube crown came up through the road | A road crossing a tube stays above crown + 0.6 m (`UnderpassCrowns`) | CROWN; `Underpass_UnderATrunk…` | fixed |
@@ -65,6 +66,7 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
 |---|---|---|---|---|---|
+| 59.92715, 10.80000 | Økernkrysset, seen from 59.92699, 10.79991 to the north-east | the roundabout's edge as a strip in the sky, no ground under it | a lower road keeps the ground down over its own width, not the coarse tile's widened one | CarveJobTests.OnCoarseCells_AHigherRoadsBandGivesWayFurtherOut, Tools/drivescan BEDS | repaired 2027-01-01, not seen in the browser yet |
 | 61.23538, 10.43981 | Gudbrandsdalslågen, Øyer | River tiny | River areas running down a valley are drawn full width | river area survey; `WaterTests…FullWidthDownTheSlope` | fixed |
 | 61.44635, 10.19722 | Fåvang | River dry | Same rule | Same survey | fixed |
 | 61.23771, 10.43838 | Øyer | Huge holes | Road ground is held loaded for the whole build; a read of a missing tile is counted | `-previewPits` | fixed |
@@ -102,6 +104,7 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 | — | All areas | Houses with walls on a road (233–719 per area) | Owner to decide: remove, trim or leave | `-previewFloat` on-road count | open |
 | 59.926, 10.725 (middle of map square 127_3247, 2 km across; the house itself not named) | Majorstuen, Oslo; phone size, Oslo GPS drive | 2026-12-28: one house of 3,174 with its foot 3.7 m over the ground, in two of three drives of c19 | OPEN: cause not looked for; it comes and goes, so timing plays a part | `&memlog`, "houses check" in the LOG (`TileWorld.CheckHouses`) | open |
 | 59.94851, 10.91904 (garage OSM 182086140, and one more near it; map square 132_3248) | Linjeveien by the Hovedbanen railway, Oslo; phone size, 12.5 km GPS drive | 2026-12-28: foot at 154.1 m, ground under it 149.1 m, natural ground 156.7 m; two houses of 2,773 | Cause found 1 Jan 2027: the railway's table has the bed at 149.2 m, 15.9 m from the garage, as deep as the ground was; `Buildings.GroundUnderRing` asked for roads only. It now reaches down to a railway on the ground within 24.7 m, its height from the table (`RailLines.InUse`), for the bed's own lines are drawn with the near roads only, often after the houses. The single garage at 59.91671, 10.74673 has no railway within 60 m and no road within 37 m: another cause, not found. It hung 3.7 m in 3 of 6 Oslo rounds with the build of 28 Dec (c19) and in none of 9 with c20, c21 and c22: not seen again, `houses check` in the LOG (`&memlog`) would show it | `HouseSiteTests.PlinthReachesDownToARailwayBed` (real table) | in code, not yet run or seen |
+| 59.956852, 10.891819; 59.900344, 10.777124; 60.389390, 5.346606; 63.424379, 10.370319 | Oslo (terraced houses; east of the centre), Bergen, Trondheim | `-previewFloat`, 1 Jan 2027: a gap under a wall of 3.22, 5.91, 5.44 and 6.05 m, the worst of 10,347, 3,107, 7,358 and 6,033 houses | cause not looked for; the first has a road 4.6 m off; the railways' narrower cutting (`CarveSegment.Fit`) changes none of them | `-previewFloat` at these places | open |
 
 ## International ferries (2026-12-17)
 
@@ -305,3 +308,4 @@ Houses that now run into the slope with their roof: a row of garages at 59.96431
 |---|---|---|---|
 | 59.90597, 10.74419 | ramp to Bjørvikatunnelen | dry road and sides, both ways; the sea in the harbour whole | repaired, seen in pictures; a dark strip hangs over the ramp, not explained |
 | 60.36278, 5.24569 | Lyderhornsveien, cycle path | the path level beside the lane, a slope behind it | repaired, seen in pictures |
+| 59.90597, 10.74419 | the same ramp, kerb strip by the portal | no dark notches on its outer side | open: a few small dark notches in our pictures of 1 January (carve-trough c6654602, heights of today); not compared with an older version |

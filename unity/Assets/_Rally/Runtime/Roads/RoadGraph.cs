@@ -2019,6 +2019,28 @@ namespace Rally.Roads
             return low;
         }
 
+        /// <summary><see cref="ILowerRoads"/>: as CarveJob, over the same segments.</summary>
+        public float MouthCut(Utm33 p, float ground)
+        {
+            var q = new double2(p.E, p.N); float low = float.PositiveInfinity; const double most = RoadConstants.MaxHalf + 6 + RoadConstants.MaxEarthwork;
+            int bx0 = (int)math.floor((q.x - most - SegReach) / Cell), bx1 = (int)math.floor((q.x + most + SegReach) / Cell), bz0 = (int)math.floor((q.y - most - SegReach) / Cell), bz1 = (int)math.floor((q.y + most + SegReach) / Cell);
+            for (int bz = bz0; bz <= bz1; bz++)
+                for (int bx = bx0; bx <= bx1; bx++)
+                {
+                    if (!buckets.TryGetValue(Key(bx, bz), out var list)) continue;
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        ref var seg = ref SegAt(list[i]); if (seg.Bridge || seg.Tunnel || math.abs(seg.A.x - q.x) > 40 || math.abs(seg.A.y - q.y) > 40) continue;
+                        uint body = BodyFlags(list[i]); if ((body & RoadBody.Mouth) == 0) continue;
+                        double2 ab = seg.B - seg.A, w = q - seg.A; double len = math.length(ab); if (len < 1e-3) continue; double t = math.saturate(math.dot(w, ab) / (len * len)); double2 c = seg.A + ab * t;
+                        float band = RoadConstants.FlatHalf(seg.Lanes.Half) + RoadConstants.CarveApron, x = (float)math.distance(q, c) - band, u = (float)((ab.x * (q.y - c.y) - ab.y * (q.x - c.x)) / len); if (x <= 0 || x >= RoadConstants.MaxEarthwork) continue;
+                        float top = math.lerp(seg.Ya, seg.Yb, (float)t) + RoadConstants.RoadLift + RoadConstants.CarveLift + RoadConstants.BankHeight(math.lerp(seg.Ba, seg.Bb, (float)t), u, band);
+                        if (top < ground && RoadBody.Claims(top, ground, x, body, u, RoadConstants.MaxEarthwork)) low = math.min(low, RoadBody.Height(top, ground, x, body, u, RoadConstants.MaxEarthwork));
+                    }
+                }
+            return low;
+        }
+
         /// <summary>A tile's tube pieces with their distance from the mouths, for the signs a tunnel must have (Rally.World.TubeEquipment).</summary>
         public void TubesIn(TileKey key, List<TubeStretch> output)
         {
@@ -2155,6 +2177,10 @@ namespace Rally.Roads
         public const double DitchDeckClear = 10;
         /// <summary>A rock cut (steep back slope) this far (m) from a road tunnel at the road's height: the portal's forskjæring.</summary>
         public const double RockPortalReach = 30;
+        /// <summary>So much further (m) a piece's cut is joined with the rock cut's (<see cref="RoadBody.Mouth"/>): as far as an earthwork reaches, and a piece more.</summary>
+        public const double MouthMore = 20;
+        /// <summary>A/B switch (PreviewShots -previewSplitCuts turns it off): the cuts by a tunnel's mouth joined.</summary>
+        public static bool JoinCuts = true;
 
         /// <summary>
         /// What a way's road body may have (<see cref="Seg.Body"/>): <see cref="RoadBody.Body"/> always, ditches on a rural road
@@ -2198,8 +2224,8 @@ namespace Rally.Roads
             if ((f & RoadBody.Ditches) != 0 && BridgeSegmentCount > 0 && Nearest(new Utm33(mid.x, mid.y), halfLen + DitchDeckClear, RoadLayer.Deck, out var b)
                 && math.abs(b.RoadY - y) < RoadConstants.PassOver)
                 f &= ~(RoadBody.Ditches | RoadBody.Deep);
-            if (TunnelSegmentCount > 0 && Nearest(new Utm33(mid.x, mid.y), halfLen + RockPortalReach, RoadLayer.Tunnel, out var t) && math.abs(t.RoadY - y) < RoadConstants.PassOver)
-                f |= RoadBody.Rock;
+            if (TunnelSegmentCount > 0 && Nearest(new Utm33(mid.x, mid.y), halfLen + RockPortalReach + MouthMore, RoadLayer.Tunnel, out var t) && math.abs(t.RoadY - y) < RoadConstants.PassOver)
+                f |= (t.Distance <= halfLen + RockPortalReach ? RoadBody.Rock : 0u) | (JoinCuts ? RoadBody.Mouth : 0u);
             seg.BodyNow = f; seg.BodyAt = at;
             return f;
         }
@@ -2220,6 +2246,7 @@ namespace Rally.Roads
         public void CollectCarveSegments(Bounds25833 bounds, Utm33 origin, List<CarveSegment> output)
         {
             uint keep = LowerRoads.KeepDown ? 0u : CarveSegment.Yields;
+            RailTracks.Claims(bounds, origin, output);
             int bx0 = (int)math.floor((bounds.MinE - 32) / Cell), bx1 = (int)math.floor((bounds.MaxE + 32) / Cell);
             int bz0 = (int)math.floor((bounds.MinN - 32) / Cell), bz1 = (int)math.floor((bounds.MaxN + 32) / Cell);
             // Junction kerb lines (fillets): flat like a road's band either side, at the junction's height (P3: the fillets are carved, so

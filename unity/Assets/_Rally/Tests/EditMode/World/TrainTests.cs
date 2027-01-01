@@ -351,6 +351,23 @@ namespace Rally.Tests.Edit
             finally { RailTracks.Lines = was; if (mesh != null) UnityEngine.Object.DestroyImmediate(mesh); if (tracks != null) UnityEngine.Object.DestroyImmediate(tracks); }
         }
 
+        /// <summary>Behind every railway tunnel's mouth the hill is the tunnel's, before it the bed's cut (Hovedbanen in Oslo, 59.90873, 10.79450: a crater of 10 m round and over the mouth, 1 January 2027).</summary>
+        [Test]
+        public void ARailwayTunnelHoldsTheHillBehindItsMouth()
+        {
+            var was = RailTracks.Lines; var at = Proj.ToUtm(new LatLon(59.90873, 10.79450)); var segs = new List<CarveSegment>();
+            try
+            {
+                RailTracks.Lines = Clock.Rail; var lo = new double2(at.E - 300, at.N - 300); var mouths = RailTracks.Portals(lo, lo + 600); Assert.Greater(mouths.Count, 0, "a mouth is there");
+                RailTracks.Claims(new Bounds25833(at.E - 400, at.N - 400, at.E + 400, at.N + 400), at, segs);
+                bool Held(double2 p) { var q = (float2)(p - new double2(at.E, at.N)); foreach (var s in segs) { float2 ab = s.B - s.A; float t = math.dot(q - s.A, ab) / math.lengthsq(ab); if (t >= 0 && t <= 1 && math.distance(q, s.A + ab * t) < s.HalfWidth) return true; } return false; }
+                foreach (var s in segs) Assert.AreEqual(CarveSegment.TunnelOnly, s.Flags);
+                int free = 0; foreach (var m in mouths) { Assert.IsTrue(Held(m.At - m.Out * 4), "4 m inside"); if (!Held(m.At + m.Out * 4)) free++; }
+                Assert.Greater(free, 0, "before a mouth the cut stays, but for a track beside it that is in its tunnel already");
+            }
+            finally { RailTracks.Lines = was; }
+        }
+
         /// <summary>Every car is built at both levels, its triangles inside its length and a train's width.</summary>
         [Test]
         public void EveryCarIsBuilt()

@@ -129,5 +129,16 @@ namespace Rally.Tests.World
             Clipmap.Asked = Clipmap.AskedBy("?morph=0"); Assert.AreEqual(Clipmap.MorphMode.Off, Clipmap.RingsFor(near: false));
             Clipmap.Asked = was;
         }
+
+        /// <summary>Seen from far off no ground lies across a lower road beside a higher one (59.60940, 10.18053: 5 m; 1 January 2027), and a single road on a hill keeps its own ground.</summary>
+        [Test]
+        public void FarOffAHigherRoadsGroundKeepsOffTheLowerOneBesideIt([Values(16f, 32f)] float cell, [Values(0f, 3f, 7f, 11f)] float at)
+        {
+            // Two roads along z, the lower one at x = at, 100 m; the higher one 18 m beside it, 106 m; the bands wide and side by side, as the coarse squares have them.
+            float H(float2 p) { float d = p.x - at; return d < 8 ? 100 : d > 10 ? 106 : 100 + 3 * (d - 8); } float M(float2 p) { float d = p.x - at; return d > -16 && d < 34 ? 1 : 0.5f; }
+            if (cell < 20) for (float z = 0; z < 40; z += 3) for (float u = -2.5f; u <= 2.5f; u += 2.5f) Assert.Less(Clipmap.DrawnHeight(new float2(at + u, z), cell, H, M), 100.6f, "over the lower road");
+            float Hill(float2 p) => 100 + 0.1f * p.y; float Road(float2 p) => math.abs(p.x - at) < 9 ? 1 : 0.5f;
+            for (float i = -1; i <= 1; i++) { var v = new float2(i * cell, 2 * cell); if (Road(v) > 0.9f) Assert.AreEqual(Hill(v), Clipmap.DrawnHeight(v + 0.001f, cell, Hill, Road), 0.05f, "a climb of 10 % is the road's own"); }
+        }
     }
 }

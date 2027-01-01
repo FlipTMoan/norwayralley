@@ -39,6 +39,24 @@ Not published yet.
 - The first look at the local date, 120–160 ms in the first seconds of a drive, is taken behind the loading screen.
   Tests: `WaterTests.TheWaterBuiltInStepsIsTheSameAsInOne`, `TheBedOfARaggedLakeIsWhatLiesInsideItsOutline`.
 
+## 2027-01-01 — Unity: no craters round railway tunnels' mouths
+
+Not published yet.
+
+- A railway's cutting went round its end at a tunnel's mouth and dug a crater into the hill over and beside it, up to 10 m deep (Oslo, 59.90873, 10.79450 and 59.90640, 10.79472). A railway tunnel now holds the ground behind its mouth, as a
+  road tunnel does (`RailTracks.Claims`).
+- By a road tunnel's mouth a fin of rock stood between the steep rock cut and the soil slope further out, several metres high (Fløyfjelltunnelen, 60.41472, 5.32285). The cuts there are joined now (`RoadBody.Mouth`, both carves and the car's ground).
+- On the coarse ground paths and railways dig no wider than they must, and a house's level ground gives way only on a line's own band (`CarveSegment.Fit`, both carves).
+
+## 2027-01-01 — Unity: no road edges in the sky, no grass across the lanes seen from before a tunnel
+
+Not published yet.
+
+- A road up on a bank hung in the air where a lower road runs 5 to 16 m beside it (the roundabout at Økern, 59.92715, 10.80000: a strip of concrete in the sky). Since 27 December a lower road keeps the ground down over its own width, and on the
+  8 m map squares that width was the one widened by 12 m for another purpose. Now it is the road's own (`CarveSegment.Widened`), and a cell beside it goes down only as far as it lifts the drawn ground at the lower road's edge (`WideCap`).
+  Measured offline on 14 map squares, 883 km of road: 133 km of road edge over a metre in the air with the widened band, 20 km without; ground over a lane 810 m and 920 m.
+- Before a tunnel whose road falls towards the mouth, grass stood across the lanes inside until 45 m before it (Økerntunnelen from the east, 59.92898, 10.80638). The tube is open to its end now for who comes down such a road (`TileWorld.LooksIn`).
+
 ## 2027-01-01 — Unity: less grass planted twice beside the dense wood
 
 Not published yet.

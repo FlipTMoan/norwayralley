@@ -17,7 +17,7 @@ namespace Rally.Roads
     {
         static RailLines lines; static readonly Dictionary<long, bool> carries = new Dictionary<long, bool>(LongKeys.Comparer);
         /// <summary>The table in use; set once when the game's world is made.</summary>
-        public static RailLines Lines { get => lines; set { lines = RailLines.InUse = value; carries.Clear(); onGround.Clear(); } }
+        public static RailLines Lines { get => lines; set { lines = RailLines.InUse = value; carries.Clear(); onGround.Clear(); behind = null; } }
         static readonly Dictionary<long, List<List<double2>>> onGround = new Dictionary<long, List<List<double2>>>(LongKeys.Comparer);
 
         /// <summary>The bed's drawn top over the table's height (as every paved area and strip over its ground).</summary>
@@ -187,6 +187,42 @@ namespace Rally.Roads
                 }
             }
             return l;
+        }
+
+        /// <summary>So far (m) into the hill a railway tunnel holds the ground over it: past that no bed's cut reaches.</summary>
+        const float HoldRun = 40;
+        /// <summary>A/B switch for previews: false cuts the ground behind railway tunnels' mouths as before 2027-01-01.</summary>
+        public static bool HoldHills = true;
+        static List<(double2 a, double2 b, float ya, float yb)> behind;   // the tracks' first HoldRun metres in every tunnel, made when first asked for
+
+        /// <summary>
+        /// The tunnels' claims on the ground behind their mouths, as a road tunnel's (<see cref="CarveSegment.TunnelOnly"/>): without them the bed's cut went round its end and dug a crater into the hill
+        /// over and beside the mouth (Hovedbanen, 59.90873, 10.79450 and 59.90640, 10.79472: 10 m deep; 1 January 2027).
+        /// </summary>
+        public static void Claims(Bounds25833 box, Utm33 origin, List<CarveSegment> output)
+        {
+            if (lines == null || !HoldHills) return;
+            if (behind == null)
+            {
+                behind = new List<(double2, double2, float, float)>();
+                for (int i = 0; i < lines.Links.Length; i++)
+                    for (int s = lines.Links[i].Span0; s < lines.Links[i].Span0 + lines.Links[i].Spans; s++)
+                    {
+                        var sp = lines.Spans[s]; if (sp.Kind != RailLines.Tunnel) continue;
+                        for (int e = 0; e < 2; e++)
+                        {
+                            float at = e == 0 ? sp.From : sp.To, run = math.min(HoldRun, sp.To - sp.From) * (e == 0 ? 1 : -1);
+                            if (e == 0 ? at < 1.5f && GoesOn(i * 2) : at > lines.Links[i].Length - 1.5f && GoesOn(i * 2 + 1)) continue;
+                            for (int k = 0; k < 4; k++) { float from = at + run * k / 4, to = at + run * (k + 1) / 4; behind.Add((lines.At(i, from, out _), lines.At(i, to, out _), lines.Height(i, from) + Top, lines.Height(i, to) + Top)); }
+                        }
+                    }
+            }
+            const float half = MouthHalf + MouthWall; double reach = half + RoadConstants.MaxEarthwork; var o = new double2(origin.E, origin.N);
+            foreach (var (a, b, ya, yb) in behind)
+            {
+                double2 lo = math.min(a, b) - reach, hi = math.max(a, b) + reach; if (hi.x < box.MinE || lo.x > box.MaxE || hi.y < box.MinN || lo.y > box.MaxN || math.distancesq(a, b) < 0.01) continue;
+                output.Add(new CarveSegment { A = (float2)(a - o), B = (float2)(b - o), Ha = ya, Hb = yb, HalfWidth = half, Shoulder = RoadConstants.MaxEarthwork, Flags = CarveSegment.TunnelOnly });
+            }
         }
 
         /// <summary>The track past a link's end (leaving in that state's direction) is in the tunnel too, or ends there.</summary>

@@ -524,6 +524,8 @@ namespace Rally.World
 
         /// <summary>From this far (m) before a portal a driver looks into the tube.</summary>
         const float LooksInFrom = 250f;
+        /// <summary>The steepest road down to a portal (fall over run): who comes down it is over the mouth's top and sees in under it all the same.</summary>
+        const float LooksInFall = 0.12f;
         bool wholeTubes;
         /// <summary>A/B (PreviewShots -previewMouths): false as before 2026-12-27, a hole for every 5 m piece and only the mouths for who stands outside.</summary>
         public static bool WholeTubes = true;
@@ -534,6 +536,7 @@ namespace Rally.World
         /// <summary>
         /// Does the camera look into a tube from the road before it: in front of a portal and lower than its face's top, so that the ground and the tubes behind the face are out of sight? Then
         /// the tubes are drawn and cut as from inside. Until 2026-12-27 they were not, 12 m in from the mouth: a tube under too little ground had holes in its ceiling and grass across it (59.31435, 10.37010).
+        /// Until 1 Jan 2027 the top counted as level, and down a road falling to its mouth the grass stood across the lanes until 45 m before it (Økerntunnelen from the east, 59.92898, 10.80638).
         /// </summary>
         public static bool LooksIn(float3 camera, List<TunnelPiece> pieces)
         {
@@ -543,7 +546,7 @@ namespace Rally.World
                     if (!(end == 0 ? p.PortalA : p.PortalB)) continue;
                     double2 at = end == 0 ? p.A : p.B, o = math.normalizesafe(at - (end == 0 ? p.B : p.A)); float2 c = camera.xz - FloatingOrigin.ToWorldXZ(new Utm33(at.x, at.y));
                     float t = math.dot(c, (float2)o), lat = math.abs(math.dot(c, new float2((float)-o.y, (float)o.x))), y = end == 0 ? p.Ya : p.Yb;
-                    if (t > -1f && t < LooksInFrom && lat < RoadConstants.TunnelHalf(p.Half, p.Tube) + 0.5f * t && camera.y > y - 10f && camera.y < y + RoadConstants.TunnelCrown(p.Half, p.Tube)) return true;
+                    if (t > -1f && t < LooksInFrom && lat < RoadConstants.TunnelHalf(p.Half, p.Tube) + 0.5f * t && camera.y > y - 10f && camera.y < y + RoadConstants.TunnelCrown(p.Half, p.Tube) + LooksInFall * math.max(0f, t)) return true;
                 }
             return false;
         }
@@ -1049,6 +1052,9 @@ namespace Rally.World
             if (Vegetation != null && tile.Key.Kind == TileKind.Coarse && ((TileView)tile.UserData).FeaturesIn && !scatterQueue.Contains(tile)) scatterQueue.Add(tile);
         }
 
+        /// <summary>A/B (PreviewShots -previewWideBeds turns it off): paths and railways dig the coarse ground no wider than they must (<see cref="CarveSegment.Fit"/>).</summary>
+        public static bool FitPaths = true;
+
         /// <summary>Every road segment and house pad that reaches the tile, layer segments last, into <paramref name="into"/> (grown as needed).</summary>
         int CollectSegments(TerrainTile tile, ref NativeArray<CarveSegment> into)
         {
@@ -1117,7 +1123,8 @@ namespace Rally.World
                     // A tunnel's claim reaches as far as the widened road's, though its footprint stays: past the portal, further from the tube than its own reach, the road's end dug a pit of 10 m beside it (59.93602, 10.78960; 31 Dec 2026).
                     if ((c.Flags & CarveSegment.TunnelOnly) != 0) { c.Shoulder += tile.Key.CellM * 1.5f; segs[i] = c; }
                     if ((c.Flags & CarveSegment.Layer) != 0) continue;   // a bridge span's / tunnel's claim is its own, no more
-                    c.HalfWidth += tile.Key.CellM * 1.5f; c.Ha -= RoadConstants.CarveMargin; c.Hb -= RoadConstants.CarveMargin;
+                    if (FitPaths && (c.Flags & CarveSegment.Path) != 0) c.Flags |= CarveSegment.Fit; else { c.HalfWidth += CarveSegment.CoarseWiden; c.Flags |= CarveSegment.Widened; }
+                    c.Ha -= RoadConstants.CarveMargin; c.Hb -= RoadConstants.CarveMargin;
                     segs[i] = c;
                 }
             // Layer segments (bridge spans, tunnels) last: the compute carve runs in batches and decides a layer segment against
@@ -1549,6 +1556,7 @@ namespace Rally.World
                 float band = edge + RoadConstants.CarveApron, top = roadY + RoadConstants.CarveLift + RoadConstants.BankHeight(q.Bank, u, band);
                 float carved = (q.Body & RoadBody.Body) != 0 ? RoadBody.Height(top, ground, d - band, q.Body, u, RoadConstants.MaxEarthwork)
                     : RoadProfile.Height(top, ground, d, band, RoadProfile.ShoulderFor(q.Half, q.Cut));
+                if ((q.Body & RoadBody.Rock) != 0 && Roads is ILowerRoads cutters) carved = RoadBody.Joined(carved, cutters.MouthCut(p, ground), RoadBody.Height(top, ground, d - band, q.Body & ~RoadBody.Rock, u, RoadConstants.MaxEarthwork));
                 // A junction kerb nearer than the road's line is what the carve flattened here (nearest wins, as in CarveJob).
                 if (js != null && js.NearestJunctionKerb(p, d, out double kd, out float ky, out float kf)) carved = RoadProfile.Height(ky, ground, (float)kd, kf, RoadProfile.FilletShoulder);
                 // A lower road beside it keeps the ground down over its own band, whichever line is nearer (CarveSegment.Keeps).
