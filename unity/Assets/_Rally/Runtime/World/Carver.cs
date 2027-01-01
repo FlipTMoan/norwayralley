@@ -43,9 +43,10 @@ namespace Rally.World
         const int Ring = 8;
         readonly GraphicsBuffer[] ring = new GraphicsBuffer[Ring];
         int next;
+        GraphicsBuffer cuts;   // Carve.compute's _Cuts, one square's
         static readonly int BaseId = Shader.PropertyToID("_Base"), HeightsId = Shader.PropertyToID("_Heights"), MaskId = Shader.PropertyToID("_Mask"),
             BestDId = Shader.PropertyToID("_BestD"), BestYId = Shader.PropertyToID("_BestY"), LayerDId = Shader.PropertyToID("_LayerD"), LowId = Shader.PropertyToID("_Low"), LowWideId = Shader.PropertyToID("_LowWide"), SegmentsId = Shader.PropertyToID("_Segments"), CountId = Shader.PropertyToID("_SegmentCount"),
-            SliceId = Shader.PropertyToID("_Slice"), NId = Shader.PropertyToID("_N"), FirstId = Shader.PropertyToID("_First"), LastId = Shader.PropertyToID("_Last"), CellId = Shader.PropertyToID("_CellM");
+            SliceId = Shader.PropertyToID("_Slice"), NId = Shader.PropertyToID("_N"), FirstId = Shader.PropertyToID("_First"), LastId = Shader.PropertyToID("_Last"), CutsId = Shader.PropertyToID("_Cuts"), CellId = Shader.PropertyToID("_CellM");
 
         public bool CpuSynchronous => false;
 
@@ -67,6 +68,8 @@ namespace Rally.World
             shader.SetTexture(kernel, LayerDId, atlas.LayerD);
             shader.SetTexture(kernel, LowId, atlas.Low);
             shader.SetTexture(kernel, LowWideId, atlas.LowWide);
+            if (cuts == null || cuts.count != atlas.N * atlas.N) { cuts?.Dispose(); cuts = new GraphicsBuffer(GraphicsBuffer.Target.Structured, atlas.N * atlas.N, 8); }
+            shader.SetBuffer(kernel, CutsId, cuts);
             shader.SetInt(SliceId, tile.Slice);
             shader.SetInt(NId, atlas.N);
             shader.SetFloat(CellId, tile.Key.CellM);
@@ -92,7 +95,7 @@ namespace Rally.World
             tile.CpuInSync = false;
         }
 
-        public void Dispose() { foreach (var b in ring) b.Dispose(); }
+        public void Dispose() { foreach (var b in ring) b.Dispose(); cuts?.Dispose(); }
     }
 
     public sealed class CpuCarver : ICarver

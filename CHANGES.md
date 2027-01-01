@@ -8,6 +8,7 @@ Not published yet.
 
 - A railway's cutting went round its end at a tunnel's mouth and dug a crater into the hill over and beside it, up to 10 m deep (Oslo, 59.90873, 10.79450 and 59.90640, 10.79472). A railway tunnel now holds the ground behind its mouth, as a
   road tunnel does (`RailTracks.Claims`).
+- By a road tunnel's mouth a fin of rock stood between the steep rock cut and the soil slope further out, several metres high (Fløyfjelltunnelen, 60.41472, 5.32285). The cuts there are joined now (`RoadBody.Mouth`, both carves and the car's ground).
 - On the coarse ground paths and railways dig no wider than they must, and a house's level ground gives way only on a line's own band (`CarveSegment.Fit`, both carves).
 
 ## 2027-01-01 — Unity: the ground beside roads in crowded town squares, on WebGPU

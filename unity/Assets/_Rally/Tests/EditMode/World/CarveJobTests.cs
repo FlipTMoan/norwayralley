@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using Rally.Core;
 using Rally.World;
@@ -211,6 +212,22 @@ namespace Rally.Tests.World
                 return result;
             }
             finally { segsN.Dispose(); baseH.Dispose(); heights.Dispose(); mask.Dispose(); }
+        }
+
+        /// <summary>
+        /// Where the rock cut by a tunnel's mouth ends and the soil's begins no fin of rock stands between the two (Fløyfjelltunnelen, 60.41472, 5.32285; 1 January 2027); a road beside, higher up, is not dug away by it.
+        /// </summary>
+        [Test]
+        public void TheRockCutByAMouthGoesOverIntoTheSoilsWithoutAFin()
+        {
+            CarveSegment Piece(int i, uint more) => new CarveSegment { A = new float2(8 + 0.1f * i, 5 * i), B = new float2(8 + 0.1f * (i + 1), 5 * i + 5), Ha = 100, Hb = 100, HalfWidth = 5, Shoulder = 3, Flags = RoadBody.Body | RoadBody.Ditches | more };
+            float[] Cut(bool join) { var l = new List<CarveSegment>(); for (int i = -1; i < 9; i++) l.Add(Piece(i, (i < 4 ? RoadBody.Rock : 0u) | (join ? RoadBody.Mouth : 0u))); return RunBody((x, z) => 108 + 0.3f * (x - 13), l.ToArray()); }
+            float Fin(float[] h) { float most = 0; for (float x = 15; x < 24; x += 0.5f) for (float z = 8; z < 32; z += 0.5f) for (float o = 0.5f; o <= 3; o += 0.5f) most = math.max(most, AtB(h, x, z) - AtB(h, x + o, z)); return most; }
+            Assert.Greater(Fin(Cut(false)), 2, "the fin was there (else this shows nothing)"); Assert.Less(Fin(Cut(true)), 0.3f, "the ground never falls again away from the road");
+            // The same road, rock, 9 m beside one that lies 6 m lower: it keeps its own verge.
+            var upper = new CarveSegment { A = new float2(20, -5), B = new float2(20, 45), Ha = 106, Hb = 106, HalfWidth = 3, Shoulder = 2, Flags = RoadBody.Body | RoadBody.Rock | RoadBody.Mouth }; var lower = Piece(0, RoadBody.Mouth); lower.A = new float2(6, -5); lower.B = new float2(6, 45);
+            var both = RunBody((x, z) => 108, lower, upper); var alone = RunBody((x, z) => 108, new CarveSegment { A = upper.A, B = upper.B, Ha = 106, Hb = 106, HalfWidth = 3, Shoulder = 2, Flags = RoadBody.Body | RoadBody.Mouth });
+            Assert.AreEqual(106, AtB(both, 18, 20), 1e-3, "on the upper road"); for (float x = 24; x < 30; x += 0.5f) Assert.GreaterOrEqual(AtB(both, x, 20), AtB(alone, x, 20) - 1e-3, "no lower than its own cut in soil");
         }
 
         static float AtB(float[] r, float x, float z) => r[(int)math.round(z / CellB) * NB + (int)math.round(x / CellB)];

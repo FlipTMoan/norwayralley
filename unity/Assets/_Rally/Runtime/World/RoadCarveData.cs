@@ -292,6 +292,8 @@ namespace Rally.World
     {
         /// <summary>The lowest road on the ground or junction kerb whose own band covers the point: its terrace height (as the carve's), +∞: none.</summary>
         float LowestBand(Utm33 p);
+        /// <summary>The lowest cut of a road piece by a tunnel's mouth there (<see cref="RoadBody.Mouth"/>), +∞: none.</summary>
+        float MouthCut(Utm33 p, float ground);
     }
 
     /// <summary>

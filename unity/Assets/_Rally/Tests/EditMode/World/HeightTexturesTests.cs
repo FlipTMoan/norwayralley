@@ -52,7 +52,7 @@ namespace Rally.Tests.World
                     var a = rnd.NextFloat2(-20, size + 20); var b = a + rnd.NextFloat2Direction() * rnd.NextFloat(4, 30); float ya = Ground(a.x, a.y) + rnd.NextFloat(-7, 5), yb = ya + rnd.NextFloat(-1, 1); int what = k < 1700 ? k % 3 : k < 2200 ? 3 : k < 2300 ? 4 : 5;   // in the order of TileWorld.CollectSegments
                     segs[k] = what switch
                     {
-                        0 => new CarveSegment { A = a, B = b, Ha = ya, Hb = yb, HalfWidth = 5, Shoulder = 3, Flags = RoadBody.Body | (k % 2 == 0 ? RoadBody.Ditches : 0u), BankA = 0.04f, BankB = -0.02f, CrossHalf = 5 },
+                        0 => new CarveSegment { A = a, B = b, Ha = ya, Hb = yb, HalfWidth = 5, Shoulder = 3, Flags = RoadBody.Body | (k % 2 == 0 ? RoadBody.Ditches : 0u) | (k % 5 < 2 ? RoadBody.Rock | RoadBody.Mouth : k % 5 < 4 ? RoadBody.Mouth : 0u), BankA = 0.04f, BankB = -0.02f, CrossHalf = 5 },
                         1 => new CarveSegment { A = a, B = b, Ha = ya, Hb = yb, HalfWidth = 2.7f, Shoulder = 8, Flags = CarveSegment.Path | (fit ? CarveSegment.Fit : 0u) },
                         2 => new CarveSegment { A = a, B = b, Ha = ya, Hb = yb, HalfWidth = 7, Shoulder = 8, Flags = CarveSegment.Kerb },
                         3 => Buildings.PadOf(a, Unity.Mathematics.math.normalize(b - a), rnd.NextFloat(6, 60), rnd.NextFloat(5, 20), ya),

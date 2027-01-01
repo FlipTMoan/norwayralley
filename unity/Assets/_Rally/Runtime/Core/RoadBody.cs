@@ -41,6 +41,13 @@ namespace Rally.Core
         /// <summary>Not a road: a drawn stream (World/Water rivers). It claims no cell; a road body's face or blend (not its flat band) is kept
         /// down to the natural ground over its width, so no embankment buries a stream drawn on the natural ground.</summary>
         public const uint Stream = 128;
+        /// <summary>
+        /// Near a tunnel's mouth, where the rock cut ends and the soil's begins (RoadGraph.BodyFlags): beside a rock cut the cuts of all such pieces are joined, the lowest of them, but never lower than the rock piece's own
+        /// cut would be in soil (<see cref="Joined"/>). By the nearest piece alone a fin of rock stood between the two cuts, up to 10 m high (Fløyfjelltunnelen, 60.41472, 5.32285; 1 January 2027).
+        /// </summary>
+        public const uint Mouth = 8192;
+        /// <summary>A rock piece's ground <paramref name="h"/> where another piece's cut by the same mouth goes down to <paramref name="cut"/>; <paramref name="soil"/>: the piece's own cut in soil.</summary>
+        public static float Joined(float h, float cut, float soil) => math.max(soil, math.min(h, cut));
 
         // ---- the faces (run: metres across per metre of height) ----
         /// <summary>Fill face: 1:3 for the first <see cref="FillKnee"/> m of height, then 1:1.5.</summary>
