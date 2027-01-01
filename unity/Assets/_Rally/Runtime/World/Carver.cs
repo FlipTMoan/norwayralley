@@ -68,7 +68,7 @@ namespace Rally.World
             shader.SetTexture(kernel, LayerDId, atlas.LayerD);
             shader.SetTexture(kernel, LowId, atlas.Low);
             shader.SetTexture(kernel, LowWideId, atlas.LowWide);
-            if (cuts == null || cuts.count != atlas.N * atlas.N) { cuts?.Dispose(); cuts = new GraphicsBuffer(GraphicsBuffer.Target.Structured, atlas.N * atlas.N, 12); }
+            if (cuts == null || cuts.count != atlas.N * atlas.N) { cuts?.Dispose(); cuts = new GraphicsBuffer(GraphicsBuffer.Target.Structured, atlas.N * atlas.N, 16); }
             shader.SetBuffer(kernel, CutsId, cuts);
             shader.SetInt(SliceId, tile.Slice);
             shader.SetInt(NId, atlas.N);
