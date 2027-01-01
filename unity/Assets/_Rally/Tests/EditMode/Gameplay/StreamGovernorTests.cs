@@ -163,6 +163,25 @@ namespace Rally.Tests.Edit.Gameplay
             Assert.AreEqual(OverlayData.None, GameController.DeferredForRoads(OverlayData.Surfaces, true));
         }
 
+        /// <summary>1 Jan 2027, Bjørvikatunnelen: at 125 km/h with 300 m ready the car rolled at 30 km/h into a stretch of tunnel not drawn yet. It stops before it and goes on when it is there.</summary>
+        [Test]
+        public void InATunnelTheCarStopsBeforeTheGap([Values(125f, 60f)] float kmh, [Values(0f, 20f)] float rate)
+        {
+            var g = new StreamGovernor(); float v = kmh / 3.6f, left = 300f; const float dt = 0.25f; double now = 0;
+            void Run(float seconds, bool closed, float ready) { for (float t = 0; t < seconds; t += dt) { now += dt; float cap = g.Update(now, v * dt, ready >= 0 ? ready : left, Inf, rate, closed); v = math.max(0f, v > cap ? math.max(cap, v - CarSim.GovernorDecel * dt) : math.min(cap, v + 3f * dt)); left -= v * dt; } }
+            Run(28f, true, -1f); Assert.That(left, Is.InRange(5f, 75f), "before the gap"); Assert.Less(v, 0.6f);
+            float at = left; Run(5f, true, 2000f); Assert.Less(left, at - 20f, "the tube is there: on");
+            Assert.GreaterOrEqual(StreamGovernor.CapFor(0f, Inf, 0f), StreamGovernor.Crawl, "on open ground it rolls on as before"); Assert.AreEqual(0f, StreamGovernor.CapFor(0f, Inf, 0f, true));
+        }
+
+        [Test]
+        public void BeforeAGapThatNeverFillsItStandsHalfAMinuteAtMost()
+        {
+            var g = new StreamGovernor(); double now = 0; float cap = 0f; while (now < StreamGovernor.MostStood - 1) cap = g.Update(now += 0.25, 0f, 50f, Inf, 0f, true); Assert.AreEqual(0f, cap);
+            for (int i = 0; i < 12; i++) cap = g.Update(now += 0.25, 0f, 50f, Inf, 0f, true); Assert.AreEqual(StreamGovernor.Crawl, cap, 1e-3f);
+            cap = g.Update(now += 0.25, 2.4f, 48f, Inf, 0f, true); Assert.AreEqual(StreamGovernor.Crawl, cap, 1e-3f, "and it goes on"); cap = g.Update(now += 0.25, 2.4f, 45f, Inf, 0f, false); cap = g.Update(now += 0.25, 2.4f, 45f, Inf, 0f, true); Assert.AreEqual(0f, cap, "the next gap anew");
+        }
+
         [Test]
         public void SceneryRoundTheCarNeverWaitsForOtherTilesRoads()
         {

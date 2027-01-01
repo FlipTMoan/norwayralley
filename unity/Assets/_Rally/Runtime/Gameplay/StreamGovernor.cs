@@ -19,7 +19,8 @@ namespace Rally.Gameplay
     /// stream keeps up with, long before it reaches the end;</item>
     /// <item>at most what still stops the car within the ready road at <see cref="CarSim.GovernorDecel"/> (<see cref="StopCap"/>);</item>
     /// <item>never under a crawl (<see cref="Crawl"/>) while there is ground to drive on: the car rolls on over the terrain where the
-    /// road is not drawn yet; only with no ground ahead at all may the cap reach 0.</item>
+    /// road is not drawn yet; only with no ground ahead at all may the cap reach 0. Nor in a tunnel or on a bridge: the ground there is the hill above or the water below, and the car rolled into a tube not
+    /// drawn yet (Bjørvikatunnelen, 1 Jan 2027). It stops before the gap, for <see cref="MostStood"/> s at most.</item>
     /// </list>
     /// No cap while all of the line is ready. The HUD names a passing car fault (<see cref="Fault"/>); it does no damage.
     /// </summary>
@@ -37,7 +38,9 @@ namespace Rally.Gameplay
         public const float AtCap = 1.5f;
 
         readonly Queue<(double t, double end)> ends = new Queue<(double, double)>();
-        double odometer;
+        double odometer, last, stood;
+        /// <summary>So long (s) a car stands before a gap in a tunnel or on a bridge; then it may crawl after all (a square that never comes, without a network).</summary>
+        public const double MostStood = 30;
 
         /// <summary>Growth of the ready road's far end (m/s, along the car's path) over the last <see cref="Window"/> s, at least the expected stream rate.</summary>
         public float Rate { get; private set; }
@@ -73,27 +76,38 @@ namespace Rally.Gameplay
         /// <summary>The farthest <see cref="AheadPoint"/> goes (m): about a coarse tile.</summary>
         public const float MaxAhead = 2000f;
 
+        /// <summary>
+        /// Whose turn it is among the squares waiting to be built (the least first): the car's own; those on its way (<paramref name="onWay"/>: metres along it, NaN when it does not go there), nearest first;
+        /// its neighbours by distance; the route's (<paramref name="onRoute"/>, NaN without); the rest by their distance from where the car will be. Before 1 Jan 2027 all neighbours came by distance alone, and
+        /// a square beside the road before the one the road goes into.
+        /// </summary>
+        public static double Turn(bool own, double onWay, bool neighbour, double distance, double onRoute, double fromAhead)
+            => own ? 0 : onWay <= MaxAhead ? 1 + onWay * 1e-3 : neighbour ? 10 + distance : !double.IsNaN(onRoute) ? 1e5 + onRoute : 1e6 + fromAhead;
+
         /// <summary>The cap for ready road and ground ahead (m) and the growth rate (m/s); +∞ when all of the line is ready.</summary>
-        public static float CapFor(float roadAhead, float groundAhead, float rate)
+        /// <param name="closed">the road goes on in a tunnel or on a bridge where it is not drawn yet: no crawl</param>
+        public static float CapFor(float roadAhead, float groundAhead, float rate, bool closed = false)
         {
             if (float.IsPositiveInfinity(roadAhead)) return float.PositiveInfinity;
             float cap = math.min(StopCap(roadAhead), Sustain(roadAhead, rate));
-            float floor = math.min(Crawl, StopCap(groundAhead));   // no ground ahead at all: the ground's own stop distance
+            float floor = closed ? 0f : math.min(Crawl, StopCap(groundAhead));   // no ground ahead at all: the ground's own stop distance
             return math.max(cap, floor);
         }
 
         /// <summary>Back to no cap (a new stage, a teleport): the growth history is dropped.</summary>
         public void Reset()
         {
-            ends.Clear(); odometer = 0; Rate = 0f; Cap = float.PositiveInfinity; RoadAhead = float.PositiveInfinity;
+            ends.Clear(); odometer = 0; Rate = 0f; Cap = float.PositiveInfinity; RoadAhead = float.PositiveInfinity; stood = 0;
         }
 
         /// <summary>
         /// Every check: the car moved <paramref name="moved"/> m since the last one; the ready road and ground ahead (m, +∞ for all of
         /// the line), and the stream rate the game expects (m/s, StartBuffer's estimate; 0: none). Updates <see cref="Rate"/> and <see cref="Cap"/>.
         /// </summary>
-        public float Update(double now, float moved, float roadAhead, float groundAhead, float expected = 0f)
+        public float Update(double now, float moved, float roadAhead, float groundAhead, float expected = 0f, bool closed = false)
         {
+            if (closed && moved < 0.05f) stood += now - last; else if (!closed || stood < MostStood) stood = 0;
+            last = now;
             odometer += math.max(0f, moved);
             RoadAhead = roadAhead;
             if (float.IsPositiveInfinity(roadAhead)) { ends.Clear(); Rate = 0f; return Cap = float.PositiveInfinity; }
@@ -103,7 +117,7 @@ namespace Rally.Gameplay
             // Over at least a quarter of the window, else unknown (0: the surplus term alone).
             float measured = now - first.t >= Window * 0.25f ? (float)math.max(0.0, (odometer + roadAhead - first.end) / (now - first.t)) : 0f;
             Rate = math.max(measured, float.IsNaN(expected) ? 0f : math.clamp(expected, 0f, 1000f));
-            return Cap = CapFor(roadAhead, groundAhead, Rate);
+            return Cap = CapFor(roadAhead, groundAhead, Rate, closed && stood < MostStood);
         }
 
         /// <summary>The cap limits the car: under its top speed, and the car is at it (or was eased down to it).</summary>
