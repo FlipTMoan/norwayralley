@@ -65,8 +65,7 @@ def number(v):
 def gravel(kind):
     """NvdbSource.SurfaceFromMassetype: True gravel, False asphalt."""
     v = kind.lower()
-    return v == "grus" or v.startswith(("enkel overflatebehandling grus", "dobbel overflatebehandling grus")) \
-        or ("grus" in v and not any(w in v for w in ("asfalt", "emulsjon", "olje")))
+    return "grus" in v and not any(w in v for w in ("asfalt", "emulsjon", "olje", "overflatebehandling"))
 
 
 def points(part):

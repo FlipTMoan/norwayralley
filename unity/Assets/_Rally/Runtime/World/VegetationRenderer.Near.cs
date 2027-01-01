@@ -125,7 +125,7 @@ namespace Rally.World
             var had = places[p]; places[p] = default;
             if (!gpu) nearBlocks[p] = default;
             else if (kNear >= 0) { cs.SetInt("_NearOn", 0); BindBlock(p, had.Tile); cs.Dispatch(kNear, 1, 1, 1); }
-            index.SetNear(had.Block, NearBlockM, nearOrigin, default, 0, set);
+            index.SetNear(had.Block, NearBlockM, nearOrigin, default, 0, set, false);
         }
 
         /// <summary>

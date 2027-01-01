@@ -87,8 +87,7 @@ def registered(out):
         v = [str(t or "").lower() for t in l.values("1216")]
         P.append(np.column_stack([x0 + l.x * q, y0 + l.y * q])); n.append(l.points)
         # NvdbSource.surfaceKindFromMassetype: 0 asphalt, 1 gravel, -1 not said
-        gravel.append(np.array([-1 if not t else int(t == "grus" or t.startswith(("enkel overflatebehandling grus", "dobbel overflatebehandling grus"))
-                                or "grus" in t and not any(w in t for w in ("asfalt", "emulsjon", "olje"))) for t in v]))
+        gravel.append(np.array([-1 if not t else int("grus" in t and not any(w in t for w in ("asfalt", "emulsjon", "olje", "overflatebehandling"))) for t in v]))
     P, n, gravel = np.concatenate(P), np.concatenate(n), np.concatenate(gravel)
     ok = (n >= 2) & (gravel >= 0)
     return P[np.repeat(ok, n)], n[ok], gravel[ok]

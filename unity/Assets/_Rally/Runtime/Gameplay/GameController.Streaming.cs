@@ -124,6 +124,35 @@ namespace Rally.Gameplay
         /// <summary>A coarse tile is ready to drive on: ground in and its roads shown (drawn and carved).</summary>
         bool TileReady(TileKey k) => world.Scheduler.IsReady(k) && roadsCarved.Contains(k);
 
+        /// <summary>The squares the road ahead goes into, with the metres to them; the road ahead in free drive.</summary>
+        readonly Dictionary<TileKey, float> wayTiles = new Dictionary<TileKey, float>();
+        WayAhead way;
+        /// <summary>So far ahead (m) a gap in the drawn road is asked whether it is in a tunnel or on a bridge: well over what stops the car.</summary>
+        const float GapLook = 800f;
+
+        void FollowWay(Utm33 at, float yaw, float length)
+        {
+            way ??= new WayAhead(roads);
+            long id = car != null && world.RoadUnder(car.State.Pos.xz, 15, out var h) ? h.Id : 0;
+            way.Follow(at, new double2(math.sin(yaw), math.cos(yaw)), car != null ? car.State.Speed : 0f, id, ProfileStep, length);
+        }
+
+        /// <summary>In a tunnel or on a bridge there (with <paramref name="y"/>: a car at that height), as far as the roads are known.</summary>
+        bool OnStructure(Utm33 p, float y)
+        {
+            if (!float.IsNaN(y)) return world.RoadUnder(FloatingOrigin.ToWorldXZ(p), 8, out var own) && (own.Tunnel || own.Bridge);
+            return roads.Nearest(p, 6, out var h) && (h.Tunnel || h.Bridge);
+        }
+
+        /// <summary>Where the car is in <see cref="StreamGovernor.Tau"/> s at its speed, along its road.</summary>
+        Utm33 CarAhead()
+        {
+            var at = CarOrStart; if (car == null) return at;
+            var on = StreamGovernor.AheadPoint(at, car.State.Yaw, car.State.Speed);
+            if (way == null || way.Points.Count == 0 || route != null && !route.Free) return on;
+            return way.Points[math.min(way.Points.Count - 1, (int)(math.distance(new double2(on.E, on.N), new double2(at.E, at.N)) / ProfileStep))];
+        }
+
         /// <summary>
         /// Four times a second: the speed profile and corridor of the route ahead, the estimate from the rates, the ready road
         /// and ground ahead and around the car; while racing the behind decision and the governor's cap (<see cref="StreamGovernor"/>).
@@ -133,19 +162,21 @@ namespace Rally.Gameplay
             if (Time.unscaledTime < nextStreamCheck) return;
             nextStreamCheck = Time.unscaledTime + 0.25f;
             float top = TopSpeed();
-            speedProfile.Clear(); corridorScratch.Clear();
+            speedProfile.Clear(); corridorScratch.Clear(); wayTiles.Clear();
             readyAhead = groundAhead = float.PositiveInfinity;
             bool line = route != null && !route.Free;
             float length = line ? math.min(StreamHorizon, route.Length - carS) : StreamHorizon * 0.3f;
-            var dir = new double2(math.sin(yaw), math.cos(yaw));
+            bool closed = false, was = car != null && OnStructure(carU, car.State.Pos.y);
+            if (!line) FollowWay(carU, yaw, length);
             for (float d = 0; d < length; d += ProfileStep)
             {
-                var p = line ? FloatingOrigin.ToUtm(route.SampleAtDistance(carS + d).XZ) : carU + dir * d;   // free drive: straight on
+                var p = line ? FloatingOrigin.ToUtm(route.SampleAtDistance(carS + d).XZ) : way.Points[(int)math.round(d / ProfileStep)];
                 speedProfile.Add(SpeedAt(p, top));
                 var k = TileKey.At(TileKind.Coarse, p);
                 for (int dj = -1; dj <= 1; dj++)
                     for (int di = -1; di <= 1; di++) corridorScratch.Add(new TileKey(TileKind.Coarse, k.I + di, k.J + dj));   // Showable needs the neighbours
-                if (float.IsPositiveInfinity(readyAhead) && !TileReady(k)) readyAhead = d;
+                if (!wayTiles.ContainsKey(k)) wayTiles[k] = d;
+                if (float.IsPositiveInfinity(readyAhead)) { bool now = d > 0 && d < GapLook ? OnStructure(p, float.NaN) : was; if (!TileReady(k)) { readyAhead = d; closed = was || now; } was = now; }
                 if (float.IsPositiveInfinity(groundAhead) && !world.Scheduler.IsReady(k)) groundAhead = d;
             }
             aroundReady = true;
@@ -172,7 +203,7 @@ namespace Rally.Gameplay
             // The car's own tile without shown roads counts as no ready road (it rolls on the ground at the crawl).
             float road = TileReady(TileKey.At(TileKind.Coarse, carU)) ? readyAhead : 0f;
             float moved = car.State.Speed * math.min(1f, Time.time - lastCheckAt); lastCheckAt = Time.time;   // along the car's path (a rebase moves Pos)
-            governor.Update(Time.timeAsDouble, moved, road, groundAhead, (float)math.min(estimate.Rate, 1000.0));   // the model's stream rate: the floor of the growth
+            governor.Update(Time.timeAsDouble, moved, road, groundAhead, (float)math.min(estimate.Rate, 1000.0), closed);   // the model's stream rate: the floor of the growth
         }
 
         /// <summary>
@@ -276,7 +307,7 @@ namespace Rally.Gameplay
         float BufferFraction() => !estimated ? 0f : math.saturate((float.IsPositiveInfinity(readyAhead) ? (float)startBuffer : readyAhead) / math.max(1f, (float)startBuffer)) * (aroundReady ? 1f : 0.95f);
 
         /// <summary>
-        /// The order overlays are applied in: the car's tile and its neighbours first (roads drawn around the car), then the route's
+        /// The order overlays are applied in (<see cref="StreamGovernor.Turn"/>): the car's tile, those its road goes into, its neighbours (roads drawn around the car), then the route's
         /// corridor by distance along the route, then the rest by distance from <paramref name="ahead"/>, the point the car reaches in
         /// <see cref="StreamGovernor.Tau"/> s at its speed (<see cref="StreamGovernor.AheadPoint"/>; 2026-12-19: in free drive, with no
         /// route, tiles behind the car were drawn as early as those it was driving into).
@@ -284,9 +315,7 @@ namespace Rally.Gameplay
         double Urgency(TileKey k, Utm33 at, Utm33 ahead)
         {
             var c = TileKey.At(TileKind.Coarse, at);
-            if (math.max(math.abs(k.I - c.I), math.abs(k.J - c.J)) <= 1) return k.RectDistance(at);
-            double along = world.Scheduler.RouteDistance(k);
-            return double.IsNaN(along) ? 1e6 + k.RectDistance(ahead) : 1e5 + along;
+            return StreamGovernor.Turn(k.Equals(c), wayTiles.TryGetValue(k, out float way) ? way : double.NaN, math.max(math.abs(k.I - c.I), math.abs(k.J - c.J)) <= 1, k.RectDistance(at), world.Scheduler.RouteDistance(k), k.RectDistance(ahead));
         }
 
         /// <summary>The estimate, the rates and the hold counters in one line (the stream survey, the debug window).</summary>

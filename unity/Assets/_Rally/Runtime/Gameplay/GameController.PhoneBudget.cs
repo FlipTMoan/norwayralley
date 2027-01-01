@@ -199,7 +199,7 @@ namespace Rally.Gameplay
         {
             int open = 0;
             foreach (var d in overlays.Values) if (d.Open && Time.realtimeSinceStartup - d.AskedAt < OverlayTurnWait && ++open >= NearOverlaysOpen) return false;
-            var at = CarOrStart; var ahead = car != null ? StreamGovernor.AheadPoint(at, car.State.Yaw, car.State.Speed) : at;
+            var at = CarOrStart; var ahead = CarAhead();
             double mine = Urgency(key, at, ahead);
             foreach (var other in overlayTurns) if (!other.Equals(key) && Urgency(other, at, ahead) < mine) return false;
             return true;

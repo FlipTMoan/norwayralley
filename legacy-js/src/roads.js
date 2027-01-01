@@ -575,8 +575,8 @@ const MASSETYPE = 1216;
 export function surfaceKindFromMassetype(verdi) {
   if (!verdi) return null;
   const v = String(verdi).toLowerCase();
-  if (v === 'grus' || v.startsWith('enkel overflatebehandling grus') || v.startsWith('dobbel overflatebehandling grus')) return 'gravel';
-  if (v.includes('grus') && !v.includes('asfalt') && !v.includes('emulsjon') && !v.includes('olje')) return 'gravel';
+  // "overflatebehandling grus" is gravel bound with bitumen: a paved road
+  if (v.includes('grus') && !v.includes('asfalt') && !v.includes('emulsjon') && !v.includes('olje') && !v.includes('overflatebehandling')) return 'gravel';
   return 'asphalt';
 }
 

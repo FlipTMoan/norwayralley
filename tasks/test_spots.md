@@ -29,6 +29,8 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
 |---|---|---|---|---|---|
+| 59.92898, 10.80638 | Økerntunnelen, the east mouth, from the road down to it | dark sheets of grass across the lanes inside, until 45 m before the mouth | the tube is whole for who comes down a road falling to it (12 m in 100) | TunnelTests.ADriverBeforeThePortalLooksIntoTheTube | repaired 2027-01-01, not seen in the browser yet |
+| 59.90660, 10.74400 | Bjørvikatunnelen, driving east | the car rolled at 30 km/h into a stretch of tunnel not drawn yet | no crawl over undrawn road in a tunnel or on a bridge; the squares on the road ahead are built first | StreamGovernorTests, WayAheadTests | fixed 2027-01-01, not published |
 | 60.69710, 9.00057 | Ål | Canyon along the road (railway tunnels) | Short underpasses on flat ground are drawn open; no pits at unread tiles | tunnel round counts | fixed |
 | 61.09189, 10.43352 | Service pipe under the E6 | Tube crown came up through the road | A road crossing a tube stays above crown + 0.6 m (`UnderpassCrowns`) | CROWN; `Underpass_UnderATrunk…` | fixed |
 | 61.52920, 10.14504 | Circle K Ringebu | Forecourt `tunnel=covered` was drawn as a tube | `covered` is an open road; `building=roof` is a canopy on posts | tube-in-open count | fixed |
@@ -63,6 +65,7 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
 |---|---|---|---|---|---|
+| 59.92715, 10.80000 | Økernkrysset, seen from 59.92699, 10.79991 to the north-east | the roundabout's edge as a strip in the sky, no ground under it | a lower road keeps the ground down over its own width, not the coarse tile's widened one | CarveJobTests.OnCoarseCells_AHigherRoadsBandGivesWayFurtherOut, Tools/drivescan BEDS | repaired 2027-01-01, not seen in the browser yet |
 | 61.23538, 10.43981 | Gudbrandsdalslågen, Øyer | River tiny | River areas running down a valley are drawn full width | river area survey; `WaterTests…FullWidthDownTheSlope` | fixed |
 | 61.44635, 10.19722 | Fåvang | River dry | Same rule | Same survey | fixed |
 | 61.23771, 10.43838 | Øyer | Huge holes | Road ground is held loaded for the whole build; a read of a missing tile is counted | `-previewPits` | fixed |
@@ -296,3 +299,4 @@ Houses that now run into the slope with their roof: a row of garages at 59.96431
 | 59.92900, 10.80620 | Økerntunnelen, the mouth here, all three tubes | nothing over the lanes in the first 15 m | repaired, seen in pictures |
 | 59.93720, 10.78510 | Dag Hammarskjölds vei, slip road, phones | the slip road and the road beside it at one height | OPEN: on phones the slip road goes 4 m lower than on a PC (heights) |
 | 59.91240, 10.75766 | Nylandsveien, the ramp off the bridge's ring: the outer corner between two of the ring's parts | no railing in the ring's lane; drive round the ring at 55 km/h or more, LEARNER on | a 1 m piece of the ramp's railing stood in the lane (1 Jan 2027, RoadRoom.Apart) |
+| 61.71573, 10.16846 | Rv 27 Rondevegen over Venabygdsfjellet (owner 2027-01-01: "Why not asphalt here?") | asphalt with lines, all the way over the mountain | NVDB's "Enkel overflatebehandling grus" is bound with bitumen; was read as gravel |

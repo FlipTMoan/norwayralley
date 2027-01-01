@@ -207,5 +207,22 @@ namespace Rally.Tests.World
             }
             hits.Dispose(); trees.Dispose();
         }
+
+        /// <summary>A block of the dense wood says where trees came or went, and nothing where there are none: the grass and bushes there are built again for it (2027-01-01).</summary>
+        [Test]
+        public void ANearBlockTellsOnlyWhereItsTreesChanged()
+        {
+            using var index = new TreeIndex(); var origin = new Rally.Core.Utm33(262144, 6649344); var block = new int2((int)(262144 / 128), (int)(6649344 / 128));
+            var told = new System.Collections.Generic.List<Rally.Core.Bounds25833>(); index.NearChanged += told.Add;
+            var trees = new NativeArray<TreeInstance>(3, Allocator.Temp);
+            index.SetNear(block, 128, origin, trees, 3, null); index.SetNear(block, 128, origin, default, 0, null); Assert.AreEqual(0, told.Count, "a block without trees (scale 0)");
+            trees[1] = new TreeInstance { Pos = new float3(40, 100, 70), Scale = 1 };   // in the second bucket of 32 m to the east, the third to the north
+            index.SetNear(block, 128, origin, trees, 3, null); Assert.AreEqual(1, index.NearCount); Assert.AreEqual(1, told.Count);
+            Assert.AreEqual((262176.0, 262208.0, 6649408.0, 6649440.0), (told[0].MinE, told[0].MaxE, told[0].MinN, told[0].MaxN));
+            trees[1] = new TreeInstance { Pos = new float3(100, 100, 10), Scale = 1 }; index.SetNear(block, 128, origin, trees, 3, null);
+            Assert.AreEqual((262176.0, 262272.0, 6649344.0, 6649440.0), (told[1].MinE, told[1].MaxE, told[1].MinN, told[1].MaxN), "where the old one stood and where the new one stands");
+            index.SetNear(block, 128, origin, default, 0, null, false); Assert.AreEqual(0, index.NearCount); Assert.AreEqual(2, told.Count, "left behind the car");
+            trees.Dispose();
+        }
     }
 }

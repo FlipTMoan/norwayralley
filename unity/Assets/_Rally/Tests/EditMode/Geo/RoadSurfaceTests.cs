@@ -13,7 +13,8 @@ namespace Rally.Tests.Geo
         public void MassetypeMapsToSurfaceKinds()
         {
             Assert.AreEqual(Surface.Gravel, NvdbSource.SurfaceFromMassetype("Grus"));
-            Assert.AreEqual(Surface.Gravel, NvdbSource.SurfaceFromMassetype("Enkel overflatebehandling grus"));
+            Assert.AreEqual(Surface.Asphalt, NvdbSource.SurfaceFromMassetype("Enkel overflatebehandling grus"), "bound with bitumen (Rv 27 Venabygdsfjellet, owner 2027-01-01)");
+            Assert.AreEqual(Surface.Asphalt, NvdbSource.SurfaceFromMassetype("Dobbel overflatebehandling grus (historisk)"));
             Assert.AreEqual(Surface.Asphalt, NvdbSource.SurfaceFromMassetype("Asfaltbetong"));
             Assert.AreEqual(Surface.Asphalt, NvdbSource.SurfaceFromMassetype("Emulsjonsgrus, tett"));
             Assert.AreEqual(Surface.Asphalt, NvdbSource.SurfaceFromMassetype("Belegningsstein"));

@@ -227,6 +227,19 @@ namespace Rally.Tests.World
             Assert.AreEqual(0, segs.Count, "a road 500 m west of the box does not reach it");
         }
 
+        [TestCase("primary", "asphalt", true)]
+        [TestCase("secondary", "asphalt", true)]
+        [TestCase("secondary", "compacted", false)]
+        [TestCase("secondary", null, false)]
+        [TestCase("unclassified", "asphalt", false)]
+        public void AMainRoadTheMapCallsAsphaltStaysSo_WhereNvdbStillHasGravel(string highway, string surface, bool paved)
+        {
+            var data = new RoadGraphData(); data.Ways.Add(Way(1, highway, 1000, 0, 1000, surface));
+            var nvdb = new List<RoadSurfaceLine> { new RoadSurfaceLine { Kind = Surface.Gravel, Points = { new Utm33(1003, -50), new Utm33(1003, 1050) } } };
+            var lines = new RoadGraph().SetTile(new TileKey(TileKind.Coarse, 0, 0), data, _ => 100f, nvdb);
+            foreach (var line in lines) Assert.AreEqual(paved, line.Paved);
+        }
+
         [Test]
         public void NvdbGravelSplitsAnUntaggedWay_AndRibbonPhysicsAndLinksAgree()
         {

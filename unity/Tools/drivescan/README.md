@@ -13,6 +13,8 @@ game builds them, `CarSim`, `LearnerGuide` and the RACE's driver as they are. LE
 | `tubes.sh TAG OUT [N]` | every road tunnel of the country: where a car at the road's height would not stand on the road |
 | `TUBES_KIND=bridge tubes.sh TAG OUT [N]` | the same on every road bridge |
 | `over.sh TAG OUT [N]` | junctions up on a bridge near a lower road; `OVER_CHECK=file run.sh` then measures them |
+| `BEDS=lat,lon;… run.sh TAG OUT` | the drawn ground of the 8 m tiles there: metres of lane under it, metres of road edge over a metre above it (`BEDS_LIST=1`: where) |
+| `SKY=lat,lon,heading run.sh TAG OUT` | what of bridges and tubes stands over the horizon there; `SKY_ROADS=1` the roads round it, `SKY_LINES=1` the carve lines, `SKY_GROUND=8` a map of the carved ground (`SKY_WHOLE=1`: with the junctions) |
 | `SPOT=lat,lon run.sh TAG OUT` | the roads of each layer at a point and the ground round it |
 
 `DRIVE_FROM=lat,lon,heading`: every run starts there. Drivers (`DRIVE_WHO`): `gas` (LEARNER, full gas, no steering), `touch` (LEARNER, the touch buttons along the route, never lifts), `free` (the same without LEARNER, slows for bends), `race` (an opponent). `DRIVE_FPS=60,20`.

@@ -60,6 +60,8 @@ namespace Rally.Tests.World
                         _ => new CarveSegment { A = a, B = b, Ha = ya, Hb = yb, HalfWidth = 5, Shoulder = RoadConstants.MaxEarthwork, Flags = k % 2 == 0 ? CarveSegment.DeckOnly : CarveSegment.TunnelOnly },
                     };
                 }
+                // a coarse tile's bands as the game widens them (TileWorld.CollectSegments)
+                if (kind == TileKind.Coarse) for (int k = 0; k < segs.Length; k++) { var c = segs[k]; if ((c.Flags & (RoadBody.Body | CarveSegment.Path | CarveSegment.Kerb)) != 0 && (c.Flags & CarveSegment.Fit) == 0) { c.HalfWidth += CarveSegment.CoarseWiden; c.Flags |= CarveSegment.Widened; segs[k] = c; } }
                 CpuCarver.CarveRows(tile, segs, segs.Length, 0, n, mine, mask);
                 gpu.Carve(tile, segs, segs.Length);
                 var h = UnityEngine.Rendering.AsyncGPUReadback.Request(atlas.Heights, 0, 0, n, 0, n, tile.Slice, 1, TextureFormat.RFloat); h.WaitForCompletion(); Assert.IsFalse(h.hasError); var card = h.GetData<float>(0);

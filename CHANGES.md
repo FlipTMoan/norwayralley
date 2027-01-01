@@ -10,13 +10,47 @@ Not published yet.
   road tunnel does (`RailTracks.Claims`).
 - By a road tunnel's mouth a fin of rock stood between the steep rock cut and the soil slope further out, several metres high (Fløyfjelltunnelen, 60.41472, 5.32285). The cuts there are joined now (`RoadBody.Mouth`, both carves and the car's ground).
 - On the coarse ground paths and railways dig no wider than they must, and a house's level ground gives way only on a line's own band (`CarveSegment.Fit`, both carves).
+## 2027-01-01 — Unity: no road edges in the sky, no grass across the lanes seen from before a tunnel
+
+Not published yet.
+
+- A road up on a bank hung in the air where a lower road runs 5 to 16 m beside it (the roundabout at Økern, 59.92715, 10.80000: a strip of concrete in the sky). Since 27 December a lower road keeps the ground down over its own width, and on the
+  8 m map squares that width was the one widened by 12 m for another purpose. Now it is the road's own (`CarveSegment.Widened`), and a cell beside it goes down only as far as it lifts the drawn ground at the lower road's edge (`WideCap`).
+  Measured offline on 14 map squares, 883 km of road: 133 km of road edge over a metre in the air with the widened band, 20 km without; ground over a lane 810 m and 920 m.
+- Before a tunnel whose road falls towards the mouth, grass stood across the lanes inside until 45 m before it (Økerntunnelen from the east, 59.92898, 10.80638). The tube is open to its end now for who comes down such a road (`TileWorld.LooksIn`).
+
+## 2027-01-01 — Unity: less grass planted twice beside the dense wood
+
+Not published yet.
+
+- Every block of dense wood by the road told the grass of its whole square to be planted again, also where no tree had changed and when it was left behind. It tells only where its trees changed now (`TreeIndex.SetNear`).
+  On the 12.5 km road 3,843 and 3,509 patches of grass against 4,136 and 4,177; the time for them is hardly less (15.9 and 15.2 s against 15.8 and 17.2 s). Test: `TreeCullJobTests.ANearBlockTellsOnlyWhereItsTreesChanged`.
+
+## 2027-01-01 — main roads with a surface treatment are asphalt, not gravel
+
+Not published yet.
+
+- Owner at Rv 27 over Venabygdsfjellet (61.71573, 10.16846): "Why not asphalt here? All major roads should have". NVDB calls that surface "Enkel overflatebehandling grus": gravel bound with bitumen, a paved road. The game read the word "grus".
+  717 km of road have that name or "Dobbel overflatebehandling grus"; OpenStreetMap has 95 % of them as paved. Both games draw them as asphalt now (`NvdbSource.SurfaceFromMassetype`, `roads.js`).
+- Where NVDB has "Grus" on a national or county road that the map calls asphalt (some 36 km), the map counts (`RoadGraph`). Real gravel roads stay gravel. Tests: `RoadSurfaceTests`, `RoadGraphTests.AMainRoadTheMapCallsAsphaltStaysSo_WhereNvdbStillHasGravel`.
 
 ## 2027-01-01 — Unity: the ground beside roads in crowded town squares, on WebGPU
 
 Not published yet.
 
 - The graphics card cuts the roads, streams and plots into the ground in batches of 2,048 lines, and lowered the ground under the lowest road after every batch. In a map square with more lines the next batch took the lowered ground for its own:
-  heights up to 5.6 m off in a test square. It is done once now, after the last batch. Phones on WebGL 2 use the processor and never had it. A test cuts the same ground on the card and on the processor and compares them (`Carve.compute`, `Carver`).
+  in the centre of Oslo 41 of 62 squares had points of the coarse ground too low, up to 18.4 m (pits seen from a distance; the near ground round the car was at most 4 cm off). It is done once now, after the last batch, and no square is more than
+  4 cm off the processor's. Phones on WebGL 2 use the processor and never had it. A test cuts the same ground on the card and on the processor and compares them (`Carve.compute`, `Carver`).
+
+## 2027-01-01 — Unity: the car stops before a stretch of tunnel or bridge not drawn yet
+
+Not published yet.
+
+- Where the road ahead is not drawn yet the car rolled on at up to 35 km/h as long as the ground there was loaded. Over a tunnel that ground is the hill above, and the car rolled into a tube that was not there
+  (Bjørvikatunnelen, 59.9066, 10.7440). In a tunnel and on a bridge it now stops before the gap and goes on when the road is drawn; after 30 s it may roll on all the same (a map square that never comes). In the open as before.
+- In free drive the squares the road goes into are built first. What was ahead used to be a straight line from the car's nose, which in a bend leads to squares the car never comes to (`WayAhead`).
+- Festning to Bjørvika in the browser at phone size, in turn with the live build (ab1252d3): live rolled into the gap both times (held 25 and 26 s, sky and black where the tunnel goes on). Now it stopped before it once (32 s) and went through the
+  second time at 120 km/h (4 s eased off).
 
 ## 2027-01-01 — Unity: no bridge railing in the corner of a bend
 
@@ -29,8 +63,8 @@ Not published yet.
 
 **Published 2027-01-01**: the game (release `unity-web`, build ab1252d3), live 11:26 UTC, with all entries that were not out yet; the map data is unchanged (surfaces-data). Rollback: build ca299162.
 Full suite on this build: 3,282 tests, 3,276 passed, 0 failed, 6 skipped. Site 938 MB of 1,000.
-Frame time on the same road at phone size, quiet PC (GTX 1060), three rounds: 33.2 ms against 33.3 for ca299162; drifting snow adds 0.6 ms on Dovre in strong wind. RAM at phone size on a long drive, page alone: 933 to 952 MB on a build of the evening before; this build is being measured.
-Known: on WebGPU the ground beside roads can be up to 5 m off in town squares with over 2,048 lines (older than this release; cured in the next); in Bjørvikatunnelen from Festning the car can roll into a stretch not drawn yet (older; 59.90, 10.75); houses close to a railway cutting stand on walls of up to 8 m (59.94851, 10.91904); at Nylandsveien LEARNER touches the ramp's railing (59.91240, 10.75766); a 3 m step where the slip roads meet at Kværner (59.90345, 10.78325); most of the steps between bridge decks in Bergen; the amber light at roadworks is covered by a test only. Not tried on a real phone.
+Frame time on the same road at phone size, quiet PC (GTX 1060), three rounds: 33.2 ms against 33.3 for ca299162; drifting snow adds 0.6 ms on Dovre in strong wind. RAM at phone size over 12.5 km in Oslo, the page's own process, two rounds: peak 931 and 936 MB (ca299162: 946 and 984). With the browser's other processes, an empty Chrome's 280 MB taken off, about 1,300 MB on a PC with an NVIDIA card.
+Known: on WebGPU pits in the distant ground of towns, up to 18 m deep (map squares with over 2,048 lines; older than this release; cured in the next); in Bjørvikatunnelen from Festning the car can roll into a stretch not drawn yet (older; 59.90, 10.75); houses close to a railway cutting stand on walls of up to 8 m (59.94851, 10.91904); at Nylandsveien LEARNER touches the ramp's railing (59.91240, 10.75766); a 3 m step where the slip roads meet at Kværner (59.90345, 10.78325); most of the steps between bridge decks in Bergen; the amber light at roadworks is covered by a test only. Not tried on a real phone.
 
 - A town street on a bridge was drawn with a light pavement band along each edge, though a bridge has no kerbs here. Where bridge arms part or meet, the band lay as white slabs across the other arm's lanes (Nylandsveien, 59.91235, 10.75838).
   It is asphalt out to the railing now, as on every other bridge, also where one arm's asphalt ends at the other's edge and the bare concrete showed (`Road.shader`).

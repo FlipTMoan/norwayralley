@@ -400,6 +400,7 @@ namespace Rally.Tests.World
             FloatingOrigin.Set(new Utm33(0, 0)); var pieces = new List<TunnelPiece> { new TunnelPiece { A = new double2(0, 100), B = new double2(0, 105), Ya = 50, Yb = 50, Half = 3.5f, PortalA = true } };
             bool At(float x, float y, float z) => TileWorld.LooksIn(new float3(x, y, z), pieces);
             Assert.IsTrue(At(0, 51.5f, 60)); Assert.IsTrue(At(2, 52, -100)); Assert.IsFalse(At(0, 62, 60), "from a hill he would see the shells of all tubes round about"); Assert.IsFalse(At(60, 51.5f, 60));
+            Assert.IsTrue(At(0, 50 + 0.045f * 120 + 2.5f, -20), "down a road that falls to the mouth (Økerntunnelen)"); Assert.IsFalse(At(0, 85, -20), "not from a hill that far off either");
             Assert.IsFalse(At(0, 51.5f, 130), "behind the portal, on the mountain's side"); Assert.IsFalse(At(0, 51.5f, -200), "too far");
         }
 

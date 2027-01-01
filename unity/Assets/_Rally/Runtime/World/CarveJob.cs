@@ -88,7 +88,8 @@ namespace Rally.World
                     if (keeps > 0f && d <= keeps + CarveSegment.WideOf(CellM))
                     {
                         float along = len2 > 1e-6f ? math.dot(p - seg.A, ab) / math.sqrt(len2) : 0f;
-                        if (along >= -CarveSegment.KeepPast && along <= math.sqrt(len2) + CarveSegment.KeepPast) { float y0 = RoadProfile.BankedY(seg, p, t, math.lerp(seg.Ha, seg.Hb, t)); if (d <= keeps) { low = math.min(low, y0); onBand = true; } else wide = math.min(wide, y0); }
+                        float past = CarveSegment.KeepPast + CarveSegment.WidePast * math.max(0f, d - keeps);
+                        if (along >= -past && along <= math.sqrt(len2) + past) { float y0 = RoadProfile.BankedY(seg, p, t, math.lerp(seg.Ha, seg.Hb, t)); if (d <= keeps) { low = math.min(low, y0); onBand = true; } else wide = math.min(wide, CarveSegment.WideCap(y0, p - (seg.A + ab * t), keeps, CellM)); }
                     }
                     if ((seg.Flags & RoadBody.Mouth) != 0 && d > seg.HalfWidth)
                     {
@@ -121,7 +122,7 @@ namespace Rally.World
                 // A bridge span or a tunnel wins its cells like a road, and leaves them as they are (a deck: never above it).
                 if (layD < bestD && (bestD == float.PositiveInfinity || math.abs(layH - bestH) < RoadConstants.PassOver))
                 {
-                    Heights[idx] = (layFlags & CarveSegment.DeckOnly) != 0 ? CarveSegment.Lowered(RoadProfile.UnderDeck(layH, ground, layD, layFlat), low) : math.min(ground, held);   // (a road beside a tube does not dig the hill over it)
+                    Heights[idx] = (layFlags & CarveSegment.DeckOnly) != 0 ? CarveSegment.Lowered(RoadProfile.UnderDeck(layH, ground, layD, layFlat), low, wide, true) : math.min(ground, held);   // (a road beside a tube does not dig the hill over it)
                     bool deck = (layFlags & CarveSegment.DeckOnly) != 0;
                     bool footprint = layD <= layFlat + (deck ? 0f : CarveSegment.TunnelTreeMargin) && (deck || ground - layH < CarveSegment.TunnelMaskCover);
                     Mask[idx] = footprint ? (byte)128 : (byte)0;
