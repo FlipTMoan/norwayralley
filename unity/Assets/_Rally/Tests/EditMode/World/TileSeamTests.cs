@@ -194,7 +194,7 @@ namespace Rally.Tests.World
         }
 
         [Test]
-        public void CoarseEdge_CarvedTheSame_WhenARoadRunsJustOutsideOneTile()
+        public void CoarseEdge_CarvedTheSame_WhenARoadRunsJustOutsideOneTile([Values(0.25f, -0.25f)] float rise)
         {
             FloatingOrigin.Set(new Utm33(0, 0));
             var world = new TileWorld(null, null);
@@ -202,9 +202,9 @@ namespace Rally.Tests.World
             {
                 var south = new TileKey(TileKind.Coarse, 2, 3); var north = new TileKey(TileKind.Coarse, 2, 4);
                 double edgeN = north.Origin.N;
-                // A sloping hillside; the road runs east–west 20 m south of the border: inside the coarse carve's widened band of the
+                // A sloping hillside, up or down over the border; the road runs east–west 20 m south of the border: inside the coarse carve's widened band of the
                 // north tile's edge samples, outside the reach the segments used to be collected by.
-                Func<double, double, float> slope = (e, n) => (float)(200 + 0.25 * (n - edgeN));
+                Func<double, double, float> slope = (e, n) => (float)(200 + rise * (n - edgeN));
                 var roads = new RoadGraph();
                 var data = new RoadGraphData(); data.Ways.Add(Way(1, "tertiary", edgeN - 20, south.Origin.E + 200, south.Origin.E + 1800));
                 roads.SetTile(south, data, p => slope(p.E, p.N));
@@ -219,7 +219,8 @@ namespace Rally.Tests.World
                     Assert.AreEqual(s.Grid[k, N - 1], nt.Grid[k, 0], $"carved edge sample {k}");
                     if (math.abs(s.Grid[k, N - 1] - s.Base[(N - 1) * N + k]) > 0.1f) carvedSamples++;
                 }
-                Assert.Greater(carvedSamples, 100, "the road's earthworks reach the border (the case under test)");
+                if (rise < 0) Assert.Greater(carvedSamples, 100, "the road's bank reaches the border (the case under test)");
+                else Assert.AreEqual(0, carvedSamples, "above the road the slope stays as it is 20 m off (CarveSegment.CoarseCut; until 1 Jan 2027 a shelf reached that far)");
             }
             finally { world.Dispose(); }
         }

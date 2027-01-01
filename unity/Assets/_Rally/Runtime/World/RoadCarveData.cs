@@ -108,6 +108,14 @@ namespace Rally.World
             return weight <= 0f ? float.PositiveInfinity : y + CoarseClear * (1f / weight - 1f);
         }
         public const float CoarseClear = RoadConstants.CarveMargin;
+        /// <summary>
+        /// A road's cutting on the coarse grid, <paramref name="d"/> m from its line, past its own band (<paramref name="own"/> m): the face the 1 m ground has there (RoadBody), held down only as far as the cell lifts the drawn ground at the
+        /// road's edge (<see cref="WideCap"/>). The band 12 m wider dug a shelf of 16 m into the slope above a small road, 4 to 8 m deep, and a closed pit where a road above holds the ground (59.97443, 10.64687; 1 Jan 2027).
+        /// <paramref name="h"/>: the wide band's ground; never lower than that. Not at a tunnel's mouth (<see cref="RoadBody.Rock"/>), whose cuts are joined.
+        /// </summary>
+        public static float CoarseCut(float h, float y, float ground, float d, float own, float2 off, uint flags, float u, float cellM)
+            => math.max(h, math.min(RoadBody.Height(y, ground, d - own, flags, u, RoadConstants.MaxEarthwork), WideCap(y, off, own, cellM)));
+        public static bool HasCoarseCut(uint flags) => (flags & (RoadBody.Body | Widened | RoadBody.Rock)) == (RoadBody.Body | Widened);
         /// <summary>Less than this (m) and the higher road's skirt does not follow (RibbonMesh.SkirtLevel): a side road climbing from a main road keeps its ground.</summary>
         public const float WideFrom = 0.3f;
         /// <summary>… <paramref name="wide"/>: the lowest road that reaches the cell by <see cref="WideOf"/> only; it counts for a cell on a road's own band, also one that another road has lowered (of two roads up there the lower one).</summary>

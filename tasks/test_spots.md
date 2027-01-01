@@ -66,6 +66,9 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
 |---|---|---|---|---|---|
+| 59.97443, 10.64687 · 59.96403, 10.65864 · 59.95503, 10.70235 | Small roads on steep slopes round Ring 3, 8 places | a shelf dug 16 m into the slope above the road, 4 to 8 m deep, closed in by the ground of a higher road | on the coarse grid a cutting is no wider than the road needs | CarveJobTests.OnCoarseCells_ACuttingIsNoWiderThanTheRoadNeeds, pit audit | repaired 2027-01-01 |
+| 59.97443, 10.64687 | The same place, behind the red house | a pit of 7.9 m is left: the cut above the lower road runs against the ground the higher road holds | none yet | pit audit round Ring 3 (13 holes) | OPEN 2027-01-01 |
+| 59.96403, 10.65864 | Between the end of a small road and the road above it | a dark steep face of 10 m and more across the slope, where the higher road's bank meets it; no hole by the audit | none yet | pictures only | OPEN 2027-01-01 |
 | 59.92715, 10.80000 | Økernkrysset, seen from 59.92699, 10.79991 to the north-east | the roundabout's edge as a strip in the sky, no ground under it | a lower road keeps the ground down over its own width, not the coarse tile's widened one | CarveJobTests.OnCoarseCells_AHigherRoadsBandGivesWayFurtherOut, Tools/drivescan BEDS | repaired 2027-01-01, not seen in the browser yet |
 | 61.23538, 10.43981 | Gudbrandsdalslågen, Øyer | River tiny | River areas running down a valley are drawn full width | river area survey; `WaterTests…FullWidthDownTheSlope` | fixed |
 | 61.44635, 10.19722 | Fåvang | River dry | Same rule | Same survey | fixed |

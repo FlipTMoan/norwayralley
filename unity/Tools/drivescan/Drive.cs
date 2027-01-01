@@ -252,10 +252,10 @@ public class Drive
         if (V("SKY_GROUND") is string cells)   // the carved ground round the point, metres over the eye's road: a letter a cell, north up
         {
             float cell = float.Parse(cells, Inv); int n = (int)(2 * reach / cell) + 1; var from = new Utm33(Math.Floor((u.E - reach) / cell) * cell, Math.Floor((u.N - reach) / cell) * cell); var segs = new List<CarveSegment>(); place.Roads.CollectCarveSegments(new Bounds25833(from.E - 40, from.N - 40, from.E + 2 * reach + 40, from.N + 2 * reach + 40), from, segs);
-            if (cell > 4f) for (int i = 0; i < segs.Count; i++) { var c = segs[i]; if ((c.Flags & CarveSegment.Layer) != 0) continue; c.HalfWidth += cell * 1.5f; c.Flags |= Widened; c.Ha -= RoadConstants.CarveMargin; c.Hb -= RoadConstants.CarveMargin; segs[i] = c; }   // (as TileWorld.CollectSegments)
+            if (cell > 4f) for (int i = 0; i < segs.Count; i++) { var c = segs[i]; if ((c.Flags & CarveSegment.Layer) != 0) continue; c.HalfWidth += cell * 1.5f; if (V("SKY_OLD") == null) c.Flags |= Widened; c.Ha -= RoadConstants.CarveMargin; c.Hb -= RoadConstants.CarveMargin; segs[i] = c; }   // (as TileWorld.CollectSegments)
             var job = new CarveCells { N = n, CellM = cell, Base = new float[n * n], Segments = segs.ToArray(), SegmentCount = segs.Count, Heights = new float[n * n], Mask = new byte[n * n] };
             for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) job.Base[j * n + i] = place.Bare(new Utm33(from.E + i * cell, from.N + j * cell)); for (int j = 0; j < n; j++) job.Execute(j);
-            for (int j = n - 1; j >= 0; j--) Console.WriteLine("GROUND " + string.Concat(Enumerable.Range(0, n).Select(i => $"{job.Heights[j * n + i] - road.RoadY,4:0}{(job.Mask[j * n + i] == 255 ? '#' : job.Mask[j * n + i] == 128 ? '+' : ' ')}")));
+            for (int j = n - 1; j >= 0; j--) Console.WriteLine("GROUND " + string.Concat(Enumerable.Range(0, n).Select(i => $"{job.Heights[j * n + i] - (V("SKY_CUT") != null ? job.Base[j * n + i] : road.RoadY),4:0}{(job.Mask[j * n + i] == 255 ? '#' : job.Mask[j * n + i] == 128 ? '+' : ' ')}")));   // (SKY_CUT: against the natural ground)
         }
         void Look(string name, BridgeMesh.Buf b, Func<int, string> whose)
         {
@@ -316,7 +316,7 @@ public class Drive
     /// BEDS=lat,lon;...: in the coarse tile (8 m cells) of each point, along every road on the ground: metres of lane with drawn ground over it, and of road edge with the drawn ground over a metre lower than its own carve puts it (the edge hangs in the air). The coarse tiles' band taken for what a road keeps down, and told apart: 1 Jan 2027.
     [Test] public void Beds()
     {
-        CultureInfo.CurrentCulture = Inv; if (V("BEDS") == null) return; var place = new Place(BundleSource.InDirectory(V("DRIVE_DATA"))); TileWorld.Bare = place.Bare; var wide = typeof(CarveSegment).GetField("Widened"); var flag = wide != null ? (uint)wide.GetValue(null) : 0u; var rules = new[] { (name: "the band widened", flag: 0u), (name: "told apart", flag) }; var sum = new double[4, 4]; double metres = 0;
+        CultureInfo.CurrentCulture = Inv; if (V("BEDS") == null) return; var place = new Place(BundleSource.InDirectory(V("DRIVE_DATA"))); TileWorld.Bare = place.Bare; var wide = typeof(CarveSegment).GetField("Widened"); var flag = wide != null ? (uint)wide.GetValue(null) : 0u; var rules = new[] { (name: "the band widened", flag: 0u), (name: "told apart", flag) }; var sum = new double[4, 4]; double metres = 0; var holes = new int[4];
         foreach (var at in V("BEDS").Split(';'))
         {
             var ll = at.Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var key = TileKey.At(TileKind.Coarse, Proj.ToUtm(new LatLon(ll[0], ll[1]))); FloatingOrigin.Set(key.Origin); var lines = V("BEDS_WHOLE") != null ? place.Whole(key) : place.Lines(key); if (lines == null) { Console.WriteLine("BEDS no roads " + at); continue; } var b = key.Bounds; const int N = 257;
@@ -326,6 +326,14 @@ public class Drive
             const int Bin = 8; var start = new int[N / Bin + 2]; var items = new List<int>(); for (int c = 0; c <= N / Bin; c++) { start[c] = items.Count; float x0 = c * Bin * 8f, x1 = x0 + (Bin - 1) * 8f; for (int k = 0; k < segs.Count; k++) { float r = segs[k].Reach; if (math.max(segs[k].A.x, segs[k].B.x) + r >= x0 && math.min(segs[k].A.x, segs[k].B.x) - r <= x1) items.Add(k); } } start[N / Bin + 1] = items.Count;
             var g = new float[rules.Length][]; for (int q = 0; q < rules.Length; q++) { var job = new CarveCells { N = N, CellM = 8f, Base = bare, Segments = segs.Select(c => { if ((c.Flags & CarveSegment.Layer) == 0) c.Flags |= rules[q].flag; return c; }).ToArray(), SegmentCount = segs.Count, Heights = new float[N * N], Mask = new byte[N * N], BinStart = start, BinItems = items.ToArray(), BinCols = Bin }; for (int j = 0; j < N; j++) job.Execute(j); g[q] = job.Heights; }
             float Drawn(float[] h, double2 p) { double x = (p.x - b.MinE) / 8, y = (p.y - b.MinN) / 8; int i = (int)x, j = (int)y; float u = (float)(x - i), v = (float)(y - j); return math.lerp(math.lerp(h[j * N + i], h[j * N + i + 1], u), math.lerp(h[(j + 1) * N + i], h[(j + 1) * N + i + 1], u), v); }
+            // Holes as the pit audit has them (Editor/PreviewPits): over 3 m under the natural ground with ground over 3 m higher 24 m away in 6 of 8 directions; not in a road's own cutting.
+            for (int q = 0; q < rules.Length; q++)
+                for (int j = 3; j < N - 3; j++) for (int i = 3; i < N - 3; i++)
+                {
+                    float h0 = g[q][j * N + i], dug = bare[j * N + i] - h0; if (dug < 3f) continue; int round = 0; for (int y = -3; y <= 3; y += 3) for (int x = -3; x <= 3; x += 3) if ((x != 0 || y != 0) && g[q][(j + y) * N + i + x] > h0 + 3f) round++; if (round < 6) continue;
+                    var at2 = new Utm33(b.MinE + i * 8, b.MinN + j * 8); if (place.Roads.Nearest(at2, 30, RoadLayer.Ground, out var rd) && rd.Distance < rd.Flat + RoadConstants.CutRun * dug || place.Roads.Nearest(at2, 16, RoadLayer.Tunnel, out _) || place.Roads.Nearest(at2, 12, RoadLayer.Deck, out _)) continue;
+                    holes[q]++; if (q == 1 && V("BEDS_HOLES") != null) { var ll3 = Proj.ToLatLon(at2); Console.WriteLine($"HOLE {ll3.Lat:0.00000},{ll3.Lon:0.00000} {dug:0.0} m"); }
+                }
             var near = new Dictionary<int2, List<CarveSegment>>(); foreach (var c in own) { var lo = (int2)math.floor((math.min(c.A, c.B) - c.Reach) / 64); var hi = (int2)math.floor((math.max(c.A, c.B) + c.Reach) / 64); for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++) { var k = new int2(x, y); if (!near.TryGetValue(k, out var l)) near[k] = l = new List<CarveSegment>(); l.Add(c); } }
             float Own(double2 p) { var q = (float2)(p - new double2(b.MinE, b.MinN)); if (!near.TryGetValue((int2)math.floor(q / 64), out var l)) return place.Bare(new Utm33(p.x, p.y)); var s = l.Select(c => { c.A -= q; c.B -= q; return c; }).OrderBy(c => (c.Flags & CarveSegment.Layer) != 0).ToArray(); var job = new CarveCells { N = 1, CellM = 1f, Base = new[] { place.Bare(new Utm33(p.x, p.y)) }, Segments = s, SegmentCount = s.Length, Heights = new float[1], Mask = new byte[1] }; job.Execute(0); return job.Heights[0]; }
             var here = new double[4, 4]; double len = 0; var worst = new (float v, double2 p)[4, 2];
@@ -347,7 +355,7 @@ public class Drive
             metres += len; string At(double2 p) { var x = Proj.ToLatLon(new Utm33(p.x, p.y)); return $"{x.Lat:0.00000},{x.Lon:0.00000}"; }
             for (int q = 0; q < rules.Length; q++) { Console.WriteLine($"BEDS {at} {len / 1000:0.0} km, {rules[q].name,-16}: ground on the lane {here[q, 0]:0} m (over half a metre {here[q, 1]:0}, worst {worst[q, 0].v:0.0} at {At(worst[q, 0].p)}), edge in the air {here[q, 2]:0} m (over 2.5 m {here[q, 3]:0}, worst {worst[q, 1].v:0.0} at {At(worst[q, 1].p)})"); for (int k = 0; k < 4; k++) sum[q, k] += here[q, k]; }
         }
-        for (int q = 0; q < rules.Length; q++) Console.WriteLine($"BEDS all {metres / 1000:0.0} km, {rules[q].name,-16}: ground on the lane {sum[q, 0]:0} m (over half a metre {sum[q, 1]:0}), edge in the air {sum[q, 2]:0} m (over 2.5 m {sum[q, 3]:0})");
+        for (int q = 0; q < rules.Length; q++) Console.WriteLine($"BEDS all {metres / 1000:0.0} km, {rules[q].name,-16}: ground on the lane {sum[q, 0]:0} m (over half a metre {sum[q, 1]:0}), edge in the air {sum[q, 2]:0} m (over 2.5 m {sum[q, 3]:0}), holes {holes[q]}");
     }
 
     /// TUBES_LIST=regions file, TUBES_SHARD=i/n (tubes.sh): in every road tunnel of the country, along it and across its lanes, and 2.5 m past its ends: the spots where a car at the road's height would not stand on the road (27 Dec 2026).
