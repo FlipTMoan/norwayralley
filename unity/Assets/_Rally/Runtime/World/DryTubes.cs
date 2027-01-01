@@ -21,10 +21,12 @@ namespace Rally.World
         public const float CutReach = 24f, FromSea = 2f;
         /// <summary>Terrain under this is no sea but a trough the terrain model has itself (m; the sea lies near 0 in it), and the sea is at least this wide.</summary>
         const float UnderSea = -0.6f; const double SeaWide = 14;
-        /// <summary>A cutting's run is divided into boxes of at most this length (m), each as wide as the dry ground there.</summary>
+        /// <summary>A cutting's run is looked at in pieces of this length (m), each as wide as the dry ground there; neighbours of one width are one box.</summary>
         const double CutBox = 30;
+        /// <summary>A cutting's run may leave the road's line this far (m).</summary>
+        const float CutSide = 2f;
         /// <summary>The most runs sent, nearest first (MAX_DRY_TUBES in Water.shader), the pieces looked at around the camera, and how often.</summary>
-        public const int Max = 48;
+        public const int Max = 56;
         public const double Radius = 500;
         /// <summary>A water surface this near under a tube's floor or over its crown counts as in it (m: the swell, a lake against the DTM).</summary>
         public const float Margin = 1f;
@@ -131,32 +133,37 @@ namespace Rally.World
             foreach (var p in low)
             {
                 var m = (p.A + p.B) / 2; float g = G(m), y = math.min(p.Ya, p.Yb); var d = math.normalizesafe(p.B - p.A); var n = new double2(-d.y, d.x);
-                if (g >= Water.SeaLevel ? g > y + 0.3f : y < Water.SeaLevel && !(Sea(m, n) && Sea(m, -n))) cut.Add(p);
+                if (g >= Water.SeaLevel ? g > y + 0.3f : y < Water.SeaLevel && !(Sea(m, n) && Sea(m, -n))) cut.Add(new TunnelPiece { A = p.A, B = p.B, Ya = Water.SeaLevel, Yb = Water.SeaLevel, Half = p.Half });   // only the sea is kept out: the road's own height does not count, so the runs are long
             }
             if (cut.Count == 0) return;
-            var joined = new List<Run>(); Join(cut, joined);
+            var joined = new List<Run>(); Join(cut, joined, true, CutSide);
             foreach (var r in joined)
             {
-                double len = math.distance(r.A, r.B); int parts = math.max(1, (int)math.ceil(len / CutBox));
-                double2 d = (r.B - r.A) / math.max(len, 1e-3), side = new double2(-d.y, d.x);
+                double len = math.distance(r.A, r.B); int parts = math.max(1, (int)math.ceil(len / CutBox)), from = 0;
+                double2 d = (r.B - r.A) / math.max(len, 1e-3), side = new double2(-d.y, d.x); double2 At(int k) => math.lerp(r.A, r.B, (double)k / parts);
+                double Free(int k, double sign)
+                {
+                    double free = CutReach; int n = math.max(1, (int)math.ceil(len / parts / 5));
+                    for (int i = 0; i <= n; i++)
+                        for (double o = 0; o < free + FromSea; o += 2)
+                            if (Sea(math.lerp(At(k), At(k + 1), (double)i / n) + side * (sign * o), side * sign)) { free = math.max(0, o - 2 - FromSea); break; }
+                    return free;
+                }
+                double left = 0, right = 0;
+                void Box(int to)
+                {
+                    if (left + right < 1) return;
+                    var shift = side * (left - right) / 2;
+                    output.Add(new Run { A = At(from) + shift, B = At(to) + shift, Ya = Water.SeaLevel, Yb = Water.SeaLevel, Half = (float)((left + right) / 2), Top = 1 });
+                }
                 for (int k = 0; k < parts; k++)
                 {
-                    double2 a = math.lerp(r.A, r.B, (double)k / parts), b = math.lerp(r.A, r.B, (k + 1.0) / parts);
-                    double Free(double sign)
-                    {
-                        double free = CutReach; int n = math.max(1, (int)math.ceil(math.distance(a, b) / 5));
-                        for (int i = 0; i <= n; i++)
-                            for (double o = 0; o < free + FromSea; o += 2)
-                                if (Sea(math.lerp(a, b, (double)i / n) + side * (sign * o), side * sign)) { free = math.max(0, o - 2 - FromSea); break; }
-                        return free;
-                    }
-                    double left = Free(1), right = Free(-1);
-                    if (left + right < 1) continue;
-                    var shift = side * (left - right) / 2;
-                    float ya = math.lerp(r.Ya, r.Yb, (float)k / parts), yb = math.lerp(r.Ya, r.Yb, (k + 1f) / parts);
-                    // From under the ditch up to just over the sea's swell: a lake higher up stays.
-                    output.Add(new Run { A = a + shift, B = b + shift, Ya = math.min(ya, Water.SeaLevel), Yb = math.min(yb, Water.SeaLevel), Half = (float)((left + right) / 2), Top = Water.SeaLevel + 1 - math.min(math.min(ya, yb), Water.SeaLevel) });
+                    double le = Free(k, 1), ri = Free(k, -1);
+                    if (k > 0 && (math.abs(le - left) > 2 || math.abs(ri - right) > 2)) { Box(k); from = k; left = le; right = ri; }
+                    else if (k > 0) { left = math.min(left, le); right = math.min(right, ri); }
+                    else { left = le; right = ri; }
                 }
+                Box(parts);
             }
         }
 

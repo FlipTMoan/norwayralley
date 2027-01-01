@@ -507,6 +507,8 @@ stood over the deck and the deck fell 26 m across the fjord. NVDB 69 surveyed th
     Butunnelen's mouth (OSM 237168107) was dragged 23 m down to the road in the portal's cut and dug a 14–24 m pit.
   - A strip whose surface lies within `StripClose` 4.5 m of the lane keeps the road's height even so (fading to `StripFar` 8 m), when its smoothed ground is
     less than 5 m over the road (none from `StripCliff` 7 m): a path at the foot of a cliff (Bontelabo, Bergen, 2026-12-31).
+  - A foot or cycle path (not a railway bed) lies level across: no point is farther from its middle line's height than `PathCrossFall` 10 % allows (`PathY`). Its own ground is shifted by what the road beside it lies over or under
+    the raw terrain there, less `PathLeast` 0.5 m, all of it within `StripClose`, none at `AreaBlend` 20 m; not where the nearest road ends in a tunnel's mouth (2027-01-01, Lyderhornsveien).
   - A strip's outline is carved flat at its own half width + `StripKerbApron` (1 m), not the junction kerb's `RoadProfile.FilletFlat`
     (8.75 m): `JunctionPatch.KerbFlat`, `IJunctionSurfaces.NearestJunctionKerb(..., out flat)`, also for the car's ground in `TileWorld`.
     The wide flat had cut 20 m shelves into hills along paths (Bergen South).
@@ -767,8 +769,10 @@ Owner: "With regards to tunnels, make sure the inside is smooth an tubelike and 
 - **No water inside** (2026-12-24, owner: "fix the tunnels in oslo , some are flooded w water"): the sea is one plane at 0.45 m under the camera, lakes are flat
   polygons, so a tube that dives under that level had it standing across the road (2.5 km of Operatunnelen and Bjørvikatunnelen; the car was dry, `TileWorld.WaterAt`).
   With the terrain holes `World/DryTubes` joins the 5 m pieces within 500 m that a water level can cut (the sea's first, then natural ground between floor and roof)
-  to straight runs and sends the 48 nearest (1 m into the rock) as `_DryTubeA/_DryTubeB`; `Water.shader DryTubeClip` discards water inside them (only pixels in their bounding box run the
+  to straight runs and sends the 56 nearest (1 m into the rock) as `_DryTubeA/_DryTubeB`; `Water.shader DryTubeClip` discards water inside them (only pixels in their bounding box run the
   loop). Survey: `-previewTunnels`, `wettubes.txt` ("not cleared" must be 0 m).
+  Open roads too since 2027-01-01 (`DryTubes.Cuttings`): pieces under `LowRoad` (1 m over the sea's plane; `RoadGraph.LowSegmentsNear`) in dry ground get boxes as wide as the dry ground is, 24 m to a side, neighbours of one width in one. Sea is terrain
+  between -0.6 and 0.45 m that goes on for 14 m; lower or narrower is a trough that the terrain model has itself. The car is dry there too (`TileWorld.WaterAt`, `DryCuttings`).
 - **Terrain holes:** the clipmap is one height per point, so it runs down across a portal. `TileWorld.UpdateTunnelHoles`
   sends up to 48 tube pieces near the camera (where the rock over them is less than a cell's height above the crown, plus
   8 m out of each portal over the road) as `_TunnelA/_TunnelB`; `TerrainClipmap.shader TunnelClip` discards terrain pixels
