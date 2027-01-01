@@ -134,7 +134,7 @@ namespace Rally.World
                 if ((bestFlags & RoadBody.Body) != 0 && (bestFlags & RoadBody.Rock) != 0 && bestD > bestFlat) carved = RoadBody.Joined(carved, cutLow, RoadBody.Height(bestH, ground, bestD - bestFlat, bestFlags & ~RoadBody.Rock, bestU, bestReach));
                 // Over a drawn stream a face or blend never stands above the natural ground (the stream is drawn on it); the flat band stays.
                 Heights[idx] = CarveSegment.Lowered(inStream && bestD > bestFlat ? math.min(carved, ground) : carved, low, wide, bestD <= bestFlat);
-                Mask[idx] = bestD <= bestFlat || low < carved - CarveSegment.KeepFrom ? (byte)255 : (byte)128;
+                Mask[idx] = bestD <= bestFlat || onBand && low < carved - CarveSegment.KeepFrom ? (byte)255 : (byte)128;
             }
         }
     }

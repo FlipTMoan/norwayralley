@@ -131,21 +131,23 @@ namespace Rally.Tests.World
         [Test]
         public void ARailwaysCoarseCuttingIsNoWiderThanTheDrawnBedNeeds([Values(7.6f, 3f, -5f)] float ground)
         {
-            const int M = 41; const float C = 8f, Half = 2.7f, Bed = 1.7f, Sink = RoadConstants.CarveMargin; var rnd = new Unity.Mathematics.Random(3); float worst = 0, beside = 0, old = 0; int n = 0;
+            const int M = 41; const float C = 8f, Half = 2.7f, Bed = 1.7f, Sink = RoadConstants.CarveMargin; var rnd = new Unity.Mathematics.Random(3); float worst = 0, beside = 0, old = 0; int n = 0, rings = 0;
             for (int q = 0; q < 60; q++)
             {
                 float turn = rnd.NextFloat(math.PI), shift = rnd.NextFloat(C); var along = new float2(math.cos(turn), math.sin(turn)); var across = new float2(-along.y, along.x); var mid = new float2(160, 160) + across * shift;
                 var seg = new CarveSegment { A = mid - along * 300, B = mid + along * 300, Ha = -Sink, Hb = -Sink, HalfWidth = Half, Shoulder = RoadProfile.FilletShoulder, Flags = CarveSegment.Path | CarveSegment.Fit };
-                var wide = seg; wide.Flags = CarveSegment.Path; wide.HalfWidth += C * CarveSegment.CoarseWiden;
+                var wide = seg; wide.Flags = CarveSegment.Path; wide.HalfWidth += CarveSegment.CoarseWiden;
                 var fit = Coarse(seg, M, C, ground, out var mask); var before = Coarse(wide, M, C, ground, out _);
                 for (int k = 0; k < 120; k++)
                 {
                     float s = rnd.NextFloat(-90, 90), u = rnd.NextFloat(-Bed, Bed); var on = mid + along * s + across * u; float h = Drawn(fit, M, C, on);
-                    worst = math.max(worst, ground > 0 ? h : -Sink - h); Assert.Greater(Drawn(mask, M, C, on), 0.75f * 255f, "the rings know the band (TerrainClipmap VertexHeight)");
+                    worst = math.max(worst, ground > 0 ? h : -Sink - h);
+                    // As the landscape's rings draw it (Clipmap.DrawnHeight, TerrainClipmap VertexHeight), near by and some hundred metres off: a texel marked as the band's that stood over the bed showed in the 16 m triangles.
+                    if (ground > 0) for (float cell = 4f; cell <= 16f; cell *= 2f) { Assert.Less(Clipmap.DrawnHeight(on, cell, p => Drawn(fit, M, C, p), p => Drawn(mask, M, C, p) / 255f), 0.1f, $"{cell} m triangles, turn {turn:0.00}, shift {shift:0.0}"); rings++; }
                     foreach (int side in new[] { -1, 1 }) { var off = mid + along * s + across * (side * 16f); beside += math.abs(ground - Drawn(fit, M, C, off)); old += math.abs(ground - Drawn(before, M, C, off)); n++; }
                 }
             }
-            Assert.Less(worst, ground > 0 ? 0.1f : 0.35f, "over the bed's ground, or on a bank under the sunk ground (the bed's skirt covers it)"); Assert.Less(beside / n, 0.16f * math.abs(ground) + 0.1f, "16 m from the track"); Assert.Greater(old, 2f * beside, "the wide band, for comparison");
+            Assert.Less(worst, ground > 0 ? 0.1f : 0.35f, "over the bed's ground, or on a bank under the sunk ground (the bed's skirt covers it)"); Assert.Less(beside / n, 0.16f * math.abs(ground) + 0.1f, "16 m from the track"); Assert.Greater(old, 2f * beside, "the wide band, for comparison"); if (ground > 0) Assert.AreEqual(3 * 60 * 120, rings);
         }
 
         static float[] Coarse(CarveSegment seg, int n, float cell, float ground, out float[] mask)
