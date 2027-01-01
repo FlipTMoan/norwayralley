@@ -53,6 +53,7 @@ int _SegmentCount;
 int _Slice;
 int _N;
 int _First;
+int _Last;                                // the lowest road is applied once, after all lines: done after every batch it was taken for the line's own ground in the next (1 Jan 2027)
 float _CellM;
 
 #define FILL_RUN 2.0          // RoadConstants.FillRun
@@ -176,7 +177,8 @@ void Carve(uint3 id : SV_DispatchThreadID)
         if (d <= seg.halfWidth) { h = roadY; mask = 1.0; }
         else { h = lerp(roadY, ground, Smoothstep01((d - seg.halfWidth) / w)); mask = 0.5; }
     }
-    if (layNew && layD < bestD && (bestD >= 1e29 || abs(layY - bestY) < PASS_OVER))
+    bool layer = layNew && layD < bestD && (bestD >= 1e29 || abs(layY - bestY) < PASS_OVER);
+    if (layer)
     {
         h = ground;
         if ((layFlags & 1u) != 0)                              // a deck: never above it (RoadProfile.UnderDeck)
@@ -193,8 +195,9 @@ void Carve(uint3 id : SV_DispatchThreadID)
         bool footprint = layD <= layFlat + ((layFlags & 1u) != 0 ? 0.0 : TUNNEL_TREE_MARGIN) && ((layFlags & 1u) != 0 || ground - layY < TUNNEL_MASK_COVER);
         mask = footprint ? 0.5 : 0.0;
     }
-    if (low < h - KEEP_FROM) { h = low; if (!layNew || layD >= bestD) mask = 1.0; }   // the lowest road whose own band covers the texel, whichever line is nearer
-    else if (mask > 0.75 && lowWide < h - WIDE_FROM) h = lowWide;   // a cell on a road's own band: also a lower road that reaches it by its wider coarse band
+    if (!_Last) {}
+    else if (low < h - KEEP_FROM) { h = low; if (!layer) mask = 1.0; }   // the lowest road whose own band covers the texel, whichever line is nearer
+    else if (!layer && mask > 0.75 && lowWide < h - WIDE_FROM) h = lowWide;   // a cell on a road's own band: also a lower road that reaches it by its wider coarse band
     _BestD[id.xy] = onBand ? -(bestD + 1.0) : bestD;
     _BestY[id.xy] = bestY;
     _LayerD[id.xy] = layD;

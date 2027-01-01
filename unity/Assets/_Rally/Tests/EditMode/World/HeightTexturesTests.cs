@@ -63,9 +63,11 @@ namespace Rally.Tests.World
                 CpuCarver.CarveRows(tile, segs, segs.Length, 0, n, mine, mask);
                 gpu.Carve(tile, segs, segs.Length);
                 var h = UnityEngine.Rendering.AsyncGPUReadback.Request(atlas.Heights, 0, 0, n, 0, n, tile.Slice, 1, TextureFormat.RFloat); h.WaitForCompletion(); Assert.IsFalse(h.hasError); var card = h.GetData<float>(0);
-                int off = 0, cut = 0; float worst = 0; int at = 0; for (int i = 0; i < n * n; i++) { float d = Mathf.Abs(card[i] - mine[i]); if (Mathf.Abs(mine[i] - dtm[i]) > 0.01f) cut++; if (d > 0.02f) off++; if (!(d <= worst)) { worst = d; at = i; } }
-                TestContext.WriteLine($"{kind}: {cut} of {n * n} heights cut, {off} differ by more than 2 cm, the worst {worst:0.000} m at {at % n}, {at / n}: {card[at]:0.00} on the card, {mine[at]:0.00} on the processor");
-                Assert.Greater(cut, n * n / 20, "the lines cut something"); Assert.LessOrEqual(off, cut / 1000, "the same but where two lines are equally near");
+                var m = UnityEngine.Rendering.AsyncGPUReadback.Request(atlas.Mask, 0, 0, n, 0, n, tile.Slice, 1, TextureFormat.RFloat); m.WaitForCompletion(); Assert.IsFalse(m.hasError); var marks = m.GetData<float>(0); int other = 0; for (int i = 0; i < n * n; i++) if (Mathf.Abs(marks[i] - mask[i] / 255f) > 0.1f) other++;
+                int off = 0, cut = 0; float worst = 0; int at = 0; for (int i = 0; i < n * n; i++) { if (Mathf.Abs(card[i] - mine[i]) > 0.02f) TestContext.WriteLine($"differs at {i % n}, {i / n}: {card[i]:0.00} on the card, {mine[i]:0.00} on the processor"); float d = Mathf.Abs(card[i] - mine[i]); if (Mathf.Abs(mine[i] - dtm[i]) > 0.01f) cut++; if (d > 0.02f) off++; if (!(d <= worst)) { worst = d; at = i; } }
+                TestContext.WriteLine($"{kind}: {cut} of {n * n} heights cut, {off} differ by more than 2 cm, the worst {worst:0.000} m at {at % n}, {at / n}: {card[at]:0.00} on the card, {mine[at]:0.00} on the processor; {other} marks (trees, verges) differ");
+                Assert.LessOrEqual(other, 2, "the marks");
+                Assert.Greater(cut, n * n / 20, "the lines cut something"); Assert.LessOrEqual(off, 2, "the same but for a tie here and there (18 on 1 January 2027: the lowest road was applied after every batch, not once at the end)");
             }
             finally { dtm.Dispose(); mine.Dispose(); mask.Dispose(); segs.Dispose(); gpu.Dispose(); cpu.Dispose(); tile.Dispose(); atlas.Dispose(); }
         }
