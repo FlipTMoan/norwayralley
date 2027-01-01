@@ -64,14 +64,29 @@ namespace Rally.Roads
         public float Apart(float2 p, float y, int not, int nor, float clear = OverLane)
         {
             float best = float.PositiveInfinity; if (!cells.TryGetValue(RibbonMesh.GridKey((int)math.floor(p.x / Cell), (int)math.floor(p.y / Cell)), out var l)) return best;
+            // Past the end of one piece of road and before the start of the next: the outer wedge where the two meet at an angle, on the road all the same (a railing stood 0.9 m inside the ring's lane in one,
+            // Nylandsveien 59.91240, 10.75766). As wide there as the narrower of the two: where a wider road begins it does not reach back.
+            System.Span<(float2 at, float half, float y)> ends = stackalloc (float2, float, float)[16]; int n = 0;
             foreach (var (li, i) in l)
             {
                 if (li == not || li == nor) continue;
-                var q = lines[li].Samples; float2 a = (float2)(q[i].P - origin), b = (float2)(q[i + 1].P - origin), ab = b - a; float t = math.dot(p - a, ab) / math.max(1e-6f, math.lengthsq(ab)); if (t < -0.02f || t > 1.02f) continue;
-                float d = math.distance(p, a + ab * t), half = lines[li].Lanes.Half; if (d >= Edge(half)) continue;
-                float over = y - math.lerp(q[i].RoadY, q[i + 1].RoadY, t); best = math.min(best, over > 0 && over < clear && d < half + 0.1f ? 0 : math.abs(over));
+                var q = lines[li].Samples; float2 a = (float2)(q[i].P - origin), b = (float2)(q[i + 1].P - origin), ab = b - a; float t = math.dot(p - a, ab) / math.max(1e-6f, math.lengthsq(ab)), half = lines[li].Lanes.Half, ry;
+                if (t < -0.02f || t > 1.02f)
+                {
+                    float2 end = t < 0 ? a : b; if (math.distance(p, end) >= Edge(half)) continue;
+                    ry = t < 0 ? q[i].RoadY : q[i + 1].RoadY;
+                    for (int k = 0; k < n; k++) if (math.distance(ends[k].at, end) < 0.5f) Near(math.distance(p, end), math.min(half, ends[k].half), ry);
+                    if (n < ends.Length) ends[n++] = (end, half, ry);
+                }
+                else Near(math.distance(p, a + ab * t), half, math.lerp(q[i].RoadY, q[i + 1].RoadY, t));
             }
             return best;
+
+            void Near(float d, float half, float roadY)
+            {
+                if (d >= Edge(half)) return;
+                float over = y - roadY; best = math.min(best, over > 0 && over < clear && d < half + 0.1f ? 0 : math.abs(over));
+            }
         }
 
         /// <summary>The parts of a wall that stand clear of every road: from −<paramref name="half"/> to +<paramref name="half"/> m along <paramref name="along"/> from its middle, <paramref name="thick"/> m to each side.

@@ -2837,3 +2837,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-31 — A test line that turned back on itself
 - **Mistake pattern:** I reported "the GPS car leaves the road also without the U-turn" after cutting only the last 9 m off a line that ran 1,124 m out and back; the turn was still in it. Two helpers would have searched for a fault of the game.
 - **Rule:** before a drive's line is used, list its turns over 120 degrees; after changing a line to rule something out, check on the new line that it is gone.
+## 2027-01-01 — Counts that could not see the fault
+- **Mistake pattern:** my railing counts ran on `surfaces-data`, an older map bundle, for days. The players have `rel11-data`. The results were nearly the same this time, which I could not know.
+- **Rule:** a count over the map uses the players' current bundle (today `~/rally-bake/work/rel11-data`; see the live bundle before each release), and the report says which bundle it was.
+- **Mistake pattern:** I reported "no railing in a lane" from a count that shared the rule's own blind spot: both left out points past the end of a way. A car found the railing (Nylandsveien 59.91240, 10.75766).
+- **Rule:** a count must not use the same test as the code it checks. Compare it with another tool or with a drive, and when somebody's find is not in the count, find out why before calling it fixed.
