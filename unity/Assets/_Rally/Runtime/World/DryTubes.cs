@@ -12,8 +12,15 @@ namespace Rally.World
     /// The car was dry (TileWorld.WaterAt), only the drawing was wrong. The tubes near the camera that a water surface can cut are sent to Rally/Water, which
     /// leaves its pixels inside them out. The 5 m pieces are joined to long straight runs, so a few cover a whole tunnel.
     /// </summary>
+    /// <para>Since 2027-01-01 the road's open cuttings on dry ground too (<see cref="Cuttings"/>): a ramp down to such a tunnel lies under the sea's level before the mouth.</para>
     public sealed class DryTubes
     {
+        /// <summary>An open road lower than this (m over sea) is looked at: its ditches, a metre under it, may lie under the sea's plane.</summary>
+        public const float LowRoad = Water.SeaLevel + 1f;
+        /// <summary>A cutting's box reaches this far from the road's middle (m; over dry ground the plane lies under the terrain anyway), less where the natural ground is sea; it stays this far from that sea.</summary>
+        public const float CutReach = 24f, FromSea = 2f;
+        /// <summary>A cutting's run is divided into boxes of at most this length (m), each as wide as the dry ground there.</summary>
+        const double CutBox = 30;
         /// <summary>The most runs sent, nearest first (MAX_DRY_TUBES in Water.shader), the pieces looked at around the camera, and how often.</summary>
         public const int Max = 48;
         public const double Radius = 500;
@@ -103,11 +110,59 @@ namespace Rally.World
         /// <summary>A run reaches this far past its ends (m), so nothing shows between two that meet at an angle: on the outside of a bend, 8 m from the line, too.</summary>
         public const float Overlap = 2.5f;
 
+        /// <summary>
+        /// The boxes over the open roads that lie in a cutting under the sea's level where the natural ground (<paramref name="ground"/>) is dry land. Real sea is left alone: a box ends
+        /// <see cref="FromSea"/> before it on either side, and a road whose own natural ground is sea (a causeway, a quay on the water) gets none.
+        /// </summary>
+        public static void Cuttings(List<TunnelPiece> low, Func<Utm33, float> ground, List<Run> output)
+        {
+            output.Clear();
+            bool Dry(double2 p) => ground(new Utm33(p.x, p.y)) >= Water.SeaLevel;   // (an unknown height is not dry)
+            var cut = new List<TunnelPiece>(low.Count);
+            foreach (var p in low)
+            {
+                var m = (p.A + p.B) / 2; float g = ground(new Utm33(m.x, m.y));
+                if (g >= Water.SeaLevel && g > math.min(p.Ya, p.Yb) + 0.3f) cut.Add(p);
+            }
+            if (cut.Count == 0) return;
+            var joined = new List<Run>(); Join(cut, joined);
+            foreach (var r in joined)
+            {
+                double len = math.distance(r.A, r.B); int parts = math.max(1, (int)math.ceil(len / CutBox));
+                double2 d = (r.B - r.A) / math.max(len, 1e-3), side = new double2(-d.y, d.x);
+                for (int k = 0; k < parts; k++)
+                {
+                    double2 a = math.lerp(r.A, r.B, (double)k / parts), b = math.lerp(r.A, r.B, (k + 1.0) / parts);
+                    double Free(double sign)
+                    {
+                        double free = CutReach; int n = math.max(1, (int)math.ceil(math.distance(a, b) / 5));
+                        for (int i = 0; i <= n; i++)
+                            for (double o = 0; o < free + FromSea; o += 2)
+                                if (!Dry(math.lerp(a, b, (double)i / n) + side * (sign * o))) { free = math.max(0, o - 2 - FromSea); break; }
+                        return free;
+                    }
+                    double left = Free(1), right = Free(-1);
+                    if (left + right < 1) continue;
+                    var shift = side * (left - right) / 2;
+                    float ya = math.lerp(r.Ya, r.Yb, (float)k / parts), yb = math.lerp(r.Ya, r.Yb, (k + 1f) / parts);
+                    // From under the ditch up to just over the sea's swell: a lake higher up stays.
+                    output.Add(new Run { A = a + shift, B = b + shift, Ya = math.min(ya, Water.SeaLevel), Yb = math.min(yb, Water.SeaLevel), Half = (float)((left + right) / 2), Top = Water.SeaLevel + 1 - math.min(math.min(ya, yb), Water.SeaLevel) });
+                }
+            }
+        }
+
+        readonly List<Run> cuttings = new List<Run>(32);
+
         /// <summary>The runs around the camera, worked out and sent to the shaders.</summary>
         public void Update(IRoadQuery roads, float3 camera, Func<Utm33, float> ground, Predicate<TunnelPiece> not = null)
         {
-            pieces.Clear(); runs.Clear(); seen.Clear();
-            if (roads != null && roads.TunnelSegmentCount > 0)
+            pieces.Clear(); runs.Clear(); seen.Clear(); cuttings.Clear();
+            if (TileWorld.DryCuttings && roads is ISunkenRoads low && low.LowSegmentCount > 0)
+            {
+                low.LowSegmentsNear(FloatingOrigin.ToUtm(camera), Radius, pieces);
+                Cuttings(pieces, ground, cuttings); pieces.Clear();
+            }
+            if (roads != null && (roads.TunnelSegmentCount > 0 || cuttings.Count > 0))
             {
                 roads.TunnelSegmentsNear(FloatingOrigin.ToUtm(camera), Radius, pieces);
                 if (not != null) pieces.RemoveAll(not);   // tubes that are not drawn (yet): the water stays whole
@@ -120,8 +175,8 @@ namespace Rally.World
                         var m = (p.A + p.B) / 2;
                         if (Wet(p, fresh == 0 ? Water.SeaLevel : ground(new Utm33(m.x, m.y))) && seen.Add(new double4(p.A, p.B))) wet.Add(p);
                     }
-                    if (wet.Count == 0) continue;
-                    Join(wet, some);
+                    Join(wet, some); if (fresh == 0) some.AddRange(cuttings);
+                    if (some.Count == 0) continue;
                     some.Sort((x, y) => Dist(x, c).CompareTo(Dist(y, c)));
                     runs.AddRange(some);
                 }

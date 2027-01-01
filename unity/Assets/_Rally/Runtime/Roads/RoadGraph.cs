@@ -220,7 +220,7 @@ namespace Rally.Roads
     /// route: <see cref="Nearest"/>, <see cref="RoadWidth"/>, <see cref="StartPose"/> and the HUD fields are what
     /// car.js / stage.js read from a StageRoute.
     /// </summary>
-    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads, ITubeLevels, IDeckLevels, IRoadOverlaps, ILowerRoads
+    public sealed class RoadGraph : IRoadQuery, IJunctionSurfaces, IDrivableRoads, IWayOneway, ICarRoads, ITubeLevels, IDeckLevels, IRoadOverlaps, ILowerRoads, ISunkenRoads
     {
         public const double Cell = 48;          // roads.js RoadNetwork cell
         /// <summary>A segment is bucketed by its middle and is at most 1.25 sample steps long (ResampleEven): its points lie within this of it.</summary>
@@ -338,7 +338,7 @@ namespace Rally.Roads
         /// and the tunnel nearby, and those scans walked every road segment of the buckets for the few that are one (~3 of its 5
         /// bucket scans; HeightAt was ~24 µs in a town in the editor, ~90 calls a frame).
         /// </summary>
-        readonly Dictionary<long, List<int>> deckBuckets = new Dictionary<long, List<int>>(LongKeys.Comparer), tunnelBuckets = new Dictionary<long, List<int>>(LongKeys.Comparer);
+        readonly Dictionary<long, List<int>> deckBuckets = new Dictionary<long, List<int>>(LongKeys.Comparer), tunnelBuckets = new Dictionary<long, List<int>>(LongKeys.Comparer), lowBuckets = new Dictionary<long, List<int>>(LongKeys.Comparer);
         /// <summary>Each tile's segment handles (their bucket is worked out again from the ends).</summary>
         readonly Dictionary<TileKey, List<int>> byTile = new Dictionary<TileKey, List<int>>();
         /// <summary>What each tile was set with (the surveys read its data).</summary>
@@ -585,6 +585,9 @@ namespace Rally.Roads
         float maxHalf = 5.25f;
         public int BridgeSegmentCount { get; private set; }
         public int TunnelSegmentCount { get; private set; }
+        /// <summary>ISunkenRoads: on the ground and under <see cref="DryTubes.LowRoad"/>.</summary>
+        public int LowSegmentCount { get; private set; }
+        static bool Sunken(in Seg s) => !s.Bridge && !s.Tunnel && math.min(s.Ya, s.Yb) < DryTubes.LowRoad;
 
         static long Key(int bx, int bz) => ((long)bx << 32) ^ (uint)bz;
 
@@ -901,11 +904,13 @@ namespace Rally.Roads
                                 if (!seg.Bridge && !seg.Tunnel) seg.Body = wayBody;
                                 if (seg.Bridge) BridgeSegmentCount++;
                                 if (seg.Tunnel) TunnelSegmentCount++;
+                                if (Sunken(seg)) LowSegmentCount++;
                                 long bk = BucketOf((seg.A + seg.B) / 2);
                                 int h = NewSeg(seg);
                                 AddTo(buckets, bk, h);
                                 if (seg.Bridge) AddTo(deckBuckets, bk, h);
                                 if (seg.Tunnel) AddTo(tunnelBuckets, bk, h);
+                                if (Sunken(seg)) AddTo(lowBuckets, bk, h);
                                 Version++;
                                 owned.Add(h);
                                 SegmentCount++;
@@ -1896,6 +1901,7 @@ namespace Rally.Roads
                 long bk = BucketOf((seg.A + seg.B) / 2);
                 if (seg.Bridge) { BridgeSegmentCount--; RemoveFrom(deckBuckets, bk, h); }
                 if (seg.Tunnel) { TunnelSegmentCount--; RemoveFrom(tunnelBuckets, bk, h); }
+                if (Sunken(seg)) { LowSegmentCount--; RemoveFrom(lowBuckets, bk, h); }
                 Version++;
                 seg = default; freeSegs.Push(h);
                 if (!buckets.TryGetValue(bk, out var list)) continue;
@@ -2511,6 +2517,16 @@ namespace Rally.Roads
                     foreach (int h in list)
                         if (SegAt(h) is var seg && seg.Tunnel) output.Add(new TunnelPiece { A = seg.A, B = seg.B, Ya = seg.Ya, Yb = seg.Yb, Half = seg.Lanes.Half, Tube = seg.Lanes.Tube, PortalA = seg.PortalA, PortalB = seg.PortalB });
                 }
+        }
+
+        public void LowSegmentsNear(Utm33 p, double radius, List<TunnelPiece> output)
+        {
+            if (LowSegmentCount == 0) return;
+            int r = (int)math.ceil(radius / Cell), bx = (int)math.floor(p.E / Cell), bz = (int)math.floor(p.N / Cell);
+            for (int dj = -r; dj <= r; dj++)
+                for (int di = -r; di <= r; di++)
+                    if (lowBuckets.TryGetValue(Key(bx + di, bz + dj), out var list))
+                        foreach (int h in list) { ref var seg = ref SegAt(h); output.Add(new TunnelPiece { A = seg.A, B = seg.B, Ya = seg.Ya, Yb = seg.Yb, Half = seg.Lanes.Half }); }
         }
 
         /// <summary>roads.js segmentsNear: the start point of every segment in the buckets within `radius`.</summary>

@@ -213,7 +213,7 @@ namespace Rally.Roads
         /// sides are cuts between two tiles, not kerbs (no shoulder, no kerb line). <paramref name="at"/>: the tile that owns it.
         /// </summary>
         static JPoly WriteArea(List<Strip> strips, List<(int s, int i)> segs, Paths64 shape, double2 o, System.Func<Utm33, float> ground, bool paved, int code,
-            Rect64? clip, double2 at, out string why, bool strip = false, SegCells grid = null, RailTracks.Bed rail = null, Paths64 under = null)
+            Rect64? clip, double2 at, out string why, bool strip = false, SegCells grid = null, RailTracks.Bed rail = null, Paths64 under = null, List<double2> line = null)
         {
             why = null;
             var roads = new Paths64();
@@ -283,7 +283,7 @@ namespace Rally.Roads
             int n = X.Count;
             var ys = new float[n];
             var kerbs = KeepThrough && rail == null && grid != null ? kerbMap ??= new KerbMap(strips, grid, ground) : null;
-            for (int i = 0; i < n; i++) { var p = new double2(X[i], Y[i]) + o; ys[i] = AreaSurfaceY(strips, near, p, ground, strip, rail); if (kerbs != null) ys[i] += kerbs.Shift(p); }
+            for (int i = 0; i < n; i++) { var p = new double2(X[i], Y[i]) + o; ys[i] = line != null && PathsLevel ? PathY(strips, near, p, ground, line) : AreaSurfaceY(strips, near, p, ground, strip, rail); if (kerbs != null) ys[i] += kerbs.Shift(p); }
             var kerbEdges = new List<(double2 a, double2 b)>();
             var ringKerb = new List<bool[]>();
             foreach (var r in rings)
@@ -570,7 +570,7 @@ namespace Rally.Roads
                     mySegs.Add((s, i));
                 }
                 double2 lo0 = new double2(own.MinE, own.MinN), hi0 = new double2(own.MaxE, own.MaxN);
-                var poly = WriteArea(strips, mySegs, shape, o, ground, !rails && la.Paved, la.Code, clip, at, out _, strip: true, grid: grid, under: PathsLeaveRoadsWhole ? under : null, rail: la.Trains ? new RailTracks.Bed(la.Points, lo0, hi0) : null);
+                var poly = WriteArea(strips, mySegs, shape, o, ground, !rails && la.Paved, la.Code, clip, at, out _, strip: true, grid: grid, under: PathsLeaveRoadsWhole ? under : null, rail: la.Trains ? new RailTracks.Bed(la.Points, lo0, hi0) : null, line: rails ? null : la.Points);
                 // Its outline is carved at its own width (owner 2026-12-18, option 1): the junction kerb's 8.75 m flat either side cut a
                 // shelf 20 m wide into the hill along every path on a slope (Bergen South: pit holes).
                 if (poly != null) { if (StripKerbOwnWidth) poly.KerbFlat = la.Width * 0.5f + StripKerbApron; yield return (poly, layer); }
@@ -718,6 +718,28 @@ namespace Rally.Roads
                 if (round == 0) grid.Ready();
             }
             return grid;
+        }
+
+        /// <summary>A/B: false gives every point of a path its own height, as before 2027-01-01.</summary>
+        public static bool PathsLevel = true;
+        /// <summary>A foot or cycle path falls across at most this much (m per m from its middle line).</summary>
+        const float PathCrossFall = 0.1f;
+
+        /// <summary>
+        /// A path's height at a point: what <see cref="AreaSurfaceY"/> gives, but no farther from the height of its middle line beside it than its cross fall allows. Point by point its inner edge took the height of
+        /// the road beside it and its outer edge the old ground's: a wall of asphalt where the road goes down in a cutting (Lyderhornsveien, Bergen, 60.36278, 5.24569).
+        /// </summary>
+        static float PathY(List<Strip> strips, SegCells near, double2 p, System.Func<Utm33, float> ground, List<double2> line)
+        {
+            double best = double.MaxValue; double2 c = p;
+            for (int i = 0; i + 1 < line.Count; i++)
+            {
+                double2 a = line[i], ab = line[i + 1] - a; double l2 = math.lengthsq(ab);
+                double2 q = a + ab * (l2 > 1e-12 ? math.saturate(math.dot(p - a, ab) / l2) : 0); double d2 = math.distancesq(p, q);
+                if (d2 < best) { best = d2; c = q; }
+            }
+            float y = AreaSurfaceY(strips, near, p, ground, true), mid = AreaSurfaceY(strips, near, c, ground, true), most = PathCrossFall * (float)math.sqrt(best);
+            return math.clamp(y, mid - most, mid + most);
         }
 
         /// <summary>The point lies on a run's carriageway (within its half width plus <paramref name="tol"/>).</summary>
