@@ -106,7 +106,7 @@ namespace Rally.Gameplay
         /// </summary>
         public float Update(double now, float moved, float roadAhead, float groundAhead, float expected = 0f, bool closed = false)
         {
-            if (closed && moved < 0.05f) stood += now - last; else if (!closed || stood < MostStood) stood = 0;
+            if (closed && moved < 0.05f) stood += math.min(now - last, 1.0); else if (!closed || stood < MostStood) stood = 0;
             last = now;
             odometer += math.max(0f, moved);
             RoadAhead = roadAhead;

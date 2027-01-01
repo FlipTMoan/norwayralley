@@ -177,7 +177,7 @@ namespace Rally.Tests.Edit.Gameplay
         [Test]
         public void BeforeAGapThatNeverFillsItStandsHalfAMinuteAtMost()
         {
-            var g = new StreamGovernor(); double now = 0; float cap = 0f; while (now < StreamGovernor.MostStood - 1) cap = g.Update(now += 0.25, 0f, 50f, Inf, 0f, true); Assert.AreEqual(0f, cap);
+            var g = new StreamGovernor(); double now = 500; float cap = 0f; while (now < 500 + StreamGovernor.MostStood - 2) cap = g.Update(now += 0.25, 0f, 50f, Inf, 0f, true); Assert.AreEqual(0f, cap);
             for (int i = 0; i < 12; i++) cap = g.Update(now += 0.25, 0f, 50f, Inf, 0f, true); Assert.AreEqual(StreamGovernor.Crawl, cap, 1e-3f);
             cap = g.Update(now += 0.25, 2.4f, 48f, Inf, 0f, true); Assert.AreEqual(StreamGovernor.Crawl, cap, 1e-3f, "and it goes on"); cap = g.Update(now += 0.25, 2.4f, 45f, Inf, 0f, false); cap = g.Update(now += 0.25, 2.4f, 45f, Inf, 0f, true); Assert.AreEqual(0f, cap, "the next gap anew");
         }
