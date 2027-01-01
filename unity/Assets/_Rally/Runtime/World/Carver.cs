@@ -45,7 +45,7 @@ namespace Rally.World
         int next;
         static readonly int BaseId = Shader.PropertyToID("_Base"), HeightsId = Shader.PropertyToID("_Heights"), MaskId = Shader.PropertyToID("_Mask"),
             BestDId = Shader.PropertyToID("_BestD"), BestYId = Shader.PropertyToID("_BestY"), LayerDId = Shader.PropertyToID("_LayerD"), LowId = Shader.PropertyToID("_Low"), LowWideId = Shader.PropertyToID("_LowWide"), SegmentsId = Shader.PropertyToID("_Segments"), CountId = Shader.PropertyToID("_SegmentCount"),
-            SliceId = Shader.PropertyToID("_Slice"), NId = Shader.PropertyToID("_N"), FirstId = Shader.PropertyToID("_First"), CellId = Shader.PropertyToID("_CellM");
+            SliceId = Shader.PropertyToID("_Slice"), NId = Shader.PropertyToID("_N"), FirstId = Shader.PropertyToID("_First"), LastId = Shader.PropertyToID("_Last"), CellId = Shader.PropertyToID("_CellM");
 
         public bool CpuSynchronous => false;
 
@@ -76,12 +76,14 @@ namespace Rally.World
             long t0 = FrameProbe.Start();
             do
             {
-                int n = Math.Min(MaxSegmentsPerDispatch, count - offset);
+                // The short batch first: the decks and tubes, which come last and are decided among themselves, lie in one batch.
+                int n = offset == 0 && count > 0 ? (count - 1) % MaxSegmentsPerDispatch + 1 : Math.Min(MaxSegmentsPerDispatch, count - offset);
                 var segments = ring[next]; next = (next + 1) % Ring;
                 if (n > 0) segments.SetData(segs, offset, 0, n);
                 shader.SetBuffer(kernel, SegmentsId, segments);
                 shader.SetInt(CountId, n);
                 shader.SetInt(FirstId, offset == 0 ? 1 : 0);
+                shader.SetInt(LastId, offset + n >= count ? 1 : 0);
                 shader.Dispatch(kernel, groups, groups, 1);   // a zero-segment first dispatch resets the slice to the base
                 offset += n;
             } while (offset < count);
