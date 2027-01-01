@@ -23,7 +23,7 @@ float RallyDriftNoise(float2 q, float2 cell)
 float RallyDriftForce(float2 wxz, float y)
 {
     float2 q = RallyDriftWrap(wxz + _DriftSnowOff.zw);
-    float gust = saturate(0.7 * RallyDriftNoise(q, 64) + 0.3 * RallyDriftNoise(q, 16));
+    float gust = 0.7 * RallyDriftNoise(q, 64) + 0.3 * (_DriftSnow.w > 0.5 ? RallyDriftNoise(q, 16) : 0.5);   // phones: the long gusts only
     return smoothstep(_DriftSnowWind.y, _DriftSnowWind.z, _DriftSnowWind.x * (0.45 + 1.1 * gust)) * _DriftSnow.x * RallySnowCover(y);
 }
 float RallyStreamers(float2 q, float wide)

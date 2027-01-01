@@ -52,15 +52,15 @@ namespace Rally.Gameplay
             static double Wrap(double x) => x - Math.Floor(x / 8192.0) * 8192.0;
             var off = new float2((float)Wrap(org.E * driftDir.x + org.N * driftDir.y - driftRun), (float)Wrap(org.N * driftDir.x - org.E * driftDir.y));
             if (driftShown > 0f && driftHash == null) Shader.SetGlobalTexture(DriftHashId, driftHash = DriftHash());
-            Shader.SetGlobalVector(DriftId, new Vector4(driftShown, driftDir.x, driftDir.y, QualityLadder.SnowLite(QualityLadder.Current) > 0.5f || BrowserDom.TouchUi() ? 0f : 1f));
+            bool lite = QualityLadder.SnowLite(QualityLadder.Current) > 0.5f || BrowserDom.TouchUi();   // phones and slow machines: no veil (0.3 ms), the long gusts only
+            Shader.SetGlobalVector(DriftId, new Vector4(driftShown, driftDir.x, driftDir.y, lite ? 0f : 1f));
             Shader.SetGlobalVector(DriftWindId, new Vector4(windNow, edge.x, edge.y, 0f));
             Shader.SetGlobalVector(DriftOffId, new Vector4(off.x, off.y, gusts.x, gusts.y));
-            if (Sky == null || veilOff || driftShown <= 0f && veil == null) return;
+            if (Sky == null || veilOff || (lite || driftShown <= 0f) && veil == null) return;
             if (veil == null) { veil = Sky.gameObject.AddComponent<SnowVeilView>(); veil.Ground = VeilGround; }
-            bool lite = QualityLadder.SnowLite(QualityLadder.Current) > 0.5f || BrowserDom.TouchUi();
             var origin = FloatingOrigin.ToUtm(float3.zero);
-            // The veil stands higher than the streamers on the ground and needs more wind; phones draw a third of it, slow machines none.
-            veil.Draw(driftShown <= 0.004f || Sky.Sheltered || !QualityLadder.IsOn(QualityFeature.FullResolution) ? 0f : lite ? 0.33f : 1f, new Vector2(driftDir.x, driftDir.y), windNow, origin.E, origin.N);
+            // The veil stands higher than the streamers on the ground and needs more wind.
+            veil.Draw(lite || driftShown <= 0.004f || Sky.Sheltered || !QualityLadder.IsOn(QualityFeature.FullResolution) ? 0f : 1f, new Vector2(driftDir.x, driftDir.y), windNow, origin.E, origin.N);
         }
 
         SnowVeilView veil; Texture2D driftHash;
