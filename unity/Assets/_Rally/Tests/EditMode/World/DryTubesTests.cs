@@ -128,6 +128,13 @@ namespace Rally.Tests.Edit
         }
 
         [Test]
+        public void ARoadUnderTheSeaIsDryThoughTheSeaLiesBesideIt()
+        {
+            var runs = Ramp(p => p.y > 4 ? 0f : 2f, s => -5f);
+            for (double e = 1; e < 100; e += 3) { Assert.IsTrue(Left(runs, e, 4.5), "the shoulder"); Assert.IsTrue(Left(runs, e, 0)); Assert.IsFalse(Left(runs, e, 12), "the sea"); }
+        }
+
+        [Test]
         public void TheTroughInTheTerrainItselfIsNoSea()
         {
             // The 1 m terrain has the trough: its bottom under the sea, its sides through 0, dry ground beyond.

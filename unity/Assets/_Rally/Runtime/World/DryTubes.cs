@@ -116,7 +116,7 @@ namespace Rally.World
 
         /// <summary>
         /// The boxes over the open roads that lie in a cutting under the sea's level where the natural ground (<paramref name="ground"/>) is dry land. Real sea is left alone: a box ends
-        /// <see cref="FromSea"/> before it on either side, and a road whose own natural ground is sea (a causeway, a quay on the water) gets none.
+        /// <see cref="FromSea"/> before it on either side, but never nearer than the road's own shoulder. A road whose own natural ground is sea (a causeway, a quay on the water) gets none, unless it lies half a metre under the sea: no road is open there.
         /// </summary>
         public static void Cuttings(List<TunnelPiece> low, Func<Utm33, float> ground, List<Run> output)
         {
@@ -133,7 +133,7 @@ namespace Rally.World
             foreach (var p in low)
             {
                 var m = (p.A + p.B) / 2; float g = G(m), y = math.min(p.Ya, p.Yb); var d = math.normalizesafe(p.B - p.A); var n = new double2(-d.y, d.x);
-                if (g >= Water.SeaLevel ? g > y + 0.3f : y < Water.SeaLevel && !(Sea(m, n) && Sea(m, -n))) cut.Add(new TunnelPiece { A = p.A, B = p.B, Ya = Water.SeaLevel, Yb = Water.SeaLevel, Half = p.Half });   // only the sea is kept out: the road's own height does not count, so the runs are long
+                if (y < Water.SeaLevel - 0.5f || (g >= Water.SeaLevel ? g > y + 0.3f : y < Water.SeaLevel && !(Sea(m, n) && Sea(m, -n)))) cut.Add(new TunnelPiece { A = p.A, B = p.B, Ya = Water.SeaLevel, Yb = Water.SeaLevel, Half = p.Half });   // only the sea is kept out: the road's own height does not count, so the runs are long
             }
             if (cut.Count == 0) return;
             var joined = new List<Run>(); Join(cut, joined, true, CutSide);
@@ -147,7 +147,7 @@ namespace Rally.World
                     for (int i = 0; i <= n; i++)
                         for (double o = 0; o < free + FromSea; o += 2)
                             if (Sea(math.lerp(At(k), At(k + 1), (double)i / n) + side * (sign * o), side * sign)) { free = math.max(0, o - 2 - FromSea); break; }
-                    return free;
+                    return math.max(free, r.Half);   // the road itself and its shoulders, though the sea lies right beside it (62.60563, 6.24631)
                 }
                 double left = 0, right = 0;
                 void Box(int to)
