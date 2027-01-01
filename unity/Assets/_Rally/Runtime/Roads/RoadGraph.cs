@@ -792,6 +792,15 @@ namespace Rally.Roads
             foreach (var group in groups)
                 foreach (var pc in group)
                     for (int i = 0; pc.Tunnel == TunnelKind.Tube && pc.Heights != null && i + 1 < pc.Points.Count; i++) beside.Add(pc.Way, pc.Points[i], pc.Heights[i], pc.Points[i + 1], pc.Heights[i + 1]);
+            // The open roads, with their own class's width: a registered width may not reach over or under the lanes of one on another level (LeaveLevels).
+            var open = new TubeWalls.Pieces();
+            if (widthIndex != null && RoomForLevels)
+                foreach (var group in groups)
+                    foreach (var pc in group)
+                    {
+                        if (pc.Tunnel == TunnelKind.Tube || pc.Heights == null) continue; float half = LaneSpec.OfWidth(RoadWidths.Quantize(RoadWidths.OfTags(pc.Raw.Tags, out _))).Half;
+                        for (int i = 0; i + 1 < pc.Points.Count; i++) open.Add(pc.Way, pc.Points[i], pc.Heights[i], pc.Points[i + 1], pc.Heights[i + 1], half);
+                    }
             // The tubes' mouths: a road outside that is wider than the tube narrows to it before the portal (Mouth).
             var mouths = new Dictionary<long, (float paved, TubeShape tube)>(LongKeys.Comparer);
             // Where tube ways meet in the rock: each one's wall there, and which way it goes on (Onward).
@@ -846,6 +855,7 @@ namespace Rally.Roads
                     var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, most: BuswayOwnWidth ? RoadWidths.MostOf(way.Tags, ownWidth) : float.PositiveInfinity, street: Street, split: IsRoundabout(way) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
                     LeaveRoom(pc, width, ownWidth, beside, 0);
                     AbsorbShortRuns(width, MinWidthRun);
+                    LeaveLevels(pc, width, ownWidth, open);
                     // In a registered tube the road gives way to the walls (TubeShape.Round), and before its mouth it narrows to it.
                     var tubeAt = new TubeShape[n];
                     bool InTube(int i) => pc.Tunnel == TunnelKind.Tube && i >= pc.OpenStart && i <= n - 1 - pc.OpenEnd;
@@ -1010,6 +1020,28 @@ namespace Rally.Roads
                 if (width[i] <= own) continue;
                 int k = from + i * each; var t = math.normalizesafe(pc.Points[math.min(k + 1, pc.Points.Count - 1)] - pc.Points[math.max(k - 1, 0)]);
                 double most = beside.Apart(pc.Way, pc.Points[k], t, pc.Heights[k]) - TubeWalls.NoseGap - 0.01;
+                if (most < width[i]) width[i] = math.max(own, math.floor((float)math.max(0, most) / RoadWidths.Quantum) * RoadWidths.Quantum);
+            }
+        }
+
+        /// <summary>A/B: false lets a registered width reach over the lanes of a road on another level, as before 2027-01-01.</summary>
+        public static bool RoomForLevels = true;
+        /// <summary>Two roads on the ground that differ by more than this (m) lie on two levels, and the lanes of each end this far from the other's.</summary>
+        const double LevelBy = 1, LevelGap = 1;
+
+        /// <summary>
+        /// Beside an open road on another level a road is no wider than leaves that one's lanes free, but never narrower than its own class and lanes ask for: where a ramp goes down beside it NVDB's width on both is still both roads'. The edge
+        /// of the trunk road at Bjørvika (59.90597, 10.74419) hung 6 m up over the middle of the ramp to Bjørvikatunnelen.
+        /// </summary>
+        static void LeaveLevels(NetPiece pc, float[] width, float own, TubeWalls.Pieces open)
+        {
+            if (open.Count == 0 || pc.Tunnel == TunnelKind.Tube || pc.Heights == null) return;
+            int n = math.min(width.Length, pc.Points.Count);
+            for (int i = 0; i < n; i++)
+            {
+                if (width[i] <= own || pc.Bridge != null && pc.Bridge[i]) continue;
+                var t = math.normalizesafe(pc.Points[math.min(i + 1, n - 1)] - pc.Points[math.max(i - 1, 0)]);
+                double most = own + math.max(0, open.Room(pc.Way, pc.Points[i], t, pc.Heights[i], LevelBy) - own / 2 - LevelGap);   // what is free between the two classes' widths is shared
                 if (most < width[i]) width[i] = math.max(own, math.floor((float)math.max(0, most) / RoadWidths.Quantum) * RoadWidths.Quantum);
             }
         }

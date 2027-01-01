@@ -9,8 +9,12 @@ Not published yet.
 - Where the two carriageways differ by more than 1 m the barrier stands beside the higher one, outside its lane and shoulder, at its height; on one level in the middle of the strip between them, as since this morning
   (`MedianBarrier.Between`, `SplitLevel`).
 - Counted in eleven map squares of Oslo, Bergen and Trondheim (3.2 km of barrier): hanging 41 -> 0 m with the heights of the trial (all at 63.4005, 10.3965 in Trondheim), 0 -> 0 m with today's; in a lane 7 m before and after.
-- A road's side goes down as a wall to a lower road beside it. Beside a ramp that falls every other piece of it ended in the air, over the ramp to Bjørvikatunnelen 6 m up (59.90597, 10.74419): the look-up of lower roads keeps one piece
-  for a cell of 8 m, and the piece beside the point was another one. It goes along the road to the right one now (`LowRoads.At`). Test: `RoadTypeTests.ARoadsSideReachesDownToAFallingRampBesideIt`.
+- Two roads on two levels beside each other: NVDB's registered width is often both roads'. With it the trunk road at Bjørvika (59.90597, 10.74419) reached 3.4 m over the ramp to Bjørvikatunnelen, 6 m up in the air. Each of two open roads that
+  differ by more than 1 m leaves the other's lanes free now and never goes under its own class's width (`RoadGraph.LeaveLevels`, switch `RoomForLevels`). Metres of road edge over a lower road's lanes in twelve map squares of Oslo, Bergen,
+  Trondheim and Drammen (834 km of road): 608 -> 395 with today's heights, 611 -> 349 with the trial's. The rest are roads the map itself draws over each other. Survey: `OVERHANG` (`unity/Tools/drivescan`). Test:
+  `RoadWidthTests.ARegisteredWidthLeavesTheLanesOfARoadOnAnotherLevelFree`.
+- A road's side goes down as a wall to a lower road beside it. Beside a falling ramp every other piece of it ended in the air: the look-up of lower roads keeps one piece for a cell of 8 m, and the piece beside the point was another one. It goes
+  along the road to the right one now (`LowRoads.At`). Test: `RoadTypeTests.ARoadsSideReachesDownToAFallingRampBesideIt`.
 - Test: `MedianPairTests.MedianBarrier_OfCarriagewaysOnTwoLevels_StandsBesideTheHigherOne`. The `BARRIERS` survey (`unity/Tools/drivescan`) counts hanging barriers too.
 
 ## 2027-01-01 — Unity: the central barrier stands between the carriageways, not in the wider one's lane
