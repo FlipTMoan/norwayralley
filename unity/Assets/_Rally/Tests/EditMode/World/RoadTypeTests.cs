@@ -429,6 +429,31 @@ namespace Rally.Tests.World
         }
 
         [Test]
+        public void ARoadsSideReachesDownToAFallingRampBesideIt()
+        {
+            // A street 6 m wide on level ground and a ramp beside it that falls 7 m in 100: several pieces of the ramp lie in one cell of the look-up, and only the lowest is kept there (Bjørvika, 59.90597, 10.74419).
+            float Ground(Utm33 p) => p.N > 496 ? 106f : 106f - 0.07f * (float)math.clamp(p.E - 420, 0, 100);
+            var d = new RoadGraphData();
+            d.Ways.Add(Way(1, "secondary", 7, 300, 500, 500, 500, 700, 500));
+            d.Ways.Add(Way(2, "service", 4, 400, 492.5, 500, 492.5, 540, 492.5));
+            var b = Build(d, Ground);
+            try
+            {
+                RoadPolyline ramp = null; foreach (var l in b.Lines) if (l.Id == 2) ramp = l;
+                float RampY(double e) { for (int i = 0; i + 1 < ramp.Samples.Count; i++) if (ramp.Samples[i + 1].P.x >= e) return math.lerp(ramp.Samples[i].RoadY, ramp.Samples[i + 1].RoadY, (float)((e - ramp.Samples[i].P.x) / (ramp.Samples[i + 1].P.x - ramp.Samples[i].P.x))); return float.NaN; }
+                var foot = new Dictionary<int, float>();
+                foreach (var v in b.Mesh.vertices)
+                {
+                    double e = Key.Origin.E + v.x, n = Key.Origin.N + v.z; if (e < 455 || e > 515 || n < 494.65 || n > 495.6) continue;
+                    int k = (int)math.round(e * 2); foot[k] = foot.TryGetValue(k, out var y) ? math.min(y, v.y) : v.y;
+                }
+                Assert.Greater(foot.Count, 4, "the street's southern side");
+                foreach (var f in foot) Assert.Less(f.Value, RampY(f.Key / 2.0) + 0.3f, $"the side ends in the air over the ramp at E {f.Key / 2.0}");
+            }
+            finally { Destroy(b); }
+        }
+
+        [Test]
         public void APathLiesLevelAcrossWhereTheRoadBesideItGoesDown()
         {
             // The road lies 4 m in the ground; the path runs along it, its inner edge in reach of the road's height, its outer one on the old ground.

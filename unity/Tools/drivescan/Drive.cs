@@ -281,15 +281,48 @@ public class Drive
         if (Survey.Tubes != null) Look("tube", Survey.Tubes, v => { var q = Survey.Tubes.V[v].Pos; long best = 0; double near = 1e9; foreach (var l in lines) if (l.Samples != null) foreach (var s in l.Samples) { if (!s.Tunnel) continue; double d = math.distance(s.P - O, new double2(q.x, q.z)); if (d < near) { near = d; best = l.Id; } } return best + (Survey.Tubes.V[v].Color.a == 0 ? " outside" : " inside"); });
     }
 
+    /// OVERHANG=lat,lon;...: metres of a road's drawn carriageway edge that lie over the lanes of a lower open road running beside it (1 Jan 2027), with the registered widths. OVERHANG_LIST=1: where. HEIGHTS=folder as BARRIERS.
+    [Test] public void Overhang()
+    {
+        CultureInfo.CurrentCulture = Inv; if (V("OVERHANG") == null) return; var place = new Place(BundleSource.InDirectory(V("DRIVE_DATA"))); TileWorld.Bare = place.Bare; var sum = new double[3]; int places = 0; double narrow = 0, km = 0;
+        if (V("HEIGHTS") != null && typeof(RoadGraph).Assembly.GetType("Rally.Roads.RoadHeights") is Type rh) { if (rh.GetField("Folder") == null) throw new Exception("this build takes its road heights from the map data: no HEIGHTS folder"); rh.GetField("Folder").SetValue(null, V("HEIGHTS")); rh.GetField("On").SetValue(null, true); }
+        foreach (var at in V("OVERHANG").Split(';'))
+        {
+            var ll = at.Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var key = TileKey.At(TileKind.Coarse, Proj.ToUtm(new LatLon(ll[0], ll[1]))); FloatingOrigin.Set(key.Origin); var lines = place.Whole(key); if (lines == null) continue;
+            var segs = new Dictionary<(int, int), List<(long id, double2 a, double2 b, float ya, float yb, double half)>>();
+            foreach (var l in lines) for (int i = 0; l.Samples != null && i + 1 < l.Samples.Count; i++) { var p = l.Samples[i]; var q = l.Samples[i + 1]; if (p.Tunnel || q.Tunnel || p.Bridge || q.Bridge || l.Kind == "track") continue; var c = ((int)math.floor((p.P.x + q.P.x) / 64), (int)math.floor((p.P.y + q.P.y) / 64)); if (!segs.TryGetValue(c, out var g)) segs[c] = g = new List<(long, double2, double2, float, float, double)>(); g.Add((l.Id, p.P, q.P, p.RoadY, q.RoadY, l.Lanes.Half)); }
+            var found = new Dictionary<(int, int), (double m, double dy, double into, double2 p, long hi, long lo)>(); var bad = new double[3];
+            foreach (var kv in segs) foreach (var s in kv.Value)
+            {
+                double2 d = s.b - s.a; double len = math.length(d); if (len < 0.5 || !RibbonMesh.Owns(key.Bounds, (s.a + s.b) / 2)) continue; d /= len; var n = new double2(-d.y, d.x); km += len / 1000; narrow += len * s.half * 2;
+                for (double t = 0.5; t < len; t += 1) foreach (int side in new[] { -1, 1 })
+                {
+                    var p = s.a + d * t + n * (side * s.half); double y = math.lerp(s.ya, s.yb, t / len), into = 0, by = 0; long low = 0;
+                    for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) if (segs.TryGetValue((kv.Key.Item1 + x, kv.Key.Item2 + z), out var g)) foreach (var o in g)
+                    {
+                        if (o.id == s.id) continue; double2 ab = o.b - o.a; double l2 = math.max(1e-9, math.lengthsq(ab)), u = math.dot(p - o.a, ab) / l2; if (u < 0 || u > 1 || math.abs(math.dot(ab / math.sqrt(l2), d)) < 0.82) continue; double off = math.distance(p, o.a + ab * u), dy = y - math.lerp(o.ya, o.yb, u); if (off < o.half && dy > 1 && o.half - off > into) { into = o.half - off; by = dy; low = o.id; }
+                    }
+                    if (low == 0) continue; bad[by < 2.5 ? 0 : by < 4.5 ? 1 : 2]++; var c = ((int)math.floor(p.x / 60), (int)math.floor(p.y / 60)); found.TryGetValue(c, out var f); found[c] = (f.m + 1, math.max(f.dy, by), math.max(f.into, into), p, s.id, low);
+                }
+            }
+            if (V("OVERHANG_WAYS") is string ow) foreach (var id in ow.Split(',').Select(long.Parse)) foreach (var l in lines.Where(l => l.Id == id && l.Samples != null)) Console.WriteLine($"WIDTH {l.Id} half {l.Lanes.Half:0.00} len {l.Length:0} from {l.Samples[0].P.x:0.0},{l.Samples[0].P.y:0.0} y {l.Samples[0].RoadY:0.0} to {l.Samples[l.Samples.Count - 1].P.x:0.0},{l.Samples[l.Samples.Count - 1].P.y:0.0} y {l.Samples[l.Samples.Count - 1].RoadY:0.0}");
+            places += found.Count; for (int k = 0; k < 3; k++) sum[k] += bad[k]; Console.WriteLine($"OVERHANG {at}: 1-2.5 m {bad[0]:0} m, 2.5-4.5 m {bad[1]:0} m, over 4.5 m {bad[2]:0} m, {found.Count} places");
+            if (V("OVERHANG_LIST") != null) foreach (var f in found.Values.OrderByDescending(x => x.m)) { var w = Proj.ToLatLon(new Utm33(f.p.x, f.p.y)); Console.WriteLine($"  OVER {f.m:0} m, {f.dy:0.0} m up, {f.into:0.0} m in, {w.Lat:0.00000},{w.Lon:0.00000} way {f.hi} over {f.lo}{(V("OVERHANG_LIST") == "2" ? " " + string.Join(" ", lines.Where(l => (l.Id == f.hi || l.Id == f.lo) && l.Samples != null).OrderBy(l => l.Id).Select(l => $"{l.Id}:{l.Lanes.Half:0.0}x{l.Length:0}")) : "")}"); }
+        }
+        Console.WriteLine($"OVERHANG all: 1-2.5 m {sum[0]:0} m, 2.5-4.5 m {sum[1]:0} m, over 4.5 m {sum[2]:0} m, {places} places; {km:0.0} km of road, {narrow / 1000 / km:0.000} m wide");
+    }
+
     /// BARRIERS=lat,lon;...[ | near lat,lon]: the central barriers of each coarse tile as drawn: metres standing in a roundabout (on its ring or inside it), in the lanes of another road at its height, and in the lanes of the carriageways it parts (1 Jan 2027).
     [Test] public void Barriers()
     {
         CultureInfo.CurrentCulture = Inv; if (V("BARRIERS") == null) return; var place = new Place(BundleSource.InDirectory(V("DRIVE_DATA"))); TileWorld.Bare = place.Bare; double all = 0; var sum = new double[3]; double2? spot = null; if (V("NEAR") is string nr) { var x = nr.Split(',').Select(z => double.Parse(z, Inv)).ToArray(); var w = Proj.ToUtm(new LatLon(x[0], x[1])); spot = new double2(w.E, w.N); }
+        if (V("HEIGHTS") != null && typeof(RoadGraph).Assembly.GetType("Rally.Roads.RoadHeights") is Type rh) { if (rh.GetField("Folder") == null) throw new Exception("this build takes its road heights from the map data: no HEIGHTS folder"); rh.GetField("Folder").SetValue(null, V("HEIGHTS")); rh.GetField("On").SetValue(null, true); Console.WriteLine("BARRIERS with the heights of " + V("HEIGHTS")); }
+        double hangAll = 0;   // no road's surface within 0.6 m of its foot, shoulders and 4 m beside them counted (in a wider strip: the natural ground over 1 m under it): it hangs in the air or stands in the ground
         foreach (var at in V("BARRIERS").Split(';'))
         {
             var ll = at.Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var key = TileKey.At(TileKind.Coarse, Proj.ToUtm(new LatLon(ll[0], ll[1]))); FloatingOrigin.Set(key.Origin); var lines = place.Whole(key); if (lines == null) { Console.WriteLine("BARRIERS no roads " + at); continue; }
             var given = place.Roads.SurfacesFor(key); Console.WriteLine($"BARRIERS data: {(given == null ? "none" : given.Count(x => x.Rail > 0) + (given.Any(x => x.Rail == RoadSurfaceLine.RailsKnown) ? " barriers, the register known, of " : " barriers, the register not known, of ") + given.Count)}, {lines.Count} lines"); List<int> kinds = null; var chains = given != null && given.Any(x => x.Rail == RoadSurfaceLine.RailsKnown) ? MedianBarrier.FromData(lines, given, out kinds) : MedianBarrier.Lines(lines); kinds ??= chains.Select(x => 0).ToList();   // (as MedianBarrier.Build: the register's, else the default between motorway carriageways)
-            double here = 0; var bad = new double[3]; var places = new List<string>();
+            double here = 0, hang = 0; var bad = new double[3]; var places = new List<string>();
             double On(RoadPolyline l, double2 p, out float y, out double into) { double best = 1e9; y = 0; into = 0; for (int i = 0; i + 1 < l.Samples.Count; i++) { var a = l.Samples[i].P; var ab = l.Samples[i + 1].P - a; double t = math.saturate(math.dot(p - a, ab) / math.max(1e-9, math.lengthsq(ab))), d = math.distance(p, a + ab * t); if (d < best) { best = d; y = math.lerp(l.Samples[i].RoadY, l.Samples[i + 1].RoadY, (float)t); } } into = l.Lanes.Half - best; return best; }
             var rings = lines.Where(l => l.Roundabout && l.Samples != null && l.Samples.Count > 2).GroupBy(l => l.Id).Select(g => { var pts = g.SelectMany(l => l.Samples.Select(q => q.P)).ToList(); var lo = pts.Aggregate((a, b) => math.min(a, b)); var hi = pts.Aggregate((a, b) => math.max(a, b)); return (id: g.Key, c: (lo + hi) / 2, r: math.cmax(hi - lo) / 2, half: (double)g.Max(l => l.Lanes.Half), y: g.First().Samples[0].RoadY); }).ToList();
             for (int ci = 0; ci < chains.Count; ci++)
@@ -298,16 +331,16 @@ public class Drive
                     var (a, ya) = chains[ci][i]; var (b, yb) = chains[ci][i + 1]; if (!RibbonMesh.Owns(key.Bounds, (a + b) / 2)) continue; double len = math.distance(a, b); here += len; int n = math.max(1, (int)(len / 0.5));
                     for (int k = 0; k <= n; k++)
                     {
-                        double t = (double)k / n; var p = math.lerp(a, b, t); float y = math.lerp(ya, yb, (float)t); double w = len / (n + 1); int what = -1; string why = "";
+                        double t = (double)k / n; var p = math.lerp(a, b, t); float y = math.lerp(ya, yb, (float)t); double w = len / (n + 1); int what = -1; string why = ""; { double near = 1e9; foreach (var l in lines) { if (l.Samples == null || l.Samples.Count < 2) continue; double d = On(l, p, out float ly, out _); if (d < l.Lanes.Half + RoadConstants.ShoulderOf(l.Lanes.Half) + 4 && math.abs(ly - y) < math.abs(near)) near = y - ly; } if (near == 1e9) near = y - place.Bare(new Utm33(p.x, p.y)) > 1 ? y - place.Bare(new Utm33(p.x, p.y)) : 0; if (math.abs(near) > 0.6) { hang += w; if (k == n / 2) { var q = Proj.ToLatLon(new Utm33(p.x, p.y)); places.Add($"HANGS {q.Lat:0.00000},{q.Lon:0.00000} y {y:0.0}, {near:0.0} m off the nearest road's height"); } } }
                         foreach (var r in rings) if (math.distance(p, r.c) < r.r + r.half + 0.3 && math.abs(r.y - y) < 2.5f) { what = 0; why = $"ring {r.id} r {r.r:0.0} half {r.half:0.0}, {math.distance(p, r.c):0.0} m from its middle"; }
                         if (what < 0) foreach (var l in lines) { if (l.Samples == null || l.Samples.Count < 2 || l.Roundabout) continue; var d = On(l, p, out float ly, out double into); if (into < 0.3 || math.abs(ly - y) > 2.5f || l.Oneway == 0 && d < 0.3) continue; var o = l.Oneway == 0 ? 1 : 2; if (what < 0 || into > 0) { what = o; why = $"way {l.Id} {into:0.0} m inside its edge, {d:0.0} m from its line"; } }
                         if (what >= 0) { bad[what] += w; if (k == n / 2) { var q = Proj.ToLatLon(new Utm33(p.x, p.y)); places.Add($"{new[] { "RING", "OTHER", "OWN" }[what]} {q.Lat:0.00000},{q.Lon:0.00000} kind {kinds[ci]} y {y:0.0} {why}"); } }
                         if (spot is double2 sp && k == n / 2 && math.distance(sp, p) < 45) { var q = Proj.ToLatLon(new Utm33(p.x, p.y)); Console.WriteLine($"NEAR {math.distance(sp, p):0} m {q.Lat:0.00000},{q.Lon:0.00000} kind {kinds[ci]} y {y:0.0} len {len:0.0} {(what < 0 ? "free" : why)}"); }
                     }
                 }
-            all += here; for (int q = 0; q < 3; q++) sum[q] += bad[q]; Console.WriteLine($"BARRIERS {at}: {here / 1000:0.0} km; in a roundabout {bad[0]:0} m, in another road's lanes {bad[1]:0} m, in its own carriageway's {bad[2]:0} m"); if (V("BARRIERS_LIST") != null) foreach (var x in places) Console.WriteLine("  " + x);
+            all += here; for (int q = 0; q < 3; q++) sum[q] += bad[q]; Console.WriteLine($"BARRIERS {at}: {here / 1000:0.0} km; in a roundabout {bad[0]:0} m, in another road's lanes {bad[1]:0} m, in its own carriageway's {bad[2]:0} m, hanging {hang:0} m"); hangAll += hang; if (V("BARRIERS_LIST") != null) foreach (var x in places) Console.WriteLine("  " + x);
         }
-        Console.WriteLine($"BARRIERS all: {all / 1000:0.0} km; in a roundabout {sum[0]:0} m, in another road's lanes {sum[1]:0} m, in its own carriageway's {sum[2]:0} m");
+        Console.WriteLine($"BARRIERS all: {all / 1000:0.0} km; in a roundabout {sum[0]:0} m, in another road's lanes {sum[1]:0} m, in its own carriageway's {sum[2]:0} m, hanging {hangAll:0} m");
     }
 
     /// The coarse tiles' mark for a band widened (CarveSegment.Widened, since 1 Jan 2027); 0 in a build without it.

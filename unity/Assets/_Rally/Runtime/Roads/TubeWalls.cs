@@ -32,14 +32,14 @@ namespace Rally.Roads
         public sealed class Pieces
         {
             const double Cell = 25;
-            readonly Dictionary<int2, List<(long way, double3 a, double3 b)>> cells = new Dictionary<int2, List<(long, double3, double3)>>();
+            readonly Dictionary<int2, List<(long way, double3 a, double3 b, float half)>> cells = new Dictionary<int2, List<(long, double3, double3, float)>>();
             public int Count { get; private set; }
 
-            public void Add(long way, double2 a, double ya, double2 b, double yb)
+            public void Add(long way, double2 a, double ya, double2 b, double yb, float half = 0)
             {
                 var c = (int2)math.floor((a + b) / 2 / Cell);
-                if (!cells.TryGetValue(c, out var l)) cells[c] = l = new List<(long, double3, double3)>(8);
-                l.Add((way, new double3(a, ya), new double3(b, yb))); Count++;
+                if (!cells.TryGetValue(c, out var l)) cells[c] = l = new List<(long, double3, double3, float)>(8);
+                l.Add((way, new double3(a, ya), new double3(b, yb), half)); Count++;
             }
 
             /// <summary>How far (m) the centre line of the nearest other tube beside <paramref name="p"/> is, running along <paramref name="t"/> at its level; +∞ for none.</summary>
@@ -50,7 +50,7 @@ namespace Rally.Roads
                     for (int dy = -1; dy <= 1; dy++)
                     {
                         if (!cells.TryGetValue(c + new int2(dx, dy), out var l)) continue;
-                        foreach (var (w, a, b) in l)
+                        foreach (var (w, a, b, _) in l)
                         {
                             if (w == way) continue;
                             double2 ab = b.xy - a.xy; double along = math.dot(ab, t);
@@ -58,6 +58,27 @@ namespace Rally.Roads
                             double u = math.dot(p - a.xy, t) / along;
                             if (u < 0 || u > 1 || math.abs(math.lerp(a.z, b.z, u) - y) > 5) continue;
                             best = math.min(best, math.distance(a.xy + ab * u, p));
+                        }
+                    }
+                return best;
+            }
+
+            /// <summary>How far (m) the nearest lane edge is of a road beside <paramref name="p"/> that runs along <paramref name="t"/> more than <paramref name="apart"/> m over or under it; +∞ for none.</summary>
+            public double Room(long way, double2 p, double2 t, double y, double apart)
+            {
+                double best = double.PositiveInfinity; var c = (int2)math.floor(p / Cell);
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        if (!cells.TryGetValue(c + new int2(dx, dy), out var l)) continue;
+                        foreach (var (w, a, b, half) in l)
+                        {
+                            if (w == way) continue;
+                            double2 ab = b.xy - a.xy; double along = math.dot(ab, t);
+                            if (math.abs(along) < 0.8 * math.length(ab) || math.abs(along) < 1e-6) continue;
+                            double u = math.dot(p - a.xy, t) / along;
+                            if (u < 0 || u > 1 || math.abs(y - math.lerp(a.z, b.z, u)) < apart) continue;
+                            best = math.min(best, math.distance(a.xy + ab * u, p) - half);
                         }
                     }
                 return best;

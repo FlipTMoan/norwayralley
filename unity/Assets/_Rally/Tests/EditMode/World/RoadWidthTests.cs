@@ -40,6 +40,35 @@ namespace Rally.Tests.World
 
         static float HalfAt(RoadGraph g, double e, double n) { Assert.IsTrue(g.Nearest(new Utm33(e, n), 10, out var h), $"a road near {e} {n}"); return h.Half; }
 
+        /// <summary>NVDB's width is still both roads' where a ramp goes down beside the road: the road's edge hung 6 m up over the middle of the ramp (Bjørvika, 59.90597, 10.74419).</summary>
+        [Test]
+        public void ARegisteredWidthLeavesTheLanesOfARoadOnAnotherLevelFree()
+        {
+            var ways = Data(Way(1, "secondary", 200, 500, 500, 500, 800, 500), Way(2, "residential", 200, 491, 500, 491, 800, 491));
+            var width = new List<RoadSurfaceLine> { WidthLine(16f, 838, 200, 500, 800, 500) };
+            (float road, float ramp) Halves(bool rule, float lower)
+            {
+                RoadGraph.RoomForLevels = rule;
+                try { var g = new RoadGraph(); g.SetTile(Key, ways, p => p.N < 495.5 ? 100f - lower : 100f, width); return (HalfAt(g, 500, 500), HalfAt(g, 500, 491)); }
+                finally { RoadGraph.RoomForLevels = true; }
+            }
+            var before = Halves(false, 5f); Assert.Greater(before.road + before.ramp, 9f, "before: over the lower road's lanes (else this shows nothing)");
+            var now = Halves(true, 5f); Assert.LessOrEqual(now.road + now.ramp, 8.01f, "a metre between their lanes"); Assert.GreaterOrEqual(now.road, 3.75f, "never under its class's width");
+            Assert.AreEqual(before.road, Halves(true, 0f).road, 1e-4, "on one level the registered width stays");
+        }
+
+        /// <summary>... and it narrows and widens 1 in 20 a side, stays narrow between two narrow places near each other, and narrows before the way it goes on as (way 241947708, 59.92337, 10.81606: 7.5, 4.5, 7.25 m within 60 m).</summary>
+        [Test]
+        public void TheWidthBesideARoadOnAnotherLevelChangesWithoutAStep()
+        {
+            // The lower road runs beside from E 400 to 430 and from 460 to 490 only; the upper one goes on as another way at E 520.
+            var ways = Data(Way(1, "secondary", 200, 500, 360, 500, 520, 500), Way(3, "secondary", 520, 500, 700, 500, 900, 500), Way(2, "residential", 400, 491, 415, 491, 430, 491), Way(4, "residential", 460, 491, 475, 491, 490, 491));
+            var g = new RoadGraph(); g.SetTile(Key, ways, p => p.N < 495.5 ? 95f : 100f, new List<RoadSurfaceLine> { WidthLine(16f, 838, 200, 500, 900, 500) });
+            float At(double e) => HalfAt(g, e, 500);
+            Assert.AreEqual(8f, At(230), 0.01f, "far before"); Assert.AreEqual(8f, At(800), 0.01f, "far past"); Assert.Less(At(415), 6.5f, "beside the lower road"); Assert.Less(At(445), At(415) + 0.3f, "between the two it stays narrow");
+            for (double e = 207.5; e < 890; e += 5) Assert.LessOrEqual(math.abs(At(e + 5) - At(e)), 0.38f, $"a step at E {e}");
+        }
+
         // ---- Resolution: NVDB > OSM tag > norm ---------------------------------------------------------------------------------
 
         [Test]

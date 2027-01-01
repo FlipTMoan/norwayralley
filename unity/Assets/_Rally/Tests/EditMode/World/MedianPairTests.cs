@@ -171,6 +171,19 @@ namespace Rally.Tests.World
         /// median barrier stands between them.
         /// </summary>
         [Test]
+        public void MedianBarrier_OfCarriagewaysOnTwoLevels_StandsBesideTheHigherOne()
+        {
+            // The ramp beside it lies 6 m lower (Bjørvika): between the two heights the barrier hung in the air.
+            var tags = T("highway", "trunk", "oneway", "yes", "ref", "E6", "motorroad", "yes"); double off = 2.2 + RoadConstants.ShoulderOf(2.2f);
+            foreach (bool upperFirst in new[] { true, false })
+            {
+                var a = Line(1, 1, 2.2f, upperFirst ? 10f : 4f, tags, 0, 0, 0, 300); var b = Line(2, -1, 2.2f, upperFirst ? 4f : 10f, tags, 10, 0, 10, 300);
+                var chains = MedianBarrier.Lines(new List<RoadPolyline> { a, b }); Assert.AreEqual(1, chains.Count);
+                foreach (var (p, y) in chains[0]) { Assert.AreEqual(10f, y, 1e-4f); Assert.AreEqual(upperFirst ? off : 10 - off, p.x, 0.01); }
+            }
+        }
+
+        [Test]
         public void Granrudmoen_Carriageways_OneCrossSection_AndAMedianBarrier()
         {
             var (lines, _) = Build("granrudmoen", Spot);
@@ -243,14 +256,14 @@ namespace Rally.Tests.World
         {
             var tags = T("highway", "primary", "oneway", "yes", "ref", "40");
             var north = Line(1, 1, 2.2f, 10f, tags, 0, 0, 0, 200);
-            var south = Line(2, -1, 2.2f, 12f, tags, 9, 0, 9, 200);
+            var south = Line(2, -1, 2.2f, 10.8f, tags, 9, 0, 9, 200);   // (2 m apart they lie on two levels since 2027-01-01)
             var rails = new List<RoadSurfaceLine> { new RoadSurfaceLine { Rail = RoadSurfaceLine.RailsKnown }, RailLine(RoadSurfaceLine.RailConcrete, 5.5, 0, 5.5, 200) };
             var lines = new List<RoadPolyline> { north, south };
             Assert.AreEqual(0, MedianBarrier.Lines(lines).Count, "no motorroad: no default barrier");
             var chains = MedianBarrier.FromData(lines, rails, out var kinds);
             Assert.AreEqual(1, chains.Count);
             Assert.AreEqual(RoadSurfaceLine.RailConcrete, kinds[0]);
-            foreach (var (p, y) in chains[0]) { Assert.AreEqual(4.5, p.x, 0.01, "midway"); Assert.AreEqual(11f, y, 1e-4f); }
+            foreach (var (p, y) in chains[0]) { Assert.AreEqual(4.5, p.x, 0.01, "midway"); Assert.AreEqual(10.4f, y, 1e-4f); }
             // Data known for the tile but no barrier registered: nothing, not the default rule.
             var mesh = MedianBarrier.Build(new List<RoadPolyline> { Line(1, 1, 2.2f, 10f, T("highway", "motorway", "oneway", "yes", "ref", "E18"), 0, 0, 0, 200), Line(2, -1, 2.2f, 10f, T("highway", "motorway", "oneway", "yes", "ref", "E18"), 9, 0, 9, 200) },
                 new List<RoadSurfaceLine> { new RoadSurfaceLine { Rail = RoadSurfaceLine.RailsKnown } }, new Utm33(0, 0), out _, out float m, out _);

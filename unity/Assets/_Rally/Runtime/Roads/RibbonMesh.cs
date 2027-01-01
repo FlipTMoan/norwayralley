@@ -911,7 +911,7 @@ namespace Rally.Roads
             bool deep = wLeft <= 0f && !on.Bridge && !to.Bridge && !on.Tunnel && !to.Tunnel;
             if (!deep) return;
             OffLowerLanes(st, verts[v0 + 2].Pos, ref verts[v0 + 1].Pos, ref verts[v0].Pos, origin); OffLowerLanes(st, verts[v0 + 3].Pos, ref verts[v0 + 4].Pos, ref verts[v0 + 5].Pos, origin);
-            FollowGround(verts[v0 + 1].Pos, ref verts[v0].Pos, origin); FollowGround(verts[v0 + 4].Pos, ref verts[v0 + 5].Pos, origin);
+            FollowGround(verts[v0 + 1].Pos, ref verts[v0].Pos, origin, st); FollowGround(verts[v0 + 4].Pos, ref verts[v0 + 5].Pos, origin, st);
         }
 
         /// <summary>The natural ground (NaN: unknown) while a run is written, else null.</summary>
@@ -948,10 +948,23 @@ namespace Rally.Roads
         }
         const float LaneClear = 0.15f;
 
-        /// <summary>A skirt's foot follows falling ground down: under a shoulder's edge that stands over a slope one saw below the road (Runde, 2026-12-26).</summary>
-        static void FollowGround(float3 edge, ref float3 foot, Utm33 origin)
+        /// <summary>As <see cref="LowRoads.At"/> by the run's own list of the lower pieces beside it, which misses none: where a road's width changes every piece of 5 m is a run of its own, and a cell knows one of them.</summary>
+        static float LowerBeside(Strip st, double2 p, float y)
         {
-            var at = new Utm33(origin.E + foot.x, origin.N + foot.z); float g = wGround(at), low = LowRoadAt(at, edge.y);
+            float low = float.PositiveInfinity;
+            foreach (var (seg, oi, i) in st.Lower)
+            {
+                if (seg < wSeg - 1 || seg > wSeg + 1) continue; var o = wStrips[oi]; if (o.Smp[i].Bridge || o.Smp[i + 1].Bridge || o.Smp[i].Tunnel || o.Smp[i + 1].Tunnel) continue;
+                double2 a = o.P[i], ab = o.P[i + 1] - a; double t = math.dot(p - a, ab) / math.max(1e-9, math.lengthsq(ab)); if (t < 0 || t > 1 || math.distance(p, a + ab * t) < o.Line.Lanes.Half + 0.1) continue;
+                float h = math.lerp(o.Y[i], o.Y[i + 1], (float)t) + RoadConstants.RoadLift + RoadConstants.CarveLift; if (h < y - SkirtLevel) low = math.min(low, h);
+            }
+            return low;
+        }
+
+        /// <summary>A skirt's foot follows falling ground down: under a shoulder's edge that stands over a slope one saw below the road (Runde, 2026-12-26).</summary>
+        static void FollowGround(float3 edge, ref float3 foot, Utm33 origin, Strip st = null)
+        {
+            var at = new Utm33(origin.E + foot.x, origin.N + foot.z); float g = wGround(at), low = LowRoadAt(at, edge.y); if (st?.Lower != null && LowerRoads.KeepDown) low = math.min(low, LowerBeside(st, new double2(at.E, at.N), edge.y));
             if (low < edge.y - SkirtLevel && !(g < low)) { foot.y = math.min(foot.y, low - 0.3f); return; }   // a lower road beside it keeps the ground down (CarveSegment.Keeps): a wall down to that, at the shoulder's edge
             if (float.IsNaN(g)) return;
             // On level ground the edge lies 28 cm over it (RoadLift, RoadRibbonLift) and the skirt reaches it as it is: nothing moves, so a straight stretch stays thin (RibbonMesh.Thin).
@@ -1013,7 +1026,17 @@ namespace Rally.Roads
                     for (int dx = -1; dx <= 1; dx++)
                     {
                         int cx = x + dx, cz = z + dz; if (cx < 0 || cz < 0 || cx >= N || cz >= N) continue; int k = seg[cz * N + cx]; if (k < 0) continue; int i = k & 4095; var st = strips[k >> 12];
-                        double2 a = st.P[i] - from, ab = st.P[i + 1] - from - a; double t = math.dot(q - a, ab) / math.max(1e-9, math.lengthsq(ab)), far = Keeps(st) + Spread, lane = st.Line.Lanes.Half + 0.1, off = math.distancesq(q, a + ab * t);
+                        double2 a = default, ab = default; double t = 0;
+                        bool Open(int n) => n >= 0 && n + 1 < st.Smp.Count && !(st.Smp[n].Bridge || st.Smp[n + 1].Bridge || st.Smp[n].Tunnel || st.Smp[n + 1].Tunnel);
+                        // A cell knows the lowest piece only: along a falling ramp the piece beside the point is another one of the same road. From the one it knows to that one (every other skirt of the road over the ramp at
+                        // Bjørvika, 59.90597, 10.74419, ended in the air 6 m over it; 2027-01-01).
+                        for (int step = 0, n = i; ; step++, n = i + (t < 0 ? -1 : 1))
+                        {
+                            if (step > 0 && (t >= 0 && t <= 1 || step > 4 || !Open(n))) break;
+                            i = n; a = st.P[i] - from; ab = st.P[i + 1] - from - a; double was = t; t = math.dot(q - a, ab) / math.max(1e-9, math.lengthsq(ab));
+                            if (step > 0 && was < 0 != t < 0 && (t < 0 || t > 1)) break;   // on the outside of a bend: beside neither
+                        }
+                        double far = Keeps(st) + Spread, lane = st.Line.Lanes.Half + 0.1, off = math.distancesq(q, a + ab * t);
                         // Beside it only: past the end of the approach lies the tunnel (the skirt of the street over Tåsentunnelen's mouth, 59.95108, 10.73924, hung down in front of it as a wall), and never on its lanes.
                         if (t < 0 || t > 1 || off > far * far || off < lane * lane) continue;
                         float h = math.lerp(st.Y[i], st.Y[i + 1], (float)t) + RoadConstants.RoadLift + RoadConstants.CarveLift; if (h < y - SkirtLevel) low = math.min(low, h);
