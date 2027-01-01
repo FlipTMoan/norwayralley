@@ -305,6 +305,7 @@ public class Drive
                     if (low == 0) continue; bad[by < 2.5 ? 0 : by < 4.5 ? 1 : 2]++; var c = ((int)math.floor(p.x / 60), (int)math.floor(p.y / 60)); found.TryGetValue(c, out var f); found[c] = (f.m + 1, math.max(f.dy, by), math.max(f.into, into), p, s.id, low);
                 }
             }
+            if (V("OVERHANG_WAYS") is string ow) foreach (var id in ow.Split(',').Select(long.Parse)) foreach (var l in lines.Where(l => l.Id == id && l.Samples != null)) Console.WriteLine($"WIDTH {l.Id} half {l.Lanes.Half:0.00} len {l.Length:0} from {l.Samples[0].P.x:0.0},{l.Samples[0].P.y:0.0} y {l.Samples[0].RoadY:0.0} to {l.Samples[l.Samples.Count - 1].P.x:0.0},{l.Samples[l.Samples.Count - 1].P.y:0.0} y {l.Samples[l.Samples.Count - 1].RoadY:0.0}");
             places += found.Count; for (int k = 0; k < 3; k++) sum[k] += bad[k]; Console.WriteLine($"OVERHANG {at}: 1-2.5 m {bad[0]:0} m, 2.5-4.5 m {bad[1]:0} m, over 4.5 m {bad[2]:0} m, {found.Count} places");
             if (V("OVERHANG_LIST") != null) foreach (var f in found.Values.OrderByDescending(x => x.m)) { var w = Proj.ToLatLon(new Utm33(f.p.x, f.p.y)); Console.WriteLine($"  OVER {f.m:0} m, {f.dy:0.0} m up, {f.into:0.0} m in, {w.Lat:0.00000},{w.Lon:0.00000} way {f.hi} over {f.lo}{(V("OVERHANG_LIST") == "2" ? " " + string.Join(" ", lines.Where(l => (l.Id == f.hi || l.Id == f.lo) && l.Samples != null).OrderBy(l => l.Id).Select(l => $"{l.Id}:{l.Lanes.Half:0.0}x{l.Length:0}")) : "")}"); }
         }
