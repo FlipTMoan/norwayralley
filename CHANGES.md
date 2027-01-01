@@ -8,7 +8,7 @@ Not published yet.
 
 - Where the two carriageways differ by more than 1 m the barrier stands beside the higher one, outside its lane and shoulder, at its height; on one level in the middle of the strip between them, as since this morning. With the road heights
   of the trial it hung in the air over the ramp to Bjørvikatunnelen (59.90597, 10.74419). `MedianBarrier.Between`, `SplitLevel`.
-- COUNTLINE
+- Counted in eleven map squares of Oslo, Bergen and Trondheim (3.2 km of barrier): hanging 41 -> 0 m with the heights of the trial (all at 63.4005, 10.3965 in Trondheim), 0 -> 0 m with today's; in a lane 7 m before and after.
 - Test: `MedianPairTests.MedianBarrier_OfCarriagewaysOnTwoLevels_StandsBesideTheHigherOne`. The `BARRIERS` survey (`unity/Tools/drivescan`) counts hanging barriers too.
 
 ## 2027-01-01 — Unity: the central barrier stands between the carriageways, not in the wider one's lane
