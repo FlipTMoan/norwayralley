@@ -17,11 +17,6 @@ namespace Rally.Core
         public const float GripShare = 0.9f, MostLock = 0.9f, SteeredShare = 1.1f;
         /// <summary>The braking (m/s²) it plans with, as late as that allows, and the braking of the car over the cap.</summary>
         public const float Plan = 6f, Brake = 8f;
-        /// <summary>
-        /// In a tight bend less of the grip, with the steering let go: this share of it at <see cref="TightRadius"/>, all from <see cref="WideRadius"/>. At the limit the car has nothing left to come back with:
-        /// in the ramp's ring at Nylandsveien it ran 3 to 5 m wide at 57 km/h with the steering at the lock's end and met the railing (59.91240, 10.75766; 1 Jan 2027).
-        /// </summary>
-        public const float TightShare = 0.7f, TightRadius = 20f, WideRadius = 80f;
         /// <summary>How far (m) from the middle of its lane a car may cut a kink.</summary>
         const float LaneRoom = 0.6f;
         /// <summary>The speed (m/s) at a road across the way (a T, a roundabout), and at an end with no way on.</summary>
@@ -68,8 +63,8 @@ namespace Rally.Core
             return false;
         }
 
-        /// <summary>The most speed (m/s) now. <paramref name="grip"/>: the sideways grip to use (m/s²); <paramref name="plan"/>: the braking to plan with (m/s²); <paramref name="steered"/>: a driver steers, who takes tight bends his own way.</summary>
-        public float Cap(float grip, float plan, bool steered = false)
+        /// <summary>The most speed (m/s) now. <paramref name="grip"/>: the sideways grip to use (m/s²); <paramref name="plan"/>: the braking to plan with (m/s²).</summary>
+        public float Cap(float grip, float plan)
         {
             float cap = float.PositiveInfinity;
             for (int i = 0; i + 1 < Count; i++)
@@ -80,8 +75,7 @@ namespace Rally.Core
                     float turn = math.abs(Wrap(Heading[math.min(i + span, Count - 1)] - Heading[i]));
                     if (turn < 0.03f) continue;
                     float radius = span * Step / turn + 8f * LaneRoom / (turn * turn);
-                    float share = steered ? 1f : math.lerp(TightShare, 1f, math.saturate((radius - TightRadius) / (WideRadius - TightRadius)));
-                    cap = math.min(cap, From(math.sqrt(grip * share * radius), i * Step, plan));
+                    cap = math.min(cap, From(math.sqrt(grip * radius), i * Step, plan));
                 }
             return Count == 0 || math.isinf(End) ? cap : math.min(cap, From(End, (Count - 1) * Step, plan));
         }
@@ -161,19 +155,7 @@ namespace Rally.Core
         const float PassSpeed = 4f, CreepSpeed = 1.6f;
 
         /// <summary>The car, nobody steering, is not where it belongs: the road ahead gets narrow there, or it is left of the middle of a two-way road. With somebody coming it is led along its lane all the time: going straight on until it was 0.4 m out it was half over the middle in a slight bend, and too late (Hamar, 27 Dec 2026: 160 km/h into one at 58).</summary>
-        public bool Astray(in LearnerCar c) => Count > 1 && (Meets || Turns(math.length(c.Vel)) || math.abs(InLane(c, out float has) - has) > 0.4f);
-
-        /// <summary>
-        /// A tight bend begins where the steering looks: it is followed from there, not from the outer edge. Led only once the edge was near, the car went straight on into the bend and then round it 4 m off
-        /// the middle and more (Nylandsveien 59.91240, 10.75766: 5.4 m of 5.9; 1 Jan 2027).
-        /// </summary>
-        bool Turns(float speed)
-        {
-            int n = math.min(Count - 1, 1 + (int)math.ceil(LeadLook(speed) / Step));
-            return math.abs(Wrap(Heading[n] - Heading[0])) > n * Step / TightBend;
-        }
-        /// <summary>A bend of a smaller radius (m) is followed from its beginning.</summary>
-        const float TightBend = 60f;
+        public bool Astray(in LearnerCar c) => Count > 1 && (Meets || math.abs(InLane(c, out float has) - has) > 0.4f);
 
         float2 Side(int i) => new float2(math.cos(Heading[i]), -math.sin(Heading[i]));
         static float Wrap(float a) => a - 2f * math.PI * math.floor((a + math.PI) / (2f * math.PI));

@@ -2846,3 +2846,9 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2027-01-01 — a register's word is not the material
 - NVDB's "Enkel overflatebehandling grus" was read as gravel because of the word "grus"; it is gravel bound with bitumen, and 717 km of main roads lay as gravel for a year, held fast by a test that only repeated the reading. When a rule maps a
   register's words to something else, compare the whole country with a second source (here OpenStreetMap's surface: 95 % paved) before the rule is believed, and write the share in the code.
+
+## 2027-01-01 — One ring cured, the country worse
+- LEARNER ran 5 m wide round the ring at Nylandsveien (59.91240, 10.75766). Less speed in tight bends left it as wide; following the bend from its start as well cured that ring (ten starts), but over the 151 drives the car left the road 61 times
+  against 43 and slid 33 times against 25. Both taken out. A change to the steering is judged by the whole survey, not by the place that was reported. What hit the car there was a railing inside the lane.
+- The look-ahead for loading went straight on from the nose, and "ground ahead" counted the hill over a tunnel. What is asked ahead of the car is asked along its road, and of the thing it drives on.
+- A build that starts 2 s later on one machine: this machine's shader cache was full (995 MB). Compare builds with a cache of their own (`__GL_SHADER_DISK_CACHE_PATH`) before looking for the cause in the code.
