@@ -48,6 +48,12 @@ namespace Rally.World
             if (p.Length == 2 && !float.TryParse(p[0], num, inv, out whole) || whole < 0 || whole > end || end > 0 && whole == end) return null;
             return new float2(whole, end);
         }
+
+        /// <summary>The ground under closed wood goes over to the tone of the crowns where the dense wood thins out (TerrainGround.hlsl CanopyTone); &amp;canopy=0: from 450 m on.</summary>
+        public static bool Canopy = true;
+        static readonly int CanopyToneId = Shader.PropertyToID("_CanopyTone");
+        Vector4 CanopyTone() { float r = math.max(Reaches.y, 140f); return new Vector4(r * 0.9f, r * 1.6f, Canopy ? 1 : 0, 0); }
+
         /// <summary>Blocks planted now and their trees (CPU path), the longest a block took (ms): debug window, tests.</summary>
         public string NearStats()
         {

@@ -2834,3 +2834,6 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Mistake pattern:** a new store was proven by its memory and its shapes, not by its time: road surfaces took 8 % longer. **Rule:** compare the time per stage too (`stages.py`).
 - **Rule:** what is out of sight in the page must be `display: none`. An animation behind `opacity: 0` runs on.
 - **Lesson:** the browser clears up when enough waste has gathered, whoever made it. Making less waste made it clear up less often; the page's peak stayed. What counts is what is HELD, and one-off peaks. Measure a cure for waste by the peak, not by the waste.
+## 2026-12-31 — A test line that turned back on itself
+- **Mistake pattern:** I reported "the GPS car leaves the road also without the U-turn" after cutting only the last 9 m off a line that ran 1,124 m out and back; the turn was still in it. Two helpers would have searched for a fault of the game.
+- **Rule:** before a drive's line is used, list its turns over 120 degrees; after changing a line to rule something out, check on the new line that it is gone.

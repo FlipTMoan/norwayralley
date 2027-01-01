@@ -412,7 +412,7 @@ namespace Rally.World
             }
             float2 nearAt = FloatingOrigin.ToWorldXZ(nearOrigin);
             for (int s = 0; s < nearSlots; s++) originsCpu[slots + s] = new float4(nearAt, 0, 0);
-            Shader.SetGlobalVector(TreeKeepId, new Vector4(Reaches.x, Reaches.y, 0, 0));
+            Shader.SetGlobalVector(TreeKeepId, new Vector4(Reaches.x, Reaches.y, 0, 0)); Shader.SetGlobalVector(CanopyToneId, CanopyTone());
             GeometryUtility.CalculateFrustumPlanes(cam, planes);
             // new RenderParams(material), not an object initializer: the default struct has renderingLayerMask 0, which URP's
             // colour passes filter out — the trees drew only into the shadow map and were invisible.

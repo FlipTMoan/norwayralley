@@ -268,4 +268,9 @@ float GroundCrown(float2 wxz)
     if (slice < 0) return 0;
     return SAMPLE_TEXTURE2D_ARRAY_LOD(_CoverAtlas, sampler_CoverAtlas, local / _CoarseWindow.z, slice, 0).g;
 }
+
+// How far the ground under closed wood has gone over to the tone of the crowns: from where the dense wood near the car thins out, instead of from 450 m on. x, y the
+// distances, z 1 on (&canopy=0 off). Colour only.
+float4 _CanopyTone;
+float CanopyTone(float2 wxz, float2 eye) { return _CanopyTone.z > 0.5 ? smoothstep(_CanopyTone.x, _CanopyTone.y, distance(wxz, eye)) : 0; }
 #endif

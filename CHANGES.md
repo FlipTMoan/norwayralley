@@ -42,7 +42,7 @@ Not published yet.
 Not published yet.
 
 - Owner: "in winter when ground is snow covered and it is windy we want drifting snow low over the landscape and over roads." Dry snow runs in long threads along the wind over the land, the roads, bridges and frozen lakes, faster and thicker in the gusts that bend the trees, and a low veil of it blows round the car. It starts at a mean wind of some 6 m/s with fresh snow and 8 with old; never above +1 °C or in rain; little in woods and towns, none in tunnels. WIND: STRONG shows it.
-- It is colour in the ground's and the road's own shaders, so the car is never under it (`World/Shaders/SnowDrift.hlsl`); the veil is one draw call (`Presentation/SnowVeilView`), a third of it on phones. `&drift=0` for a comparison. Grip is unchanged. Tests: `SnowDriftTests`.
+- It is colour in the ground's and the road's own shaders, so the car is never under it (`World/Shaders/SnowDrift.hlsl`); the veil is one draw call (`Presentation/SnowVeilView`), a third of it on phones. `&drift=0` for a comparison. Its noise comes from one small texture: as hashes it cost 2.6 ms a frame. Grip is unchanged. Tests: `SnowDriftTests`.
 ## 2026-12-31 — Unity: walls and towers down into the ground, Kongsvinger's arsenal
 
 - Steinvikholm's round tower hung over the slope when seen from the car park: ground far away is drawn in cells of up to 64 m, which cut across a hillside and lay under the wall's foot. The walls of the ruins, forts and rest stops of

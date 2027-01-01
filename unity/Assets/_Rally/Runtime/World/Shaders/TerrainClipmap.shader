@@ -455,7 +455,7 @@ Shader "Rally/TerrainClipmap"
                 // Under the trees (2026-12-10, trees_verge_realism phase 2): the denser the crowns, the darker the ground they
                 // shade, out to where the canopy tone takes over; a closed spruce stand's floor is dim, a birch grove's light.
                 albedo *= 1 - 0.24 * saturate(crownCover * 1.4) * saturate(w[1] + w[2]) * (1 - smoothstep(450, 900, dist)) * (1 - seasonSnow);
-                float crownFar = saturate(crownCover * 2) * saturate((s0.r + s0.g) * 1.6) * smoothstep(450, 900, dist) * (1 - seasonSnow);
+                float crownFar = saturate(crownCover * 2) * saturate((s0.r + s0.g) * 1.6) * max(smoothstep(450, 900, dist), CanopyTone(wxz, _WorldSpaceCameraPos.xz)) * (1 - seasonSnow);
                 if (crownFar > 0.01)
                 {
                     float conifer = s0.r / max(s0.r + s0.g, 1e-3);
@@ -466,9 +466,14 @@ Shader "Rally/TerrainClipmap"
                     float3 canopy = lerp(birch, float3(0.034, 0.044, 0.019), conifer) * (0.75 + 0.5 * stand) * (0.9 + 0.2 * m1);
                     albedo = lerp(albedo, canopy, crownFar * 0.9);
                 }
+                // Treetops some 5 m apart with darker gaps between, seen from above only: flat on the ground they drew out into streaks at a low angle, and past a pixel's size they are
+                // their mean. Colour alone, the ground is not raised (tried 31 Dec 2026: it read as dunes, in winter as wet rock).
+                float canopyTops = CanopyTone(wxz, _WorldSpaceCameraPos.xz) * smoothstep(0.35, 0.7, crownCover) * saturate(1.6 - 0.35 * length(float2(length(dpx.xz), length(dpy.xz))))
+                    * smoothstep(0.1, 0.4, dot(n, normalize(_WorldSpaceCameraPos - i.positionWS)));
+                if (canopyTops > 0.01) albedo *= lerp(1, 0.55 + 0.9 * smoothstep(0.25, 0.8, 0.6 * VergeNoise(sq, 4) + 0.4 * VergeNoise(sq + 31.7, 8)), canopyTops);
                 // Season: past the trees' 900 m draw distance a snowy forest still reads dark (crowns over the snow: spruce and
                 // pine dark green, birch grey-purple twigs), not as an open snowfield; the land-cover weights before the snow.
-                float farForest = seasonSnow * saturate((dist - 500) / 400);
+                float farForest = seasonSnow * max(saturate((dist - 500) / 400), 0.45 * CanopyTone(wxz, _WorldSpaceCameraPos.xz));   // nearer the trees themselves are white with snow: a light tone between them
                 albedo = lerp(albedo, float3(0.13, 0.16, 0.12) * (0.85 + 0.3 * m2), farForest * saturate(s0.r) * 0.65);
                 albedo = lerp(albedo, float3(0.40, 0.36, 0.35) * (0.85 + 0.3 * m2), farForest * saturate(s0.g) * 0.5);
                 // The carved terrace beside a road is worn verge (corridor.js EARTH): grass with earth showing through,
