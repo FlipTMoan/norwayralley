@@ -224,6 +224,24 @@ namespace Rally.Tests.World
             finally { baseH.Dispose(); heights.Dispose(); mask.Dispose(); segs.Dispose(); }
         }
 
+        /// <summary>An open road in a cutting with another carriageway's tunnel beside it (Ring 3 at Storo, 59.93615, 10.78930; 1 January 2027): the hill over the tunnel stood on the road's edge, 11 m high, where the tunnel's line is the nearer one. The road's own width stays free.</summary>
+        [Test]
+        public void TheHillOverATunnelBesideAnOpenRoadStaysOffTheRoad([Values(1f, 8f)] float cell, [Values(0u, RoadBody.Rock | RoadBody.Mouth)] uint cut)
+        {
+            int M = cell < 2 ? 81 : 21; const float road = 40, half = 9.8f; float tube = road - 14, wide = cell > 2.5f ? CarveSegment.CoarseWiden : 0f;
+            var open = new CarveSegment { A = new float2(road, -50), B = new float2(road, 250), Ha = 50, Hb = 50, HalfWidth = half + wide, Shoulder = RoadConstants.MaxEarthwork, Flags = RoadBody.Body | cut | (wide > 0 ? CarveSegment.Widened : 0u) };
+            var under = new CarveSegment { A = new float2(tube, -50), B = new float2(tube, 250), Ha = 50.5f, Hb = 50.5f, HalfWidth = 6.9f, Shoulder = RoadConstants.MaxEarthwork + wide, Flags = CarveSegment.TunnelOnly };
+            var baseH = new NativeArray<float>(M * M, Allocator.TempJob); for (int i = 0; i < baseH.Length; i++) baseH[i] = 61;
+            var heights = new NativeArray<float>(M * M, Allocator.TempJob); var mask = new NativeArray<byte>(M * M, Allocator.TempJob); var segs = new NativeArray<CarveSegment>(new[] { open, under }, Allocator.TempJob);
+            try
+            {
+                new CarveJob { N = M, CellM = cell, Base = baseH, Segments = segs, SegmentCount = 2, Heights = heights, Mask = mask }.Schedule(M, 8).Complete(); var h = heights.ToArray();
+                for (float x = road - half + RoadConstants.CarveApron; x <= road + half - RoadConstants.CarveApron; x += 0.5f) Assert.Less(Drawn(h, M, cell, new float2(x, 40)), 50.35f, $"on the road, {x - road} m from its middle");
+                Assert.AreEqual(61, Drawn(h, M, cell, new float2(tube - 2, 40)), 1e-3, "the hill stands over the tunnel");
+            }
+            finally { baseH.Dispose(); heights.Dispose(); mask.Dispose(); segs.Dispose(); }
+        }
+
         /// <summary>
         /// A small road on a steep slope on the coarse grid (59.97443, 10.64687; 1 Jan 2027): the band 12 m wider dug a shelf of 16 m into the slope above it, 8 m deep, a closed pit where a higher road holds the ground beside it. Above the
         /// road there is its own cut face now, as low as the cell must be for the road's edge, and the natural ground past it; on the side where the ground lies lower nothing changes.
