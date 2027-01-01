@@ -221,6 +221,12 @@ namespace Rally.World
         }
 
         /// <summary>
+        /// From cells this large (m) a vertex on a road's own band gives way to a lower road beside it: the carve keeps the ground off that one as far as 8 m cells pull (CarveSegment.WideOf), and the 16 m triangles drew a slope
+        /// from the higher road across it, seen from 250 m on (59.60940, 10.18053: 5 m; 1 January 2027). Lower by <see cref="BandFall"/> of the distance and <see cref="BandSpare"/> m: else a single road on a hill pulled its own ground away.
+        /// </summary>
+        public const float BandGives = 12f, BandFall = 0.05f, BandSpare = 0.3f;
+
+        /// <summary>
         /// CPU twin of the vertex shader (TerrainClipmap VertexHeight) for one ring's cell size: the height the drawn
         /// terrain has at <paramref name="xz"/> — vertices on the cell grid, triangles split along the (i+1, j)–(i, j+1)
         /// diagonal, and for cells over 2 m a vertex off the flat band (mask &lt; 0.75) with neighbours on it takes the lowest
@@ -235,9 +241,17 @@ namespace Rally.World
             {
                 var p = new float2(i, j) * cell;
                 float h = height(p);
-                if (!dilate || cell <= 2.5f || mask(p) >= 0.75f) return h;
+                if (!dilate || cell <= 2.5f) return h;
+                bool on = mask(p) >= 0.75f; if (on && cell < BandGives) return h;
                 float lo = float.PositiveInfinity;
-                void Add(float di, float dj) { var q = new float2(i + di, j + dj) * cell; if (mask(q) >= 0.75f) lo = math.min(lo, height(q)); }
+                void Add(float di, float dj)
+                {
+                    var q = new float2(i + di, j + dj) * cell; if (mask(q) < 0.75f) return;
+                    float y = height(q); if (!on) { lo = math.min(lo, y); return; }
+                    // On a band itself: a lower road half way to the next vertex (a whole cell off this vertex has no weight), lower than a road falls by itself; no lower than keeps the ground between the two vertices off it.
+                    if (math.max(math.abs(di), math.abs(dj)) != 0.5f || y > h - BandFall * cell * math.length(new float2(di, dj)) - BandSpare) return;
+                    lo = math.min(lo, y + math.max(0f, y - height(new float2(i + 2 * di, j + 2 * dj) * cell)));
+                }
                 Add(-1, 0); Add(1, 0); Add(0, -1); Add(0, 1); Add(1, -1); Add(-1, 1);
                 // And between them: the edges' half-way points (quarter points from 64 m cells).
                 for (int s = 1; s <= 3; s++)
@@ -246,7 +260,7 @@ namespace Rally.World
                     float t = s * 0.25f;
                     Add(t, 0); Add(-t, 0); Add(0, t); Add(0, -t); Add(t, -t); Add(-t, t);
                 }
-                return lo < float.PositiveInfinity ? lo : h;
+                return lo < float.PositiveInfinity ? on ? math.min(lo, h) : lo : h;
             }
             float fx = xz.x / cell, fz = xz.y / cell, ci = math.floor(fx), cj = math.floor(fz), u = fx - ci, w = fz - cj;
             float a = V(ci, cj), b = V(ci + 1, cj), c = V(ci, cj + 1), d = V(ci + 1, cj + 1);

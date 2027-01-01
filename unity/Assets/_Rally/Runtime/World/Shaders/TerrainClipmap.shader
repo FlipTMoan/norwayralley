@@ -104,7 +104,9 @@ Shader "Rally/TerrainClipmap"
             // The band seen between the vertices too, at the half-way points of the six edges (quarter points from 64 m
             // cells): a band narrower than the cell can lie between them (a track in a cutting at the 16 m ring), and on a
             // grade the nearer band points are the truer height for this vertex.
-            int points = fine || m >= 0.75 ? 4 : cell > 32.5 ? 24 : 12;
+            bool on = m >= 0.75;   // on a band itself a vertex keeps its height, but from 16 m cells on it gives way to a lower road half way to the next one (Clipmap.BandGives)
+            int points = fine || on && cell < 12 ? 4 : cell > 32.5 ? 24 : 12;
+            float full[6] = { 0, 0, 0, 0, 0, 0 };   // the next vertices' heights, a whole cell off
             [loop] for (int i = 0; i < points; i++)
             {
                 int k = i % 6;
@@ -115,13 +117,18 @@ Shader "Rally/TerrainClipmap"
                 [branch] if (fine && f > 0.5) hs = EdgeBlend(at, hs);
                 if (i < 4) fall -= d * hs;
                 most = max(most, ms);
-                if (ms >= 0.75) lo = min(lo, hs);
+                [branch] if (i < 6) full[k] = hs;
+                [branch] if (ms >= 0.75)
+                {
+                    if (!on) lo = min(lo, hs);
+                    else if (i / 6 == (points == 12 ? 1 : 2) && hs <= h - 0.05 * cell * 0.5 * length(d) - 0.3) lo = min(lo, hs + max(0, hs - full[k]));   // (only the half-way points: a whole cell off it has no weight)
+                }
             }
             normalWS = normalize(float3(fall.x, 2 * cell, fall.y));
             if (points > 4)
             {
-                road = most;
-                if (lo < none)
+                road = on ? 1 : most;
+                if (lo < (on ? h : none))
                 {
                     h = lo;
                     normalWS = normalize(lerp(normalWS, float3(0, 1, 0), 0.5));
