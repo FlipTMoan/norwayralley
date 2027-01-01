@@ -60,7 +60,7 @@ Shader "Rally/SnowVeil"
             half4 Frag(Varyings i) : SV_Target
             {
                 float ends = 1 - i.q.x * i.q.x, up = 1 - i.q.y;
-                float n = RallySnowNoise(RallyDriftWrap(float2(i.q.x * 3 + i.q.w * 97 - _VeilMove.w * 1.5, i.q.y * 1.5 + i.q.w * 31) + 64), 0.5);
+                float n = RallyDriftNoise(RallyDriftWrap(float2(i.q.x * 3 + i.q.w * 97 - _VeilMove.w * 1.5, i.q.y * 1.5 + i.q.w * 31) + 64), 0.5);
                 float a = i.q.z * ends * ends * up * up * (0.35 + 1.1 * n) * 0.85;
                 float2 uv = GetNormalizedScreenSpaceUV(i.positionCS);
                 float scene = LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams), here = LinearEyeDepth(i.positionCS.z, _ZBufferParams);

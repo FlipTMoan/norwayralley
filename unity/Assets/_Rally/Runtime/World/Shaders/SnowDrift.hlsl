@@ -11,18 +11,19 @@
 #include "SnowSeason.hlsl"
 float4 _DriftSnow, _DriftSnowWind, _DriftSnowOff;
 float2 RallyDriftWrap(float2 q) { return q - floor(q / 8192) * 8192; }
-// Value noise in cells of its own length and width (each divides 8192), periodic at 8192 m.
+// Value noise in cells of its own length and width (each divides 8192), periodic at 8192 m: the cells' random numbers lie in a 128 x 128
+// texture (GameController.SnowDrift, RallySnowHash's own), so one bilinear sample does the work of four hashes (the hashes cost 2 ms a frame).
+TEXTURE2D(_DriftHash); SAMPLER(sampler_DriftHash);
 float RallyDriftNoise(float2 q, float2 cell)
 {
-    float2 period = 8192 / cell, x = q / cell, c = floor(x), f = x - c, u = f * f * (3 - 2 * f);
-    c -= floor(c / period) * period; float2 c1 = c + 1; c1 -= floor(c1 / period) * period;
-    return lerp(lerp(RallySnowHash(c), RallySnowHash(float2(c1.x, c.y)), u.x), lerp(RallySnowHash(float2(c.x, c1.y)), RallySnowHash(c1), u.x), u.y);
+    float2 x = q / cell, c = floor(x), f = x - c;
+    return SAMPLE_TEXTURE2D_LOD(_DriftHash, sampler_DriftHash, (c + f * f * (3 - 2 * f) + 0.5) / 128, 0).r;
 }
 // How hard the snow runs at a place 0..1: the gusts of the trees and the grass (Foliage.hlsl RallyGust: 64 and 16 m, rolling downwind) over the threshold, times the snow there.
 float RallyDriftForce(float2 wxz, float y)
 {
     float2 q = RallyDriftWrap(wxz + _DriftSnowOff.zw);
-    float gust = saturate(0.7 * RallySnowNoise(q, 64) + 0.3 * RallySnowNoise(q, 16));
+    float gust = saturate(0.7 * RallyDriftNoise(q, 64) + 0.3 * RallyDriftNoise(q, 16));
     return smoothstep(_DriftSnowWind.y, _DriftSnowWind.z, _DriftSnowWind.x * (0.45 + 1.1 * gust)) * _DriftSnow.x * RallySnowCover(y);
 }
 float RallyStreamers(float2 q, float wide)
