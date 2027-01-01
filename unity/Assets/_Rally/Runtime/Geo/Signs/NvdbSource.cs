@@ -346,8 +346,8 @@ namespace Rally.Geo
         {
             if (string.IsNullOrEmpty(verdi)) return null;
             var v = verdi.ToLowerInvariant();
-            if (v == "grus" || v.StartsWith("enkel overflatebehandling grus", StringComparison.Ordinal) || v.StartsWith("dobbel overflatebehandling grus", StringComparison.Ordinal)) return Surface.Gravel;
-            if (v.Contains("grus") && !v.Contains("asfalt") && !v.Contains("emulsjon") && !v.Contains("olje")) return Surface.Gravel;
+            // "Enkel/dobbel overflatebehandling grus" (Eog, Dog) is gravel bound with bitumen, a paved road: 717 km, most of it main roads, and the map has 95 % of it as paved.
+            if (v.Contains("grus") && !v.Contains("asfalt") && !v.Contains("emulsjon") && !v.Contains("olje") && !v.Contains("overflatebehandling")) return Surface.Gravel;
             return Surface.Asphalt;
         }
 

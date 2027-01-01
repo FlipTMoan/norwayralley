@@ -62,7 +62,7 @@ test('gravel slides more than asphalt and only gravel dusts', () => {
 
 test('NVDB Massetype maps to surface kinds and assigns to samples', () => {
   assert.equal(surfaceKindFromMassetype('Grus'), 'gravel');
-  assert.equal(surfaceKindFromMassetype('Enkel overflatebehandling grus'), 'gravel');
+  assert.equal(surfaceKindFromMassetype('Enkel overflatebehandling grus'), 'asphalt');
   assert.equal(surfaceKindFromMassetype('Asfaltbetong'), 'asphalt');
   assert.equal(surfaceKindFromMassetype('Emulsjonsgrus, tett'), 'asphalt');
   assert.equal(surfaceKindFromMassetype('Belegningsstein'), 'asphalt');

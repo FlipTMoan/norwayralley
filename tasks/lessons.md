@@ -2842,3 +2842,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Rule:** a count over the map uses the players' current bundle (today `~/rally-bake/work/rel11-data`; see the live bundle before each release), and the report says which bundle it was.
 - **Mistake pattern:** I reported "no railing in a lane" from a count that shared the rule's own blind spot: both left out points past the end of a way. A car found the railing (Nylandsveien 59.91240, 10.75766).
 - **Rule:** a count must not use the same test as the code it checks. Compare it with another tool or with a drive, and when somebody's find is not in the count, find out why before calling it fixed.
+
+## 2027-01-01 — a register's word is not the material
+- NVDB's "Enkel overflatebehandling grus" was read as gravel because of the word "grus"; it is gravel bound with bitumen, and 717 km of main roads lay as gravel for a year, held fast by a test that only repeated the reading. When a rule maps a
+  register's words to something else, compare the whole country with a second source (here OpenStreetMap's surface: 95 % paved) before the rule is believed, and write the share in the code.

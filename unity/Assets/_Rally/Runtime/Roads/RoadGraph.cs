@@ -819,12 +819,15 @@ namespace Rally.Roads
                     bool osmPaved = ProfileGrader.IsPaved(way.Tags);
                     var gravelMark = osmPaved ? DeadEnds.Of(way) : null;   // baked: a small road without a surface tag that is gravel
                     var fallback = way.Tags != null && way.Tags.TryGetValue("surface", out var st) && !string.IsNullOrEmpty(st) ? SurfaceSource.OsmTag : SurfaceSource.Default;
+                    // A main road the map calls asphalt stays so where NVDB still has the gravel of before (some 36 km).
+                    bool mainPaved = osmPaved && fallback == SurfaceSource.OsmTag && way.Tags.TryGetValue("highway", out var hw) && (hw.StartsWith("trunk") || hw.StartsWith("primary") || hw.StartsWith("secondary"));
                     var paved = new bool[n];
                     var source = new SurfaceSource[n];
                     for (int i = 0; i < n; i++)
                     {
                         var tangent = math.normalizesafe(pc.Points[math.min(i + 1, n - 1)] - pc.Points[math.max(i - 1, 0)]);
                         var measured = surfaceIndex?.Nearest(pc.Points[i], tangent, SurfaceMaxDist);
+                        if (mainPaved && measured == Surface.Gravel) measured = null;
                         paved[i] = measured.HasValue ? measured.Value == Surface.Asphalt : osmPaved && !DeadEnds.At(gravelMark, pc.S[i]);
                         source[i] = measured.HasValue ? SurfaceSource.Nvdb : fallback;
                     }
