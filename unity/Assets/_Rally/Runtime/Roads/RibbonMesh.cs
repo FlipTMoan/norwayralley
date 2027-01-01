@@ -1013,7 +1013,17 @@ namespace Rally.Roads
                     for (int dx = -1; dx <= 1; dx++)
                     {
                         int cx = x + dx, cz = z + dz; if (cx < 0 || cz < 0 || cx >= N || cz >= N) continue; int k = seg[cz * N + cx]; if (k < 0) continue; int i = k & 4095; var st = strips[k >> 12];
-                        double2 a = st.P[i] - from, ab = st.P[i + 1] - from - a; double t = math.dot(q - a, ab) / math.max(1e-9, math.lengthsq(ab)), far = Keeps(st) + Spread, lane = st.Line.Lanes.Half + 0.1, off = math.distancesq(q, a + ab * t);
+                        double2 a = default, ab = default; double t = 0;
+                        bool Open(int n) => n >= 0 && n + 1 < st.Smp.Count && !(st.Smp[n].Bridge || st.Smp[n + 1].Bridge || st.Smp[n].Tunnel || st.Smp[n + 1].Tunnel);
+                        // A cell knows the lowest piece only: along a falling ramp the piece beside the point is another one of the same road. From the one it knows to that one (every other skirt of the road over the ramp at
+                        // Bjørvika, 59.90597, 10.74419, ended in the air 6 m over it; 2027-01-01).
+                        for (int step = 0, n = i; ; step++, n = i + (t < 0 ? -1 : 1))
+                        {
+                            if (step > 0 && (t >= 0 && t <= 1 || step > 4 || !Open(n))) break;
+                            i = n; a = st.P[i] - from; ab = st.P[i + 1] - from - a; double was = t; t = math.dot(q - a, ab) / math.max(1e-9, math.lengthsq(ab));
+                            if (step > 0 && was < 0 != t < 0 && (t < 0 || t > 1)) break;   // on the outside of a bend: beside neither
+                        }
+                        double far = Keeps(st) + Spread, lane = st.Line.Lanes.Half + 0.1, off = math.distancesq(q, a + ab * t);
                         // Beside it only: past the end of the approach lies the tunnel (the skirt of the street over Tåsentunnelen's mouth, 59.95108, 10.73924, hung down in front of it as a wall), and never on its lanes.
                         if (t < 0 || t > 1 || off > far * far || off < lane * lane) continue;
                         float h = math.lerp(st.Y[i], st.Y[i + 1], (float)t) + RoadConstants.RoadLift + RoadConstants.CarveLift; if (h < y - SkirtLevel) low = math.min(low, h);

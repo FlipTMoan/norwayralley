@@ -303,5 +303,5 @@ Houses that now run into the slope with their roof: a row of garages at 59.96431
 
 | Lat, lon | Place | What to see | Status |
 |---|---|---|---|
-| 59.90597, 10.74419 | ramp to Bjørvikatunnelen | dry road and sides, both ways; the sea in the harbour whole | repaired, seen in pictures; the strip that hung over the ramp was a central barrier, beside the upper road now, pictures to be seen |
+| 59.90597, 10.74419 | ramp to Bjørvikatunnelen | dry road and sides, both ways; the sea in the harbour whole | repaired, seen in pictures; the strip that hung over the ramp was the upper road's own side, a wall down to the ramp now, pictures to be seen |
 | 60.36278, 5.24569 | Lyderhornsveien, cycle path | the path level beside the lane, a slope behind it | repaired, seen in pictures |
