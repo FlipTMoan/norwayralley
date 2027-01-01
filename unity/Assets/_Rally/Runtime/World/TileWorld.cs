@@ -225,7 +225,6 @@ namespace Rally.World
                 sea.transform.SetParent(Root, false);
                 sea.AddComponent<MeshFilter>().sharedMesh = Water.SeaPlane(12000);
                 sea.AddComponent<MeshRenderer>().sharedMaterial = style.SeaMaterial;
-                var bc = sea.AddComponent<BoxCollider>(); bc.isTrigger = true; bc.size = new Vector3(12000, 2, 12000); bc.center = new Vector3(0, -1, 0);
             }
         }
 
@@ -256,7 +255,7 @@ namespace Rally.World
             if (view.Water.Count > 0 && Style != null)
             {
                 Water.BuildMeshes(view.Water, p => tile.SampleBase(p), out var lakes, out var rivers);
-                view.WaterObject = Water.CreateTileObject(view.Water, lakes, rivers, Style.LakeMaterial, Style.RiverMaterial, view.Root.transform, FloatingOrigin.ToWorld(tile.Key.Origin, 0));
+                view.WaterObject = Water.CreateTileObject(lakes, rivers, Style.LakeMaterial, Style.RiverMaterial, view.Root.transform, FloatingOrigin.ToWorld(tile.Key.Origin, 0));
             }
         }
 
@@ -268,19 +267,49 @@ namespace Rally.World
         /// </summary>
         public void RoadsDrawnWithin(Bounds25833 bounds)
         {
-            foreach (var tile in Tiles.Values)
+            for (var steps = RoadsDrawnSteps(bounds); steps.MoveNext();) { }
+        }
+
+        /// <summary><see cref="RoadsDrawnWithin"/> in steps: up to nine squares' water in one frame took 65 ms and more (2027-01-01).</summary>
+        public System.Collections.IEnumerator RoadsDrawnSteps(Bounds25833 bounds)
+        {
+            foreach (var tile in new List<TerrainTile>(Tiles.Values))   // tiles come and go between the steps
             {
                 var key = tile.Key;
                 if (key.Kind != TileKind.Coarse || !(tile.UserData is TileView view) || !view.FeaturesIn || view.Water == null) continue;
                 if (view.Features == null || view.Features.Waterways.Count == 0 && view.Water.Lakes.Count == 0) continue;   // lakes: kept under the new roads (Water.KeepUnderRoads)
                 var b = key.Bounds;
                 if (b.MinE >= bounds.MaxE || b.MaxE <= bounds.MinE || b.MinN >= bounds.MaxN || b.MaxN <= bounds.MinN) continue;
-                var water = Water.Build(view.Features, key, p => tile.SampleBase(p), lakeLevels, Roads);
+                if (!Loaded(tile)) continue;
+                WaterBodies water = null;
+                for (var steps = WaterSteps(tile, view.Features, w => water = w); steps.MoveNext();) yield return null;
+                if (!Loaded(tile)) continue;
                 if (Water.SameRivers(water, view.Water) && Water.SameLakes(water, view.Water)) continue;
                 bool lakesMoved = !Water.SameLakes(water, view.Water);
                 view.Water = water;
+                long t0 = FrameProbe.Start();
                 ShowWater(tile, view);
-                if (lakesMoved) { LowerLakeBeds(tile); CarveSoon(tile); }   // the bed under a lowered lake goes down with it
+                FrameProbe.Stop(".ov.water", t0);
+                yield return null;
+                if (!lakesMoved) continue;
+                for (var beds = BedSteps(tile); beds.MoveNext();) yield return null;   // the bed under a lowered lake goes down with it
+                if (Loaded(tile)) CarveSoon(tile);
+            }
+        }
+
+        bool Loaded(TerrainTile tile) => Tiles.TryGetValue(tile.Key, out var there) && there == tile;
+
+        /// <summary>A tile's lakes and rivers worked out in steps (<see cref="Water.BuildSteps"/>); stops when the tile is left behind.</summary>
+        System.Collections.IEnumerator WaterSteps(TerrainTile tile, Features features, Action<WaterBodies> done)
+        {
+            var steps = Water.BuildSteps(features, tile.Key, p => tile.SampleBase(p), lakeLevels, Roads, done);
+            while (Loaded(tile))
+            {
+                long t0 = FrameProbe.Start();
+                bool more = steps.MoveNext();
+                FrameProbe.Stop(".ov.water", t0);
+                if (!more) yield break;
+                yield return null;
             }
         }
 
@@ -844,12 +873,16 @@ namespace Rally.World
             UploadSplat(tile);
             FrameProbe.Stop(".ov.splat", t0);
             yield return null;
+            // In steps too (the outlines and road cuts, the meshes, the beds): all of it in one frame was 75–80 ms on a phone (Rv 27, 2027-01-01). The old water stays until the new one is made.
+            WaterBodies water = null;
+            for (var steps = WaterSteps(tile, features, w => water = w); steps.MoveNext();) yield return null;
+            yield return null;
             t0 = FrameProbe.Start();
-            view.Water = Water.Build(features, key, p => tile.SampleBase(p), lakeLevels, Roads);
+            view.Water = water;
             ShowWater(tile, view);
-            if (view.Water.Lakes.Count > 0) LowerLakeBeds(tile);   // this tile is carved at the end of its features
             FrameProbe.Stop(".ov.water", t0);
             yield return null;
+            if (view.Water.Lakes.Count > 0) for (var beds = BedSteps(tile); beds.MoveNext();) yield return null;   // this tile is carved at the end of its features
             t0 = FrameProbe.Start();
             // In steps (Buildings.BuildSteps): a town tile's 3 000 houses took ~100 ms in one frame. The old set stays until the new one is made.
             BuildingSet built = null;
@@ -1770,20 +1803,26 @@ namespace Rally.World
         /// <see cref="Water.BedDepth"/> under the water and is carved again, so no coarse ground (20 m cells, 1 m steps) shows
         /// inside a lake outline (the lake-bed strip along Jonsvatnet, 2026-12-09).
         /// </summary>
-        void LowerLakeBeds(TerrainTile built)
+        System.Collections.IEnumerator BedSteps(TerrainTile built)
         {
             var coarse = built.Key;
             var block = new Bounds25833((coarse.I - 1) * (double)coarse.SizeM, (coarse.J - 1) * (double)coarse.SizeM, (coarse.I + 2) * (double)coarse.SizeM, (coarse.J + 2) * (double)coarse.SizeM);
-            lakeBedTiles.Clear();
+            var near = new List<TerrainTile>();
             foreach (var t in Tiles.Values)
             {
                 var b = t.Key.Bounds;
-                if (b.MinE < block.MaxE && b.MaxE > block.MinE && b.MinN < block.MaxN && b.MaxN > block.MinN) lakeBedTiles.Add(t);
+                if (b.MinE < block.MaxE && b.MaxE > block.MinE && b.MinN < block.MaxN && b.MaxN > block.MinN) near.Add(t);
             }
-            foreach (var t in lakeBedTiles) if (LowerLakeBedsIn(t) && t != built) CarveSoon(t);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var t in near)
+            {
+                if (watch.Elapsed.TotalMilliseconds > Buildings.StepMs) { yield return null; watch.Restart(); }
+                if (!Loaded(t)) continue;
+                long t0 = FrameProbe.Start();
+                if (LowerLakeBedsIn(t) && t != built) CarveSoon(t);
+                FrameProbe.Stop(".ov.water", t0);
+            }
         }
-
-        readonly List<TerrainTile> lakeBedTiles = new List<TerrainTile>();
 
         /// <summary><see cref="Water.LowerBeds"/> on a tile's base heights with the lakes of the 3 × 3 coarse tiles around its middle; true (and the base slice uploaded again) when any sample went down. The caller carves.</summary>
         bool LowerLakeBedsIn(TerrainTile t)

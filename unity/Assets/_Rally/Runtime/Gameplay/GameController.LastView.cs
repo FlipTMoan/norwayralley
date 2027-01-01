@@ -46,35 +46,37 @@ namespace Rally.Gameplay
         void KeepLastView(string why)
         {
             if (MainCamera == null || !MainCamera.enabled || lastViewStoring) return;
-            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            StartCoroutine(TakeLastView(why));
+        }
+
+        /// <summary>Drawn in one frame, read back in the next, encoded in the one after: all three in one were 30–50 ms every 45 s on this PC, 72 ms on a phone ("buttons, texts and maps", 2027-01-01).</summary>
+        System.Collections.IEnumerator TakeLastView(string why)
+        {
+            lastViewStoring = true;
             int w = Mathf.Max(64, Screen.width), h = Mathf.Max(64, Screen.height);
             float scale = Mathf.Min(1f, LastViewMaxSide / (float)Mathf.Max(w, h));
             int tw = Mathf.Max(32, Mathf.RoundToInt(w * scale)), th = Mathf.Max(32, Mathf.RoundToInt(h * scale));
             var rt = RenderTexture.GetTemporary(tw, th, 24, RenderTextureFormat.ARGB32);
             var target = MainCamera.targetTexture;
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.WebGPU) { ReadLastView(rt, target, why); yield break; }   // no ReadPixels there
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            try { MainCamera.targetTexture = rt; MainCamera.Render(); }
+            finally { MainCamera.targetTexture = target; }
+            double drawMs = watch.Elapsed.TotalMilliseconds;
+            yield return null;
+            watch.Restart();
             var active = RenderTexture.active;
-            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.WebGPU) { ReadLastView(rt, target, why); return; }   // no ReadPixels there
-            byte[] jpg;
-            try
-            {
-                MainCamera.targetTexture = rt;
-                MainCamera.Render();
-                RenderTexture.active = rt;
-                var tex = new Texture2D(tw, th, TextureFormat.RGB24, false);
-                tex.ReadPixels(new Rect(0, 0, tw, th), 0, 0, false);
-                tex.Apply(false);
-                jpg = tex.EncodeToJPG(80);
-                Destroy(tex);
-            }
-            catch (Exception e) { RallyLog.Warn("last view: not taken: " + e.Message); return; }
-            finally
-            {
-                MainCamera.targetTexture = target;
-                RenderTexture.active = active;
-                RenderTexture.ReleaseTemporary(rt);
-            }
-            double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            _ = StoreLastView(jpg, FormattableString.Invariant($"{tw}×{th}, {jpg.Length / 1024} KB, {ms:0} ms, {why}"));
+            RenderTexture.active = rt;
+            var tex = new Texture2D(tw, th, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, tw, th), 0, 0, false);
+            RenderTexture.active = active;
+            RenderTexture.ReleaseTemporary(rt);
+            double readMs = watch.Elapsed.TotalMilliseconds;
+            yield return null;
+            watch.Restart();
+            byte[] jpg = tex.EncodeToJPG(80);
+            Destroy(tex);
+            _ = StoreLastView(jpg, FormattableString.Invariant($"{tw}×{th}, {jpg.Length / 1024} KB, drawn in {drawMs:0} ms, read in {readMs:0}, encoded in {watch.Elapsed.TotalMilliseconds:0}, {why}"));
         }
 
         /// <summary>WebGPU hands a texture back some frames later only (ReadPixels logs an error and gives nothing).</summary>

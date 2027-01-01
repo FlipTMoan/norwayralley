@@ -16,6 +16,8 @@ namespace Rally.Gameplay
 
         void UpdateSightStamps()
         {
+            // Behind the loading screen, after START: the first look at the local date took 100–150 ms in the drive's second second (2027-01-01).
+            if (!sightsAsked && world != null && flow.Phase == Phase.Loading) { sightsAsked = true; LoadSights(); _ = DateTime.Now; }
             if (car == null || (flow.Phase != Phase.Racing && flow.Phase != Phase.Finished) || Time.unscaledTime < nextSight) return;
             nextSight = Time.unscaledTime + 1f;
             if (!sightsAsked) { sightsAsked = true; LoadSights(); }

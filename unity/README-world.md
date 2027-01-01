@@ -1212,14 +1212,13 @@ grid of the tile's ground (`RunsDownhill`); both are drawn full width down the s
 Gudbrandsdalslågen at Øyer was tiny and dry when they were left to their centre-line ribbons). Lakes are never checked.
 
 **Lake beds** (2026-12-09): the coarse ground (20 m cells, 1 m steps) rose above the water inside the outline along shores,
-a brown strip of lake bed (Jonsvatnet). When a coarse tile's lakes are built, `TileWorld.LowerLakeBeds` lowers the base
+a brown strip of lake bed (Jonsvatnet). When a coarse tile's lakes are built, `TileWorld.BedSteps` lowers the base
 heights of that tile, its 8 neighbours and the 1 m tiles in them to 0.5 m under the lake surface wherever a lake outline
 of the 3 × 3 tiles holds the sample (`Water.LowerBeds`, scanlines), uploads the base slice and carves them again; a tile
 arriving later is lowered with the lakes already built (`OnTileData`). The car then has 0.5 m of water there (roads stay
 dry). Lake levels are kept by lake in `TileWorld.lakeLevels`, so a tile built again does not take its level from the
 lowered ground.
-Known limits: islands of lakes under 50 km of shore are still water (the parser keeps outer rings only); the lake's
-trigger collider is the convex hull of the tile's parts (the car confirms with `WaterAt`).
+Known limits: islands of lakes under 50 km of shore are still water (the parser keeps outer rings only).
 
 **Lake ice** (2026-12-11, `tasks/plan_20261211_lake_ice.md`, unity/README.md "Frozen lakes"): `Core/LakeIce.MinFrozenHeight`
 (date, latitude, coast) is the lowest frozen lake level; `GameController.LakeIce` hands it once a second to
@@ -1475,7 +1474,7 @@ to be drawn (`GameController.DeferredForRoads`). On the CPU
 - No separate corridor mesh: the clipmap draws the carved terrace directly, so `CARVE_MARGIN` (0.3 m) is not applied.
 - Rim heights (`assignEdgeHeights`) are not ported: the terrace blends to the natural ground; single-lane roads use the
   1.5 m feather as their blend (`RoadProfile.ShoulderFor`).
-- Lake trigger colliders are convex hulls (Unity requires convex trigger meshes); the car confirms with `WaterAt`.
+- Water has no colliders; the car asks `WaterAt`.
 - URP 17 has no height-fog Volume override; height fog is a terrain-shader uniform set from WorldStyle.
 - Distance fog in a fragment shader takes the clip z from the world position (`ComputeFogFactor(TransformWorldToHClip(i.positionWS).z)`,
   as Tree.shader does): `SV_Position.z` there is window depth, and on WebGL 2 near terrain, roads, houses, water, verges,

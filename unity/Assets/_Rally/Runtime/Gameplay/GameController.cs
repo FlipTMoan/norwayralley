@@ -765,7 +765,11 @@ namespace Rally.Gameplay
                     if (!d.RoadsIn) rates.TileDone();   // one more tile with its roads drawn: the work per tile (StreamRates, GameController.Streaming.cs)
                     d.RoadsIn = true;
                     // Rivers built before these roads are cut under them (implied culverts, Water.CutUnderRoads).
-                    world.RoadsDrawnWithin(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad));
+                    for (var ws = world.RoadsDrawnSteps(new Bounds25833(b.MinE - RoadGraph.TilePad, b.MinN - RoadGraph.TilePad, b.MaxE + RoadGraph.TilePad, b.MaxN + RoadGraph.TilePad)); ws.MoveNext();)
+                    {
+                        yield return null;
+                        if (!world.Tiles.ContainsKey(key)) yield break;
+                    }
                     ShowRoads();
                     PlaceDroppedSignsAgain(key);
                     // Signs and lights stand against the roads: (again) now that these are in — after the other tiles' roads
@@ -1000,6 +1004,7 @@ namespace Rally.Gameplay
         }
 
         float nextShowRoads, nextCountsLog;
+        bool waded;   // the car stood in water in the last frame
 
         /// <summary>
         /// The overlays waiting to start, those with roads to draw first, then the car's tile and its neighbours, the route's corridor
@@ -1738,7 +1743,6 @@ namespace Rally.Gameplay
             if (carLayer >= 0) car.gameObject.layer = carLayer;
             car.SolidLayers = RallyLayers.SolidMask;
             car.TreeLayers = 1 << RallyLayers.Trees;
-            car.WaterLayers = 1 << RallyLayers.Water;
             car.ActorLayers = 1 << RallyLayers.Actors;
             car.Ground = world;
             car.Frozen = true;
@@ -1754,7 +1758,6 @@ namespace Rally.Gameplay
             car.SetRoute(route);
             car.MayStand = world.CarMayDrive;
             car.LevelAt = xz => StartSnap.Level(roads, FloatingOrigin.ToUtm(xz));   // a street over a tube: the street (GameController.StartHere.cs)   // Place: a car started on a car road is never moved off one (GameController.StartHere.cs)
-            car.OnWaterEnter += p => world.Wake?.Add(new float2(p.x, p.z), 1f);
             tunnelShade = new TunnelShade(car.gameObject);
             FitCarLamps();   // GameController.CarLamps.cs
         }
@@ -2089,7 +2092,9 @@ namespace Rally.Gameplay
             UpdatePeople(dt);      // GameController.People.cs: the odd cyclist and pedestrian along the smaller roads
             if (!gpsOn) CheckRedLights(s.Pos.xz, s.Speed);
             CheckEntries(s.Pos);   // GameController.Wildlife.cs: the place's, district's and protected area's name on entry
-            if (s.WaterDepth > 0.05f && s.Speed > 2f) world.Wake?.Add(s.Pos.xz, 0.3f);
+            bool wading = s.WaterDepth > 0.05f;
+            if (wading && (!waded || s.Speed > 2f)) world.Wake?.Add(s.Pos.xz, waded ? 0.3f : 1f);   // a full ring as it drives in
+            waded = wading;
             if (car.Wrecked) flow.Retire();
             RecordRun(walk != null && race != null ? playerS : carS, dt);   // GameController.FinishCard.cs: the splits
             if (stage != null && walk == null && flow.Phase == Phase.Racing && carS >= stage.Length - FinishBefore) { flow.Finish(); ContinueFree(); }

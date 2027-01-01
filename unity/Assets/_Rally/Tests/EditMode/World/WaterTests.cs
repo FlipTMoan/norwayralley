@@ -331,5 +331,70 @@ namespace Rally.Tests.World
             Assert.IsTrue(Calm(1090), "the pool at its foot stays");
             Assert.IsTrue(Calm(900), "and the river above");
         }
+
+        /// <summary>A road along N = 3000 tiles + 1 200 m, 5 m up, with a point each 20 m.</summary>
+        sealed class Road : IRoadQuery
+        {
+            const double N = 3000 * S + 1200;
+            public int Version => 0;
+            public bool Nearest(Utm33 p, double limit, out RoadHit hit)
+            {
+                double d = math.abs(p.N - N);
+                hit = new RoadHit { Distance = d, Point = new double2(p.E, N), Tangent = new double2(1, 0), Half = 3f, RoadY = 5f };
+                return d <= limit;
+            }
+            public bool Nearest(Utm33 p, double limit, RoadLayer layer, out RoadHit hit) => Nearest(p, limit, out hit);
+            public bool AnyNear(Utm33 p, double limit) => math.abs(p.N - N) <= limit;
+            public int BridgeSegmentCount => 0;
+            public int TunnelSegmentCount => 0;
+            public void TunnelSegmentsNear(Utm33 p, double radius, List<TunnelPiece> output) { }
+            public void CollectCarveSegments(Bounds25833 b, Utm33 origin, List<CarveSegment> output) { }
+            public void PointsNear(Utm33 p, double radius, List<Utm33> output) { for (double e = p.E - radius; e <= p.E + radius; e += 20) if (math.abs(p.N - N) <= radius) output.Add(new Utm33(e, N)); }
+            public double CellSize => 48;
+        }
+
+        [Test]
+        public void TheWaterBuiltInStepsIsTheSameAsInOne()
+        {
+            // 75-80 ms in one frame on a phone (Rv 27, 2027-01-01): in steps, the same water.
+            var key = Tile(100, 3000); var o = key.Origin;
+            Features F()
+            {
+                var f = With(BigLake());
+                for (int k = 0; k < 8; k++) f.Areas.Add(Lake(50 + k, float.NaN, new double2(o.E + 30 + k * 50, o.N + 1180), new double2(o.E + 60 + k * 50, o.N + 1180), new double2(o.E + 60 + k * 50, o.N + 1230), new double2(o.E + 30 + k * 50, o.N + 1230)));
+                for (int k = 0; k < 8; k++) f.Waterways.Add(new Waterway { Kind = k % 2 == 0 ? "stream" : "river", Points = { o + new double2(25 + k * 50, 100), o + new double2(25 + k * 50, 1900) } });
+                return f;
+            }
+            float Ground(Utm33 p) => 8f + (float)((p.N - o.N) * 0.001);
+            var whole = Water.Build(F(), key, Ground, new Dictionary<long, float>(), new Road());
+            WaterBodies parts = null; int steps = 0;
+            for (var s = Water.BuildSteps(F(), key, Ground, new Dictionary<long, float>(), new Road(), w => parts = w, -1); s.MoveNext(); steps++) Assert.IsNull(parts, "handed over at the end only");
+            Assert.Greater(steps, 40, "a step for each lake and river, and again for the roads by them");
+            Assert.Greater(whole.Lakes.Count, 8); Assert.Greater(whole.Rivers.Count, 8);
+            Assert.IsTrue(whole.Lakes.Exists(l => l.Level < 8f), "the road lowers the ponds beside it, or this tests nothing of it");
+            Assert.IsTrue(Water.SameLakes(whole, parts)); Assert.IsTrue(Water.SameRivers(whole, parts));
+            for (int i = 0; i < whole.Lakes.Count; i++) CollectionAssert.AreEqual(whole.Lakes[i].Ring, parts.Lakes[i].Ring);
+        }
+
+        [Test]
+        public void TheBedOfARaggedLakeIsWhatLiesInsideItsOutline()
+        {
+            // Each edge looks only at the grid rows it passes (2027-01-01): the same ground as asking every point.
+            const int n = 65; var origin = new Utm33(100 * S, 3000 * S); var lake = new WaterBodies { Origin = new Utm33(99 * S, 3000 * S) };
+            var rng = new Unity.Mathematics.Random(7); var ring = new List<float2>(); float2 lo = float.MaxValue, hi = float.MinValue;
+            for (int k = 0; k < 900; k++) { float a = k * 2f * math.PI / 900f, d = rng.NextFloat(90f, 260f); ring.Add(new float2(S + 300f + d * math.cos(a), 320f + d * math.sin(a))); lo = math.min(lo, ring[k]); hi = math.max(hi, ring[k]); }
+            ring.Add(new float2(S + 560f, 320f)); ring.Add(new float2(S + 560f, 330f)); hi = math.max(hi, ring[ring.Count - 1]);   // points and an edge on the grid's own lines
+            lake.Lakes.Add(new WaterBodies.Lake { Ring = ring, Level = 50f, Min = lo, Max = hi });
+            var heights = new NativeArray<float>(n * n, Allocator.Temp); for (int i = 0; i < heights.Length; i++) heights[i] = 60f;
+            int changed = Water.LowerBeds(new List<WaterBodies> { lake }, heights, n, 10f, origin), inside = 0, wrong = 0;
+            for (int r = 0; r < n; r++)
+                for (int c = 0; c < n; c++)
+                {
+                    bool wet = Geometry2D.PointInRing(new float2(S + c * 10f, r * 10f), ring); if (wet) inside++;
+                    if (wet != (heights[r * n + c] < 55f)) wrong++;
+                }
+            heights.Dispose();
+            Assert.Greater(inside, 500); Assert.LessOrEqual(wrong, 2, "but for a point on the outline itself"); Assert.LessOrEqual(math.abs(changed - inside), 2);
+        }
     }
 }
