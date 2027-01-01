@@ -39,6 +39,24 @@ namespace Rally.Tests.Edit.Core
             Assert.Less(Kmh(Road(1, 90f, 2), 0.25f * 11.6f), at - 10f, "slower on an icy road");
         }
 
+        /// <summary>1 Jan 2027, the ring of a ramp at Nylandsveien (59.91240, 10.75766): at the tyres' limit the car ran wide to the railing. With nobody steering a part of the grip is kept back in a tight bend.</summary>
+        [Test]
+        public void InATightRingSomeGripIsKeptBack()
+        {
+            var ring = Road(0, 90f, 5);   // R 19 m
+            float mine = 3.6f * ring.Cap(Dry, LearnerBends.Plan, true), led = Kmh(ring);
+            Assert.That(led, Is.InRange(0.80f * mine, 0.90f * mine)); Assert.Less(led, 48f);
+            var wide = Road(0, 60f, 25); Assert.AreEqual(3.6f * wide.Cap(Dry, LearnerBends.Plan, true), Kmh(wide), 0.1f, "R 143 m: all of it");
+        }
+
+        /// <summary>The same ring: followed from where it begins, not when the outer edge is near; a wide bend and a straight are the driver's.</summary>
+        [Test]
+        public void ATightBendIsFollowedFromItsStart()
+        {
+            Assert.IsTrue(Road(1, 90f, 5).Astray(Car(0f, 0f)), "R 19 m, 6 m ahead"); Assert.IsFalse(Road(8, 90f, 5).Astray(Car(0f, 0f)), "48 m ahead: not yet");
+            Assert.IsFalse(Road(0, 60f, 25).Astray(Car(0f, 0f)), "R 143 m"); Assert.IsFalse(Road(5, 0f, 1).Astray(Car(0f, 0f)));
+        }
+
         [Test]
         public void AnEndIsMetAtItsSpeed()
         {

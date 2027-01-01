@@ -29,6 +29,7 @@ in this file (first column), `surveys.sh areas` in the 13 standard areas.
 
 | Lat, lon | Place | What was wrong | General rule | Guarded by | Status |
 |---|---|---|---|---|---|
+| 59.90660, 10.74400 | Bjørvikatunnelen, driving east | the car rolled at 30 km/h into a stretch of tunnel not drawn yet | no crawl over undrawn road in a tunnel or on a bridge; the squares on the road ahead are built first | StreamGovernorTests, WayAheadTests | fixed 2027-01-01, not published |
 | 60.69710, 9.00057 | Ål | Canyon along the road (railway tunnels) | Short underpasses on flat ground are drawn open; no pits at unread tiles | tunnel round counts | fixed |
 | 61.09189, 10.43352 | Service pipe under the E6 | Tube crown came up through the road | A road crossing a tube stays above crown + 0.6 m (`UnderpassCrowns`) | CROWN; `Underpass_UnderATrunk…` | fixed |
 | 61.52920, 10.14504 | Circle K Ringebu | Forecourt `tunnel=covered` was drawn as a tube | `covered` is an open road; `building=roof` is a canopy on posts | tube-in-open count | fixed |

@@ -1438,7 +1438,7 @@ stream gets more of the frame). The car is never stopped for loading (2026-12-19
 was drawn). When the ready road ahead runs short, a soft top speed eases the car down to what the stream keeps up with
 (`Gameplay/StreamGovernor`: the growth rate of the ready road over the last 45 s, at least the
 stream rate the game's own model expects from this device's fetch and build times, plus the surplus spread over 15 s, never
-more than stops the car within the ready road at 2.5 m/s², never under 35 km/h while there is ground to drive on; it lifts
+more than stops the car within the ready road at 2.5 m/s², never under 35 km/h while there is ground to drive on (in a tunnel and on a bridge it stops before the gap); it lifts
 as soon as the road ahead is ready). The HUD names a passing fault for it (`ENGINE HOT`, `OIL PRESSURE LOW`, `MISFIRE`,
 `TURBO LIMP MODE`, `FUEL FILTER CLOGGED`, seeded by the stage, never the same twice in a row): no damage, no repair, and the
 stage clock runs slower in proportion while the cap holds the car, so it costs no time. The log gives the real cause

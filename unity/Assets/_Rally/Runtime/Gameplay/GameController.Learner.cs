@@ -171,7 +171,7 @@ namespace Rally.Gameplay
             roadAhead.Narrow(roundWorks ??= NarrowByWorks);   // GameController.Roadworks.cs
             // In the middle of a junction no road runs the car's way: it keeps to the speed it came with a moment longer, not full gas in the turn.
             bendsLost = roadAhead.Count > 0 ? 0f : bendsLost + 0.1f;
-            bendCap = roadAhead.Count > 0 || bendsLost > 1f ? roadAhead.Cap(grip, plan) : math.max(math.min(bendCap, s.Speed), LearnerBends.AcrossSpeed);
+            bendCap = roadAhead.Count > 0 || bendsLost > 1f ? roadAhead.Cap(grip, plan, steered) : math.max(math.min(bendCap, s.Speed), LearnerBends.AcrossSpeed);
             float behind = TrafficCapAhead(s, plan, steered); bendPull = behind < bendCap ? LearnerBends.Pull(s.Speed, behind, 18f * brakes) : LearnerBends.Brake;
             return bendCap = math.min(bendCap, behind);
         }
