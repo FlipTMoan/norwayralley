@@ -116,6 +116,65 @@ namespace Rally.Tests.World
             Assert.AreEqual(Cell(24, 8, 112, low), Cell(24, 8, 112, low, Road(200, 112)), 1e-5, "a hillside without a road: its own cut face, no shelf");
         }
 
+        /// <summary>
+        /// A railway in a cutting on the coarse grid (1 Jan 2027, 59.94851, 10.91904: houses on walls of 8 m): the ground as it is drawn, straight between the 8 m heights, stays off the bed at any angle, and is back
+        /// at its own height 16 m from the track, not 24. On a bank the same way round.
+        /// </summary>
+        [Test]
+        public void ARailwaysCoarseCuttingIsNoWiderThanTheDrawnBedNeeds([Values(7.6f, 3f, -5f)] float ground)
+        {
+            const int M = 41; const float C = 8f, Half = 2.7f, Bed = 1.7f, Sink = RoadConstants.CarveMargin; var rnd = new Unity.Mathematics.Random(3); float worst = 0, beside = 0, old = 0; int n = 0;
+            for (int q = 0; q < 60; q++)
+            {
+                float turn = rnd.NextFloat(math.PI), shift = rnd.NextFloat(C); var along = new float2(math.cos(turn), math.sin(turn)); var across = new float2(-along.y, along.x); var mid = new float2(160, 160) + across * shift;
+                var seg = new CarveSegment { A = mid - along * 300, B = mid + along * 300, Ha = -Sink, Hb = -Sink, HalfWidth = Half, Shoulder = RoadProfile.FilletShoulder, Flags = CarveSegment.Path | CarveSegment.Fit };
+                var wide = seg; wide.Flags = CarveSegment.Path; wide.HalfWidth += C * CarveSegment.CoarseWiden;
+                var fit = Coarse(seg, M, C, ground, out var mask); var before = Coarse(wide, M, C, ground, out _);
+                for (int k = 0; k < 120; k++)
+                {
+                    float s = rnd.NextFloat(-90, 90), u = rnd.NextFloat(-Bed, Bed); var on = mid + along * s + across * u; float h = Drawn(fit, M, C, on);
+                    worst = math.max(worst, ground > 0 ? h : -Sink - h); Assert.Greater(Drawn(mask, M, C, on), 0.75f * 255f, "the rings know the band (TerrainClipmap VertexHeight)");
+                    foreach (int side in new[] { -1, 1 }) { var off = mid + along * s + across * (side * 16f); beside += math.abs(ground - Drawn(fit, M, C, off)); old += math.abs(ground - Drawn(before, M, C, off)); n++; }
+                }
+            }
+            Assert.Less(worst, ground > 0 ? 0.1f : 0.35f, "over the bed's ground, or on a bank under the sunk ground (the bed's skirt covers it)"); Assert.Less(beside / n, 0.16f * math.abs(ground) + 0.1f, "16 m from the track"); Assert.Greater(old, 2f * beside, "the wide band, for comparison");
+        }
+
+        static float[] Coarse(CarveSegment seg, int n, float cell, float ground, out float[] mask)
+        {
+            var baseH = new NativeArray<float>(n * n, Allocator.TempJob); for (int i = 0; i < baseH.Length; i++) baseH[i] = ground;
+            var heights = new NativeArray<float>(n * n, Allocator.TempJob); var m = new NativeArray<byte>(n * n, Allocator.TempJob); var segs = new NativeArray<CarveSegment>(new[] { seg }, Allocator.TempJob);
+            try
+            {
+                new CarveJob { N = n, CellM = cell, Base = baseH, Segments = segs, SegmentCount = 1, Heights = heights, Mask = m }.Schedule(n, 8).Complete();
+                mask = new float[n * n]; for (int i = 0; i < mask.Length; i++) mask[i] = m[i]; return heights.ToArray();
+            }
+            finally { baseH.Dispose(); heights.Dispose(); m.Dispose(); segs.Dispose(); }
+        }
+        static float Drawn(float[] h, int n, float cell, float2 p)
+        {
+            float2 f = p / cell; int2 i = (int2)math.floor(f); f -= i; int k = i.y * n + i.x;
+            return math.lerp(math.lerp(h[k], h[k + 1], f.x), math.lerp(h[k + n], h[k + n + 1], f.x), f.y);
+        }
+
+        /// <summary>A house plot beside the track does not bring the ground back onto the bed, and a second, lower track keeps its own.</summary>
+        [Test]
+        public void TwoTracksAndAHousePlot_TheGroundStaysOffBothBeds()
+        {
+            const int M = 41; const float C = 8f;
+            CarveSegment Track(float x, float y) => new CarveSegment { A = new float2(x, -50), B = new float2(x, 400), Ha = y, Hb = y, HalfWidth = 2.7f, Shoulder = RoadProfile.FilletShoulder, Flags = CarveSegment.Path | CarveSegment.Fit };
+            var plot = new CarveSegment { A = new float2(172, 160), B = new float2(180, 160), Ha = 6, Hb = 6, HalfWidth = 5, Shoulder = 6, Flags = CarveSegment.House };
+            var baseH = new NativeArray<float>(M * M, Allocator.TempJob); for (int i = 0; i < baseH.Length; i++) baseH[i] = 6;
+            var heights = new NativeArray<float>(M * M, Allocator.TempJob); var mask = new NativeArray<byte>(M * M, Allocator.TempJob); var segs = new NativeArray<CarveSegment>(new[] { Track(156, 0), Track(161, -1), plot }, Allocator.TempJob);
+            try
+            {
+                new CarveJob { N = M, CellM = C, Base = baseH, Segments = segs, SegmentCount = 3, Heights = heights, Mask = mask }.Schedule(M, 8).Complete(); var h = heights.ToArray();
+                for (float z = 140; z < 180; z += 0.5f) for (float u = -1.7f; u <= 1.7f; u += 0.85f) { Assert.Less(Drawn(h, M, C, new float2(156 + u, z)), 0.45f); Assert.Less(Drawn(h, M, C, new float2(161 + u, z)), -0.55f); }
+                Assert.Greater(Drawn(h, M, C, new float2(180, 160)), 5f, "the plot's far side is not dug");
+            }
+            finally { baseH.Dispose(); heights.Dispose(); mask.Dispose(); segs.Dispose(); }
+        }
+
         // ---- the road body (Core/RoadBody, plan_20261212_embankment): a road segment with RoadBody.Body ----------------------------
 
         const int NB = 161; const float CellB = 0.25f;   // 40 m at 25 cm

@@ -72,6 +72,10 @@ float _CellM;
 #define KEEP_PAST 0.5         // CarveSegment.KeepPast
 #define WIDE_FROM 0.6         // CarveSegment.WideFrom
 #define KEEP_FROM 0.04        // CarveSegment.KeepFrom
+#define FIT_FLAG 4096u        // CarveSegment.Fit
+#define FIT_REACH 12.0        // CarveSegment.CoarseWiden x the coarse cell
+#define FIT_LIFT 0.12         // CarveSegment.FitLift
+#define FIT_BAND 0.12         // CarveSegment.FitBand
 
 float Smoothstep01(float t) { t = saturate(t); return t * t * (3.0 - 2.0 * t); }
 float EarthworkWidth(float roadY, float ground, float shoulder)
@@ -104,7 +108,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
     for (int s = 0; s < count; s++)
     {
         CarveSegment seg = _Segments[s];
-        float reach = (seg.flags & BODY_STREAM) != 0u ? seg.halfWidth : seg.halfWidth + max(seg.shoulder, MAX_EARTHWORK);   // CarveSegment.Reach
+        float reach = (seg.flags & BODY_STREAM) != 0u ? seg.halfWidth : seg.halfWidth + max(seg.shoulder, (seg.flags & FIT_FLAG) != 0u ? FIT_REACH : MAX_EARTHWORK);   // CarveSegment.Reach
         float2 lo = min(seg.a, seg.b) - reach, hi = max(seg.a, seg.b) + reach;
         if (any(p < lo) || any(p > hi)) continue;             // box reject
         float2 ab = seg.b - seg.a;
@@ -121,6 +125,19 @@ void Carve(uint3 id : SV_DispatchThreadID)
         if ((seg.flags & 3u) != 0)                             // bridge span / tunnel: decided after the loop
         {
             if (d < layD) { layD = d; layY = roadY; layFlat = seg.halfWidth; layFlags = seg.flags; layNew = true; }
+            continue;
+        }
+        if ((seg.flags & FIT_FLAG) != 0u)                      // a path or railway on the coarse grid (CarveSegment.FitHeight)
+        {
+            float over = max(0.0, d - seg.halfWidth), l = sqrt(len2), at = l > 1e-3 ? dot(p - seg.a, ab) / l : 0.0;
+            float2 off = d > 1e-6 ? saturate(1.0 - abs(p - seg.a - ab * t) / d * over / _CellM) : float2(1.0, 1.0);
+            float pull = off.x * off.y, most = FIT_LIFT / max(pull, 1e-4);
+            if (pull > 0.0 && at >= -KEEP_PAST && at <= l + KEEP_PAST) low = min(low, over <= 0.0 ? roadY : roadY + most);
+            if (d >= bestD) continue;
+            bestD = d; bestY = roadY;
+            float run = EarthworkWidth(roadY, ground, seg.shoulder);
+            h = over <= 0.0 ? roadY : clamp(over < run ? lerp(roadY, ground, Smoothstep01(over / run)) : ground, roadY - most, roadY + most);
+            mask = pull > FIT_BAND ? 1.0 : 0.5;
             continue;
         }
         float len = sqrt(len2), keeps = (seg.flags & (BODY_FLAG | PATH_FLAG)) != 0u ? seg.halfWidth : (seg.flags & KERB_FLAG) != 0u ? KERB_KEEP : 0.0;
