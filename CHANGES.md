@@ -7,7 +7,8 @@ _Updated 2026-12-31 (Unity: roads at bridges and tunnels; ruins, Kongsvinger fes
 Not published yet.
 
 - The graphics card cuts the roads, streams and plots into the ground in batches of 2,048 lines, and lowered the ground under the lowest road after every batch. In a map square with more lines the next batch took the lowered ground for its own:
-  heights up to 5.6 m off in a test square. It is done once now, after the last batch. Phones on WebGL 2 use the processor and never had it. A test cuts the same ground on the card and on the processor and compares them (`Carve.compute`, `Carver`).
+  in the centre of Oslo 41 of 62 squares had points of the coarse ground too low, up to 18.4 m (pits seen from a distance; the near ground round the car was at most 4 cm off). It is done once now, after the last batch, and no square is more than
+  4 cm off the processor's. Phones on WebGL 2 use the processor and never had it. A test cuts the same ground on the card and on the processor and compares them (`Carve.compute`, `Carver`).
 
 ## 2027-01-01 — Unity: no bridge railing in the corner of a bend
 
@@ -21,7 +22,7 @@ Not published yet.
 **Published 2027-01-01**: the game (release `unity-web`, build ab1252d3), live 11:26 UTC, with all entries that were not out yet; the map data is unchanged (surfaces-data). Rollback: build ca299162.
 Full suite on this build: 3,282 tests, 3,276 passed, 0 failed, 6 skipped. Site 938 MB of 1,000.
 Frame time on the same road at phone size, quiet PC (GTX 1060), three rounds: 33.2 ms against 33.3 for ca299162; drifting snow adds 0.6 ms on Dovre in strong wind. RAM at phone size on a long drive, page alone: 933 to 952 MB on a build of the evening before; this build is being measured.
-Known: on WebGPU the ground beside roads can be up to 5 m off in town squares with over 2,048 lines (older than this release; cured in the next); in Bjørvikatunnelen from Festning the car can roll into a stretch not drawn yet (older; 59.90, 10.75); houses close to a railway cutting stand on walls of up to 8 m (59.94851, 10.91904); at Nylandsveien LEARNER touches the ramp's railing (59.91240, 10.75766); a 3 m step where the slip roads meet at Kværner (59.90345, 10.78325); most of the steps between bridge decks in Bergen; the amber light at roadworks is covered by a test only. Not tried on a real phone.
+Known: on WebGPU pits in the distant ground of towns, up to 18 m deep (map squares with over 2,048 lines; older than this release; cured in the next); in Bjørvikatunnelen from Festning the car can roll into a stretch not drawn yet (older; 59.90, 10.75); houses close to a railway cutting stand on walls of up to 8 m (59.94851, 10.91904); at Nylandsveien LEARNER touches the ramp's railing (59.91240, 10.75766); a 3 m step where the slip roads meet at Kværner (59.90345, 10.78325); most of the steps between bridge decks in Bergen; the amber light at roadworks is covered by a test only. Not tried on a real phone.
 
 - A town street on a bridge was drawn with a light pavement band along each edge, though a bridge has no kerbs here. Where bridge arms part or meet, the band lay as white slabs across the other arm's lanes (Nylandsveien, 59.91235, 10.75838).
   It is asphalt out to the railing now, as on every other bridge, also where one arm's asphalt ends at the other's edge and the bare concrete showed (`Road.shader`).
