@@ -47,6 +47,7 @@ namespace Rally.World
                 uint bestFlags = 0;
                 bool inStream = false, onBand = false;   // onBand: on a road's, path's or kerb's own band, which no house's level ground takes (low alone may be a mere limit: CarveSegment.Fit)
                 float cutLow = float.PositiveInfinity;   // the lowest cut of a road piece by a tunnel's mouth (RoadBody.Mouth)
+                float held = float.PositiveInfinity;   // how high the ground may be here without lifting the drawn ground on a path or railway bed beside the cell (CarveSegment.Limit); a tunnel's hill keeps to it too
                 float fitH = ground;   // the ground of the nearest line, if that is a CarveSegment.Fit one
                 float low = float.PositiveInfinity, wide = float.PositiveInfinity;   // the lowest road whose own band covers the cell (CarveSegment.Keeps), and that only reaches it by CarveSegment.WideOf
                 // The nearest layer segment (a bridge span or a tunnel) is tracked apart from the roads on the ground: it
@@ -73,6 +74,7 @@ namespace Rally.World
                         if (d < layD) { layD = d; layH = math.lerp(seg.Ha, seg.Hb, t); layFlat = seg.HalfWidth; layFlags = seg.Flags; }
                         continue;
                     }
+                    if ((seg.Flags & CarveSegment.Path) != 0) held = math.min(held, CarveSegment.Limit(math.lerp(seg.Ha, seg.Hb, t), CarveSegment.Pull(p - seg.A - ab * t, CellM)));   // from the drawn edge itself: its apron round the bed's end reached into the hill
                     if ((seg.Flags & CarveSegment.Fit) != 0)
                     {
                         float y1 = math.lerp(seg.Ha, seg.Hb, t), over = math.max(0f, d - seg.HalfWidth), pull = CarveSegment.Pull(d > 1e-6f ? (p - seg.A - ab * t) / d * over : 0f, CellM);
@@ -119,7 +121,7 @@ namespace Rally.World
                 // A bridge span or a tunnel wins its cells like a road, and leaves them as they are (a deck: never above it).
                 if (layD < bestD && (bestD == float.PositiveInfinity || math.abs(layH - bestH) < RoadConstants.PassOver))
                 {
-                    Heights[idx] = (layFlags & CarveSegment.DeckOnly) != 0 ? CarveSegment.Lowered(RoadProfile.UnderDeck(layH, ground, layD, layFlat), low) : ground;   // (a road beside a tube does not dig the hill over it)
+                    Heights[idx] = (layFlags & CarveSegment.DeckOnly) != 0 ? CarveSegment.Lowered(RoadProfile.UnderDeck(layH, ground, layD, layFlat), low) : math.min(ground, held);   // (a road beside a tube does not dig the hill over it)
                     bool deck = (layFlags & CarveSegment.DeckOnly) != 0;
                     bool footprint = layD <= layFlat + (deck ? 0f : CarveSegment.TunnelTreeMargin) && (deck || ground - layH < CarveSegment.TunnelMaskCover);
                     Mask[idx] = footprint ? (byte)128 : (byte)0;

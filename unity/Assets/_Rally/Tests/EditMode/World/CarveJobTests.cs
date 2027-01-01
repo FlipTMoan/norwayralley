@@ -193,6 +193,24 @@ namespace Rally.Tests.World
             finally { baseH.Dispose(); heights.Dispose(); mask.Dispose(); segs.Dispose(); }
         }
 
+        /// <summary>A railway runs into a tunnel: the hill begins behind the mouth, and none of its slope lies on the bed before it (Hovedbanen, 59.90640, 10.79472; 1 January 2027: both beds covered).</summary>
+        [Test]
+        public void TheHillOverARailwayTunnelLeavesTheBedBeforeItsMouthFree([Values(157.8f, 160f, 163.1f)] float x, [Values(160f, 163f, 166.5f)] float mouth)
+        {
+            const int M = 41; const float C = 8f;
+            CarveSegment Edge(float2 a, float2 b) => new CarveSegment { A = a, B = b, Ha = 50, Hb = 50, HalfWidth = 2.5f, Shoulder = RoadProfile.FilletShoulder, Flags = CarveSegment.Path | CarveSegment.Fit };   // the bed's drawn edge, 3.4 m wide
+            var hill = new CarveSegment { A = new float2(x, mouth), B = new float2(x, mouth + 40), Ha = 50, Hb = 50, HalfWidth = 3.65f, Shoulder = RoadConstants.MaxEarthwork + 12, Flags = CarveSegment.TunnelOnly };
+            var baseH = new NativeArray<float>(M * M, Allocator.TempJob); for (int i = 0; i < baseH.Length; i++) baseH[i] = 62;
+            var heights = new NativeArray<float>(M * M, Allocator.TempJob); var mask = new NativeArray<byte>(M * M, Allocator.TempJob); var segs = new NativeArray<CarveSegment>(new[] { Edge(new float2(x - 1.7f, -50), new float2(x - 1.7f, mouth)), Edge(new float2(x - 1.7f, mouth), new float2(x + 1.7f, mouth)), Edge(new float2(x + 1.7f, mouth), new float2(x + 1.7f, -50)), hill }, Allocator.TempJob);
+            try
+            {
+                new CarveJob { N = M, CellM = C, Base = baseH, Segments = segs, SegmentCount = 4, Heights = heights, Mask = mask }.Schedule(M, 8).Complete(); var h = heights.ToArray();
+                for (float z = mouth - 30; z <= mouth; z += 0.5f) for (float u = -1.7f; u <= 1.7f; u += 0.85f) Assert.Less(Drawn(h, M, C, new float2(x + u, z)), 50.5f, $"on the bed {mouth - z} m before the mouth");
+                Assert.AreEqual(62, Drawn(h, M, C, new float2(x, mouth + 17)), 1e-3, "the hill stands behind it");
+            }
+            finally { baseH.Dispose(); heights.Dispose(); mask.Dispose(); segs.Dispose(); }
+        }
+
         // ---- the road body (Core/RoadBody, plan_20261212_embankment): a road segment with RoadBody.Body ----------------------------
 
         const int NB = 161; const float CellB = 0.25f;   // 40 m at 25 cm

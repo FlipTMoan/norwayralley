@@ -48,7 +48,7 @@ RWTexture2D<float> _BestY;                // scratch, its road height there
 RWTexture2D<float> _LayerD;               // scratch, distance of the nearest layer segment so far
 RWTexture2D<float> _Low;                  // scratch, the lowest road whose own band covers the texel so far (CarveSegment.Keeps)
 RWTexture2D<float> _LowWide;              // scratch, the lowest that only reaches it by CarveSegment.WideOf
-RWStructuredBuffer<float2> _Cuts;         // scratch, N x N: the lowest cut of a road piece by a tunnel's mouth (RoadBody.Mouth), and the nearest piece's own cut in soil if that is rock (1e30: it is not). A buffer: a card may take no more than eight such textures
+RWStructuredBuffer<float3> _Cuts;         // scratch, N x N: the lowest cut of a road piece by a tunnel's mouth (RoadBody.Mouth), the nearest piece's own cut in soil if that is rock (1e30: it is not), and how high the ground may be beside a path or bed (CarveSegment.Limit). A buffer: a card may take no more than eight such textures
 StructuredBuffer<CarveSegment> _Segments;
 int _SegmentCount;
 int _Slice;
@@ -104,7 +104,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
     float low = _First ? 1e30 : _Low[id.xy];
     float lowWide = _First ? 1e30 : _LowWide[id.xy];
     uint cell = id.y * (uint)_N + id.x;
-    float2 cuts = _First ? float2(1e30, 1e30) : _Cuts[cell];
+    float3 cuts = _First ? float3(1e30, 1e30, 1e30) : _Cuts[cell];
     float layY = 0.0, layFlat = 0.0;
     uint layFlags = 0u;
     bool layNew = false;
@@ -132,6 +132,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
             if (d < layD) { layD = d; layY = roadY; layFlat = seg.halfWidth; layFlags = seg.flags; layNew = true; }
             continue;
         }
+        if ((seg.flags & PATH_FLAG) != 0u) { float2 wt = saturate(1.0 - abs(p - seg.a - ab * t) / _CellM); if (wt.x * wt.y > 0.0) cuts.z = min(cuts.z, roadY + FIT_LIFT / (wt.x * wt.y)); }   // CarveSegment.Limit, from the drawn edge itself
         if ((seg.flags & FIT_FLAG) != 0u)                      // a path or railway on the coarse grid (CarveSegment.FitHeight)
         {
             float over = max(0.0, d - seg.halfWidth), l = sqrt(len2), at = l > 1e-3 ? dot(p - seg.a, ab) / l : 0.0;
@@ -198,7 +199,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
             }
             h = min(ground, cap);
         }
-        else low = lowWide = 1e30;                                       // a road beside a tube does not dig the hill over it (the layers come last)
+        else { low = lowWide = 1e30; h = min(h, cuts.z); }                                       // a road beside a tube does not dig the hill over it (the layers come last)
         bool footprint = layD <= layFlat + ((layFlags & 1u) != 0 ? 0.0 : TUNNEL_TREE_MARGIN) && ((layFlags & 1u) != 0 || ground - layY < TUNNEL_MASK_COVER);
         mask = footprint ? 0.5 : 0.0;
     }

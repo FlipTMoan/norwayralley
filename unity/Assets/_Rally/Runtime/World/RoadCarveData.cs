@@ -53,6 +53,8 @@ namespace Rally.World
         public const float CoarseWiden = 1.5f, FitLift = 0.12f, FitBand = 0.12f;
         /// <summary>The bilinear weight a texel <paramref name="off"/> (x, y; m) from the nearest point of a band has there on a grid of <paramref name="cellM"/>: 1 on the band, 0 from a cell on.</summary>
         public static float Pull(float2 off, float cellM) { var w = math.saturate(1f - math.abs(off) / cellM); return w.x * w.y; }
+        /// <summary>The height a texel may have without lifting the ground on a path or bed whose edge lies at <paramref name="y"/>, by its <paramref name="pull"/> there; +∞ where it has none.</summary>
+        public static float Limit(float y, float pull) => pull > 0f ? y + FitLift / pull : float.PositiveInfinity;
         /// <summary>A <see cref="Fit"/> line's ground: the slope from its own band's edge (<see cref="RoadProfile.Height"/>), held to <see cref="FitLift"/> / the texel's pull over or under it.</summary>
         public static float FitHeight(float y, float ground, float d, float half, float shoulder, float pull)
         {
