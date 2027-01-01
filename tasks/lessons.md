@@ -2852,3 +2852,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
   against 43 and slid 33 times against 25. Both taken out. A change to the steering is judged by the whole survey, not by the place that was reported. What hit the car there was a railing inside the lane.
 - The look-ahead for loading went straight on from the nose, and "ground ahead" counted the hill over a tunnel. What is asked ahead of the car is asked along its road, and of the thing it drives on.
 - A build that starts 2 s later on one machine: this machine's shader cache was full (995 MB). Compare builds with a cache of their own (`__GL_SHADER_DISK_CACHE_PATH`) before looking for the cause in the code.
+
+## 2027-01-01 — A barrier that was not there
+- I reported "a concrete barrier in the roundabout" from a picture and a sudden loss of speed. The game's own log said "contact none" in the same second. There is no barrier, no bridge part and no railing at that place: the car had run out at the
+  ring's edge and LEARNER's roadside held it. Before a sudden stop is called a hit, read `collision:` and `contact` in the log of that second, and name the object from the builder, not from the picture.

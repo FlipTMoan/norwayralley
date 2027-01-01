@@ -81,6 +81,37 @@ namespace Rally.Tests.Edit.Vehicle
             Assert.IsFalse(h.On, "the brake says no");
         }
 
+        /// <summary>1 Jan 2027, Skar in Maridalen: LEARNER took a bend at 50 with 114 km/h held, the hold took that for an obstacle and the car stood there. What the game slows is taken up again; a real hit still ends it.</summary>
+        [Test]
+        public void WhereTheGameSlowsTheCarTheSpeedStaysHeldAndIsTakenUpAgain()
+        {
+            void Drive(TestCar car, SpeedHold hold, float cap, float seconds) { for (float t = 0; t < seconds; t += Dt) { car.S.Governor = cap; car.S.GovernorPull = cap > 0f ? 8f : 0f; car.Update(Dt, hold.Apply(car.S, new CarInput(), false, false, Dt)); } }
+            foreach (var (what, cap) in new[] { ("a bend at 40 km/h", 11f), ("a red light", 0.01f) })
+            {
+                var car = At(CarKind.Porsche, 110f, 0f, out var hold); float want = hold.Kmh;
+                Drive(car, hold, cap, 12f); Assert.IsTrue(hold.On, what); Assert.AreEqual(want, hold.Kmh, 0.01f); Assert.Less(car.S.Speed, cap + 1.5f, what);
+                float most = 0f; for (int i = 0; i < 40; i++) { Drive(car, hold, 0f, 0.5f); most = math.max(most, car.S.SpeedKmh); }
+                Assert.IsTrue(hold.On, what + ", over"); Assert.AreEqual(want, car.S.SpeedKmh, 4f, what + ", over"); Assert.Less(most, want + 6f, "not past it");
+                Drive(car, hold, cap, 5f); hold.Apply(car.S, new CarInput { Brake = 1f }, false, false, Dt); Assert.IsFalse(hold.On, "the driver's brake ends it there too");
+            }
+            // Hit something: in the bend, and while it gathers speed after a red light.
+            var c = At(CarKind.Porsche, 110f, 0f, out var h); Drive(c, h, 11f, 6f); var hit = c.S; hit.VF = 1f; hit.Governor = 11f;
+            for (float t = 0; t < 2f; t += Dt) h.Apply(hit, new CarInput(), false, false, Dt);
+            Assert.IsFalse(h.On, "a hit in the bend");
+            c = At(CarKind.Porsche, 110f, 0f, out h); Drive(c, h, 0.01f, 10f); hit = c.S; hit.VF = 0f; hit.Governor = 0f;
+            for (float t = 0; t < 6f; t += Dt) h.Apply(hit, new CarInput(), false, false, Dt);
+            Assert.IsFalse(h.On, "green, and it does not get away");
+            // LEARNER's roadside takes the speed in a tight roundabout, nothing is touched: on again after it. The same with something touched, or when the car does not get away: no more.
+            foreach (bool guided in new[] { true, false })
+            {
+                c = At(CarKind.Porsche, 60f, 0f, out h); h.Guided = guided; float held = h.Kmh; c.S.Vel = 0f; CarSim.SyncBodyVelocity(ref c.S); c.S.Speed = 0f;
+                Drive(c, h, 0f, 20f); Assert.AreEqual(guided, h.On, $"guided {guided}"); if (guided) Assert.AreEqual(held, c.S.SpeedKmh, 4f);
+            }
+            c = At(CarKind.Porsche, 60f, 0f, out h); h.Guided = true; hit = c.S; hit.VF = 0f;
+            for (float t = 0; t < 6f; t += Dt) h.Apply(hit, new CarInput(), false, false, Dt);
+            Assert.IsFalse(h.On, "stuck");
+        }
+
         [Test]
         public void AnyPedalEndsIt_TheKeyTogglesIt()
         {

@@ -1939,7 +1939,7 @@ opens at the same spot. In the browser it uses `navigator.clipboard`, else a hid
 | `A` `D` / `←` `→` | Steer |
 | `Space` | Jump, with SETTINGS > CONTROLS > **JUMP: ON** (off by default, 2026-12-26; localStorage `rally.jump`, not in links; also for gamepad A and a wheel's triangle) |
 | `Shift` | Handbrake (drift) |
-| `X` | Hold the present speed (from 20 km/h), as a car's cruise control; with the gas down, the speed when the gas is let up; again, gas, brake or handbrake ends it. Gamepad: press the left stick. Touch: tap **GAS** twice; tap, press on and let go holds the speed at the release. The speedometer shows `HOLD 80` in green (`Vehicle/SpeedHold`, 2026-12-24) |
+| `X` | Hold the present speed (from 20 km/h), as a car's cruise control; with the gas down, the speed when the gas is let up; again, gas, brake or handbrake ends it, and a hit; where the game slows the car (LEARNER before a bend, a red light, loading) it is taken up again. Gamepad: press the left stick. Touch: tap **GAS** twice; tap, press on and let go holds the speed at the release. The speedometer shows `HOLD 80` in green (`Vehicle/SpeedHold`, 2026-12-24) |
 | `Q` / `E` | Gear down / up (switches the gearbox to manual) |
 | `P` | Learn the steering wheel's pedals again (GAS, then BRAKE, when the status line asks) |
 | `O` | SETTINGS (gamepad Start): car and tyres, gearbox, sliding, time, camera, debug window, quality (AUTO: all on, one feature off at a time while driving is slow; HIGH, MEDIUM, LOW fixed), sound, pedals |

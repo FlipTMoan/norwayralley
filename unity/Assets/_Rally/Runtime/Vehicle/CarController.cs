@@ -107,6 +107,8 @@ namespace Rally.Vehicle
         bool jumpLatch, holdKey, holdTaps;
         /// <summary>Holding the speed (two taps on GAS, X, the left stick pressed).</summary>
         public readonly SpeedHold Hold = new SpeedHold();
+        /// <summary>Seconds since the car last touched something solid.</summary>
+        float sinceTouch;
         /// <summary>The keys' and touch buttons' steering, ramped (<see cref="RampKeySteer"/>).</summary>
         float keySteer;
         /// <summary>Set by the game: a steering wheel the browser does not map as a standard pad (the PlayStation/PC G923).</summary>
@@ -358,6 +360,7 @@ namespace Rally.Vehicle
             PushOutOfHouses(FootprintDeep);
             ResolveCollisions();
             if (learner && touched && !tumbled && !input.Frozen) LearnerWall(guideBefore, drove, dt);
+            sinceTouch = touched ? 0f : sinceTouch + dt; Hold.Guided = learner && guide.Armed && sinceTouch > 3f;
             diag.SolidsTime(System.Diagnostics.Stopwatch.GetTimestamp() - solidsT0);
             if (learner) state.Damage = damageKept;   // learner mode: no damage (walls, houses, rough ground, an overheating engine)
             diag.Watch(ref state, input, Ground, dt, damageBefore);

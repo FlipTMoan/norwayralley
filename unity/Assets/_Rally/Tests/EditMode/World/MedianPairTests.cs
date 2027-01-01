@@ -210,6 +210,16 @@ namespace Rally.Tests.World
             return l;
         }
 
+        /// <summary>One carriageway wider than the other (1 Jan 2027: a barrier 1.1 m in the lane, 59.91047, 10.79343): it stands in the middle of the strip between them, by the default rule and from the register.</summary>
+        [Test]
+        public void MedianBarrier_BetweenUnequalCarriageways_StandsInNeitherLane([Values(true, false)] bool register)
+        {
+            var tags = T("highway", "motorway", "oneway", "yes", "ref", "E18"); var lines = new List<RoadPolyline> { Line(1, 1, 2.8f, 10f, tags, 0, 0, 0, 300), Line(2, 1, 6.3f, 10f, tags, 12, 300, 12, 0) };
+            var chains = register ? MedianBarrier.FromData(lines, new List<RoadSurfaceLine> { RailLine(RoadSurfaceLine.RailSteel, 5, 20, 5, 280) }, out _) : MedianBarrier.Lines(lines);
+            Assert.Greater(MedianBarrier.Metres(chains), 200f);
+            foreach (var c in chains) foreach (var (p, _) in c) Assert.AreEqual(2.8 + (12 - 2.8 - 6.3) / 2, p.x, 0.05);
+        }
+
         /// <summary>NVDB's central barrier on a 2+1 road drawn as one two-way way: on its centre line, between the directions, broken at a crossing road.</summary>
         [Test]
         public void MedianBarrier_FromData_OneWayForBothDirections_OnTheCentreLine_BrokenAtACrossing()

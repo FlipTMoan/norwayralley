@@ -98,6 +98,16 @@ namespace Rally.Roads
             }
         }
 
+        /// <summary>
+        /// Where the barrier stands between two centre lines <paramref name="apart"/> m apart (0 at the first, 1 at the second): in the middle of the strip between the carriageways, not of the lines. Midway between the lines it stood
+        /// up to 1.1 m in the lane of the wider one (59.91047, 10.79343; 173 m of 3.2 km in Oslo, Bergen and Trondheim, 1 Jan 2027). Where the drawn carriageways meet: midway.
+        /// </summary>
+        public static double Across(double apart, double half, double otherHalf)
+        {
+            double free = apart - half - otherHalf;
+            return free > 0 ? (half + free / 2) / apart : 0.5;
+        }
+
         /// <summary>The barrier line: chains of (plan point, height) midway between paired carriageways, one chain per stretch.</summary>
         public static List<List<(double2 p, float y)>> Lines(List<RoadPolyline> lines)
         {
@@ -131,10 +141,10 @@ namespace Rally.Roads
                     bool ok = best != null && bestD <= RoadNetwork.PairMaxGap && L.Id < best.Id   // one barrier per pair: the lower way id draws it
                         && !q.Bridge && !q.Tunnel && !footLayered
                         && bestD - L.Lanes.Half - best.Lanes.Half >= 2 * MinClear;
-                    var mid = (q.P + foot) / 2;
+                    double across = best == null ? 0.5 : Across(bestD, L.Lanes.Half, best.Lanes.Half); var mid = math.lerp(q.P, foot, across);
                     if (ok && OtherRoadNear(lines, near, L, best, mid)) ok = false;
                     if (!ok) { chain = null; continue; }
-                    float y = (q.RoadY + footY) / 2;
+                    float y = math.lerp(q.RoadY, footY, (float)across);
                     if (chain != null && math.distance(chain[chain.Count - 1].Item1, mid) > MaxLink) chain = null;
                     if (chain == null) { chain = new List<(double2, float)>(); result.Add(chain); }
                     chain.Add((mid, y));
@@ -237,7 +247,7 @@ namespace Rally.Roads
             if (other == null) return Reason.NoPair;
             if (layered) return Reason.Layered;
             if (bd < 2 * DataLaneClear) return Reason.NoRoom;
-            at = (foot + of) / 2; y = (fy + oy) / 2;
+            double across = Across(bd, host.Lanes.Half, other.Lanes.Half); at = math.lerp(foot, of, across); y = math.lerp(fy, oy, (float)across);
             return Reason.Drawn;
         }
 
