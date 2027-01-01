@@ -10,7 +10,8 @@ Not published yet. Both faults came out in the trial of the road heights worked 
   `TileWorld.WaterAt` (switch `DryCuttings`). Real sea stays: ground near 0 m and at least 14 m wide.
 - A foot or cycle path lies level across (at most 10 %), and its ground goes up or down with the road beside it where that lies more than 0.5 m off its terrain. Point by point its inner edge followed the road and its outer one the old ground: a wall of
   asphalt at Lyderhornsveien, Bergen (60.36278, 5.24569). `RibbonMesh.PathY`, `PathsLevel`, `PathsFollowRoads`.
-- COUNTLINE
+- Counted offline in twelve squares of 6 km (Oslo, Bergen, Trondheim, Drammen), with today's heights: paths, car parks and squares steeper than 60 % 35,312 -> 21,201 m2, steeper than 100 % 5,913 -> 1,738 m2; 28 new steep places with 50 m2 in all.
+  With the heights of the trial 35,491 -> 21,707 and 5,837 -> 2,135 m2, and the sea stood on 250 pieces of open road (5 m each), 247 of them dry now. With today's heights no road lies that low.
 - Tests: `DryTubesTests` (four new), `RoadTypeTests.APathLiesLevelAcrossWhereTheRoadBesideItGoesDown`.
 
 ## 2027-01-01 — Unity: less grass planted twice beside the dense wood
