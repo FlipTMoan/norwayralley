@@ -213,7 +213,7 @@ namespace Rally.Roads
         /// sides are cuts between two tiles, not kerbs (no shoulder, no kerb line). <paramref name="at"/>: the tile that owns it.
         /// </summary>
         static JPoly WriteArea(List<Strip> strips, List<(int s, int i)> segs, Paths64 shape, double2 o, System.Func<Utm33, float> ground, bool paved, int code,
-            Rect64? clip, double2 at, out string why, bool strip = false, SegCells grid = null, RailTracks.Bed rail = null, Paths64 under = null)
+            Rect64? clip, double2 at, out string why, bool strip = false, SegCells grid = null, RailTracks.Bed rail = null, Paths64 under = null, List<double2> line = null)
         {
             why = null;
             var roads = new Paths64();
@@ -283,7 +283,7 @@ namespace Rally.Roads
             int n = X.Count;
             var ys = new float[n];
             var kerbs = KeepThrough && rail == null && grid != null ? kerbMap ??= new KerbMap(strips, grid, ground) : null;
-            for (int i = 0; i < n; i++) { var p = new double2(X[i], Y[i]) + o; ys[i] = AreaSurfaceY(strips, near, p, ground, strip, rail); if (kerbs != null) ys[i] += kerbs.Shift(p); }
+            for (int i = 0; i < n; i++) { var p = new double2(X[i], Y[i]) + o; ys[i] = line != null && PathsLevel ? PathY(strips, near, p, ground, line) : AreaSurfaceY(strips, near, p, ground, strip, rail); if (kerbs != null) ys[i] += kerbs.Shift(p); }
             var kerbEdges = new List<(double2 a, double2 b)>();
             var ringKerb = new List<bool[]>();
             foreach (var r in rings)
@@ -570,7 +570,7 @@ namespace Rally.Roads
                     mySegs.Add((s, i));
                 }
                 double2 lo0 = new double2(own.MinE, own.MinN), hi0 = new double2(own.MaxE, own.MaxN);
-                var poly = WriteArea(strips, mySegs, shape, o, ground, !rails && la.Paved, la.Code, clip, at, out _, strip: true, grid: grid, under: PathsLeaveRoadsWhole ? under : null, rail: la.Trains ? new RailTracks.Bed(la.Points, lo0, hi0) : null);
+                var poly = WriteArea(strips, mySegs, shape, o, ground, !rails && la.Paved, la.Code, clip, at, out _, strip: true, grid: grid, under: PathsLeaveRoadsWhole ? under : null, rail: la.Trains ? new RailTracks.Bed(la.Points, lo0, hi0) : null, line: rails ? null : la.Points);
                 // Its outline is carved at its own width (owner 2026-12-18, option 1): the junction kerb's 8.75 m flat either side cut a
                 // shelf 20 m wide into the hill along every path on a slope (Bergen South: pit holes).
                 if (poly != null) { if (StripKerbOwnWidth) poly.KerbFlat = la.Width * 0.5f + StripKerbApron; yield return (poly, layer); }
@@ -594,7 +594,7 @@ namespace Rally.Roads
                     if (i < 0 || i + 1 >= st.Smp.Count || !st.Smp[i].Tunnel || !st.Smp[i + 1].Tunnel) return false;
                     double2 mid = (st.P[i] + st.P[i + 1]) / 2; float road = 0.5f * (st.Smp[i].RoadY + st.Smp[i + 1].RoadY);
                     if (mid.x < own.MinE - 15 - half || mid.x > own.MaxE + 15 + half || mid.y < own.MinN - 15 - half || mid.y > own.MaxN + 15 + half) return false;
-                    for (int side = -1; side <= 1; side++) { float over = AreaSurfaceY(strips, grid, mid + st.N[i] * half * side, ground, strip) - road; if (over > 1f && over < roof) return true; }
+                    for (int side = -1; side <= 1; side++) { float over = AreaSurfaceY(strips, grid, mid + st.N[i] * half * side, ground, strip, path: strip) - road; if (over > 1f && over < roof) return true; }
                     return false;
                 }
                 bool before = false, low = Low(0);
@@ -720,6 +720,35 @@ namespace Rally.Roads
             return grid;
         }
 
+        /// <summary>
+        /// A/B: a path's own ground goes up and down with the road beside it: by as much as the road lies over or under the terrain it was laid in, all of it within <see cref="StripClose"/> of the lane, none at
+        /// <see cref="AreaBlend"/>. Where the road's height is measured and the 20 m terrain is metres off, the terrain is off beside it too; a path on a real wall over its road keeps its distance to it.
+        /// </summary>
+        public static bool PathsFollowRoads = true;
+        /// <summary>A road this little over or under its terrain (m) is an ordinary cut or bank: the path beside it keeps its own ground.</summary>
+        const double PathLeast = 0.5;
+        /// <summary>A/B: false gives every point of a path its own height, as before 2027-01-01.</summary>
+        public static bool PathsLevel = true;
+        /// <summary>A foot or cycle path falls across at most this much (m per m from its middle line).</summary>
+        const float PathCrossFall = 0.1f;
+
+        /// <summary>
+        /// A path's height at a point: what <see cref="AreaSurfaceY"/> gives, but no farther from the height of its middle line beside it than its cross fall allows. Point by point its inner edge took the height of
+        /// the road beside it and its outer edge the old ground's: a wall of asphalt where the road goes down in a cutting (Lyderhornsveien, Bergen, 60.36278, 5.24569).
+        /// </summary>
+        static float PathY(List<Strip> strips, SegCells near, double2 p, System.Func<Utm33, float> ground, List<double2> line)
+        {
+            double best = double.MaxValue; double2 c = p;
+            for (int i = 0; i + 1 < line.Count; i++)
+            {
+                double2 a = line[i], ab = line[i + 1] - a; double l2 = math.lengthsq(ab);
+                double2 q = a + ab * (l2 > 1e-12 ? math.saturate(math.dot(p - a, ab) / l2) : 0); double d2 = math.distancesq(p, q);
+                if (d2 < best) { best = d2; c = q; }
+            }
+            float y = AreaSurfaceY(strips, near, p, ground, true, path: true), mid = AreaSurfaceY(strips, near, c, ground, true, path: true), most = PathCrossFall * (float)math.sqrt(best);
+            return math.clamp(y, mid - most, mid + most);
+        }
+
         /// <summary>The point lies on a run's carriageway (within its half width plus <paramref name="tol"/>).</summary>
         static bool OnCarriageway(List<Strip> strips, SegCells grid, double2 p, double tol)
         {
@@ -738,13 +767,14 @@ namespace Rally.Roads
         /// Continuous everywhere (every weight is), so the polygon has no step where the nearest road changes. A <paramref name="strip"/> (path,
         /// railway bed) is pulled only by roads it could reach from its own ground (<see cref="StripReachGrade"/>).
         /// </summary>
-        static float AreaSurfaceY(List<Strip> strips, SegCells grid, double2 p, System.Func<Utm33, float> ground, bool strip = false, RailTracks.Bed rail = null)
+        static float AreaSurfaceY(List<Strip> strips, SegCells grid, double2 p, System.Func<Utm33, float> ground, bool strip = false, RailTracks.Bed rail = null, bool path = false)
         {
-            float top = RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, 1);
+            path &= PathsFollowRoads; float top = RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, 1);
             float bed = rail != null ? rail.Top(p) : float.NaN;   // a railway's even height, not the ground's
             double sum = 0, wsum = 0, wmax = 0;
             double own = !strip || !StripReach ? double.NaN : !float.IsNaN(bed) ? bed : SmoothGround(p, ground) + top;
-            float onY = 0; double onDepth = double.MaxValue;
+            float onY = 0; double onDepth = double.MaxValue, shift = 0;
+            double Laid(double2 c) => ground == null ? double.NaN : ground(new Utm33(c.x, c.y));   // the terrain a road was laid in
             if (grid.TryGetValue(GridKey((int)math.floor(p.x / 16), (int)math.floor(p.y / 16)), out var l))
             {
                 // Per run its nearest segment (one weight per road, not per segment): a few runs, a linear scratch (no allocation per vertex).
@@ -764,18 +794,36 @@ namespace Rally.Roads
                     float edge = RoadConstants.FlatHalf(half);
                     float dd = (float)math.min(d, half);
                     float y = roadY + RoadConstants.RoadLift + RoadConstants.BankHeight(bank, math.clamp(u, -half, half), edge) + RoadConstants.SurfaceLift(dd, half);
+                    bool mouth = t <= 0 ? i == 0 ? st.TubeStart : st.Smp[i - 1].Tunnel : t >= 1 && (i + 2 == st.P.Length ? st.TubeEnd : st.Smp[i + 2].Tunnel);
                     // A path high over a road is not on it: where one ran over a tunnel's mouth, cut off at the open road's end, the corner on the centre line lay on the road and two triangles hung down into the lane, a ridge of
                     // 1.4 m for the car (Hardangerbrua's southern mouth, 60.47296, 6.83707; 31 December 2026).
-                    if (e <= 0) { if (e < onDepth && !(math.abs(y - own) > StripOver)) { onDepth = e; onY = y; } continue; }
+                    // Elsewhere it is high over it only where the terrain of the two says so: a road whose measured height lies metres under the terrain is crossed on the road.
+                    if (e <= 0)
+                    {
+                        if (e < onDepth && (!(math.abs(y - own) > StripOver) || path && !mouth && math.abs(Laid(c) + top - own) <= StripOver)) { onDepth = e; onY = y; }
+                        continue;
+                    }
                     int k = 0; while (k < bestN && bestS[k] != s) k++;
                     if (k == bestN)
                     {
-                        if (bestN == bestS.Length) { System.Array.Resize(ref bestS, bestN * 2); System.Array.Resize(ref bestE, bestN * 2); System.Array.Resize(ref bestY, bestN * 2); }
-                        bestS[k] = s; bestE[k] = e; bestY[k] = y; bestN++;
+                        if (bestN == bestS.Length) { System.Array.Resize(ref bestS, bestN * 2); System.Array.Resize(ref bestE, bestN * 2); System.Array.Resize(ref bestY, bestN * 2); System.Array.Resize(ref bestC, bestN * 2); System.Array.Resize(ref bestMouth, bestN * 2); }
+                        bestS[k] = s; bestE[k] = e; bestY[k] = y; bestC[k] = c; bestMouth[k] = mouth; bestN++;
                     }
-                    else if (e < bestE[k]) { bestE[k] = e; bestY[k] = y; }
+                    else if (e < bestE[k]) { bestE[k] = e; bestY[k] = y; bestC[k] = c; bestMouth[k] = mouth; }
                 }
                 if (onDepth < double.MaxValue) return onY;
+                if (path && !double.IsNaN(own))
+                {
+                    double dw = 0, dsum = 0, dmax = 0;
+                    for (int k = 0; k < bestN; k++)
+                    {
+                        if (bestMouth[k]) continue;   // the nearest it has is a tunnel's mouth: the path runs over the tube
+                        double w = 1 - Smoothstep01((bestE[k] - StripClose) / (AreaBlend - StripClose)), was = Laid(bestC[k]); if (w <= 0 || double.IsNaN(was)) continue;
+                        double off = bestY[k] - was - top; dsum += w * (off - math.clamp(off, -PathLeast, PathLeast)); dw += w; dmax = math.max(dmax, w);
+                    }
+                    if (dw > 0) shift = dsum / dw * dmax;
+                    own += shift;
+                }
                 for (int k = 0; k < bestN; k++)
                 {
                     double w = 1 - Smoothstep01(bestE[k] / AreaBlend);
@@ -790,7 +838,7 @@ namespace Rally.Roads
                 }
             }
             if (wmax >= 1) return (float)(sum / wsum);
-            double g = !float.IsNaN(bed) ? bed - top : SmoothGround(p, ground);
+            double g = !float.IsNaN(bed) ? bed - top : SmoothGround(p, ground) + shift;
             if (double.IsNaN(g)) { if (wsum > 0) return (float)(sum / wsum); g = 0; }   // no ground known here: the roads' heights alone
             double baseY = g + top;
             double rest = 1 - wmax;
@@ -873,7 +921,7 @@ namespace Rally.Roads
         }
         static readonly Dictionary<Strip, (double2, double2)> stripBoxes = new Dictionary<Strip, (double2, double2)>();
 
-        static int[] bestS = new int[16]; static double[] bestE = new double[16]; static float[] bestY = new float[16]; static int bestN;
+        static int[] bestS = new int[16]; static double[] bestE = new double[16]; static float[] bestY = new float[16]; static double2[] bestC = new double2[16]; static bool[] bestMouth = new bool[16]; static int bestN;
 
         /// <summary>The ground at the nodes of a global <see cref="AreaGroundReach"/> m lattice, and its 3 × 3 means (cleared per build: tiles' ground arrives).</summary>
         static readonly Dictionary<long, float> latticeGround = new Dictionary<long, float>(LongKeys.Comparer), latticeMean = new Dictionary<long, float>(LongKeys.Comparer);

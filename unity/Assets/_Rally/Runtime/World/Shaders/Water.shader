@@ -83,7 +83,7 @@ Shader "Rally/Water"
 
             // Road tubes a water surface would stand in (World/DryTubes: the sea's plane runs on under the land, Operatunnelen dives through it): no water inside them.
             // _DryTubeA = a straight run's ends (world xz), _DryTubeB = (floor at A, floor at B, half width, top over the floor). As DryTubes.Inside.
-            #define MAX_DRY_TUBES 48
+            #define MAX_DRY_TUBES 56
             float4 _DryTubeA[MAX_DRY_TUBES];
             float4 _DryTubeB[MAX_DRY_TUBES];
             float4 _DryTubeBox;    // xz bounds of all runs: most pixels skip the loop

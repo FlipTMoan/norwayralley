@@ -271,6 +271,15 @@ namespace Rally.World
         public static bool KeepDown = true;
     }
 
+    /// <summary>The open roads that lie so low that the sea's plane could stand over them (<see cref="DryTubes"/>).</summary>
+    public interface ISunkenRoads
+    {
+        /// <summary>Low pieces loaded, neither bridge nor tunnel (the query is skipped while there are none).</summary>
+        int LowSegmentCount { get; }
+        /// <summary>The low pieces within <paramref name="radius"/>.</summary>
+        void LowSegmentsNear(Utm33 p, double radius, System.Collections.Generic.List<TunnelPiece> output);
+    }
+
     /// <summary>What keeps the ground down beside the nearest road (<see cref="CarveSegment.Keeps"/>), for the car's ground: <see cref="TileWorld.HeightAt"/>.</summary>
     public interface ILowerRoads
     {

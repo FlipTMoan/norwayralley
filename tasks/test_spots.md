@@ -297,3 +297,10 @@ Houses that now run into the slope with their roof: a row of garages at 59.96431
 | 59.93720, 10.78510 | Dag Hammarskjölds vei, slip road, phones | the slip road and the road beside it at one height | OPEN: on phones the slip road goes 4 m lower than on a PC (heights) |
 | 59.91240, 10.75766 | Nylandsveien, the ramp off the bridge's ring: the outer corner between two of the ring's parts | no railing in the ring's lane; drive round the ring at 55 km/h or more, LEARNER on | a 1 m piece of the ramp's railing stood in the lane (1 Jan 2027, RoadRoom.Apart) |
 | 61.71573, 10.16846 | Rv 27 Rondevegen over Venabygdsfjellet (owner 2027-01-01: "Why not asphalt here?") | asphalt with lines, all the way over the mountain | NVDB's "Enkel overflatebehandling grus" is bound with bitumen; was read as gravel |
+
+## 1 January 2027: with the road heights worked out as one network (`-previewHeights`, off by default)
+
+| Lat, lon | Place | What to see | Status |
+|---|---|---|---|
+| 59.90597, 10.74419 | ramp to Bjørvikatunnelen | dry road and sides, both ways; the sea in the harbour whole | repaired, seen in pictures; a dark strip hangs over the ramp, not explained |
+| 60.36278, 5.24569 | Lyderhornsveien, cycle path | the path level beside the lane, a slope behind it | repaired, seen in pictures |

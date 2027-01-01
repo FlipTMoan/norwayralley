@@ -110,5 +110,52 @@ namespace Rally.Tests.Edit
             StringAssert.Contains("over > -1 && over < b.w", s); Assert.AreEqual(1f, DryTubes.Margin);
             StringAssert.Contains("DryTubeClip(i.positionWS);", s);
         }
+
+        static List<DryTubes.Run> Ramp(System.Func<double2, float> ground, System.Func<double, double> road)
+        {
+            var runs = new List<DryTubes.Run>(); DryTubes.Cuttings(Tube(100, s => new double2(s, 0), road), u => ground(new double2(u.E, u.N) - O), runs); return runs;
+        }
+        static bool Left(List<DryTubes.Run> runs, double e, double n) => runs.Exists(r => DryTubes.Inside(r, O + new double2(e, n), Water.SeaLevel));
+
+        [Test]
+        public void TheSeaDoesNotStandInACuttingOnDryGround()
+        {
+            // A trough from 1 m over the sea down to 4 m under it, in ground 2 m over it (Bjørvika, 59.90597, 10.74419).
+            var runs = Ramp(p => 2f, s => 1.4 - 0.055 * s);
+            for (double e = 1; e < 100; e += 3) foreach (double n in new[] { -12.0, -5, 0, 5, 12 }) Assert.IsTrue(Left(runs, e, n), $"water at {e}, {n}");
+            Assert.IsFalse(Left(runs, 50, 40), "far beside it");
+            Assert.IsFalse(runs.Exists(r => DryTubes.Inside(r, O + new double2(5, 0), 12f)), "a lake 12 m up stays");
+        }
+
+        [Test]
+        public void ARoadUnderTheSeaIsDryThoughTheSeaLiesBesideIt()
+        {
+            var runs = Ramp(p => p.y > 4 ? 0f : 2f, s => -5f);
+            for (double e = 1; e < 100; e += 3) { Assert.IsTrue(Left(runs, e, 4.5), "the shoulder"); Assert.IsTrue(Left(runs, e, 0)); Assert.IsFalse(Left(runs, e, 12), "the sea"); }
+        }
+
+        [Test]
+        public void TheTroughInTheTerrainItselfIsNoSea()
+        {
+            // The 1 m terrain has the trough: its bottom under the sea, its sides through 0, dry ground beyond.
+            var runs = Ramp(p => math.min(2f, -4f + 0.6f * (float)math.abs(p.y - 3)), s => -3.9);
+            for (double e = 1; e < 100; e += 3) foreach (double n in new[] { -12.0, -6, 0, 6, 12 }) Assert.IsTrue(Left(runs, e, n), $"water at {e}, {n}");
+            Assert.Greater(Ramp(p => 0.2f + (math.abs(p.y) > 6 ? 2 : 0), s => -1).Count, 0, "a narrow flat bottom near 0");
+        }
+
+        [Test]
+        public void TheSeaBesideACuttingStays()
+        {
+            // The quay's edge 15 m north of the road: real water from there on.
+            var runs = Ramp(p => p.y > 15 ? 0f : 2f, s => -3f);
+            for (double e = 1; e < 100; e += 3) { Assert.IsTrue(Left(runs, e, 9), "in the cutting"); Assert.IsTrue(Left(runs, e, -12)); for (double n = 15; n < 40; n += 2) Assert.IsFalse(Left(runs, e, n), $"the sea at {e}, {n}"); }
+        }
+
+        [Test]
+        public void ARoadOnTheSeaOrOverTheGroundGetsNone()
+        {
+            Assert.AreEqual(0, Ramp(p => 0f, s => 0.95f).Count, "a causeway: its own ground is sea");
+            Assert.AreEqual(0, Ramp(p => 1f, s => 1.2f).Count, "a low road that is in no cutting");
+        }
     }
 }

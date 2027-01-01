@@ -1721,8 +1721,13 @@ namespace Rally.World
             if (OnDeck(p, out _) || InTunnel(p, out _)) return WaterSample.Dry;
             if (GroundRoad(p, 12, out var q) && q.Distance <= q.Half + RoadConstants.ShoulderOf(q.Half)) return WaterSample.Dry;
             if (FrozenLake(p, out _)) return WaterSample.Dry;   // the car drives on the ice (SetLakeIce)
-            return Water.WaterAt(WaterNear(p), p, CarvedHeightAt(p));
+            // The sea does not stand in a road's cutting on dry ground, as it is not drawn there (DryTubes.Cuttings): a trough down to a tunnel lies under its level (Bjørvika, 59.90597, 10.74419).
+            float ground = CarvedHeightAt(p);
+            if (ground < Water.SeaLevel && DryCuttings && (BaseHeightAt(p) >= Water.SeaLevel || q.Distance <= 12 && q.Id != 0 && q.RoadY < Water.SeaLevel)) ground = Water.SeaLevel;
+            return Water.WaterAt(WaterNear(p), p, ground);
         }
+        /// <summary>A/B: false lets the sea into road cuttings that lie lower than it.</summary>
+        public static bool DryCuttings = true;
 
         public void RefreshColliders(float3 world) { TreeColliders?.Update(world); Lights?.RefreshColliders(world); Signals?.RefreshColliders(world); Physics.SyncTransforms(); }
 
