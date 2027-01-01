@@ -108,7 +108,7 @@ namespace Rally.World
     /// holds its centroid; a wider one (or one with a baked level, <see cref="Area.Level"/>) is clipped into every tile it
     /// covers, all at one level: the baked one, else the first tile's percentile kept by id (<c>levels</c>). Rivers are ribbons draped on the ground
     /// that may run uphill between stations; the sea is a plane at <see cref="SeaLevel"/>. Water meshes
-    /// get trigger colliders on layer "Water" so Unity fires entry events; depth still comes from WaterAt.
+    /// have no colliders: the car's depth comes from WaterAt.
     /// </summary>
     public static class Water
     {
@@ -146,8 +146,21 @@ namespace Rally.World
         /// (<see cref="CutUnderRoads"/>).</param>
         public static WaterBodies Build(Features features, TileKey key, Func<Utm33, float> ground, IDictionary<long, float> levels = null, IRoadQuery roads = null)
         {
+            WaterBodies bodies = null;
+            var steps = BuildSteps(features, key, ground, levels, roads, b => bodies = b, double.PositiveInfinity);
+            while (steps.MoveNext()) { }
+            return bodies;
+        }
+
+        /// <summary>
+        /// <see cref="Build"/> in steps of about <paramref name="stepMs"/>, as Buildings.BuildSteps: a lake, river or road piece over it finishes first (a phone's "lakes and rivers" took
+        /// 75–80 ms in one frame on Rv 27, 2027-01-01). <paramref name="done"/> gets the water at the end.
+        /// </summary>
+        public static System.Collections.IEnumerator BuildSteps(Features features, TileKey key, Func<Utm33, float> ground, IDictionary<long, float> levels, IRoadQuery roads, Action<WaterBodies> done, double stepMs = Buildings.StepMs)
+        {
             var bodies = new WaterBodies { Origin = key.Origin };
-            if (features == null) return bodies;
+            if (features == null) { done(bodies); yield break; }
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             var origin = key.Origin;
             float size = key.SizeM;
             var beds = new List<(Utm33 a, Utm33 b, float half)>();
@@ -159,6 +172,7 @@ namespace Rally.World
             foreach (var area in features.Areas)
             {
                 if (!area.IsWater || area.Rings == null || area.Rings.Count == 0 || area.Rings[0].Count < 3) continue;
+                if (watch.Elapsed.TotalMilliseconds > stepMs) { yield return null; watch.Restart(); }
                 var outer = area.Rings[0];
                 var ring = new List<float2>(outer.Count);
                 foreach (var p in outer) ring.Add(Local(p, origin));
@@ -195,6 +209,7 @@ namespace Rally.World
                 // Culverted or tunnelled (Waterway.IsUnderground): no open water, nothing to wade in (Vikhammerelva under
                 // Malvikvegen, w1550884548, was drawn across the junction, 2026-12-11).
                 if (way.Culvert || way.Points == null || way.Points.Count < 2) continue;
+                if (watch.Elapsed.TotalMilliseconds > stepMs) { yield return null; watch.Restart(); }
                 float half = RiverWidth(way) / 2;
                 pts.Clear();
                 foreach (var p in way.Points) pts.Add(Local(p, origin));
@@ -205,15 +220,14 @@ namespace Rally.World
                                 foreach (var open in OutsideFalls(above, bodies.Falls))
                                     bodies.Rivers.Add(new WaterBodies.River { Points = open, Half = half, Depth = math.min(0.7f, math.max(0.2f, half * 0.12f)) });
             }
-            KeepUnderRoads(bodies, roads);
-            return bodies;
+            for (var keep = KeepUnderRoads(bodies, roads, watch, stepMs); keep.MoveNext(); watch.Restart()) yield return null;
+            done(bodies);
         }
 
         /// <summary>How far under a road's surface (its graded height + ROAD_LIFT) the water beside or under it is kept.</summary>
         public const float RoadFreeboard = 0.3f;
         /// <summary>A lake is lowered at most this much for the roads (more: the road's grading is wrong there, the survey lists it).</summary>
         public const float MaxRoadLower = 2f;
-        readonly static List<Utm33> roadPts = new List<Utm33>(256);
         readonly static List<TunnelPiece> roadTubes = new List<TunnelPiece>(8);
 
         /// <summary>
@@ -224,9 +238,10 @@ namespace Rally.World
         /// embankment over the water; lowering the water keeps that, where raising the road would move the network fit (Roads) and clipping
         /// the water would leave a wall of water beside a sunken road. The bed under the water follows (LowerBeds). Main thread.
         /// </summary>
-        static void KeepUnderRoads(WaterBodies bodies, IRoadQuery roads)
+        static System.Collections.IEnumerator KeepUnderRoads(WaterBodies bodies, IRoadQuery roads, System.Diagnostics.Stopwatch watch, double stepMs)
         {
-            if (roads == null) return;
+            if (roads == null) yield break;
+            var roadPts = new List<Utm33>(256);
             var origin = bodies.Origin;
             // River ribbons (drawn on the natural ground): capped under a road on the ground whose flat band they reach, e.g. the approach
             // road's end beside a short bridge, where the river is kept (CutUnderRoads) and the road may sit under the natural ground
@@ -234,6 +249,7 @@ namespace Rally.World
             foreach (var river in bodies.Rivers)
             {
                 if (river.Points.Count < 2) continue;
+                if (watch.Elapsed.TotalMilliseconds > stepMs) yield return null;   // the caller starts the watch again
                 float2 lo = river.Points[0], hi = lo;
                 foreach (var v in river.Points) { lo = math.min(lo, v); hi = math.max(hi, v); }
                 roadPts.Clear();
@@ -256,10 +272,11 @@ namespace Rally.World
                     }
                 }
             }
-            if (bodies.Lakes.Count == 0) return;
+            if (bodies.Lakes.Count == 0) yield break;
             List<(WaterBodies.Lake lake, PathsD cut)> cuts = null;
             foreach (var lake in bodies.Lakes)
             {
+                if (watch.Elapsed.TotalMilliseconds > stepMs) yield return null;
                 float2 c = (lake.Min + lake.Max) / 2;
                 double radius = math.length(lake.Max - lake.Min) / 2 + 20;
                 roadPts.Clear();
@@ -268,6 +285,7 @@ namespace Rally.World
                 PathsD band = null;
                 foreach (var pt in roadPts)
                 {
+                    if (watch.Elapsed.TotalMilliseconds > stepMs) yield return null;   // thousands of them round a wide lake
                     if (!roads.Nearest(pt, 1, RoadLayer.Ground, out var hit)) continue;
                     var q = Local(new Utm33(hit.Point.x, hit.Point.y), origin);
                     float reach = RoadConstants.FlatHalf(hit.Half);
@@ -300,9 +318,10 @@ namespace Rally.World
                 }
                 if (band != null) (cuts ??= new List<(WaterBodies.Lake, PathsD)>()).Add((lake, band));
             }
-            if (cuts == null) return;
+            if (cuts == null) yield break;
             foreach (var (lake, band) in cuts)
             {
+                if (watch.Elapsed.TotalMilliseconds > stepMs) yield return null;
                 var subject = new PathsD { new PathD(lake.Ring.Count) };
                 foreach (var v in lake.Ring) subject[0].Add(new PointD(v.x, v.y));
                 var cut = Clipper.Union(band, FillRule.NonZero);
@@ -1069,12 +1088,10 @@ namespace Rally.World
         }
 
         /// <summary>
-        /// GameObjects for a tile's water under <paramref name="parent"/> (placed at the tile origin): renderers
-        /// plus triggers on layer "Water" — lakes as convex MeshColliders (Unity allows trigger meshes only
-        /// when convex; the hull over-covers bays, so the car confirms with WaterAt), rivers as a chain of
-        /// BoxColliders along the ribbon.
+        /// GameObjects for a tile's water under <paramref name="parent"/> (placed at the tile origin): renderers only. Until 2027-01-01 also a trigger
+        /// box for every second point of a river, up to 65 ms in one frame, for no more than the first ring when the car drove in: <see cref="WaterAt"/> tells that.
         /// </summary>
-        public static GameObject CreateTileObject(WaterBodies bodies, Mesh lakes, Mesh rivers, Material lakeMaterial, Material riverMaterial, Transform parent, float3 worldOrigin)
+        public static GameObject CreateTileObject(Mesh lakes, Mesh rivers, Material lakeMaterial, Material riverMaterial, Transform parent, float3 worldOrigin)
         {
             var root = new GameObject("Water") { layer = RallyLayers.Water };
             root.transform.SetParent(parent, false);
@@ -1085,7 +1102,6 @@ namespace Rally.World
                 go.transform.SetParent(root.transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = lakes;
                 var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = lakeMaterial; mr.shadowCastingMode = ShadowCastingMode.Off;
-                var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = lakes; mc.convex = true; mc.isTrigger = true;
             }
             if (rivers != null)
             {
@@ -1093,19 +1109,6 @@ namespace Rally.World
                 go.transform.SetParent(root.transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = rivers;
                 var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = riverMaterial; mr.shadowCastingMode = ShadowCastingMode.Off;
-                foreach (var river in bodies.Rivers)
-                    for (int i = 0; i + 1 < river.Points.Count; i += 2)
-                    {
-                        float2 a = river.Points[i], b = river.Points[math.min(river.Points.Count - 1, i + 2)];
-                        float2 m = (a + b) / 2; float len = math.distance(a, b);
-                        if (len < 0.5f) continue;
-                        var box = new GameObject("RiverTrigger") { layer = RallyLayers.Water };
-                        box.transform.SetParent(go.transform, false);
-                        float y = rivers.bounds.center.y;
-                        box.transform.localPosition = new Vector3(m.x, y, m.y);
-                        box.transform.localRotation = Quaternion.Euler(0, math.degrees(math.atan2(b.x - a.x, b.y - a.y)), 0);
-                        var bc = box.AddComponent<BoxCollider>(); bc.size = new Vector3(river.Half * 2, 1.5f, len); bc.isTrigger = true;
-                    }
             }
             return root;
         }

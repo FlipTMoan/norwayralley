@@ -62,7 +62,6 @@ namespace Rally.Vehicle
         public LayerMask SolidLayers;
         [Tooltip("Trees: a capsule shorter than ThinTreeHeight (a shrub) snaps (event only); every real tree stops the car.")]
         public LayerMask TreeLayers;
-        public LayerMask WaterLayers;
         public LayerMask ActorLayers;
         [Tooltip("Tree capsules shorter than this are shrubs: the car breaks through them. Used to be a 0.15 m trunk radius, which let small birches (0.18 m × scale) and mountain birches through while they were still drawn.")]
         public float ThinTreeHeight = 3f;
@@ -93,9 +92,6 @@ namespace Rally.Vehicle
         public event Action<CollisionEvent> Collided;
         /// <summary>Gear changed (old, new): an upshift pops the exhaust.</summary>
         public event Action<int, int> Shifted;
-        /// <summary>The body entered a Water trigger (world position), for the World's wake writer and the splash.</summary>
-        public event Action<Vector3> OnWaterEnter;
-        public event Action<Vector3> OnWaterLeave;
 
         Rigidbody rb;
         BoxCollider box;
@@ -748,16 +744,6 @@ namespace Rally.Vehicle
                 diag.Contact(state, other, into, dist, false);
                 Collided?.Invoke(ev);
             }
-        }
-
-        void OnTriggerEnter(Collider other)
-        {
-            if ((WaterLayers.value & (1 << other.gameObject.layer)) != 0) OnWaterEnter?.Invoke(transform.position);
-        }
-
-        void OnTriggerExit(Collider other)
-        {
-            if ((WaterLayers.value & (1 << other.gameObject.layer)) != 0) OnWaterLeave?.Invoke(transform.position);
         }
 
         /// <summary>car.js:1348–1378: body pose from the visual block, wheels steered and spun.</summary>

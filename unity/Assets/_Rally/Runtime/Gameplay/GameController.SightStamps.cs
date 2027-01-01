@@ -16,6 +16,7 @@ namespace Rally.Gameplay
 
         void UpdateSightStamps()
         {
+            if (!sightsAsked && world != null && flow.Phase == Phase.Loading) { sightsAsked = true; LoadSights(); }   // behind the loading screen, after START: asking took 100–150 ms in the first second of the drive (2027-01-01)
             if (car == null || (flow.Phase != Phase.Racing && flow.Phase != Phase.Finished) || Time.unscaledTime < nextSight) return;
             nextSight = Time.unscaledTime + 1f;
             if (!sightsAsked) { sightsAsked = true; LoadSights(); }
