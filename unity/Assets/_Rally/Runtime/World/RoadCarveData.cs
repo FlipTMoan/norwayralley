@@ -50,17 +50,25 @@ namespace Rally.World
         /// How far from its line a road on the ground keeps the ground down to its own height, whichever line is nearer (owner 2026-12-27, "part of a sloping hill w grass or rock that goes into the road"): its flat band. The nearest line
         /// alone gave a slip road's lane to the higher road or junction it had just left (59.90262, 10.75935: 2.4 m of ground on it). 0: a deck, a tube, a pad, a stream.
         /// </summary>
-        public float Keeps => (Flags & (Layer | RoadBody.Stream | Yields)) != 0 ? 0f : (Flags & (RoadBody.Body | Path)) != 0 ? HalfWidth : (Flags & Kerb) != 0 ? KerbKeep : 0f;
+        public float Keeps => (Flags & (Layer | RoadBody.Stream | Yields)) != 0 ? 0f : (Flags & (RoadBody.Body | Path)) != 0 ? HalfWidth - ((Flags & Widened) != 0 ? CoarseWiden : 0f) : (Flags & Kerb) != 0 ? KerbKeep : 0f;
         /// <summary>
         /// An ordinary house's level ground: at most <see cref="HouseMost"/> m under or over the natural ground, the rest of the slope runs along its walls. Schools and blocks of 60 to 90 m on a hillside
         /// lay in pits of 7 to 14 m (Svendstuen skole, 59.95904, 10.68849; 31 December 2026).
         /// </summary>
         public const uint House = 2048;
+        /// <summary>
+        /// A coarse tile's segment, its flat band <see cref="CoarseWiden"/> m wider than the road's (TileWorld.CollectSegments): what it claims as the nearest line, not what it keeps down. The wider band kept the ground down 16 m to either
+        /// side of a lower road from 27 Dec 2026 on, also under a higher road there, whose edge then hung in the sky (the roundabout at Økern, 59.92715, 10.80000; 1 Jan 2027).
+        /// </summary>
+        public const uint Widened = 4096;
+        public const float CoarseWiden = 12f;
         public const float HouseMost = 2.5f;
         /// <summary>A building's level ground, no line of a road, junction or path.</summary>
         public bool IsPad => (Flags & (Layer | RoadBody.Stream | RoadBody.Body | Path | Kerb | Yields)) == 0;
         /// <summary>… and only beside it, this far (m) past its ends: an end's round cap reached into the hill over a portal and off a bridge's abutment.</summary>
         public const float KeepPast = 0.5f;
+        /// <summary>… and a cell farther out than <see cref="Keeps"/> this much more per metre: outside a bend it lies past the ends of both pieces.</summary>
+        public const float WidePast = 0.25f;
         /// <summary>Less than this (m) under the nearest line's ground it changes nothing: a road's own next segment on a grade or a bend is a little lower too, and the ground would leave the ribbon's edge (RoadEdgeFitTests). The ground lies as much under the edge.</summary>
         public const float KeepFrom = RoadConstants.EdgeTuck;
         /// <summary><paramref name="h"/>, or the lowest road's height that covers the cell.</summary>
@@ -68,12 +76,22 @@ namespace Rally.World
         /// <summary>
         /// A coarse tile's cells are 8 m: with a cell on a higher road's band beside a lower road the ground slopes from there over the lower road's edge (Lienvegen, 60.66797, 10.36868, on the phone: 57 cm of grass on the gravel). So
         /// there a lower road reaches this much further (m) than <see cref="Keeps"/>, but only for cells on another road's own band, whose ribbon hides them, and only from <see cref="WideFrom"/> under it: no shelf is cut into a hillside.
+        /// And only by what such a cell lifts the drawn ground at the lower road's edge (<see cref="WideCap"/>). 0 on fine cells.
         /// </summary>
-        public static float WideOf(float cellM) => math.max(0f, 0.71f * cellM - 2f);
+        public static float WideOf(float cellM) => cellM > 2.5f ? 1.42f * cellM - RoadConstants.CarveApron : 0f;
+        /// <summary>How high a cell may lie at <paramref name="off"/> from the line of a lower road at height <paramref name="y"/> that keeps <paramref name="keeps"/> m down: the cells' heights are drawn with bilinear weights, and with this one's the
+        /// ground at the road's edge stays <see cref="CoarseClear"/> under what the coarse tile's sunk band leaves free. At the edge: the road's own height; a cell away: any.</summary>
+        public static float WideCap(float y, float2 off, float keeps, float cellM)
+        {
+            float2 past = math.abs(off) * math.max(0f, 1f - math.max(0f, keeps - RoadConstants.CarveApron) / math.max(1e-3f, math.length(off)));
+            float weight = 1f - math.cmax(past) / cellM;
+            return weight <= 0f ? float.PositiveInfinity : y + CoarseClear * (1f / weight - 1f);
+        }
+        public const float CoarseClear = RoadConstants.CarveMargin;
         /// <summary>Less than this (m) and the higher road's skirt does not follow (RibbonMesh.SkirtLevel): a side road climbing from a main road keeps its ground.</summary>
-        public const float WideFrom = 0.6f;
-        /// <summary>… <paramref name="wide"/>: the lowest road that reaches the cell by <see cref="WideOf"/> only; it counts for a cell on a road's own band that no other road lowers.</summary>
-        public static float Lowered(float h, float low, float wide, bool band) => low < h - KeepFrom ? low : band && wide < h - WideFrom ? wide : h;
+        public const float WideFrom = 0.3f;
+        /// <summary>… <paramref name="wide"/>: the lowest road that reaches the cell by <see cref="WideOf"/> only; it counts for a cell on a road's own band, also one that another road has lowered (of two roads up there the lower one).</summary>
+        public static float Lowered(float h, float low, float wide, bool band) { bool lowered = low < h - KeepFrom; if (lowered) h = low; return (band || lowered) && wide < h - WideFrom ? wide : h; }
         /// <summary>A tunnel footprint is masked where the natural ground is less than this above its road (portals, thin cover).</summary>
         public const float TunnelMaskCover = 10f;
         /// <summary>

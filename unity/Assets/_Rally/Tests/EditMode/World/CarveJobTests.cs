@@ -110,10 +110,17 @@ namespace Rally.Tests.World
             }
             CarveSegment Road(float x, float y) => new CarveSegment { A = new float2(x, 0), B = new float2(x, 64), Ha = y, Hb = y, HalfWidth = 4.8f, Shoulder = 3.25f, Flags = RoadBody.Body };
             CarveSegment low = Road(17, 110), high = Road(26, 112);
-            Assert.AreEqual(110, Cell(24, 8, 112, low, high), 1e-3, "7 m from the lower road, on the higher one's band"); Assert.AreEqual(110, Cell(24, 8, 112, high, low), 1e-3, "in either order");
+            // As far down as it must be for the drawn ground at the lower road's edge (CarveSegment.WideCap): that lies within the sunk band's 0.3 m.
+            float beside = Cell(24, 8, 112, low, high); Assert.That(beside, Is.InRange(110f, 110.4f), "7 m from the lower road, on the higher one's band"); Assert.AreEqual(beside, Cell(24, 8, 112, high, low), 1e-3, "in either order");
+            Assert.Less(math.lerp(Cell(16, 8, 112, low, high), beside, (17 + 2.8f - 16) / 8f), 110.3f, "the lower road's edge is clear");
             Assert.AreEqual(112, Cell(24, 2, 112, low, high), 1e-3, "2 m cells: the higher road keeps its ground");
-            Assert.AreEqual(112.4f, Cell(24, 8, 112.4f, low, Road(26, 112.4f)) + 2.4f, 1e-3, "any height"); Assert.AreEqual(110.4f, Cell(24, 8, 112, low, Road(26, 110.4f)), 1e-3, "a road only a little higher keeps its ground");
+            Assert.AreEqual(beside, Cell(24, 8, 112.4f, low, Road(26, 112.4f)), 1e-3, "any height"); Assert.AreEqual(110.4f, Cell(24, 8, 112, low, Road(26, 110.4f)), 1e-3, "a road only a little higher keeps its ground");
             Assert.AreEqual(Cell(24, 8, 112, low), Cell(24, 8, 112, low, Road(200, 112)), 1e-5, "a hillside without a road: its own cut face, no shelf");
+            // The coarse tiles' wider bands (TileWorld.CollectSegments) claim more, they keep no more down: a roundabout 16 m from a road 6 m lower had no ground under it and hung in the sky (Økern, 59.92715, 10.80000; 1 Jan 2027).
+            CarveSegment Wide(CarveSegment c) { c.HalfWidth += CarveSegment.CoarseWiden; c.Flags |= CarveSegment.Widened; return c; }
+            Assert.AreEqual(116, Cell(32, 8, 112, Wide(low), Wide(Road(33, 116))), 1e-3, "the ground under the higher road"); Assert.AreEqual(110, Cell(16, 8, 112, Wide(low), Wide(Road(33, 116))), 1e-3);
+            Assert.AreEqual(beside, Cell(24, 8, 112, Wide(low), Wide(high)), 1e-3, "close beside it goes down as before");
+            Assert.AreEqual(beside, Cell(24, 8, 112, Wide(low), Wide(high), Wide(Road(27, 114))), 1e-3, "of two higher roads over each other the lower one gives way too");
         }
 
         // ---- the road body (Core/RoadBody, plan_20261212_embankment): a road segment with RoadBody.Body ----------------------------

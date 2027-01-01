@@ -30,7 +30,11 @@ if 'class Blocks<T>' in open(R + '/Roads/RibbonMesh.cs', encoding='utf-8-sig').r
 # the world: the natural ground of the survey under its real roads, no tiles, no sea
 ed('World/TileWorld.cs', (r'public float CarvedHeightAt\(Utm33 p\) => [^;]*;', 'public static Func<Utm33, float> Bare; public float CarvedHeightAt(Utm33 p) => Bare(p);'), (r'public float BaseHeightAt\(Utm33 p\) => [^;]*;', 'public float BaseHeightAt(Utm33 p) => Bare(p);'),
    (r'public bool IsLoaded\(float2 xz\) => [^;]*;', 'public bool IsLoaded(float2 xz) => true;'), (r'return Water\.WaterAt\(WaterNear\(p\), p, CarvedHeightAt\(p\)\);', 'return WaterSample.Dry;'), (r'if \(OffTheGround\(u\)\) return false;', 'if (Tiles == null) return false;'))
-open(R + '/Survey.cs', 'w').write('[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Drive")]\n')   # (BridgeMesh.Fill, for Drive.Rails)
+ed('Roads/TunnelMesh.cs', (r'(?s)var collider = solid\.V\.Count > 0.*?yield break; \}.*?done\(mesh, collider\);', 'Survey.Tubes = draw; done(null, null); yield break;'))   # (the buffer itself, for Drive.Sky: no Mesh outside the engine)
+open(R + '/Survey.cs', 'w').write('[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Drive")]\nnamespace Rally.Roads { static class Survey { public static BridgeMesh.Buf Tubes; } }\n')   # (BridgeMesh.Fill, for Drive.Rails)
+carve = open(R + '/World/CarveJob.cs', encoding='utf-8-sig').read()   # the same cells' rule over plain arrays (Drive.Sky): NativeArray lives in the engine
+carve = re.sub(r'NativeArray<(\w+)>', r'\1[]', re.sub(r'\[(ReadOnly|NativeDisableParallelForRestriction)[^\]]*\]|\[BurstCompile[^\]]*\]', '', carve)).replace('struct CarveJob : IJobParallelFor', 'struct CarveCells').replace('BinStart.IsCreated', 'BinStart != null')
+open(R + '/CarveCells.cs', 'w').write(carve)
 for d, _, fs in os.walk(R):
     for f in fs:
         if f.endswith('.cs'):

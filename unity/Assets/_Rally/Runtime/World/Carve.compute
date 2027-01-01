@@ -71,8 +71,13 @@ float _CellM;
 #define HOUSE_MOST 2.5        // CarveSegment.HouseMost
 #define KERB_KEEP 3.5         // CarveSegment.KerbKeep
 #define KEEP_PAST 0.5         // CarveSegment.KeepPast
-#define WIDE_FROM 0.6         // CarveSegment.WideFrom
+#define WIDE_FROM 0.3         // CarveSegment.WideFrom
 #define KEEP_FROM 0.04        // CarveSegment.KeepFrom
+#define WIDE_PAST 0.25         // CarveSegment.WidePast
+#define WIDENED_FLAG 4096u    // CarveSegment.Widened
+#define COARSE_WIDEN 12.0     // CarveSegment.CoarseWiden
+#define COARSE_CLEAR 0.3      // CarveSegment.CoarseClear
+#define CARVE_APRON 2.0       // RoadConstants.CarveApron
 
 float Smoothstep01(float t) { t = saturate(t); return t * t * (3.0 - 2.0 * t); }
 float EarthworkWidth(float roadY, float ground, float shoulder)
@@ -124,8 +129,8 @@ void Carve(uint3 id : SV_DispatchThreadID)
             if (d < layD) { layD = d; layY = roadY; layFlat = seg.halfWidth; layFlags = seg.flags; layNew = true; }
             continue;
         }
-        float len = sqrt(len2), keeps = (seg.flags & (BODY_FLAG | PATH_FLAG)) != 0u ? seg.halfWidth : (seg.flags & KERB_FLAG) != 0u ? KERB_KEEP : 0.0;
-        float wide = keeps > 0.0 ? keeps + max(0.0, 0.71 * _CellM - 2.0) : 0.0;   // CarveSegment.WideOf
+        float len = sqrt(len2), keeps = (seg.flags & (BODY_FLAG | PATH_FLAG)) != 0u ? seg.halfWidth - ((seg.flags & WIDENED_FLAG) != 0u ? COARSE_WIDEN : 0.0) : (seg.flags & KERB_FLAG) != 0u ? KERB_KEEP : 0.0;
+        float wide = keeps > 0.0 ? keeps + (_CellM > 2.5 ? 1.42 * _CellM - CARVE_APRON : 0.0) : 0.0;   // CarveSegment.WideOf
         if (d >= bestD && d > wide) continue;
         // Banked bend (RoadProfile.BankedY / RoadConstants.BankHeight): the signed offset to the left of a->b, held at crossHalf.
         float u = 0.0;                                         // RoadProfile.Lateral
@@ -138,7 +143,17 @@ void Carve(uint3 id : SV_DispatchThreadID)
         if (keeps > 0.0 && d <= wide)                          // a road keeps the ground down over its own band, beside it only (CarveSegment.Keeps)
         {
             float along = len > 1e-3 ? dot(p - seg.a, ab) / len : 0.0;
-            if (along >= -KEEP_PAST && along <= len + KEEP_PAST) { if (d <= keeps) low = min(low, roadY); else lowWide = min(lowWide, roadY); }
+            float past1 = KEEP_PAST + WIDE_PAST * max(0.0, d - keeps);
+            if (along >= -past1 && along <= len + past1)
+            {
+                if (d <= keeps) low = min(low, roadY);
+                else                                           // CarveSegment.WideCap
+                {
+                    float2 past = abs(p - (seg.a + ab * t)) * max(0.0, 1.0 - max(0.0, keeps - CARVE_APRON) / max(1e-3, d));
+                    float weight = 1.0 - max(past.x, past.y) / _CellM;
+                    if (weight > 0.0) lowWide = min(lowWide, roadY + COARSE_CLEAR * (1.0 / weight - 1.0));
+                }
+            }
         }
         if (d >= bestD || (keeps <= 0.0 && (seg.flags & YIELDS_FLAG) == 0u && low < 1e29)) continue;   // CarveSegment.IsPad: a road's own band is not levelled to a house beside it (the pads come after the roads)
         if ((seg.flags & BODY_FLAG) != 0u)                     // a road: its body (RoadBody)
@@ -177,9 +192,9 @@ void Carve(uint3 id : SV_DispatchThreadID)
         bool footprint = layD <= layFlat + ((layFlags & 1u) != 0 ? 0.0 : TUNNEL_TREE_MARGIN) && ((layFlags & 1u) != 0 || ground - layY < TUNNEL_MASK_COVER);
         mask = footprint ? 0.5 : 0.0;
     }
-    if (!_Last) {}
-    else if (low < h - KEEP_FROM) { h = low; if (!layer) mask = 1.0; }   // the lowest road whose own band covers the texel, whichever line is nearer
-    else if (!layer && mask > 0.75 && lowWide < h - WIDE_FROM) h = lowWide;   // a cell on a road's own band: also a lower road that reaches it by its wider coarse band
+    bool lowered = _Last && low < h - KEEP_FROM;
+    if (lowered) { h = low; if (!layer) mask = 1.0; }   // the lowest road whose own band covers the texel, whichever line is nearer
+    if (_Last && (layer || lowered || mask > 0.75) && lowWide < h - WIDE_FROM) h = lowWide;   // a cell on a road's own band or under a deck (a tube's has none left): also a lower road that reaches it from a cell away
     _BestD[id.xy] = bestD;
     _BestY[id.xy] = bestY;
     _LayerD[id.xy] = layD;
