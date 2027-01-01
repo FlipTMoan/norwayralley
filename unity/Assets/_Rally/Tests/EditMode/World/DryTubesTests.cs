@@ -128,6 +128,15 @@ namespace Rally.Tests.Edit
         }
 
         [Test]
+        public void TheTroughInTheTerrainItselfIsNoSea()
+        {
+            // The 1 m terrain has the trough: its bottom under the sea, its sides through 0, dry ground beyond.
+            var runs = Ramp(p => math.min(2f, -4f + 0.6f * (float)math.abs(p.y - 3)), s => -3.9);
+            for (double e = 1; e < 100; e += 3) foreach (double n in new[] { -12.0, -6, 0, 6, 12 }) Assert.IsTrue(Left(runs, e, n), $"water at {e}, {n}");
+            Assert.Greater(Ramp(p => 0.2f + (math.abs(p.y) > 6 ? 2 : 0), s => -1).Count, 0, "a narrow flat bottom near 0");
+        }
+
+        [Test]
         public void TheSeaBesideACuttingStays()
         {
             // The quay's edge 15 m north of the road: real water from there on.

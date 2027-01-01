@@ -594,7 +594,7 @@ namespace Rally.Roads
                     if (i < 0 || i + 1 >= st.Smp.Count || !st.Smp[i].Tunnel || !st.Smp[i + 1].Tunnel) return false;
                     double2 mid = (st.P[i] + st.P[i + 1]) / 2; float road = 0.5f * (st.Smp[i].RoadY + st.Smp[i + 1].RoadY);
                     if (mid.x < own.MinE - 15 - half || mid.x > own.MaxE + 15 + half || mid.y < own.MinN - 15 - half || mid.y > own.MaxN + 15 + half) return false;
-                    for (int side = -1; side <= 1; side++) { float over = AreaSurfaceY(strips, grid, mid + st.N[i] * half * side, ground, strip) - road; if (over > 1f && over < roof) return true; }
+                    for (int side = -1; side <= 1; side++) { float over = AreaSurfaceY(strips, grid, mid + st.N[i] * half * side, ground, strip, path: strip) - road; if (over > 1f && over < roof) return true; }
                     return false;
                 }
                 bool before = false, low = Low(0);
@@ -725,6 +725,8 @@ namespace Rally.Roads
         /// <see cref="AreaBlend"/>. Where the road's height is measured and the 20 m terrain is metres off, the terrain is off beside it too; a path on a real wall over its road keeps its distance to it.
         /// </summary>
         public static bool PathsFollowRoads = true;
+        /// <summary>A road this little over or under its terrain (m) is an ordinary cut or bank: the path beside it keeps its own ground.</summary>
+        const double PathLeast = 0.5;
         /// <summary>A/B: false gives every point of a path its own height, as before 2027-01-01.</summary>
         public static bool PathsLevel = true;
         /// <summary>A foot or cycle path falls across at most this much (m per m from its middle line).</summary>
@@ -743,7 +745,7 @@ namespace Rally.Roads
                 double2 q = a + ab * (l2 > 1e-12 ? math.saturate(math.dot(p - a, ab) / l2) : 0); double d2 = math.distancesq(p, q);
                 if (d2 < best) { best = d2; c = q; }
             }
-            float y = AreaSurfaceY(strips, near, p, ground, true), mid = AreaSurfaceY(strips, near, c, ground, true), most = PathCrossFall * (float)math.sqrt(best);
+            float y = AreaSurfaceY(strips, near, p, ground, true, path: true), mid = AreaSurfaceY(strips, near, c, ground, true, path: true), most = PathCrossFall * (float)math.sqrt(best);
             return math.clamp(y, mid - most, mid + most);
         }
 
@@ -765,13 +767,14 @@ namespace Rally.Roads
         /// Continuous everywhere (every weight is), so the polygon has no step where the nearest road changes. A <paramref name="strip"/> (path,
         /// railway bed) is pulled only by roads it could reach from its own ground (<see cref="StripReachGrade"/>).
         /// </summary>
-        static float AreaSurfaceY(List<Strip> strips, SegCells grid, double2 p, System.Func<Utm33, float> ground, bool strip = false, RailTracks.Bed rail = null)
+        static float AreaSurfaceY(List<Strip> strips, SegCells grid, double2 p, System.Func<Utm33, float> ground, bool strip = false, RailTracks.Bed rail = null, bool path = false)
         {
-            float top = RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, 1);
+            path &= PathsFollowRoads; float top = RoadConstants.RoadLift + RoadConstants.SurfaceLift(0, 1);
             float bed = rail != null ? rail.Top(p) : float.NaN;   // a railway's even height, not the ground's
             double sum = 0, wsum = 0, wmax = 0;
             double own = !strip || !StripReach ? double.NaN : !float.IsNaN(bed) ? bed : SmoothGround(p, ground) + top;
             float onY = 0; double onDepth = double.MaxValue, shift = 0;
+            double Laid(double2 c) => ground == null ? double.NaN : ground(new Utm33(c.x, c.y));   // the terrain a road was laid in
             if (grid.TryGetValue(GridKey((int)math.floor(p.x / 16), (int)math.floor(p.y / 16)), out var l))
             {
                 // Per run its nearest segment (one weight per road, not per segment): a few runs, a linear scratch (no allocation per vertex).
@@ -797,7 +800,7 @@ namespace Rally.Roads
                     // Elsewhere it is high over it only where the terrain of the two says so: a road whose measured height lies metres under the terrain is crossed on the road.
                     if (e <= 0)
                     {
-                        if (e < onDepth && (!(math.abs(y - own) > StripOver) || PathsFollowRoads && !mouth && rail == null && math.abs(SmoothGround(c, ground) + top - own) <= StripOver)) { onDepth = e; onY = y; }
+                        if (e < onDepth && (!(math.abs(y - own) > StripOver) || path && !mouth && math.abs(Laid(c) + top - own) <= StripOver)) { onDepth = e; onY = y; }
                         continue;
                     }
                     int k = 0; while (k < bestN && bestS[k] != s) k++;
@@ -809,14 +812,14 @@ namespace Rally.Roads
                     else if (e < bestE[k]) { bestE[k] = e; bestY[k] = y; bestC[k] = c; bestMouth[k] = mouth; }
                 }
                 if (onDepth < double.MaxValue) return onY;
-                if (PathsFollowRoads && rail == null && !double.IsNaN(own))
+                if (path && !double.IsNaN(own))
                 {
                     double dw = 0, dsum = 0, dmax = 0;
                     for (int k = 0; k < bestN; k++)
                     {
                         if (bestMouth[k]) continue;   // the nearest it has is a tunnel's mouth: the path runs over the tube
-                        double w = 1 - Smoothstep01((bestE[k] - StripClose) / (AreaBlend - StripClose)), was = SmoothGround(bestC[k], ground); if (w <= 0 || double.IsNaN(was)) continue;
-                        dsum += w * (bestY[k] - was - top); dw += w; dmax = math.max(dmax, w);
+                        double w = 1 - Smoothstep01((bestE[k] - StripClose) / (AreaBlend - StripClose)), was = Laid(bestC[k]); if (w <= 0 || double.IsNaN(was)) continue;
+                        double off = bestY[k] - was - top; dsum += w * (off - math.clamp(off, -PathLeast, PathLeast)); dw += w; dmax = math.max(dmax, w);
                     }
                     if (dw > 0) shift = dsum / dw * dmax;
                     own += shift;

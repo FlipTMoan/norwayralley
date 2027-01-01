@@ -1690,7 +1690,7 @@ namespace Rally.World
             if (FrozenLake(p, out _)) return WaterSample.Dry;   // the car drives on the ice (SetLakeIce)
             // The sea does not stand in a road's cutting on dry ground, as it is not drawn there (DryTubes.Cuttings): a trough down to a tunnel lies under its level (Bjørvika, 59.90597, 10.74419).
             float ground = CarvedHeightAt(p);
-            if (ground < Water.SeaLevel && DryCuttings && BaseHeightAt(p) >= Water.SeaLevel) ground = Water.SeaLevel;
+            if (ground < Water.SeaLevel && DryCuttings && (BaseHeightAt(p) >= Water.SeaLevel || q.Distance <= 12 && q.Id != 0 && q.RoadY < Water.SeaLevel)) ground = Water.SeaLevel;
             return Water.WaterAt(WaterNear(p), p, ground);
         }
         /// <summary>A/B: false lets the sea into road cuttings that lie lower than it.</summary>

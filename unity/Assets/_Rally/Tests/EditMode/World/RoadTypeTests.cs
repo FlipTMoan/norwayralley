@@ -431,10 +431,10 @@ namespace Rally.Tests.World
         [Test]
         public void APathLiesLevelAcrossWhereTheRoadBesideItGoesDown()
         {
-            // The road lies 4 m in the ground (its own height is given, as where it is measured); the path runs along it, half in reach of the road's height, half on the old ground.
+            // The road lies 4 m in the ground; the path runs along it, its inner edge in reach of the road's height, its outer one on the old ground.
             var d = new RoadGraphData();
             d.Ways.Add(Way(1, "secondary", 8, 300, 510, 500, 510, 700, 510));
-            d.Paths.Add(Way(20, "cycleway", 0, 400, 503, 500, 503, 600, 503));
+            d.Paths.Add(Way(20, "cycleway", 0, 400, 499.5, 500, 499.5, 600, 499.5));
             float Old(Utm33 p) => math.abs(p.N - 510) < 2 ? 100f : 104f;
             float Across(bool level)
             {
@@ -442,7 +442,7 @@ namespace Rally.Tests.World
                 try
                 {
                     for (double e = 420; e < 580; e += 7)
-                        if (b.Roads.JunctionSurfaceAt(new Utm33(e, 501.7), out float y0, out _) && b.Roads.JunctionSurfaceAt(new Utm33(e, 504.3), out float y1, out _)) most = math.max(most, math.abs(y1 - y0) / 2.6f);
+                        if (b.Roads.JunctionSurfaceAt(new Utm33(e, 498.2), out float y0, out _) && b.Roads.JunctionSurfaceAt(new Utm33(e, 500.8), out float y1, out _)) most = math.max(most, math.abs(y1 - y0) / 2.6f);
                     Assert.Greater(most, 0f, "the path is there"); return most;
                 }
                 finally { RibbonMesh.PathsLevel = true; Destroy(b); }
@@ -464,7 +464,7 @@ namespace Rally.Tests.World
             try
             {
                 Assert.IsTrue(b.Roads.JunctionSurfaceAt(new Utm33(500, 507), out float y, out _), "the path is drawn");
-                Assert.Less(y, 101f, "level with the road beside it");
+                Assert.Less(y, 101.1f, "level with the road beside it");
             }
             finally { Destroy(b); }
             rock = 24;

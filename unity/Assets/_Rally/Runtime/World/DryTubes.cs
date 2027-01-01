@@ -19,6 +19,8 @@ namespace Rally.World
         public const float LowRoad = Water.SeaLevel + 1f;
         /// <summary>A cutting's box reaches this far from the road's middle (m; over dry ground the plane lies under the terrain anyway), less where the natural ground is sea; it stays this far from that sea.</summary>
         public const float CutReach = 24f, FromSea = 2f;
+        /// <summary>Terrain under this is no sea but a trough the terrain model has itself (m; the sea lies near 0 in it), and the sea is at least this wide.</summary>
+        const float UnderSea = -0.6f; const double SeaWide = 14;
         /// <summary>A cutting's run is divided into boxes of at most this length (m), each as wide as the dry ground there.</summary>
         const double CutBox = 30;
         /// <summary>The most runs sent, nearest first (MAX_DRY_TUBES in Water.shader), the pieces looked at around the camera, and how often.</summary>
@@ -117,12 +119,19 @@ namespace Rally.World
         public static void Cuttings(List<TunnelPiece> low, Func<Utm33, float> ground, List<Run> output)
         {
             output.Clear();
-            bool Dry(double2 p) => ground(new Utm33(p.x, p.y)) >= Water.SeaLevel;   // (an unknown height is not dry)
+            float G(double2 p) => ground(new Utm33(p.x, p.y));
+            bool Flat(float g) => !(g >= Water.SeaLevel || g < UnderSea);   // as the terrain has the sea: near 0 (an unknown height too)
+            // The sea is wide: a strip of such ground between dry ground and a trough, or along one's own bottom (the 1 m terrain has the trough itself), is not it.
+            bool Sea(double2 p, double2 outward)
+            {
+                for (double o = 0; o <= SeaWide; o += 2) if (!Flat(G(p + outward * o))) return false;
+                return true;
+            }
             var cut = new List<TunnelPiece>(low.Count);
             foreach (var p in low)
             {
-                var m = (p.A + p.B) / 2; float g = ground(new Utm33(m.x, m.y));
-                if (g >= Water.SeaLevel && g > math.min(p.Ya, p.Yb) + 0.3f) cut.Add(p);
+                var m = (p.A + p.B) / 2; float g = G(m), y = math.min(p.Ya, p.Yb); var d = math.normalizesafe(p.B - p.A); var n = new double2(-d.y, d.x);
+                if (g >= Water.SeaLevel ? g > y + 0.3f : y < Water.SeaLevel && !(Sea(m, n) && Sea(m, -n))) cut.Add(p);
             }
             if (cut.Count == 0) return;
             var joined = new List<Run>(); Join(cut, joined);
@@ -138,7 +147,7 @@ namespace Rally.World
                         double free = CutReach; int n = math.max(1, (int)math.ceil(math.distance(a, b) / 5));
                         for (int i = 0; i <= n; i++)
                             for (double o = 0; o < free + FromSea; o += 2)
-                                if (!Dry(math.lerp(a, b, (double)i / n) + side * (sign * o))) { free = math.max(0, o - 2 - FromSea); break; }
+                                if (Sea(math.lerp(a, b, (double)i / n) + side * (sign * o), side * sign)) { free = math.max(0, o - 2 - FromSea); break; }
                         return free;
                     }
                     double left = Free(1), right = Free(-1);
