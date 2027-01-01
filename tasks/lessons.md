@@ -2837,3 +2837,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2026-12-31 — A test line that turned back on itself
 - **Mistake pattern:** I reported "the GPS car leaves the road also without the U-turn" after cutting only the last 9 m off a line that ran 1,124 m out and back; the turn was still in it. Two helpers would have searched for a fault of the game.
 - **Rule:** before a drive's line is used, list its turns over 120 degrees; after changing a line to rule something out, check on the new line that it is gone.
+
+## 2027-01-01 — Eleven surveys that measured nothing
+- **Mistake pattern:** `-previewTrainSurvey` without `&trains=on` returned without a word (batch mode has no trains unless asked for). The series held a shared lock for half an hour, every step said "exit 0", and nobody looked for the result file.
+- **Rule:** a series stops after its first step unless the result file is there and counts something; a survey that cannot measure writes that down as an error. Hold a shared lock for one step at a time.
