@@ -77,6 +77,8 @@ float _CellM;
 #define FIT_FLAG 16384u       // CarveSegment.Fit
 #define FIT_REACH 12.0        // CarveSegment.CoarseWiden
 #define FIT_LIFT 0.12         // CarveSegment.FitLift
+#define FIT_FRINGE 0.12       // CarveSegment.FitFringe
+#define FRINGE 2e30           // _Cuts.y: the nearest line is a path or bed close enough that a lower road beside it still lowers the texel
 #define FIT_BAND 0.4          // CarveSegment.FitBand
 #define WIDE_PAST 0.25         // CarveSegment.WidePast
 #define WIDENED_FLAG 4096u    // CarveSegment.Widened
@@ -145,7 +147,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
             float pull = off.x * off.y, most = FIT_LIFT / max(pull, 1e-4);
             if (pull > 0.0 && at >= -KEEP_PAST && at <= l + KEEP_PAST) { low = min(low, over <= 0.0 ? roadY : roadY + most); onBand = onBand || pull > FIT_BAND; }
             if (d >= bestD) continue;
-            bestD = d; bestY = roadY; cuts.y = 1e30;
+            bestD = d; bestY = roadY; cuts.y = pull > FIT_FRINGE ? FRINGE : 1e30;
             float run = EarthworkWidth(roadY, ground, seg.shoulder);
             h = over <= 0.0 ? roadY : clamp(over < run ? lerp(roadY, ground, Smoothstep01(over / run)) : ground, roadY - most, roadY + most);
             mask = pull > FIT_BAND ? 1.0 : 0.5;
@@ -220,7 +222,7 @@ void Carve(uint3 id : SV_DispatchThreadID)
     }
     bool lowered = _Last && low < h - KEEP_FROM;
     if (lowered) { h = low; if (!layer && onBand) mask = 1.0; }   // the lowest road whose own band covers the texel, whichever line is nearer
-    if (_Last && (layer || lowered || mask > 0.75) && lowWide < h - WIDE_FROM) h = lowWide;   // a cell on a road's own band or under a deck (a tube's has none left): also a lower road that reaches it from a cell away
+    if (_Last && (layer || lowered || mask > 0.75 || cuts.y > 1.5e30) && lowWide < h - WIDE_FROM) h = lowWide;   // a cell on a road's own band or under a deck (a tube's has none left): also a lower road that reaches it from a cell away
     _BestD[id.xy] = onBand ? -(bestD + 1.0) : bestD;
     _BestY[id.xy] = bestY;
     _LayerD[id.xy] = layD;

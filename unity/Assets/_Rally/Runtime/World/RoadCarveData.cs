@@ -50,6 +50,8 @@ namespace Rally.World
         /// </summary>
         public const uint Fit = 16384;
         /// <summary>What one texel may lift or lower the band by (m), and the pull on the band from which a texel counts as the band's.</summary>
+        /// <summary>From this pull on a lower road beside the bed or path still lowers the texel, as on a road's own band (<see cref="WideOf"/>); it is not marked as the band's.</summary>
+        public const float FitFringe = 0.12f;
         public const float FitLift = 0.12f, FitBand = FitLift / RoadConstants.CarveMargin;   // (a texel marked as the band's is drawn as it is over triangles of any size: with its lift no higher than the band is sunk, it stays under the bed. At 0.12 it stood up to 0.7 m over it, seen from 250 m on; 1 Jan 2027)
         /// <summary>The bilinear weight a texel <paramref name="off"/> (x, y; m) from the nearest point of a band has there on a grid of <paramref name="cellM"/>: 1 on the band, 0 from a cell on.</summary>
         public static float Pull(float2 off, float cellM) { var w = math.saturate(1f - math.abs(off) / cellM); return w.x * w.y; }

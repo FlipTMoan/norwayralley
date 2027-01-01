@@ -45,7 +45,7 @@ namespace Rally.World
                 float ground = Base[rowBase + col];
                 float bestD = float.PositiveInfinity, bestH = ground, bestFlat = 0, bestShoulder = 0, bestU = 0, bestReach = 0;
                 uint bestFlags = 0;
-                bool inStream = false, onBand = false;   // onBand: on a road's, path's or kerb's own band, which no house's level ground takes (low alone may be a mere limit: CarveSegment.Fit)
+                bool inStream = false, fringe = false, onBand = false;   // onBand: on a road's, path's or kerb's own band, which no house's level ground takes (low alone may be a mere limit: CarveSegment.Fit)
                 float cutLow = float.PositiveInfinity;   // the lowest cut of a road piece by a tunnel's mouth (RoadBody.Mouth)
                 float held = float.PositiveInfinity;   // how high the ground may be here without lifting the drawn ground on a path or railway bed beside the cell (CarveSegment.Limit); a tunnel's hill keeps to it too
                 float fitH = ground;   // the ground of the nearest line, if that is a CarveSegment.Fit one
@@ -81,7 +81,7 @@ namespace Rally.World
                         float len = math.sqrt(len2), at = len > 1e-3f ? math.dot(p - seg.A, ab) / len : 0f;
                         if (pull > 0f && at >= -CarveSegment.KeepPast && at <= len + CarveSegment.KeepPast) { low = math.min(low, over <= 0f ? y1 : y1 + CarveSegment.FitLift / pull); onBand |= pull > CarveSegment.FitBand; }
                         if (d >= bestD) continue;
-                        bestD = d; bestFlags = seg.Flags; fitH = CarveSegment.FitHeight(y1, ground, d, seg.HalfWidth, seg.Shoulder, pull); bestH = y1; bestFlat = pull > CarveSegment.FitBand ? d : 0f;
+                        bestD = d; bestFlags = seg.Flags; fitH = CarveSegment.FitHeight(y1, ground, d, seg.HalfWidth, seg.Shoulder, pull); bestH = y1; bestFlat = pull > CarveSegment.FitBand ? d : 0f; fringe = pull > CarveSegment.FitFringe;
                         continue;
                     }
                     float keeps = seg.Keeps;
@@ -112,7 +112,7 @@ namespace Rally.World
                         if ((seg.Flags & CarveSegment.House) != 0) h = math.clamp(h, ground - CarveSegment.HouseMost, ground + CarveSegment.HouseMost);
                         if (d > seg.HalfWidth + RoadProfile.EarthworkWidth(h, ground, seg.Shoulder)) continue;
                     }
-                    bestD = d;
+                    bestD = d; fringe = false;
                     bestH = h;
                     bestFlat = seg.HalfWidth;
                     bestShoulder = seg.Shoulder;
@@ -133,7 +133,7 @@ namespace Rally.World
                     : RoadProfile.Height(bestH, ground, bestD, bestFlat, bestShoulder);
                 if ((bestFlags & RoadBody.Body) != 0 && (bestFlags & RoadBody.Rock) != 0 && bestD > bestFlat) carved = RoadBody.Joined(carved, cutLow, RoadBody.Height(bestH, ground, bestD - bestFlat, bestFlags & ~RoadBody.Rock, bestU, bestReach));
                 // Over a drawn stream a face or blend never stands above the natural ground (the stream is drawn on it); the flat band stays.
-                Heights[idx] = CarveSegment.Lowered(inStream && bestD > bestFlat ? math.min(carved, ground) : carved, low, wide, bestD <= bestFlat);
+                Heights[idx] = CarveSegment.Lowered(inStream && bestD > bestFlat ? math.min(carved, ground) : carved, low, wide, bestD <= bestFlat || fringe);
                 Mask[idx] = bestD <= bestFlat || onBand && low < carved - CarveSegment.KeepFrom ? (byte)255 : (byte)128;
             }
         }
