@@ -8,7 +8,8 @@ Not published yet.
 
 - On the 8 m map squares a road's level band is 12 m wider than the road, so that no grass comes through it. In a steep slope that dug a shelf 16 m wide and 4 to 8 m deep above small roads, with a wall of earth behind it, houses on foundations a storey
   high and here and there a closed pit (59.97443, 10.64687; 59.96403, 10.65864). Above the road there is its own cut face now, lowered only as far as a cell lifts the drawn ground at the road's edge (`CarveSegment.CoarseCut`). Below the road and at
-  tunnel mouths nothing changes. Counted offline on 16 map squares, 912 km of road: holes 48 to 13 (34 before the road edges were cured), road edges in the air 22.9 to 22.3 km, ground over a lane 826 to 845 m.
+  tunnel mouths nothing changes. Counted offline on 16 map squares, 912 km of road: holes 48 to 13 (34 before the road edges were cured), road edges in the air 22.9 to 22.3 km, ground over a lane 826 to 845 m. In the game's own audit round Ring 3 in Oslo: holes 38 to 13 (22 before),
+  points over 3 m under the natural ground 87,925 to 6,934.
 
 ## 2027-01-01 — Unity: no craters round railway tunnels' mouths
 
