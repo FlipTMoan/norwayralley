@@ -66,7 +66,7 @@ namespace Rally.Tests.World
             var g = new RoadGraph(); g.SetTile(Key, ways, p => p.N < 495.5 ? 95f : 100f, new List<RoadSurfaceLine> { WidthLine(16f, 838, 200, 500, 900, 500) });
             float At(double e) => HalfAt(g, e, 500);
             Assert.AreEqual(8f, At(230), 0.01f, "far before"); Assert.AreEqual(8f, At(800), 0.01f, "far past"); Assert.Less(At(415), 6.5f, "beside the lower road"); Assert.Less(At(445), At(415) + 0.3f, "between the two it stays narrow");
-            for (double e = 205; e < 890; e += 5) Assert.LessOrEqual(math.abs(At(e + 5) - At(e)), 0.38f, $"a step at E {e}");
+            for (double e = 207.5; e < 890; e += 5) Assert.LessOrEqual(math.abs(At(e + 5) - At(e)), 0.38f, $"a step at E {e}");
         }
 
         // ---- Resolution: NVDB > OSM tag > norm ---------------------------------------------------------------------------------

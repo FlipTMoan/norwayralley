@@ -12,7 +12,7 @@ Not published yet.
 - Two roads on two levels beside each other: NVDB's registered width is often both roads'. With it the trunk road at Bjørvika (59.90597, 10.74419) reached 3.4 m over the ramp to Bjørvikatunnelen, 6 m up in the air. Each of two open roads that
   differ by more than 1 m leaves the other's lanes free now and never goes under its own class's width (`RoadGraph.LeaveLevels`, switch `RoomForLevels`). It narrows and widens 1 in 20 a side, also
   across the joint to the way it goes on as, and stays narrow between two narrow places within 50 m; steps of over 0.3 m in the width along a road in eight map squares 523 -> 500. Metres of road edge over a lower road's lanes in twelve map squares of Oslo, Bergen,
-  Trondheim and Drammen (834 km of road): 608 -> 395 with today's heights, 611 -> 349 with the trial's. The rest are roads the map itself draws over each other. Survey: `OVERHANG` (`unity/Tools/drivescan`). Test:
+  Trondheim and Drammen (834 km of road): 608 -> 388 with today's heights, 611 -> 342 with the trial's. The rest are roads the map itself draws over each other. Survey: `OVERHANG` (`unity/Tools/drivescan`). Test:
   `RoadWidthTests.ARegisteredWidthLeavesTheLanesOfARoadOnAnotherLevelFree`.
 - A road's side goes down as a wall to a lower road beside it. Beside a falling ramp every other piece of it ended in the air: the look-up of lower roads keeps one piece for a cell of 8 m, and the piece beside the point was another one. It goes
   along the road to the right one now (`LowRoads.At`). Test: `RoadTypeTests.ARoadsSideReachesDownToAFallingRampBesideIt`.
