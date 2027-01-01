@@ -80,7 +80,7 @@ float _CellM;
 #define FIT_FRINGE 0.12       // CarveSegment.FitFringe
 #define FRINGE 2e30           // _Cuts.y: the nearest line is a path or bed close enough that a lower road beside it still lowers the texel
 #define FIT_BAND 0.4          // CarveSegment.FitBand
-#define WIDE_PAST 0.25         // CarveSegment.WidePast
+#define WIDE_PAST 1.0          // CarveSegment.WidePast
 #define WIDENED_FLAG 4096u    // CarveSegment.Widened
 #define COARSE_WIDEN 12.0     // CarveSegment.CoarseWiden
 #define COARSE_CLEAR 0.3      // CarveSegment.CoarseClear

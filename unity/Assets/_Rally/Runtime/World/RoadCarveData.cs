@@ -87,8 +87,8 @@ namespace Rally.World
         public bool IsPad => (Flags & (Layer | RoadBody.Stream | RoadBody.Body | Path | Kerb | Yields)) == 0;
         /// <summary>… and only beside it, this far (m) past its ends: an end's round cap reached into the hill over a portal and off a bridge's abutment.</summary>
         public const float KeepPast = 0.5f;
-        /// <summary>… and a cell farther out than <see cref="Keeps"/> this much more per metre: outside a bend it lies past the ends of both pieces.</summary>
-        public const float WidePast = 0.25f;
+        /// <summary>… and a cell farther out than <see cref="Keeps"/> this much more per metre: outside a bend or a sharp corner it lies past the ends of both pieces. Straight past an end never.</summary>
+        public const float WidePast = 1f;
         /// <summary>Less than this (m) under the nearest line's ground it changes nothing: a road's own next segment on a grade or a bend is a little lower too, and the ground would leave the ribbon's edge (RoadEdgeFitTests). The ground lies as much under the edge.</summary>
         public const float KeepFrom = RoadConstants.EdgeTuck;
         /// <summary><paramref name="h"/>, or the lowest road's height that covers the cell.</summary>

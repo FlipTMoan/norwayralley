@@ -122,6 +122,10 @@ namespace Rally.Tests.World
             Assert.AreEqual(116, Cell(32, 8, 112, Wide(low), Wide(Road(33, 116))), 1e-3, "the ground under the higher road"); Assert.AreEqual(110, Cell(16, 8, 112, Wide(low), Wide(Road(33, 116))), 1e-3);
             Assert.AreEqual(beside, Cell(24, 8, 112, Wide(low), Wide(high)), 1e-3, "close beside it goes down as before");
             Assert.AreEqual(beside, Cell(24, 8, 112, Wide(low), Wide(high), Wide(Road(27, 114))), 1e-3, "of two higher roads over each other the lower one gives way too");
+            // Outside a sharp corner a cell lies past the ends of both pieces and still goes down (59.83045, 10.42760); straight past a road's end, where a tube or a deck may begin, nothing is dug.
+            CarveSegment Piece(float2 a, float2 b) { var c = Road(0, 110); c.A = a; c.B = b; return Wide(c); }
+            Assert.Less(Cell(8, 8, 112, Piece(new float2(17, 0), new float2(17, 28)), Piece(new float2(17, 28), new float2(60, 28)), Wide(Road(8, 114))), 112f, "outside the corner");
+            Assert.AreEqual(114, Cell(16, 8, 112, Piece(new float2(17, 0), new float2(17, 20)), Wide(Road(16, 114))), 1e-3, "12 m past the end");
         }
 
         /// <summary>

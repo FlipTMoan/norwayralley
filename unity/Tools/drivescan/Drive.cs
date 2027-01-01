@@ -27,6 +27,8 @@ public class Drive
         /// Every tile within 450 m of the point.
         public void Ensure(Utm33 p) { for (int j = -1; j <= 1; j += 2) for (int i = -1; i <= 1; i += 2) Load(TileKey.At(TileKind.Coarse, new Utm33(p.E + i * 450, p.N + j * 450))); }
         public List<RoadPolyline> Lines(TileKey key) { quick = true; Load(key); return last; }
+        /// The same with the junctions' surfaces, paths and railway beds, whose lines carve too.
+        public List<RoadPolyline> Whole(TileKey key) { quick = false; Load(key); return last; }
         bool quick; List<RoadPolyline> last;
         void Load(TileKey key)
         {
@@ -279,7 +281,7 @@ public class Drive
         CultureInfo.CurrentCulture = Inv; if (V("BEDS") == null) return; var place = new Place(BundleSource.InDirectory(V("DRIVE_DATA"))); TileWorld.Bare = place.Bare; var wide = typeof(CarveSegment).GetField("Widened"); var flag = wide != null ? (uint)wide.GetValue(null) : 0u; var rules = new[] { (name: "the band widened", flag: 0u), (name: "told apart", flag) }; var sum = new double[4, 4]; double metres = 0;
         foreach (var at in V("BEDS").Split(';'))
         {
-            var ll = at.Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var key = TileKey.At(TileKind.Coarse, Proj.ToUtm(new LatLon(ll[0], ll[1]))); FloatingOrigin.Set(key.Origin); var lines = place.Lines(key); if (lines == null) { Console.WriteLine("BEDS no roads " + at); continue; } var b = key.Bounds; const int N = 257;
+            var ll = at.Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var key = TileKey.At(TileKind.Coarse, Proj.ToUtm(new LatLon(ll[0], ll[1]))); FloatingOrigin.Set(key.Origin); var lines = V("BEDS_WHOLE") != null ? place.Whole(key) : place.Lines(key); if (lines == null) { Console.WriteLine("BEDS no roads " + at); continue; } var b = key.Bounds; const int N = 257;
             var segs = new List<CarveSegment>(); place.Roads.CollectCarveSegments(new Bounds25833(b.MinE - 12, b.MinN - 12, b.MaxE + 12, b.MaxN + 12), key.Origin, segs); var own = segs.ToArray(); segs = segs.OrderBy(c => (c.Flags & CarveSegment.Layer) != 0).ToList();
             for (int i = 0; i < segs.Count; i++) { var c = segs[i]; if ((c.Flags & CarveSegment.Layer) != 0) continue; c.HalfWidth += 12f; c.Ha -= RoadConstants.CarveMargin; c.Hb -= RoadConstants.CarveMargin; segs[i] = c; }
             var bare = new float[N * N]; for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) bare[j * N + i] = place.Bare(new Utm33(b.MinE + i * 8, b.MinN + j * 8));
