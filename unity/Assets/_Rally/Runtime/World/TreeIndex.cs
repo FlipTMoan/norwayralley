@@ -71,19 +71,23 @@ namespace Rally.World
             };
         }
 
-        /// <summary>The trees of a near block, in the square of <paramref name="blockM"/> metres from (E, N) on; those it had before go. Places without a tree have scale 0.</summary>
-        public void SetNear(int2 block, float blockM, Utm33 origin, NativeArray<TreeInstance> instances, int count, VegetationSetSO set)
+        /// <summary>The trees of a near block, in the square of <paramref name="blockM"/> metres from (E, N) on; those it had before go. Places without a tree have scale 0. <paramref name="tell"/> false: a block left behind;
+        /// its grass stays as it is (built again just before it goes, until 2027-01-01), and comes the block back, its trees stand where they stood.</summary>
+        public void SetNear(int2 block, float blockM, Utm33 origin, NativeArray<TreeInstance> instances, int count, VegetationSetSO set, bool tell = true)
         {
             int n = (int)math.round(blockM / BucketM); var first = block * n;
-            for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) near.Remove(first + new int2(i, j));
+            // Told on is only where trees went or came, in whole buckets: every block was, also in town with no tree before or after, and the grass and bushes there were built a second time (the grass by
+            // the road took 15 % longer with the dense wood; 2026-12-31).
+            int2 lo = int.MaxValue, hi = int.MinValue;
+            for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { var b = first + new int2(i, j); if (near.ContainsKey(b)) { near.Remove(b); lo = math.min(lo, b); hi = math.max(hi, b); } }
             for (int i = 0; i < count; i++)
             {
                 if (instances[i].Scale <= 0f) continue;
                 var hit = Hit(origin, instances[i], set);
                 var b = math.clamp(new int2((int)math.floor(hit.Position.x / BucketM), (int)math.floor(hit.Position.y / BucketM)), first, first + n - 1);
-                near.Add(b, new Kept(hit, b));
+                near.Add(b, new Kept(hit, b)); lo = math.min(lo, b); hi = math.max(hi, b);
             }
-            NearChanged?.Invoke(new Bounds25833(first.x * (double)BucketM, first.y * (double)BucketM, (first.x + n) * (double)BucketM, (first.y + n) * (double)BucketM));
+            if (tell && hi.x >= lo.x) NearChanged?.Invoke(new Bounds25833(lo.x * (double)BucketM, lo.y * (double)BucketM, (hi.x + 1) * (double)BucketM, (hi.y + 1) * (double)BucketM));
         }
         /// <summary>A near block's trees changed (the verge plants keep clear of the trunks; mostly far outside their reach).</summary>
         public event System.Action<Bounds25833> NearChanged;
