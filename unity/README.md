@@ -198,6 +198,8 @@ code, "drawing calls" the engine's drawing step (sorting what is seen and sendin
 game" everything between two loops: the browser, the graphics chip or the wait for the screen, which cannot be told apart from here. The graphics chip has a number only where
 the browser offers its timer (WebGL 2, `EXT_disjoint_timer_query_webgl2`); else the line says why not. The five things that took most are own times: what runs inside another
 section is not counted twice. "Memory" is the managed heap in use and its size, and the used part of the page's wasm memory.
+Once a minute of driving a `collector:` line says how often the collector of the game's memory stopped the game, the longest stop, all of them together, and the heap in use (`GcPace`). It waits for 32 MB given out on phones
+and 48 MB elsewhere; `&gcwait=16` in the link gives Unity's own pace back, to compare.
 
 Frame-rate check: add `bench` to the query (`?seed=beef;59.6501,6.34968&bench`): the car drives the stage for 60 s
 with the ScriptedDriver and the console gets a `bench:` line every 10 s (frame time average / p95, trees drawn). The
