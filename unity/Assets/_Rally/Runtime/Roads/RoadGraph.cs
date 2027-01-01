@@ -801,6 +801,19 @@ namespace Rally.Roads
                         if (pc.Tunnel == TunnelKind.Tube || pc.Heights == null) continue; float half = LaneSpec.OfWidth(RoadWidths.Quantize(RoadWidths.OfTags(pc.Raw.Tags, out _))).Half;
                         for (int i = 0; i + 1 < pc.Points.Count; i++) open.Add(pc.Way, pc.Points[i], pc.Heights[i], pc.Points[i + 1], pc.Heights[i + 1], half);
                     }
+            // How wide each may be at its ends for that, so that the way it goes on as narrows towards it.
+            var levelEnds = new Dictionary<long, List<(long way, string kind, double2 dir, double width)>>(LongKeys.Comparer);
+            if (open.Count > 0)
+                foreach (var group in groups)
+                    for (int e = 0; e < 2; e++)
+                    {
+                        var pc = e == 0 ? group[0] : group[group.Count - 1]; if (pc.Tunnel == TunnelKind.Tube || pc.Heights == null || !(e == 0 ? pc.StartsWayEnd : pc.EndsWayEnd)) continue;
+                        var room = LevelRoom(pc, RoadWidths.Quantize(RoadWidths.OfTags(pc.Raw.Tags, out _)), open); double most = double.PositiveInfinity; float s0 = pc.S[e == 0 ? 0 : pc.Points.Count - 1];
+                        for (int i = 0; i < room.Length; i++) most = math.min(most, room[i] + 2 * LevelTaper * math.abs(pc.S[i] - s0));
+                        if (most > 2 * RoadConstants.MaxHalf) continue;
+                        long node = NodeKey(pc.Raw.Nodes[e == 0 ? 0 : pc.Raw.Nodes.Count - 1]); if (!levelEnds.TryGetValue(node, out var l)) levelEnds[node] = l = new List<(long, string, double2, double)>(2);
+                        l.Add((pc.Way, pc.Raw.Kind, IntoWay(pc, e == 0), most));
+                    }
             // The tubes' mouths: a road outside that is wider than the tube narrows to it before the portal (Mouth).
             var mouths = new Dictionary<long, (float paved, TubeShape tube)>(LongKeys.Comparer);
             // Where tube ways meet in the rock: each one's wall there, and which way it goes on (Onward).
@@ -855,7 +868,7 @@ namespace Rally.Roads
                     var width = RoadWidths.PerSample(pc.Points, BuswayOwnWidth && way.Tag("highway") == "busway" ? null : widthIndex, ownWidth, ownWidthSource, RoadWidths.IsOneway(way.Tags), widthSource, most: BuswayOwnWidth ? RoadWidths.MostOf(way.Tags, ownWidth) : float.PositiveInfinity, street: Street, split: IsRoundabout(way) ? null : splitLines, reach: pc.Tunnel == TunnelKind.Tube ? RoadWidths.TubeReach : RoadWidthIndex.MaxDist);
                     LeaveRoom(pc, width, ownWidth, beside, 0);
                     AbsorbShortRuns(width, MinWidthRun);
-                    LeaveLevels(pc, width, ownWidth, open);
+                    LeaveLevels(pc, width, ownWidth, open, levelEnds);
                     // In a registered tube the road gives way to the walls (TubeShape.Round), and before its mouth it narrows to it.
                     var tubeAt = new TubeShape[n];
                     bool InTube(int i) => pc.Tunnel == TunnelKind.Tube && i >= pc.OpenStart && i <= n - 1 - pc.OpenEnd;
@@ -1028,22 +1041,48 @@ namespace Rally.Roads
         public static bool RoomForLevels = true;
         /// <summary>Two roads on the ground that differ by more than this (m) lie on two levels, and the lanes of each end this far from the other's.</summary>
         const double LevelBy = 1, LevelGap = 1;
+        /// <summary>It narrows and widens by this much (m a side) per metre (N100's tapers are about 1 in 20), and stays narrow between two narrow places this near (m).</summary>
+        const double LevelTaper = 0.05, LevelKeep = 50;
 
         /// <summary>
         /// Beside an open road on another level a road is no wider than leaves that one's lanes free, but never narrower than its own class and lanes ask for: where a ramp goes down beside it NVDB's width on both is still both roads'. The edge
         /// of the trunk road at Bjørvika (59.90597, 10.74419) hung 6 m up over the middle of the ramp to Bjørvikatunnelen.
         /// </summary>
-        static void LeaveLevels(NetPiece pc, float[] width, float own, TubeWalls.Pieces open)
+        static void LeaveLevels(NetPiece pc, float[] width, float own, TubeWalls.Pieces open, Dictionary<long, List<(long way, string kind, double2 dir, double width)>> ends)
         {
-            if (open.Count == 0 || pc.Tunnel == TunnelKind.Tube || pc.Heights == null) return;
-            int n = math.min(width.Length, pc.Points.Count);
+            if (open.Count == 0 || pc.Tunnel == TunnelKind.Tube || pc.Heights == null || width.Length != pc.Points.Count) return;
+            int n = width.Length; var room = LevelRoom(pc, own, open); bool any = false;
+            // The road goes on past its ends in another way that is narrower there.
+            for (int e = 0; e < 2; e++)
+            {
+                int at = e == 0 ? 0 : n - 1; if (!(e == 0 ? pc.StartsWayEnd : pc.EndsWayEnd) || !ends.TryGetValue(NodeKey(pc.Raw.Nodes[e == 0 ? 0 : pc.Raw.Nodes.Count - 1]), out var l)) continue;
+                var into = IntoWay(pc, e == 0); foreach (var (way, kind, dir, w) in l) if (way != pc.Way && kind == pc.Raw.Kind && math.dot(dir, into) < -0.9) room[at] = math.min(room[at], math.max(own, w));
+            }
+            for (int i = 0; i < n; i++) any |= room[i] < width[i];
+            if (!any) return;
+            // Narrow twice close together is narrow in between; and no step: it narrows and widens by LevelTaper.
+            for (int a = -1, b = 0; b < n; b++)
+            {
+                if (room[b] >= width[b]) continue;
+                if (a >= 0 && b > a + 1 && pc.S[b] - pc.S[a] <= LevelKeep) for (int k = a + 1; k < b; k++) room[k] = math.min(room[k], math.lerp(room[a], room[b], (pc.S[k] - pc.S[a]) / (pc.S[b] - pc.S[a])));
+                a = b;
+            }
+            for (int i = 1; i < n; i++) room[i] = math.min(room[i], room[i - 1] + 2 * LevelTaper * (pc.S[i] - pc.S[i - 1]));
+            for (int i = n - 2; i >= 0; i--) room[i] = math.min(room[i], room[i + 1] + 2 * LevelTaper * (pc.S[i + 1] - pc.S[i]));
+            for (int i = 0; i < n; i++) if (room[i] < width[i]) width[i] = math.min(width[i], math.max(own, math.floor((float)room[i] / RoadWidths.Quantum) * RoadWidths.Quantum));
+        }
+
+        /// <summary>Per sample the widest the road may be beside a road on another level; +∞: none beside it.</summary>
+        static double[] LevelRoom(NetPiece pc, float own, TubeWalls.Pieces open)
+        {
+            int n = pc.Points.Count; var room = new double[n];
             for (int i = 0; i < n; i++)
             {
-                if (width[i] <= own || pc.Bridge != null && pc.Bridge[i]) continue;
+                room[i] = double.PositiveInfinity; if (pc.Bridge != null && pc.Bridge[i]) continue;
                 var t = math.normalizesafe(pc.Points[math.min(i + 1, n - 1)] - pc.Points[math.max(i - 1, 0)]);
-                double most = own + math.max(0, open.Room(pc.Way, pc.Points[i], t, pc.Heights[i], LevelBy) - own / 2 - LevelGap);   // what is free between the two classes' widths is shared
-                if (most < width[i]) width[i] = math.max(own, math.floor((float)math.max(0, most) / RoadWidths.Quantum) * RoadWidths.Quantum);
+                room[i] = own + math.max(0, open.Room(pc.Way, pc.Points[i], t, pc.Heights[i], LevelBy) - own / 2 - LevelGap);   // what is free between the two classes' widths is shared
             }
+            return room;
         }
 
         /// <summary>

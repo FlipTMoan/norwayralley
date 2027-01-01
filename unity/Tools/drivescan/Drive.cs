@@ -285,7 +285,7 @@ public class Drive
     [Test] public void Overhang()
     {
         CultureInfo.CurrentCulture = Inv; if (V("OVERHANG") == null) return; var place = new Place(BundleSource.InDirectory(V("DRIVE_DATA"))); TileWorld.Bare = place.Bare; var sum = new double[3]; int places = 0; double narrow = 0, km = 0;
-        if (V("HEIGHTS") != null && typeof(RoadGraph).Assembly.GetType("Rally.Roads.RoadHeights") is Type rh) { rh.GetField("Folder").SetValue(null, V("HEIGHTS")); rh.GetField("On").SetValue(null, true); }
+        if (V("HEIGHTS") != null && typeof(RoadGraph).Assembly.GetType("Rally.Roads.RoadHeights") is Type rh) { if (rh.GetField("Folder") == null) throw new Exception("this build takes its road heights from the map data: no HEIGHTS folder"); rh.GetField("Folder").SetValue(null, V("HEIGHTS")); rh.GetField("On").SetValue(null, true); }
         foreach (var at in V("OVERHANG").Split(';'))
         {
             var ll = at.Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var key = TileKey.At(TileKind.Coarse, Proj.ToUtm(new LatLon(ll[0], ll[1]))); FloatingOrigin.Set(key.Origin); var lines = place.Whole(key); if (lines == null) continue;
@@ -316,7 +316,7 @@ public class Drive
     [Test] public void Barriers()
     {
         CultureInfo.CurrentCulture = Inv; if (V("BARRIERS") == null) return; var place = new Place(BundleSource.InDirectory(V("DRIVE_DATA"))); TileWorld.Bare = place.Bare; double all = 0; var sum = new double[3]; double2? spot = null; if (V("NEAR") is string nr) { var x = nr.Split(',').Select(z => double.Parse(z, Inv)).ToArray(); var w = Proj.ToUtm(new LatLon(x[0], x[1])); spot = new double2(w.E, w.N); }
-        if (V("HEIGHTS") != null && typeof(RoadGraph).Assembly.GetType("Rally.Roads.RoadHeights") is Type rh) { rh.GetField("Folder").SetValue(null, V("HEIGHTS")); rh.GetField("On").SetValue(null, true); Console.WriteLine("BARRIERS with the heights of " + V("HEIGHTS")); }
+        if (V("HEIGHTS") != null && typeof(RoadGraph).Assembly.GetType("Rally.Roads.RoadHeights") is Type rh) { if (rh.GetField("Folder") == null) throw new Exception("this build takes its road heights from the map data: no HEIGHTS folder"); rh.GetField("Folder").SetValue(null, V("HEIGHTS")); rh.GetField("On").SetValue(null, true); Console.WriteLine("BARRIERS with the heights of " + V("HEIGHTS")); }
         double hangAll = 0;   // no road's surface within 0.6 m of its foot, shoulders and 4 m beside them counted (in a wider strip: the natural ground over 1 m under it): it hangs in the air or stands in the ground
         foreach (var at in V("BARRIERS").Split(';'))
         {
