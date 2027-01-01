@@ -224,6 +224,28 @@ namespace Rally.Tests.World
             finally { baseH.Dispose(); heights.Dispose(); mask.Dispose(); segs.Dispose(); }
         }
 
+        /// <summary>
+        /// A small road on a steep slope on the coarse grid (59.97443, 10.64687; 1 Jan 2027): the band 12 m wider dug a shelf of 16 m into the slope above it, 8 m deep, a closed pit where a higher road holds the ground beside it. Above the
+        /// road there is its own cut face now, as low as the cell must be for the road's edge, and the natural ground past it; on the side where the ground lies lower nothing changes.
+        /// </summary>
+        [Test]
+        public void OnCoarseCells_ACuttingIsNoWiderThanTheRoadNeeds()
+        {
+            (float h, byte mask) Cell(float x, float ground, uint more = 0)
+            {
+                var baseH = new NativeArray<float>(33 * 33, Allocator.TempJob); for (int i = 0; i < baseH.Length; i++) baseH[i] = ground;
+                var heights = new NativeArray<float>(33 * 33, Allocator.TempJob); var mask = new NativeArray<byte>(33 * 33, Allocator.TempJob);
+                var segs = new NativeArray<CarveSegment>(new[] { new CarveSegment { A = new float2(17, 0), B = new float2(17, 64), Ha = 110, Hb = 110, HalfWidth = 4.8f + CarveSegment.CoarseWiden, Shoulder = 3.25f, Flags = RoadBody.Body | CarveSegment.Widened | more } }, Allocator.TempJob);
+                try { new CarveJob { N = 33, CellM = 8, Base = baseH, Segments = segs, SegmentCount = 1, Heights = heights, Mask = mask }.Schedule(33, 8).Complete(); int k = 4 * 33 + (int)(x / 8); return (heights[k], mask[k]); }
+                finally { baseH.Dispose(); heights.Dispose(); mask.Dispose(); segs.Dispose(); }
+            }
+            Assert.AreEqual(110, Cell(16, 118).h, 1e-3, "the road"); Assert.AreEqual(255, Cell(16, 118).mask);
+            var beside = Cell(24, 118); Assert.That(beside.h, Is.InRange(110f, 110.4f), "7 m from its line: the drawn ground at the road's edge stays under it");
+            Assert.Less(math.lerp(110f, beside.h, (17 + 2.8f - 16) / 8f), 110.3f);
+            Assert.That(Cell(8, 118).h, Is.InRange(110.5f, 112f), "9 m"); Assert.AreEqual(118, Cell(32, 118).h, 1e-3, "15 m: the slope as it is"); Assert.AreNotEqual(255, Cell(32, 118).mask, "not the road's band for the far rings");
+            Assert.AreEqual(110, Cell(32, 104).h, 1e-3, "the lower side: a bank as before"); Assert.AreEqual(110, Cell(32, 118, RoadBody.Rock).h, 1e-3, "a tunnel's mouth as before");
+        }
+
         // ---- the road body (Core/RoadBody, plan_20261212_embankment): a road segment with RoadBody.Body ----------------------------
 
         const int NB = 161; const float CellB = 0.25f;   // 40 m at 25 cm

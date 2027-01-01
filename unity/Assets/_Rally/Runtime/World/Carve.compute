@@ -81,6 +81,7 @@ float _CellM;
 #define FRINGE 2e30           // _Cuts.y: the nearest line is a path or bed close enough that a lower road beside it still lowers the texel
 #define FIT_BAND 0.4          // CarveSegment.FitBand
 #define WIDE_PAST 1.0          // CarveSegment.WidePast
+#define RAISED 0.6             // the mask of a cell on the wide band, but over the road's height (CarveSegment.CoarseCut); 0.5 once all lines are in
 #define WIDENED_FLAG 4096u    // CarveSegment.Widened
 #define COARSE_WIDEN 12.0     // CarveSegment.CoarseWiden
 #define COARSE_CLEAR 0.3      // CarveSegment.CoarseClear
@@ -190,6 +191,12 @@ void Carve(uint3 id : SV_DispatchThreadID)
             bestY = roadY;
             h = BodyHeight(roadY, ground, x, seg.flags, u, reach - seg.halfWidth);
             mask = d <= seg.halfWidth ? 1.0 : 0.5;
+            if ((seg.flags & (BODY_FLAG | WIDENED_FLAG | BODY_ROCK)) == (BODY_FLAG | WIDENED_FLAG) && ground > roadY && x > -COARSE_WIDEN)   // CarveSegment.CoarseCut
+            {
+                float own = seg.halfWidth - COARSE_WIDEN; float2 cutOff = abs(p - (seg.a + ab * t)) * max(0.0, 1.0 - max(0.0, own - CARVE_APRON) / max(1e-3, d)); float cutPull = 1.0 - max(cutOff.x, cutOff.y) / _CellM;
+                h = max(h, min(BodyHeight(roadY, ground, d - own, seg.flags, u, MAX_EARTHWORK), cutPull <= 0.0 ? 1e30 : roadY + COARSE_CLEAR * (1.0 / cutPull - 1.0)));
+                if (mask > 0.75 && h > roadY + COARSE_CLEAR) mask = RAISED;
+            }
             cuts.y = x > 0.0 && (seg.flags & BODY_ROCK) != 0u ? BodyHeight(roadY, ground, x, seg.flags & ~BODY_ROCK, u, reach - seg.halfWidth) : 1e30;
             continue;
         }
@@ -222,7 +229,8 @@ void Carve(uint3 id : SV_DispatchThreadID)
     }
     bool lowered = _Last && low < h - KEEP_FROM;
     if (lowered) { h = low; if (!layer && onBand) mask = 1.0; }   // the lowest road whose own band covers the texel, whichever line is nearer
-    if (_Last && (layer || lowered || mask > 0.75 || cuts.y > 1.5e30) && lowWide < h - WIDE_FROM) h = lowWide;   // a cell on a road's own band or under a deck (a tube's has none left): also a lower road that reaches it from a cell away
+    if (_Last && (layer || lowered || mask > 0.55 || cuts.y > 1.5e30) && lowWide < h - WIDE_FROM) h = lowWide;   // a cell on a road's own band or under a deck (a tube's has none left): also a lower road that reaches it from a cell away
+    if (_Last && mask > 0.55 && mask < 0.75) mask = 0.5;
     _BestD[id.xy] = onBand ? -(bestD + 1.0) : bestD;
     _BestY[id.xy] = bestY;
     _LayerD[id.xy] = layD;
