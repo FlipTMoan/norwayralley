@@ -44,6 +44,22 @@ namespace Rally.World
         public const uint Path = 512;
         /// <summary>The nearest line alone decides, as before 2026-12-27 (<see cref="LowerRoads.KeepDown"/> off; comparing only, the processor's carve).</summary>
         public const uint Yields = 1024;
+        /// <summary>
+        /// On the coarse grid: every height as high (in a cutting) or low (on a bank) as it may be without lifting or baring the ground on the line's own band (<see cref="FitHeight"/>), instead of a band
+        /// <see cref="CoarseWiden"/> cells wider with the slope past it: that dug a railway's cutting 24 m wide to either side where 12 would do, and the houses beside it stood on walls of 8 m (59.94851, 10.91904; 1 Jan 2027).
+        /// </summary>
+        public const uint Fit = 4096;
+        /// <summary>A coarse grid's widening in cells (a texel pulls the drawn ground up to a diagonal cell away), what one texel may lift or lower the band by (m), and the pull on the band from which a texel counts as the band's.</summary>
+        public const float CoarseWiden = 1.5f, FitLift = 0.12f, FitBand = 0.12f;
+        /// <summary>The bilinear weight a texel <paramref name="off"/> (x, y; m) from the nearest point of a band has there on a grid of <paramref name="cellM"/>: 1 on the band, 0 from a cell on.</summary>
+        public static float Pull(float2 off, float cellM) { var w = math.saturate(1f - math.abs(off) / cellM); return w.x * w.y; }
+        /// <summary>A <see cref="Fit"/> line's ground: the slope from its own band's edge (<see cref="RoadProfile.Height"/>), held to <see cref="FitLift"/> / the texel's pull over or under it.</summary>
+        public static float FitHeight(float y, float ground, float d, float half, float shoulder, float pull)
+        {
+            if (d <= half) return y;
+            float h = RoadProfile.Height(y, ground, d, half, shoulder), most = FitLift / math.max(pull, 1e-4f);
+            return math.clamp(h, y - most, y + most);
+        }
         /// <summary>A kerb line's shoulder and the apron past it (m).</summary>
         public const float KerbKeep = 3.5f;
         /// <summary>
@@ -84,7 +100,7 @@ namespace Rally.World
         public const float TunnelTreeMargin = 8f;
         public const int Stride = 48;
         /// <summary>How far from the line the segment can change the ground (flat band + the widest earthwork).</summary>
-        public float Reach => (Flags & RoadBody.Stream) != 0 ? HalfWidth : HalfWidth + math.max(Shoulder, RoadConstants.MaxEarthwork);
+        public float Reach => (Flags & RoadBody.Stream) != 0 ? HalfWidth : HalfWidth + math.max(Shoulder, (Flags & Fit) != 0 ? CoarseWiden * TileScheduler.CoarseCell : RoadConstants.MaxEarthwork);
     }
 
     /// <summary>

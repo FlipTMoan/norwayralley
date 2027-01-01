@@ -58,7 +58,7 @@ namespace Rally.Editor
 
         static void TrainSurvey()
         {
-            var t = game.Trains; if (t == null) return; var rail = t.Clock.Rail; int n = 0, off = 0, buried = 0, high = 0, undrawn = 0; float worst = 0; int trees = 0; var hits = new Unity.Collections.NativeList<TreeHit>(16, Unity.Collections.Allocator.Persistent); var sb = new StringBuilder(); var legs = new HashSet<int>();
+            var t = game.Trains; if (t == null) return; var rail = t.Clock.Rail; int n = 0, off = 0, buried = 0, high = 0, undrawn = 0; float worst = 0; int trees = 0; int[] over = new int[4], overRail = new int[4]; var overWorst = new float[4]; var hits = new Unity.Collections.NativeList<TreeHit>(16, Unity.Collections.Allocator.Persistent); var sb = new StringBuilder(); var legs = new HashSet<int>();
             foreach (var p in t.Clock.Table.Patterns)
                 foreach (var leg in p.Legs)
                     for (int i = 0; i < leg.State.Length; i++)
@@ -73,11 +73,24 @@ namespace Rally.Editor
                             var ll = Proj.ToLatLon(new Utm33(at.x, at.y)); void Say(string what, float by) { if (sb.Length < 60000) sb.AppendLine(FormattableString.Invariant($"{what} {by:0.00} m at {ll.Lat:0.00000},{ll.Lon:0.00000} link {link} {(kind == RailLines.Bridge ? "bridge" : "ground")}")); }
                             hits.Clear(); world.Trees.Query(xz, 2.2f, hits); trees += hits.Length; if (hits.Length > 0) Say("tree on the bed", math.distance(FloatingOrigin.ToWorldXZ(new Utm33(hits[0].Position.x, hits[0].Position.y)), xz));
                             if (float.IsNaN(drawn)) { undrawn++; Say("no track drawn", 0); continue; }
+                            if (kind == RailLines.Ground)   // across the bed (its middle, the rails, its edges), as the landscape's rings draw the ground: 2 m triangles near by, 4, 8 and 16 m further off
+                                for (int ring = 0; ring < 4; ring++)
+                                {
+                                    float most = float.NegativeInfinity, mostRail = float.NegativeInfinity; rail.At(link, s, out var dir); var side = math.normalizesafe(new float2(-(float)dir.y, (float)dir.x));
+                                    foreach (float u in new[] { 0f, -0.75f, 0.75f, -1.6f, 1.6f })
+                                    {
+                                        float g = Clipmap.DrawnHeight(xz + side * u, 2f * (1 << ring), q => world.CarvedHeightAt(FloatingOrigin.ToUtm(q)), q => world.CarveMaskAt(FloatingOrigin.ToUtm(q))) - drawn;
+                                        most = math.max(most, g); if (math.abs(u) < 1f) mostRail = math.max(mostRail, g - RailMesh.RailTop);
+                                    }
+                                    overWorst[ring] = math.max(overWorst[ring], most); if (mostRail > 0f) overRail[ring]++;
+                                    if (most > 0.02f) { over[ring]++; if (ring == 0) Say("ground through the bed", most); }
+                                }
                             float d = y - RailMesh.RailTop - drawn; worst = math.max(worst, math.abs(d)); if (math.abs(d) > 0.5f) { off++; Say("train off the drawn track", d); }
                             if (ground > y + 0.3f) { buried++; Say("ground over the rails", ground - y); } else if (kind == RailLines.Ground && ground < y - 1.5f) { high++; Say("ground under the bed", y - ground); }
                         }
                     }
             string head = FormattableString.Invariant($"trains' tracks in the loaded tiles: {n} places 10 m apart; train more than 0.5 m off the drawn track {off} (worst {worst:0.00}), no track drawn {undrawn}, ground over the rails {buried}, ground 1.5 m and more under the bed {high}, trees within 2.2 m {trees}"); hits.Dispose();
+            for (int ring = 0; ring < 4; ring++) head += FormattableString.Invariant($"\n{2 << ring} m triangles: ground through the bed (over 2 cm, middle, rails or edges) at {over[ring]} places, over a rail {overRail[ring]}, most {overWorst[ring]:0.00} m");
             Debug.Log("PreviewShots: trains: " + head); File.WriteAllText(Path.Combine(outDir, "trains.txt"), head + "\n" + sb);
             sb.Clear(); foreach (var c in game.Crossings.All) { var ll = Proj.ToLatLon(new Utm33(c.At.x, c.At.y)); sb.AppendLine(FormattableString.Invariant($"crossing {c.Site} kind {c.Kind} at {ll.Lat:0.00000},{ll.Lon:0.00000} half {c.Half:0.0} arm {c.Arm:0.0} {(c.Plant.Use == LevelCrossings.Use ? "ours" : "NVDB's lamps")}")); }
             File.WriteAllText(Path.Combine(outDir, "crossings.txt"), sb.ToString());
