@@ -117,6 +117,8 @@ namespace Rally.Roads
             public double2[] P; public float[] Y;
             /// <summary>Its first / last sample is a road's blind end (<see cref="MarkBlindEnds"/>).</summary>
             public bool BlindStart, BlindEnd;
+            /// <summary>A tunnel goes on from this end, this way's own or another's.</summary>
+            public bool TubeStart, TubeEnd;
         }
 
         /// <summary>

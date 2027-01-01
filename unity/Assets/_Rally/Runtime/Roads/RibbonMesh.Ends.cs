@@ -36,6 +36,8 @@ namespace Rally.Roads
         /// <summary>Surveys (-previewEnds): when set, every end met is kept here (way, end point, the way out, rounded or straight down).</summary>
         public static List<(long way, double2 at, double2 outward, float half, bool round)> EndsRecord;
 
+        static readonly HashSet<long> tubeEnds = new HashSet<long>(LongKeys.Comparer);
+
         /// <summary>Which ends of the runs are blind: the way's own end on the ground where no other run ends (a run is cut in two at a change of material or width).</summary>
         static void MarkBlindEnds(List<Strip> strips)
         {
@@ -51,8 +53,11 @@ namespace Rally.Roads
                 for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (cells.TryGetValue(GridKey(x + i, z + j), out var l)) foreach (var q in l) { double d2 = math.distancesq(p, q); if (d2 > 1e-4 && d2 < EndMeets * EndMeets) return true; }
                 return false;
             }
+            tubeEnds.Clear();
+            foreach (var st in strips) { var s = st.Smp; int z = s.Count - 1; if (s[0].Tunnel && s[1].Tunnel) tubeEnds.Add(EndKey(st.P[0])); if (s[z].Tunnel && s[z - 1].Tunnel) tubeEnds.Add(EndKey(st.P[z])); }
             foreach (var st in strips)
             {
+                st.TubeStart = tubeEnds.Contains(EndKey(st.P[0])); st.TubeEnd = tubeEnds.Contains(EndKey(st.P[st.P.Length - 1]));
                 bool Blind(int i) => st.Smp[i].WayEnd && !st.Cov[i] && !st.Smp[i].Bridge && !st.Smp[i].Tunnel && !st.Smp[i].Gallery && count[EndKey(st.P[i])] == 1 && !Beside(st.P[i]);
                 st.BlindStart = Blind(0); st.BlindEnd = Blind(st.P.Length - 1);
             }

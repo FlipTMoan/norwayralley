@@ -720,6 +720,11 @@ namespace Rally.Roads
             return grid;
         }
 
+        /// <summary>
+        /// A/B: a path's own ground goes up and down with the road beside it: by as much as the road lies over or under the terrain it was laid in, all of it within <see cref="StripClose"/> of the lane, none at
+        /// <see cref="AreaBlend"/>. Where the road's height is measured and the 20 m terrain is metres off, the terrain is off beside it too; a path on a real wall over its road keeps its distance to it.
+        /// </summary>
+        public static bool PathsFollowRoads = true;
         /// <summary>A/B: false gives every point of a path its own height, as before 2027-01-01.</summary>
         public static bool PathsLevel = true;
         /// <summary>A foot or cycle path falls across at most this much (m per m from its middle line).</summary>
@@ -766,7 +771,7 @@ namespace Rally.Roads
             float bed = rail != null ? rail.Top(p) : float.NaN;   // a railway's even height, not the ground's
             double sum = 0, wsum = 0, wmax = 0;
             double own = !strip || !StripReach ? double.NaN : !float.IsNaN(bed) ? bed : SmoothGround(p, ground) + top;
-            float onY = 0; double onDepth = double.MaxValue;
+            float onY = 0; double onDepth = double.MaxValue, shift = 0;
             if (grid.TryGetValue(GridKey((int)math.floor(p.x / 16), (int)math.floor(p.y / 16)), out var l))
             {
                 // Per run its nearest segment (one weight per road, not per segment): a few runs, a linear scratch (no allocation per vertex).
@@ -786,18 +791,36 @@ namespace Rally.Roads
                     float edge = RoadConstants.FlatHalf(half);
                     float dd = (float)math.min(d, half);
                     float y = roadY + RoadConstants.RoadLift + RoadConstants.BankHeight(bank, math.clamp(u, -half, half), edge) + RoadConstants.SurfaceLift(dd, half);
+                    bool mouth = t <= 0 ? i == 0 ? st.TubeStart : st.Smp[i - 1].Tunnel : t >= 1 && (i + 2 == st.P.Length ? st.TubeEnd : st.Smp[i + 2].Tunnel);
                     // A path high over a road is not on it: where one ran over a tunnel's mouth, cut off at the open road's end, the corner on the centre line lay on the road and two triangles hung down into the lane, a ridge of
                     // 1.4 m for the car (Hardangerbrua's southern mouth, 60.47296, 6.83707; 31 December 2026).
-                    if (e <= 0) { if (e < onDepth && !(math.abs(y - own) > StripOver)) { onDepth = e; onY = y; } continue; }
+                    // Elsewhere it is high over it only where the terrain of the two says so: a road whose measured height lies metres under the terrain is crossed on the road.
+                    if (e <= 0)
+                    {
+                        if (e < onDepth && (!(math.abs(y - own) > StripOver) || PathsFollowRoads && !mouth && rail == null && math.abs(SmoothGround(c, ground) + top - own) <= StripOver)) { onDepth = e; onY = y; }
+                        continue;
+                    }
                     int k = 0; while (k < bestN && bestS[k] != s) k++;
                     if (k == bestN)
                     {
-                        if (bestN == bestS.Length) { System.Array.Resize(ref bestS, bestN * 2); System.Array.Resize(ref bestE, bestN * 2); System.Array.Resize(ref bestY, bestN * 2); }
-                        bestS[k] = s; bestE[k] = e; bestY[k] = y; bestN++;
+                        if (bestN == bestS.Length) { System.Array.Resize(ref bestS, bestN * 2); System.Array.Resize(ref bestE, bestN * 2); System.Array.Resize(ref bestY, bestN * 2); System.Array.Resize(ref bestC, bestN * 2); System.Array.Resize(ref bestMouth, bestN * 2); }
+                        bestS[k] = s; bestE[k] = e; bestY[k] = y; bestC[k] = c; bestMouth[k] = mouth; bestN++;
                     }
-                    else if (e < bestE[k]) { bestE[k] = e; bestY[k] = y; }
+                    else if (e < bestE[k]) { bestE[k] = e; bestY[k] = y; bestC[k] = c; bestMouth[k] = mouth; }
                 }
                 if (onDepth < double.MaxValue) return onY;
+                if (PathsFollowRoads && rail == null && !double.IsNaN(own))
+                {
+                    double dw = 0, dsum = 0, dmax = 0;
+                    for (int k = 0; k < bestN; k++)
+                    {
+                        if (bestMouth[k]) continue;   // the nearest it has is a tunnel's mouth: the path runs over the tube
+                        double w = 1 - Smoothstep01((bestE[k] - StripClose) / (AreaBlend - StripClose)), was = SmoothGround(bestC[k], ground); if (w <= 0 || double.IsNaN(was)) continue;
+                        dsum += w * (bestY[k] - was - top); dw += w; dmax = math.max(dmax, w);
+                    }
+                    if (dw > 0) shift = dsum / dw * dmax;
+                    own += shift;
+                }
                 for (int k = 0; k < bestN; k++)
                 {
                     double w = 1 - Smoothstep01(bestE[k] / AreaBlend);
@@ -812,7 +835,7 @@ namespace Rally.Roads
                 }
             }
             if (wmax >= 1) return (float)(sum / wsum);
-            double g = !float.IsNaN(bed) ? bed - top : SmoothGround(p, ground);
+            double g = !float.IsNaN(bed) ? bed - top : SmoothGround(p, ground) + shift;
             if (double.IsNaN(g)) { if (wsum > 0) return (float)(sum / wsum); g = 0; }   // no ground known here: the roads' heights alone
             double baseY = g + top;
             double rest = 1 - wmax;
@@ -895,7 +918,7 @@ namespace Rally.Roads
         }
         static readonly Dictionary<Strip, (double2, double2)> stripBoxes = new Dictionary<Strip, (double2, double2)>();
 
-        static int[] bestS = new int[16]; static double[] bestE = new double[16]; static float[] bestY = new float[16]; static int bestN;
+        static int[] bestS = new int[16]; static double[] bestE = new double[16]; static float[] bestY = new float[16]; static double2[] bestC = new double2[16]; static bool[] bestMouth = new bool[16]; static int bestN;
 
         /// <summary>The ground at the nodes of a global <see cref="AreaGroundReach"/> m lattice, and its 3 × 3 means (cleared per build: tiles' ground arrives).</summary>
         static readonly Dictionary<long, float> latticeGround = new Dictionary<long, float>(LongKeys.Comparer), latticeMean = new Dictionary<long, float>(LongKeys.Comparer);
