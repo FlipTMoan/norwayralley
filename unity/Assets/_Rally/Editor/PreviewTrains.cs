@@ -58,7 +58,9 @@ namespace Rally.Editor
 
         static void TrainSurvey()
         {
-            var t = game.Trains; if (t == null) return; var rail = t.Clock.Rail; int n = 0, off = 0, buried = 0, high = 0, undrawn = 0; float worst = 0; int trees = 0; int[] over = new int[4], overRail = new int[4]; var overWorst = new float[4]; var hits = new Unity.Collections.NativeList<TreeHit>(16, Unity.Collections.Allocator.Persistent); var sb = new StringBuilder(); var legs = new HashSet<int>();
+            var t = game.Trains;
+            if (t == null) { Debug.LogError("PreviewShots: trains: NO SURVEY, the trains are off: the link needs &trains=on"); File.WriteAllText(Path.Combine(outDir, "trains.txt"), "NO SURVEY: the link needs &trains=on\n"); return; }
+            var rail = t.Clock.Rail; int n = 0, off = 0, buried = 0, high = 0, undrawn = 0; float worst = 0; int trees = 0; int[] over = new int[4], overRail = new int[4]; var overWorst = new float[4]; var hits = new Unity.Collections.NativeList<TreeHit>(16, Unity.Collections.Allocator.Persistent); var sb = new StringBuilder(); var legs = new HashSet<int>();
             foreach (var p in t.Clock.Table.Patterns)
                 foreach (var leg in p.Legs)
                     for (int i = 0; i < leg.State.Length; i++)

@@ -2842,3 +2842,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - **Rule:** a count over the map uses the players' current bundle (today `~/rally-bake/work/rel11-data`; see the live bundle before each release), and the report says which bundle it was.
 - **Mistake pattern:** I reported "no railing in a lane" from a count that shared the rule's own blind spot: both left out points past the end of a way. A car found the railing (Nylandsveien 59.91240, 10.75766).
 - **Rule:** a count must not use the same test as the code it checks. Compare it with another tool or with a drive, and when somebody's find is not in the count, find out why before calling it fixed.
+
+## 2027-01-01 — Eleven surveys that measured nothing
+- **Mistake pattern:** `-previewTrainSurvey` without `&trains=on` returned without a word (batch mode has no trains unless asked for). The series held a shared lock for half an hour, every step said "exit 0", and nobody looked for the result file.
+- **Rule:** a series stops after its first step unless the result file is there and counts something; a survey that cannot measure writes that down as an error. Hold a shared lock for one step at a time.

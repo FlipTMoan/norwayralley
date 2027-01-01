@@ -29,7 +29,7 @@ namespace Rally.Editor
             var roads = world.Roads;
             int houses = 0, floats = 0, onRoad = 0, dropped = 0, keptOnRoad = 0; float worst = 0; string worstAt = "-";
             // The steep / cliff class (owner 2026-12-16, Lofoten): ground relief round the footprint > SteepRelief m or > SteepSlope of its size.
-            int steep = 0, steepFloats = 0, tall = 0, steepTall = 0, sunk = 0, steepSunk = 0; float tallest = 0; string tallestAt = "-";
+            int tallDug = 0, dugRoad = 0, dugRail = 0, dugBoth = 0, dugOther = 0; int steep = 0, steepFloats = 0, tall = 0, steepTall = 0, sunk = 0, steepSunk = 0; float tallest = 0; string tallestAt = "-";
             double2 spot = default; bool hasSpot = false;
             if (floatAt != null)
             {
@@ -59,7 +59,7 @@ namespace Rally.Editor
                     }
                     houses++;
                     float gap = float.NegativeInfinity; double2 gapAt = c;
-                    float lo = float.PositiveInfinity, hi = float.NegativeInfinity, floor = h < set.Floors.Count ? set.Floors[h] : float.NaN;
+                    float loUndug = float.PositiveInfinity; double2 loAt = c; float lo = float.PositiveInfinity, hi = float.NegativeInfinity, floor = h < set.Floors.Count ? set.Floors[h] : float.NaN;
                     for (int i = 0; i < ring.Length; i++)
                     {
                         float2 a = ring[i], b = ring[(i + 1) % ring.Length];
@@ -71,7 +71,7 @@ namespace Rally.Editor
                             float drawn = world.CarvedHeightAt(p);
                             if (float.IsNaN(drawn)) continue;
                             if (foot - drawn > gap) { gap = foot - drawn; gapAt = q; }
-                            lo = math.min(lo, drawn); hi = math.max(hi, drawn);
+                            if (drawn < lo) { lo = drawn; loAt = q; } hi = math.max(hi, drawn); loUndug = math.min(loUndug, world.BaseHeightAt(p));
                         }
                     }
                     if (road) { onRoad++; var ol = Proj.ToLatLon(new Utm33(c.x, c.y)); sb.Append(FormattableString.Invariant($"on-road {ol.Lat:0.000000},{ol.Lon:0.000000} {set.Styles[h].Kind}\n")); }
@@ -82,6 +82,13 @@ namespace Rally.Editor
                     bool isTall = exposed > TallFoundation, isSunk = hi - floor > SunkWall;
                     if (isSteep) steep++;
                     if (isTall) { tall++; if (isSteep) steepTall++; }
+                    if (isTall && floor - loUndug <= TallFoundation)   // on the undug ground it would be lower: what digs there, by the reach of the coarse cut (Buildings.RoadBodyReachM, RailBodyReachM)?
+                    {
+                        tallDug++; var lp = new Utm33(loAt.x, loAt.y);
+                        bool byRoad = roads != null && roads.Nearest(lp, 60, RoadLayer.Ground, out var dr) && !dr.Bridge && !dr.Tunnel && dr.Distance < RoadConstants.FlatHalf(dr.Half) + Buildings.RoadBodyReachM && dr.RoadY < world.BaseHeightAt(lp);
+                        bool byRail = RailLines.InUse != null && RailLines.InUse.Nearest(loAt, default, Buildings.RailBodyReachM, out int dl, out float ds, out _) && RailLines.InUse.KindAt(dl, ds) == RailLines.Ground && RailLines.InUse.Height(dl, ds) < world.BaseHeightAt(lp);
+                        if (byRoad && byRail) dugBoth++; else if (byRoad) dugRoad++; else if (byRail) dugRail++; else dugOther++;
+                    }
                     if (isSunk) { sunk++; if (isSteep) steepSunk++; }
                     if (exposed > tallest) { tallest = exposed; var tl = Proj.ToLatLon(new Utm33(c.x, c.y)); tallestAt = FormattableString.Invariant($"{tl.Lat:0.000000},{tl.Lon:0.000000}"); }
                     if (gap > FloatGap && isSteep) steepFloats++;
@@ -105,6 +112,7 @@ namespace Rally.Editor
             }
             string head = FormattableString.Invariant($"# float audit: houses {houses}, floating {floats} (plinth foot > {FloatGap} m over the drawn ground), worst {worst:0.00} m at {worstAt}; on a road (carriageway or shoulder, > {Buildings.RoadGrazeM} m) {onRoad}, dropped as on a road {dropped}, landmarks / stave churches on a road (kept) {keptOnRoad}\n")
                 + FormattableString.Invariant($"# steep: houses {steep} (ring relief > {SteepRelief} m or > {SteepSlope * 100} % of the size), floating {steepFloats}; foundation wall > {TallFoundation} m: {tall} ({steepTall} steep), tallest {tallest:0.0} m at {tallestAt}; walls sunk > {SunkWall} m: {sunk} ({steepSunk} steep)\n");
+            head += FormattableString.Invariant($"# of the foundations > {TallFoundation} m, {tallDug} would be lower than that on the undug ground: a road lower than the ground beside {dugRoad}, a railway {dugRail}, both {dugBoth}, neither {dugOther} (a path, a car park, another house's plot)\n");
             Debug.Log("PreviewShots float: " + head.Trim());
             File.WriteAllText(Path.Combine(outDir, "float.txt"), head + sb);
         }
