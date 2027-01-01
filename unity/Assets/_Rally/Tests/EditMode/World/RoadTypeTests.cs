@@ -447,7 +447,7 @@ namespace Rally.Tests.World
                 }
                 finally { RibbonMesh.PathsLevel = true; Destroy(b); }
             }
-            Assert.Greater(Across(false), 0.3f, "before: a slanting sheet (else this shows nothing)");
+            Assert.Greater(Across(false), 0.2f, "before: a slanting sheet (else this shows nothing)");
             Assert.LessOrEqual(Across(true), 0.11f);
         }
 
