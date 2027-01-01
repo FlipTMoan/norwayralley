@@ -30,6 +30,7 @@ if 'class Blocks<T>' in open(R + '/Roads/RibbonMesh.cs', encoding='utf-8-sig').r
 # the world: the natural ground of the survey under its real roads, no tiles, no sea
 ed('World/TileWorld.cs', (r'public float CarvedHeightAt\(Utm33 p\) => [^;]*;', 'public static Func<Utm33, float> Bare; public float CarvedHeightAt(Utm33 p) => Bare(p);'), (r'public float BaseHeightAt\(Utm33 p\) => [^;]*;', 'public float BaseHeightAt(Utm33 p) => Bare(p);'),
    (r'public bool IsLoaded\(float2 xz\) => [^;]*;', 'public bool IsLoaded(float2 xz) => true;'), (r'return Water\.WaterAt\(WaterNear\(p\), p, CarvedHeightAt\(p\)\);', 'return WaterSample.Dry;'), (r'if \(OffTheGround\(u\)\) return false;', 'if (Tiles == null) return false;'))
+open(R + '/Survey.cs', 'w').write('[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Drive")]\n')   # (BridgeMesh.Fill, for Drive.Rails)
 for d, _, fs in os.walk(R):
     for f in fs:
         if f.endswith('.cs'):

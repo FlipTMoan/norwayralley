@@ -230,6 +230,15 @@ public class Drive
         }
     }
 
+    /// RAILS=lat,lon: a map of 30 m round the point, north up, 0.5 m a letter: # a railing, digits the deck's height over the lowest, . a ground road, blank none.
+    [Test] public void Rails()
+    {
+        CultureInfo.CurrentCulture = Inv; if (V("RAILS") == null) return; var ll = V("RAILS").Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var u = Proj.ToUtm(new LatLon(ll[0], ll[1])); var key = TileKey.At(TileKind.Coarse, u); FloatingOrigin.Set(key.Origin); var place = new Place(BundleSource.InDirectory(V("DRIVE_DATA"))); TileWorld.Bare = place.Bare; var lines = place.Lines(key);
+        var pieces = new List<DeckRails.Piece>(); BridgeMesh.Fill(lines, key.Origin, p => place.Bare(p), new BridgeMesh.Buf(), new BridgeMesh.Buf(), null, null, pieces); pieces.RemoveAll(x => !x.Drawn); double2 O = new double2(key.Origin.E, key.Origin.N); Console.WriteLine($"RAILS {pieces.Count}"); var near = pieces.Where(x => math.distance(O + (double2)((x.A + x.B) / 2), new double2(u.E, u.N)) < 40).ToList();
+        double Near(double2 q) { double m = 9; foreach (var x in near) { double2 a = O + (double2)x.A, b = O + (double2)x.B; var ab = b - a; double t = math.saturate(math.dot(q - a, ab) / math.max(1e-6, math.lengthsq(ab))); m = math.min(m, math.distance(q, a + ab * t)); } return m; }
+        for (double y = 15; y >= -15; y -= 0.5) { var l = new System.Text.StringBuilder(); for (double x = -20; x <= 20; x += 0.5) { var q = new Utm33(u.E + x, u.N + y); bool d = place.Roads.Nearest(q, 16, RoadLayer.Deck, out var h) && h.Distance <= h.Half; l.Append(math.abs(x) < 0.3 && math.abs(y) < 0.3 ? '@' : Near(new double2(q.E, q.N)) < 0.3 ? '#' : d ? (char)('a' + (int)(h.Id % 26)) : h.Id != 0 && h.Distance <= RoadConstants.DeckHalf(h.Half) ? '.' : ' '); } Console.WriteLine("MAP " + l); }
+    }
+
     /// TUBES_LIST=regions file, TUBES_SHARD=i/n (tubes.sh): in every road tunnel of the country, along it and across its lanes, and 2.5 m past its ends: the spots where a car at the road's height would not stand on the road (27 Dec 2026).
     [Test] public void Tubes()
     {
