@@ -2211,6 +2211,7 @@ namespace Rally.Roads
         public void CollectCarveSegments(Bounds25833 bounds, Utm33 origin, List<CarveSegment> output)
         {
             uint keep = LowerRoads.KeepDown ? 0u : CarveSegment.Yields;
+            RailTracks.Claims(bounds, origin, output);
             int bx0 = (int)math.floor((bounds.MinE - 32) / Cell), bx1 = (int)math.floor((bounds.MaxE + 32) / Cell);
             int bz0 = (int)math.floor((bounds.MinN - 32) / Cell), bz1 = (int)math.floor((bounds.MaxN + 32) / Cell);
             // Junction kerb lines (fillets): flat like a road's band either side, at the junction's height (P3: the fillets are carved, so
