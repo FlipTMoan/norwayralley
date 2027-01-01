@@ -214,6 +214,22 @@ public class Drive
         }
     }
 
+    [Test] public void TubeList()
+    {
+        CultureInfo.CurrentCulture = Inv; if (V("TUBELIST") == null) return; var osm = new OverpassSource(null, null) { Bundle = BundleSource.InDirectory(V("DRIVE_DATA")) }; var regions = new RoadRegions((b, c) => osm.FetchRoads(b, c));
+        foreach (var at in V("TUBELIST").Split(';'))
+        {
+            var ll = at.Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var u = Proj.ToUtm(new LatLon(ll[0], ll[1])); double r = ll[2]; var seen = new HashSet<long>(); Console.WriteLine("AREA " + at);
+            foreach (var w in osm.FetchRoads(new Bounds25833(u.E - r, u.N - r, u.E + r, u.N + r), CancellationToken.None).Result.Ways)
+            {
+                if (!seen.Add(w.Id) || (!w.Tags.TryGetValue("tunnel", out var t) || t == "no") && V("TUBEALL") == null || w.Kind == "footway" || w.Kind == "cycleway" || w.Kind == "path" || w.Kind == "steps" || w.Kind == "service") continue;
+                double len = 0; for (int i = 1; i < w.Nodes.Count; i++) len += math.distance(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i - 1].E, w.Nodes[i - 1].N)); if (len < (V("TUBEALL") == null ? 40 : 3)) continue;
+                var a = Proj.ToLatLon(w.Nodes[0]); var b = Proj.ToLatLon(w.Nodes[w.Nodes.Count - 1]); w.Tags.TryGetValue("oneway", out var o); w.Tags.TryGetValue("name", out var n); w.Tags.TryGetValue("tunnel:name", out var tn); w.Tags.TryGetValue("ref", out var rf); w.Tags.TryGetValue("layer", out var ly);
+                Console.WriteLine($"TUBE {w.Id} {w.Kind} {len:0} m oneway={o} ref={rf} layer={ly} {tn ?? n} : {a.Lat:0.00000},{a.Lon:0.00000} -> {b.Lat:0.00000},{b.Lon:0.00000}");
+            }
+        }
+    }
+
     /// TUBES_LIST=regions file, TUBES_SHARD=i/n (tubes.sh): in every road tunnel of the country, along it and across its lanes, and 2.5 m past its ends: the spots where a car at the road's height would not stand on the road (27 Dec 2026).
     [Test] public void Tubes()
     {
