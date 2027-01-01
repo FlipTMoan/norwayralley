@@ -2859,3 +2859,7 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2027-01-01 — A barrier that was not there
 - I reported "a concrete barrier in the roundabout" from a picture and a sudden loss of speed. The game's own log said "contact none" in the same second. There is no barrier, no bridge part and no railing at that place: the car had run out at the
   ring's edge and LEARNER's roadside held it. Before a sudden stop is called a hit, read `collision:` and `contact` in the log of that second, and name the object from the builder, not from the picture.
+
+## 2027-01-01 — green tests, white screen: look at both graphics paths before anything is called ready
+- `band-fine` passed 3,347 tests twice and no log had an error; its first web build was black on WebGL 2, its repaired one washed out white on WebGPU (59.93615, 10.78930). The pairs had been driven on WebGL 2 only. Any change to the carve, the
+  heights or a shader is looked at in the browser on BOTH: `gl=webgl2` at phone size and `gl=webgpu` on the desktop (the canvas read in the frame that drew it), before it is merged, not after.
