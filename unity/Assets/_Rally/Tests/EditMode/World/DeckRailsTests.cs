@@ -172,6 +172,25 @@ namespace Rally.Tests.World
             Assert.AreEqual(W - 0.12f, past[0].A.x, 0.01f); Assert.AreEqual(edge, past[0].B.x, 0.01f); for (int k = 1; k < past.Count; k++) { Assert.AreEqual(edge, past[k].A.x, 0.01f); Assert.AreEqual(edge, past[k].B.x, 0.01f); }
         }
 
+        /// <summary>Nylandsveien 59.91240, 10.75766: a ramp leaves a ring where two of the ring's ways meet at an angle; a piece of the ramp's railing stood in the wedge between their ends, 0.9 m inside the ring's lane, and a car hit it
+        /// at 42 km/h.</summary>
+        [TestCase(20f)] [TestCase(35f)] [TestCase(50f)]
+        public void InTheWedgeWhereTwoWaysMeetAtAnAngle_NoRailStandsInTheLane(float degrees)
+        {
+            float2 on = new float2(-math.sin(math.radians(degrees)), math.cos(math.radians(degrees)));   // the ring comes from the south and turns left at (0, 0); the ramp goes on to the north-east, its left rail passes the wedge
+            RoadPolyline Arm(long id, float2 a, float2 d, int n, float half) { var l = new RoadPolyline { Id = id, Lanes = new LaneSpec(half, 0), Samples = new List<RoadSample>() }; for (int k = 0; k <= n; k++) l.Samples.Add(new RoadSample { P = a + d * (k * 5f), RoadY = 100, S = k * 5, Bridge = true }); return l; }
+            var lines = new List<RoadPolyline> { Arm(1, new float2(0, -40), new float2(0, 1), 8, Half), Arm(2, 0, on, 8, Half), Arm(3, new float2(4, -2), new float2(math.sin(0.3f), math.cos(0.3f)), 8, 2.25f) };
+            int asked = 0;
+            for (int li = 0; li < 3; li++)
+                foreach (var p in Fitted(lines, li))
+                    for (float f = 0; f <= 1; f += 0.1f)
+                    {
+                        float2 q = math.lerp(p.A, p.B, f); if (math.length(q) > Half || q.y < 0 || math.dot(q, on) > 0) continue;
+                        asked++; if (li == 2) Assert.Fail($"a railing of the ramp {math.length(q):0.0} m from the ring's joint, its lane is {Half} m wide");
+                    }
+            Assert.AreEqual(0, asked);
+        }
+
         /// <summary>The railings as they are drawn: <see cref="DeckRails.Of"/>, then <see cref="DeckRails.Fit"/>.</summary>
         static List<DeckRails.Piece> Fitted(List<RoadPolyline> lines, int me)
         {

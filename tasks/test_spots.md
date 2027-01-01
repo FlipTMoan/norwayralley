@@ -294,3 +294,4 @@ Houses that now run into the slope with their roof: a row of garages at 59.96431
 |---|---|---|---|
 | 59.92900, 10.80620 | Økerntunnelen, the mouth here, all three tubes | nothing over the lanes in the first 15 m | repaired, seen in pictures |
 | 59.93720, 10.78510 | Dag Hammarskjölds vei, slip road, phones | the slip road and the road beside it at one height | OPEN: on phones the slip road goes 4 m lower than on a PC (heights) |
+| 59.91240, 10.75766 | Nylandsveien, the ramp off the bridge's ring: the outer corner between two of the ring's parts | no railing in the ring's lane; drive round the ring at 55 km/h or more, LEARNER on | a 1 m piece of the ramp's railing stood in the lane (1 Jan 2027, RoadRoom.Apart) |
