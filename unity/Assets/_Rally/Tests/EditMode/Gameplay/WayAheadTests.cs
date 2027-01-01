@@ -33,11 +33,11 @@ namespace Rally.Tests.Gameplay
             var at = new double[40]; for (int i = 0; i < 20; i++) { double a = math.PI_DBL / 2 * i / 19; at[2 * i] = 1400 + 300 * math.sin(a); at[2 * i + 1] = 1300 - 300 * math.cos(a); }
             var main = new double[44]; main[0] = 1000; main[1] = 1000; Array.Copy(at, 0, main, 2, 40); main[42] = 1700; main[43] = 1900;
             var g = Graph(Way(1, "trunk", main), Way(2, "service", 1400, 1000, 1900, 1000));
-            var way = new WayAhead(g); way.Follow(there ? new Utm33(1100, 999) : new Utm33(1701, 1800), there ? new double2(1, 0) : new double2(0, -1), 25, 1, 50, 900);
-            Assert.AreEqual(18, way.Points.Count); var end = way.Points[17];
+            var way = new WayAhead(g); way.Follow(there ? new Utm33(1100, 999) : new Utm33(1701, 1800), there ? new double2(1, 0) : new double2(0, -1), 25, 1, 50, 1200);
+            Assert.AreEqual(24, way.Points.Count); var end = way.Points[23];
             if (there) { Assert.AreEqual(1700, end.E, 3); Assert.Greater(end.N, 1300); } else { Assert.AreEqual(1000, end.N, 3); Assert.Less(end.E, 1500); }
-            for (int i = 1; i < 18; i++) Assert.That(math.distance(new double2(way.Points[i].E, way.Points[i].N), new double2(way.Points[i - 1].E, way.Points[i - 1].N)), Is.InRange(40.0, 51.0));
-            Assert.AreEqual(850, way.Known, 1);
+            for (int i = 1; i < 24; i++) Assert.That(math.distance(new double2(way.Points[i].E, way.Points[i].N), new double2(way.Points[i - 1].E, way.Points[i - 1].N)), Is.InRange(40.0, 51.0));
+            Assert.AreEqual(1150, way.Known, 1);
         }
 
         [Test]

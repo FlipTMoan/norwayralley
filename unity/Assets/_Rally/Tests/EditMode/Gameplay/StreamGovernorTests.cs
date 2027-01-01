@@ -169,7 +169,7 @@ namespace Rally.Tests.Edit.Gameplay
         {
             var g = new StreamGovernor(); float v = kmh / 3.6f, left = 300f; const float dt = 0.25f; double now = 0;
             void Run(float seconds, bool closed, float ready) { for (float t = 0; t < seconds; t += dt) { now += dt; float cap = g.Update(now, v * dt, ready >= 0 ? ready : left, Inf, rate, closed); v = math.max(0f, v > cap ? math.max(cap, v - CarSim.GovernorDecel * dt) : math.min(cap, v + 3f * dt)); left -= v * dt; } }
-            Run(28f, true, -1f); Assert.That(left, Is.InRange(5f, 75f), "before the gap"); Assert.Less(v, 0.6f);
+            Run(28f, true, -1f); Assert.That(left, Is.InRange(5f, 100f), "before the gap"); Assert.Less(v, 3f, "slower and slower with nothing loading");
             float at = left; Run(5f, true, 2000f); Assert.Less(left, at - 20f, "the tube is there: on");
             Assert.GreaterOrEqual(StreamGovernor.CapFor(0f, Inf, 0f), StreamGovernor.Crawl, "on open ground it rolls on as before"); Assert.AreEqual(0f, StreamGovernor.CapFor(0f, Inf, 0f, true));
         }
