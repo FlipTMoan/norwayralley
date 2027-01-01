@@ -25,6 +25,16 @@ Not published yet.
   in the centre of Oslo 41 of 62 squares had points of the coarse ground too low, up to 18.4 m (pits seen from a distance; the near ground round the car was at most 4 cm off). It is done once now, after the last batch, and no square is more than
   4 cm off the processor's. Phones on WebGL 2 use the processor and never had it. A test cuts the same ground on the card and on the processor and compares them (`Carve.compute`, `Carver`).
 
+## 2027-01-01 — Unity: the car stops before a stretch of tunnel or bridge not drawn yet
+
+Not published yet.
+
+- Where the road ahead is not drawn yet the car rolled on at up to 35 km/h as long as the ground there was loaded. Over a tunnel that ground is the hill above, and the car rolled into a tube that was not there
+  (Bjørvikatunnelen, 59.9066, 10.7440). In a tunnel and on a bridge it now stops before the gap and goes on when the road is drawn; after 30 s it may roll on all the same (a map square that never comes). In the open as before.
+- In free drive the squares the road goes into are built first. What was ahead used to be a straight line from the car's nose, which in a bend leads to squares the car never comes to (`WayAhead`).
+- Festning to Bjørvika in the browser at phone size, in turn with the live build (ab1252d3): live rolled into the gap both times (held 25 and 26 s, sky and black where the tunnel goes on). Now it stopped before it once (32 s) and went through the
+  second time at 120 km/h (4 s eased off).
+
 ## 2027-01-01 — Unity: no bridge railing in the corner of a bend
 
 Not published yet.

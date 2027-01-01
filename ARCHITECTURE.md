@@ -611,6 +611,7 @@ the first sample along the line whose coarse tile lacks ground or shown roads.
   cap / speed when the cap began, and rolling over undrawn road costs no off-road time. Logged as `stream: cap …` with the
   pending work, `stream: cap lifted …`; the debug window shows `road ready ahead: N m / N s (wanted N m) · growing … · cap …
   · capped N× N s, lowest …, stops for loading N`.
+- In a tunnel and on a bridge the 35 km/h do not hold (the ground there is the hill above or the water below): the car stops before the gap, 30 s at most. In free drive "ahead" is along the road (`WayAhead`), and the squares on that way are built before the car's other neighbours (`StreamGovernor.Turn`).
 - Drivable road before scenery in the overlay queue: an overlay with only scenery left to apply (land cover, water,
   houses, signs, lights, signals) is put back behind another tile's waiting roads (`GameController.DeferredForRoads`); it
   used to step on to its end once started, so a town tile's houses held the next tile's roads back.

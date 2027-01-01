@@ -214,6 +214,31 @@ public class Drive
         }
     }
 
+    [Test] public void TubeList()
+    {
+        CultureInfo.CurrentCulture = Inv; if (V("TUBELIST") == null) return; var osm = new OverpassSource(null, null) { Bundle = BundleSource.InDirectory(V("DRIVE_DATA")) }; var regions = new RoadRegions((b, c) => osm.FetchRoads(b, c));
+        foreach (var at in V("TUBELIST").Split(';'))
+        {
+            var ll = at.Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var u = Proj.ToUtm(new LatLon(ll[0], ll[1])); double r = ll[2]; var seen = new HashSet<long>(); Console.WriteLine("AREA " + at);
+            foreach (var w in osm.FetchRoads(new Bounds25833(u.E - r, u.N - r, u.E + r, u.N + r), CancellationToken.None).Result.Ways)
+            {
+                if (!seen.Add(w.Id) || (!w.Tags.TryGetValue("tunnel", out var t) || t == "no") && V("TUBEALL") == null || w.Kind == "footway" || w.Kind == "cycleway" || w.Kind == "path" || w.Kind == "steps" || w.Kind == "service") continue;
+                double len = 0; for (int i = 1; i < w.Nodes.Count; i++) len += math.distance(new double2(w.Nodes[i].E, w.Nodes[i].N), new double2(w.Nodes[i - 1].E, w.Nodes[i - 1].N)); if (len < (V("TUBEALL") == null ? 40 : 3)) continue;
+                var a = Proj.ToLatLon(w.Nodes[0]); var b = Proj.ToLatLon(w.Nodes[w.Nodes.Count - 1]); w.Tags.TryGetValue("oneway", out var o); w.Tags.TryGetValue("name", out var n); w.Tags.TryGetValue("tunnel:name", out var tn); w.Tags.TryGetValue("ref", out var rf); w.Tags.TryGetValue("layer", out var ly);
+                Console.WriteLine($"TUBE {w.Id} {w.Kind} {len:0} m oneway={o} ref={rf} layer={ly} {tn ?? n} : {a.Lat:0.00000},{a.Lon:0.00000} -> {b.Lat:0.00000},{b.Lon:0.00000}");
+            }
+        }
+    }
+
+    /// RAILS=lat,lon: a map of 30 m round the point, north up, 0.5 m a letter: # a railing, digits the deck's height over the lowest, . a ground road, blank none.
+    [Test] public void Rails()
+    {
+        CultureInfo.CurrentCulture = Inv; if (V("RAILS") == null) return; var ll = V("RAILS").Split(',').Select(x => double.Parse(x, Inv)).ToArray(); var u = Proj.ToUtm(new LatLon(ll[0], ll[1])); var key = TileKey.At(TileKind.Coarse, u); FloatingOrigin.Set(key.Origin); var place = new Place(BundleSource.InDirectory(V("DRIVE_DATA"))); TileWorld.Bare = place.Bare; var lines = place.Lines(key);
+        var pieces = new List<DeckRails.Piece>(); BridgeMesh.Fill(lines, key.Origin, p => place.Bare(p), new BridgeMesh.Buf(), new BridgeMesh.Buf(), null, null, pieces); pieces.RemoveAll(x => !x.Drawn); double2 O = new double2(key.Origin.E, key.Origin.N); Console.WriteLine($"RAILS {pieces.Count}"); var near = pieces.Where(x => math.distance(O + (double2)((x.A + x.B) / 2), new double2(u.E, u.N)) < 40).ToList();
+        double Near(double2 q) { double m = 9; foreach (var x in near) { double2 a = O + (double2)x.A, b = O + (double2)x.B; var ab = b - a; double t = math.saturate(math.dot(q - a, ab) / math.max(1e-6, math.lengthsq(ab))); m = math.min(m, math.distance(q, a + ab * t)); } return m; }
+        for (double y = 15; y >= -15; y -= 0.5) { var l = new System.Text.StringBuilder(); for (double x = -20; x <= 20; x += 0.5) { var q = new Utm33(u.E + x, u.N + y); bool d = place.Roads.Nearest(q, 16, RoadLayer.Deck, out var h) && h.Distance <= h.Half; l.Append(math.abs(x) < 0.3 && math.abs(y) < 0.3 ? '@' : Near(new double2(q.E, q.N)) < 0.3 ? '#' : d ? (char)('a' + (int)(h.Id % 26)) : h.Id != 0 && h.Distance <= RoadConstants.DeckHalf(h.Half) ? '.' : ' '); } Console.WriteLine("MAP " + l); }
+    }
+
     /// TUBES_LIST=regions file, TUBES_SHARD=i/n (tubes.sh): in every road tunnel of the country, along it and across its lanes, and 2.5 m past its ends: the spots where a car at the road's height would not stand on the road (27 Dec 2026).
     [Test] public void Tubes()
     {
