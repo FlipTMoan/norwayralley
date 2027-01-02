@@ -2528,7 +2528,7 @@ namespace Rally.Gameplay
         /// </summary>
         void RetryLoad()
         {
-            fetch?.RetryNow();
+            fetch?.RetryNow(); bundle?.Asks.AskNow();
             RetryPartialRoutes(true);
             int again = 0;
             foreach (var kv in overlays)

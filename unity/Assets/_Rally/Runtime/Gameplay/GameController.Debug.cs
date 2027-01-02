@@ -113,6 +113,7 @@ namespace Rally.Gameplay
                 sb.Append(DebugRoad(s.Pos)).Append('\n');
                 sb.Append(GovernorReport()).Append('\n');   // GameController.Streaming.cs: road ready ahead, the cap
                 sb.Append(LostRoadsReport()).Append("\n");   // GameController.LostRoads.cs
+                if (bundle?.Asks.Report() is string files && files.Length > 0) sb.Append("map files on their way: ").Append(files).Append("\n");
             }
             if (Sky != null)
             {

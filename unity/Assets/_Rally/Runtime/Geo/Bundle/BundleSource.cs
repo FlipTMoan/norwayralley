@@ -20,7 +20,7 @@ namespace Rally.Geo
     /// manifest's build stamp), so a second visit reads them from IndexedDB; in the editor they are read from a directory
     /// (<see cref="EnvVar"/>, default <c>~/rally-bake/data</c>) without caching. The last <see cref="MaxCells"/> cells stay decoded.
     /// </summary>
-    public sealed class BundleSource
+    public sealed partial class BundleSource
     {
         public const int CellSize = 8192, Format = GtndCell.Version;   // the manifest names the cells' format
         public const int TimeoutMs = 20000, ManifestTimeoutMs = 10000;
@@ -151,7 +151,11 @@ namespace Rally.Geo
         sealed class State
         {
             public string Url, Dir;
+            /// <summary>The files on their way, asked for again when the connection fails them.</summary>
+            public readonly FileAsks Asks = new FileAsks();
             public Task<Manifest> ManifestTask;
+            /// <summary>The manifest failed for the connection's sake: the next who needs it asks again.</summary>
+            public bool ManifestLost;
             public readonly HashSet<string> Failed = new HashSet<string>();
             public readonly Dictionary<string, Task<GDict>> Dicts = new Dictionary<string, Task<GDict>>();
             public readonly Dictionary<string, Task<GtsdTable>> Tables = new Dictionary<string, Task<GtsdTable>>();
@@ -166,6 +170,9 @@ namespace Rally.Geo
             public readonly Dictionary<string, Task<byte[]>> CanopyCells = new Dictionary<string, Task<byte[]>>();
             public readonly LinkedList<string> CanopyOrder = new LinkedList<string>();
         }
+
+        /// <summary>The files on their way (the debug text, the HUD, RETRY).</summary>
+        public FileAsks Asks => state.Asks;
 
         readonly State state;
         readonly IGeoCache cache;
@@ -214,7 +221,14 @@ namespace Rally.Geo
 
         // ---- loading ----------------------------------------------------------------------------------------------------------
 
-        Task<Manifest> GetManifest() => state.ManifestTask ??= LoadManifest();
+        Task<Manifest> GetManifest()
+        {
+            if (state.ManifestLost) { state.ManifestLost = false; state.ManifestTask = null; }
+            return state.ManifestTask ??= LoadManifest();
+        }
+
+        /// <summary>The manifest is asked for again this long (s); then the start goes on without the bundle until somebody asks again.</summary>
+        const double ManifestGiveUp = 10;
 
         async Task<Manifest> LoadManifest()
         {
@@ -225,7 +239,7 @@ namespace Rally.Geo
                 if (m == null)
                 {
                     byte[] bytes = state.Dir != null ? File.ReadAllBytes(Path.Combine(state.Dir, "manifest.json"))
-                        : await Http.GetBytes(state.Url + "manifest.json", ManifestTimeoutMs, CancellationToken.None);
+                        : await state.Asks.Load("manifest.json", state.Url + "manifest.json", ManifestTimeoutMs, ManifestGiveUp);
                     m = ParseManifest(Json.ParseObject(Encoding.UTF8.GetString(bytes)));
                 }
                 var sb = new StringBuilder();
@@ -235,7 +249,8 @@ namespace Rally.Geo
             }
             catch (Exception e)
             {
-                RallyLog.Info($"bundle: off (manifest at {where}: {e.Message}); NVDB and Overpass are asked live");
+                state.ManifestLost = FileAsks.Again(e);
+                RallyLog.Warn($"bundle: off (manifest at {where}: {e.Message}); NVDB and Overpass are asked live{(state.ManifestLost ? " until it answers" : "")}");
                 return null;
             }
         }
@@ -255,7 +270,7 @@ namespace Rally.Geo
                     if (!File.Exists(p)) return null;
                     bytes = File.ReadAllBytes(p);
                 }
-                else bytes = await Http.GetBytes(state.Url + "manifest.bin", ManifestTimeoutMs, CancellationToken.None);
+                else bytes = await state.Asks.Load("manifest.bin", state.Url + "manifest.bin", ManifestTimeoutMs, ManifestGiveUp);
             }
             catch (Exception e) { RallyLog.Info($"bundle: no manifest.bin at {where} ({e.Message}); reading manifest.json"); return null; }
             try { var m = ParseManifest(ManifestBin.Decode(bytes)); m.Binary = true; return m; }
@@ -302,7 +317,7 @@ namespace Rally.Geo
             if (mt != null && mt.IsCompleted && !mt.IsFaulted && mt.Result != null && slash > 0
                 && mt.Result.Stamps.TryGetValue(path.Substring(0, slash), out var stamp)) built = stamp;
             string url = state.Url + path + "?v=" + Uri.EscapeDataString(built);
-            Func<Task<byte[]>> get = () => Http.GetBytes(url, TimeoutMs, CancellationToken.None);
+            Func<Task<byte[]>> get = () => state.Asks.Load(path, url, TimeoutMs);
             return cache != null ? cache.Fetch(url, get, "bundle", isText) : get();
         }
 
@@ -338,7 +353,16 @@ namespace Rally.Geo
         Task<GDict> Dict(string name, string built)
         {
             if (!state.Dicts.TryGetValue(name, out var t)) state.Dicts[name] = t = LoadDict(name, built);
+            else return t;
+            _ = NotKeptIfFailed(state.Dicts, null, name, t);
             return t;
+        }
+
+        /// <summary>A failed answer is not kept: whoever asks next asks the server again, not the failure.</summary>
+        static async Task NotKeptIfFailed<T>(Dictionary<string, Task<T>> kept, LinkedList<string> order, string path, Task<T> t)
+        {
+            try { await t; }
+            catch { if (kept.TryGetValue(path, out var now) && now == t) { kept.Remove(path); order?.Remove(path); } }
         }
 
         /// <summary>A global dictionary: from its group's binary table when the manifest lists one (one request for all of them), else dict/&lt;name&gt;.json.</summary>
@@ -347,7 +371,7 @@ namespace Rally.Geo
             var m = state.ManifestTask != null ? await state.ManifestTask : null;
             if (m != null && m.DictTables.TryGetValue(name, out var table))
             {
-                if (!state.Tables.TryGetValue(table, out var tt)) state.Tables[table] = tt = LoadTable(table, built);
+                if (!state.Tables.TryGetValue(table, out var tt)) { state.Tables[table] = tt = LoadTable(table, built); _ = NotKeptIfFailed(state.Tables, null, table, tt); }
                 return (await tt).Dict(name) ?? throw new InvalidDataException($"dictionary {name} not in dict/{table}.gtsd");
             }
             var bytes = await Load("dict/" + name + ".json", built, true);
@@ -383,6 +407,7 @@ namespace Rally.Geo
                 cells.Remove(order.Last.Value);   // a load still in flight keeps going for whoever awaits it
                 order.RemoveLast();
             }
+            _ = NotKeptIfFailed(cells, order, path, t);
             return t;
         }
 
@@ -453,7 +478,7 @@ namespace Rally.Geo
                 }
                 catch (Exception e)
                 {
-                    if (state.Failed.Add(keys[c])) RallyLog.Info($"bundle: {keys[c]} unusable ({e.Message}); asking the live service there");
+                    if (state.Failed.Add(keys[c])) RallyLog.Warn($"bundle: {keys[c]} unusable ({e.Message}); asking the live service there");
                     return null;
                 }
             }
@@ -487,7 +512,7 @@ namespace Rally.Geo
             try { return await Cached(state.DemCells, state.DemOrder, MaxDemCells, path, m.Built, b => Unpacker.On ? new GtdmCell(b) : new GtdmCell(b).Decode()); }
             catch (Exception e)
             {
-                if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); asking Kartverket there");
+                if (state.Failed.Add(path)) RallyLog.Warn($"bundle: {path} unusable ({e.Message}); asking Kartverket there");
                 state.DemCells.Remove(path); state.DemOrder.Remove(path);   // asked again next time (a dropped connection)
                 return null;
             }
@@ -514,7 +539,7 @@ namespace Rally.Geo
             }
             catch (Exception e)
             {
-                if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); asking Kartverket there");
+                if (state.Failed.Add(path)) RallyLog.Warn($"bundle: {path} unusable ({e.Message}); asking Kartverket there");
                 state.FineBlocks.Remove(path); state.FineOrder.Remove(path);   // asked again next time (a dropped connection)
                 return default;
             }
@@ -545,7 +570,7 @@ namespace Rally.Geo
             }
             catch (Exception e)
             {
-                if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); asking NIBIO there");
+                if (state.Failed.Add(path)) RallyLog.Warn($"bundle: {path} unusable ({e.Message}); asking NIBIO there");
                 state.CoverCells.Remove(path); state.CoverOrder.Remove(path);   // asked again next time (a dropped connection)
                 return null;
             }
@@ -597,7 +622,7 @@ namespace Rally.Geo
             }
             catch (Exception e)
             {
-                if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); no far {group} there");
+                if (state.Failed.Add(path)) RallyLog.Warn($"bundle: {path} unusable ({e.Message}); no far {group} there");
                 return null;
             }
         }
@@ -614,7 +639,7 @@ namespace Rally.Geo
             try { return await Load(path, m.Built, false); }
             catch (Exception e)
             {
-                if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); the built-in wildlife areas instead");
+                if (state.Failed.Add(path)) RallyLog.Warn($"bundle: {path} unusable ({e.Message}); the built-in wildlife areas instead");
                 return null;
             }
         }
@@ -645,7 +670,7 @@ namespace Rally.Geo
                 }
                 catch (Exception e)
                 {
-                    if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({e.Message}); no far terrain there");
+                    if (state.Failed.Add(path)) RallyLog.Warn($"bundle: {path} unusable ({e.Message}); no far terrain there");
                     return null;
                 }
             }
@@ -851,7 +876,7 @@ namespace Rally.Geo
                     byte[] planes;
                     string path = CanopyGroup + "/" + key + ".gtch";
                     try { planes = await Cached(state.CanopyCells, state.CanopyOrder, 4, path, m.Built, DecodeCanopy); }
-                    catch (Exception ex) { if (state.Failed.Add(path)) RallyLog.Info($"bundle: {path} unusable ({ex.Message}); no measured canopy there"); continue; }
+                    catch (Exception ex) { if (state.Failed.Add(path)) RallyLog.Warn($"bundle: {path} unusable ({ex.Message}); no measured canopy there"); continue; }
                     int side = (int)Math.Round(Math.Sqrt(planes.Length / 2));
                     int c = (int)Math.Floor((e - i * CellSize) / CellSize * side), rr = (int)Math.Floor((n - j * CellSize) / CellSize * side);
                     if (c < 0 || rr < 0 || c >= side || rr >= side) continue;
