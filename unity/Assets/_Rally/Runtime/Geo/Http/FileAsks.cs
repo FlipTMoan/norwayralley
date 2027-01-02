@@ -23,7 +23,7 @@ namespace Rally.Geo
 
         /// <summary>The request, the wait and the clock (s); tests put their own.</summary>
         public Func<string, int, Task<byte[]>> Get = (url, ms) => Http.GetBytes(url, ms, CancellationToken.None);
-        public Func<double, CancellationToken, Task> Delay = (s, ct) => Task.Delay(TimeSpan.FromSeconds(s), ct);
+        public Func<double, CancellationToken, Task> Delay = (s, ct) => Wait.For(s * 1000, ct);
         public Func<double> Clock = () => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
         sealed class Ask { public string Path, Why; public double Since, Next; public int Failed; }

@@ -52,7 +52,7 @@ namespace Rally.Gameplay
         /// <summary>The fetch (null: no cameras, as with the offline sources).</summary>
         public Func<Bounds25833, CancellationToken, Task<SpeedCameraSet>> Source;
         public CircuitBreaker Breaker;
-        public Func<double, CancellationToken, Task> Delay = (ms, ct) => Task.Delay(TimeSpan.FromMilliseconds(ms), ct);
+        public Func<double, CancellationToken, Task> Delay = (ms, ct) => Wait.For(ms, ct);
         public WebcamList Webcams;
         /// <summary>A camera fired (the HUD flashes, shows the ticket).</summary>
         public event Action<SpeedTicket> Flashed;

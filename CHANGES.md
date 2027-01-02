@@ -10,6 +10,8 @@ Not published yet.
   while the file was in use: every later question went to the public Overpass servers instead. Not seen on the phone itself; worked out from the code and shown in the browser with the files refused.
 - A file of our own map data that fails for the connection's sake is asked for again after 1, 3 and 10 s, then every 15 s, for up to 10 minutes (`FileAsks`); one that timed out gets twice the time. All kinds: roads, houses, signs, lights, forest, terrain, dictionaries, the
   manifest (that one for 10 s). The public servers are asked only for a file we do not have, or one that cannot be read. No failure is kept. RETRY in the load check asks at once.
+- Nothing that had failed was ever asked for again in the web build, whatever the log said ("asking again in 59 s"): `Task.Delay` needs a thread for its timer, which the web build has not, and never ended. One failed answer, and the square stayed without its roads,
+  houses, signs or lights until it was left behind. All waits of the game go from frame to frame there now (`Wait.For`, real time). Test: `WaitTests`.
 - The failure is a warning with the file's name, the debug text has a line "map files on their way", and the HUD says WAITING FOR MAP DATA - WEAK CONNECTION when the road ahead has waited for one for 5 s, not a made-up fault of the car.
 - Tests: `FileAsksTests`.
 

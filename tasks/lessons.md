@@ -2872,3 +2872,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 - `BundleSource.Cached` kept the task of a file, also when it had failed; the log said so as information, not as a warning, and the debug text showed nothing. Whatever is remembered after an `await` (a task in a dictionary, a `??=`) drops a failed one,
   and a fallback to another service is a warning with the file's name.
 - The place told it: the square's edge was the edge of the data files. Where one square alone fails, look first at what it is the first to need.
+
+## 2027-01-02 — A wait that never ended on the web
+- `Task.Delay` (and `CancellationTokenSource.CancelAfter`, `Timer`) never fires in the WebGL player: no thread. The retries of every map service were dead there since they were written; the editor and all tests showed them working. Waits go through `Wait.For`; a test
+  forbids what needs a thread in the game's code.
+- I called my own retry ready with green tests that had put a wait of their own in place of the real one. What a test replaces is what it cannot show: a retry, a timer, a storage call is tried in a web build before the word "ready".
