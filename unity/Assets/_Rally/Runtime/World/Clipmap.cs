@@ -74,7 +74,9 @@ namespace Rally.World
         readonly Mesh[] rings = new Mesh[4];   // hole shifted by (k & 1, k >> 1) cells: where the finer level is
         readonly MaterialPropertyBlock[] props;
         readonly Material material;
-        static readonly int LevelId = Shader.PropertyToID("_Level"), ViewId = Shader.PropertyToID("_ClipView"), MorphOffId = Shader.PropertyToID("_ClipMorphOff");
+        static readonly int LevelId = Shader.PropertyToID("_Level"), ViewId = Shader.PropertyToID("_ClipView"), MorphOffId = Shader.PropertyToID("_ClipMorphOff"), BandsOffId = Shader.PropertyToID("_ClipBandsOff");
+        /// <summary><c>&amp;farbands=0</c> in a link, to compare the frame time: the 16 m triangles and larger look for no lower road beside a road (<see cref="BandGives"/>), as before 2027-01-01.</summary>
+        public static bool FarBands = true;
         /// <summary>
         /// How the rings meet. Full: they go over to each other little by little. Rims: only their edges meet, so no sky shows between them, but a strip of hillside still takes its finer
         /// shape in one frame. Off: as before 2026-12-25; for phones (DETAIL RANGE NEAR), where Rims took 14 % and Full a fifth more of the graphics card's time.
@@ -131,7 +133,7 @@ namespace Rally.World
         public void ShareView(float3 cameraPos)
         {
             Shader.SetGlobalVector(ViewId, new Vector4(cameraPos.x, cameraPos.z, BaseCell, Levels));
-            Shader.SetGlobalFloat(MorphOffId, (float)Rings);
+            Shader.SetGlobalFloat(MorphOffId, (float)Rings); Shader.SetGlobalFloat(BandsOffId, FarBands ? 0f : 1f);
         }
 
         /// <summary>A level's origin (world XZ, the centre of its grid): the camera snapped to twice the level's cell.</summary>
@@ -242,7 +244,7 @@ namespace Rally.World
                 var p = new float2(i, j) * cell;
                 float h = height(p);
                 if (!dilate || cell <= 2.5f) return h;
-                bool on = mask(p) >= 0.75f; if (on && cell < BandGives) return h;
+                bool on = mask(p) >= 0.75f; if (on && (cell < BandGives || !FarBands)) return h;
                 float lo = float.PositiveInfinity;
                 void Add(float di, float dj)
                 {

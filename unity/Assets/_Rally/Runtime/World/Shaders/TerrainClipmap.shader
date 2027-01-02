@@ -32,6 +32,7 @@ Shader "Rally/TerrainClipmap"
         #include "HeathMosaic.hlsl"
 
         float4 _Level;        // (originX, originZ, cell, skirtDrop) per clipmap level
+        float _ClipBandsOff;  // 1: no look-ups for a lower road beside a road in the far rings (Clipmap.FarBands, &farbands=0; to compare), unset 0
 
         // Road tunnels (TileWorld.UpdateTunnelHoles): the terrain is one height per point, so at a portal it runs down across
         // the tube's mouth and where the rock is thin it cuts through the tube. Pixels inside a tube's plan (a 5 m piece,
@@ -105,7 +106,7 @@ Shader "Rally/TerrainClipmap"
             // cells): a band narrower than the cell can lie between them (a track in a cutting at the 16 m ring), and on a
             // grade the nearer band points are the truer height for this vertex.
             bool on = m >= 0.75;   // on a band itself a vertex keeps its height, but from 16 m cells on it gives way to a lower road half way to the next one (Clipmap.BandGives)
-            int points = fine || on && cell < 12 ? 4 : cell > 32.5 ? 24 : 12;
+            int points = fine || on && (cell < 12 || _ClipBandsOff > 0.5) ? 4 : cell > 32.5 ? 24 : 12;
             float full[6] = { 0, 0, 0, 0, 0, 0 };   // the next vertices' heights, a whole cell off
             [loop] for (int i = 0; i < points; i++)
             {

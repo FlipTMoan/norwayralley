@@ -130,6 +130,16 @@ namespace Rally.Tests.World
             Clipmap.Asked = was;
         }
 
+        /// <summary>&amp;farbands=0 takes only the far rings' look-ups away (to compare the frame time); on unless a link says so.</summary>
+        [Test]
+        public void TheFarRingsLookUpsCanBeSwitchedOff()
+        {
+            Assert.IsTrue(Clipmap.FarBands); float H(float2 p) => p.x < 8 ? 100 : p.x > 10 ? 106 : 100 + 3 * (p.x - 8); float M(float2 p) => p.x > -16 && p.x < 34 ? 1 : 0.5f; var on = new float2(2.5f, 5);
+            float near = Clipmap.DrawnHeight(on, 8f, H, M), far = Clipmap.DrawnHeight(on, 16f, H, M);
+            try { Clipmap.FarBands = false; Assert.AreEqual(near, Clipmap.DrawnHeight(on, 8f, H, M), "8 m triangles and smaller: nothing to do with it"); Assert.Greater(Clipmap.DrawnHeight(on, 16f, H, M), far + 0.3f, "the slope from the higher road lies over the lower one again"); }
+            finally { Clipmap.FarBands = true; }
+        }
+
         /// <summary>Seen from far off no ground lies across a lower road beside a higher one (59.60940, 10.18053: 5 m; 1 January 2027), and a single road on a hill keeps its own ground.</summary>
         [Test]
         public void FarOffAHigherRoadsGroundKeepsOffTheLowerOneBesideIt([Values(16f, 32f)] float cell, [Values(0f, 3f, 7f, 11f)] float at)

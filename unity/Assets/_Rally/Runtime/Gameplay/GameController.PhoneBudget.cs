@@ -80,6 +80,7 @@ namespace Rally.Gameplay
             var (near, why) = DetailFor(query, UserAgent(), BrowserDom.TouchUi(), safeStart, BrowserDom.LocalGet(DetailKey));
             nearDetail = near;
             farRoads = query.Contains("farroads=1");
+            Clipmap.FarBands = QueryValue(query, "farbands") != "0";   // 0: to compare the frame time
             VegetationRenderer.NearAsked = VegetationRenderer.ParseReach(QueryValue(query, "nearwood")?.Replace("%2C", ","));   // to compare: the reach of the dense wood near the car, 0 none
             VegetationRenderer.Canopy = !query.Contains("canopy=0");   // to compare: closed wood in the tone of its crowns only from 450 m on
             if (query.Contains("gcint=0")) WebHeap.StartsOnly();
