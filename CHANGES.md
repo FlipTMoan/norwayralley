@@ -4,7 +4,10 @@ _Updated 2026-12-31 (Unity: roads at bridges and tunnels; ruins, Kongsvinger fes
 
 ## 2027-01-02 — Unity: a map file that fails is asked for again until it is here
 
-Not published yet.
+**Published 2027-01-02**: the game (release `unity-web`, build 960e5fa6), live 17:44 UTC, with all entries that were not out yet; the map data is unchanged (surfaces-data). Rollback: build 2e1bccbc.
+Full suite on this build: 3,379 tests, 3,371 passed, 0 failed, 8 skipped. Site 938 MB of 1,000.
+Seen in the browser at phone size: two road files refused for 40 s at 59.99885, 10.77187, then let through: asked again after 1, 3, 10, 15, 15 s, all four squares with their roads 6 to 10 s after they arrived; on 2e1bccbc none of them had any 155 s later. Also: files failing once, a file that is not there (404), 75 s without a connection in the middle of a drive.
+Known: about 2 % more time a frame than e75c7b15; the distant scenery may be drawn in for a while in Oslo on phones; a road hangs over the lane without an underside where a tunnel's mouth was moved in under it (59.93615, 10.78930); a stored route does not start without any connection (the car's file is asked for first); a start at 62.2445, 6.2000 waits 80 s for the route, as in the two builds before; LEARNER runs wide in very small roundabouts (59.90172, 10.76039); 0.7 s stop when QUALITY AUTO turns the shadows off. Not tried on a real phone. Frame time and memory not measured again.
 
 - Owner's phone, Maridalsveien (59.99885, 10.77187): the ground came, the road ended. That square is the first on the way that needs two new map files for its roads (`roads/31_813`, `roads/32_813`). One failed download (weak signal, a timeout) was kept as the answer
   while the file was in use: every later question went to the public Overpass servers instead. Not seen on the phone itself; worked out from the code and shown in the browser with the files refused.
@@ -17,8 +20,6 @@ Not published yet.
 
 ## 2027-01-02 — Unity: no square of the map stays without its roads
 
-Not published yet.
-
 - Owner's phone: on Maridalsveien (59.99885, 10.77187) the road ended in the grass for good: the square's ground was there, its roads never came, and nothing was queued or asked for. When a step of a square's building threw, its steps were over
   and nothing took the square up again. Now what had landed is kept and built again, up to three times, and the LOG says what failed. Once a second every square with its ground in and nobody at work on its roads is taken up again: asked for, asked
   for anew when a request has not ended in 60 s, or built (`GameController.LostRoads.cs`, `RoadRegions.Forget`). The square under the car asks for its roads at once, also while three others are open (DETAIL RANGE NEAR).
@@ -26,8 +27,6 @@ Not published yet.
 - New line in the debug text: "squares without roads: none · taken up again 0x". Link to try it: `&losesquares`, the first building of every square fails. Tests: `LostRoadsTests`.
 
 ## 2027-01-02 — Unity: LEARNER stops at red lights
-
-Not published yet.
 
 - At ordinary traffic lights too, as it has at roadworks and closed level crossings, and also while somebody steers; it drove on there at 118 km/h ("RAN A RED LIGHT"). Red and red+amber stop it 3 m before the line, amber where it still can. It goes on by
   itself with green when the gas is down or a speed is held (HOLD). Standing at the light, a new press of the gas drives on. One junction stops it once: a second light behind the first does not hold it in the middle (`LearnerLights`,
