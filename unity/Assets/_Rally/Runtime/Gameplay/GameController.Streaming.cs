@@ -219,10 +219,10 @@ namespace Rally.Gameplay
             float cap = flow.Phase == Phase.Racing ? math.min(governor.Cap, earlyCap) : float.PositiveInfinity;
             s.Governor = cap < top ? math.max(cap, 0.01f) : 0f;
             bool limiting = s.Governor > 0f && StreamGovernor.Limiting(cap, s.Speed, top);
-            float crossing = math.min(math.min(CrossingCap(), BorderCap()), WorksCap());   // GameController.Trains.cs, GameController.Border.cs: LEARNER stops at a closed level crossing, at the border's boom and at a roadworks' red light
+            float crossing = math.min(math.min(CrossingCap(), BorderCap()), math.min(WorksCap(), LightsCap(dt)));   // GameController.Trains.cs, GameController.Border.cs: LEARNER stops at a closed level crossing, at the border's boom and at red lights
             float bend = flow.Phase == Phase.Racing ? BendCap(ref s, dt) : float.PositiveInfinity;   // GameController.Learner.cs: and slows for the bends
             float slow = math.min(crossing, bend);
-            bool barrier = slow < top && (s.Governor == 0f || slow < s.Governor); s.GovernorPull = !barrier ? 0f : bend < crossing ? bendPull : math.max(Roads.LevelCrossings.Brake, worksPull);
+            bool barrier = slow < top && (s.Governor == 0f || slow < s.Governor); s.GovernorPull = !barrier ? 0f : bend < crossing ? bendPull : math.max(Roads.LevelCrossings.Brake, math.max(worksPull, lightsPull));
             if (barrier) s.Governor = math.max(slow, 0.01f);
             if (limiting)
             {

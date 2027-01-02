@@ -1,6 +1,7 @@
 using System;
 using Rally.Core;
 using Rally.Geo;
+using Rally.Roads;
 using Rally.World;
 using Rally.Vehicle;
 using Unity.Mathematics;
@@ -174,6 +175,43 @@ namespace Rally.Gameplay
             bendCap = roadAhead.Count > 0 || bendsLost > 1f ? roadAhead.Cap(grip, plan) : math.max(math.min(bendCap, s.Speed), LearnerBends.AcrossSpeed);
             float behind = TrafficCapAhead(s, plan, steered); bendPull = behind < bendCap ? LearnerBends.Pull(s.Speed, behind, 18f * brakes) : LearnerBends.Brake;
             return bendCap = math.min(bendCap, behind);
+        }
+
+        readonly LearnerLights redStops = new LearnerLights();
+        readonly System.Collections.Generic.List<TrafficPlant> lightPlants = new System.Collections.Generic.List<TrafficPlant>();
+        readonly System.Collections.Generic.List<double2> lightPath = new System.Collections.Generic.List<double2>(LearnerBends.Points + 1);
+        Func<StopLine, bool> lightMine;
+        float lightsPull;
+
+        /// <summary>The hardest LEARNER brakes for a red light (m/s²).</summary>
+        float RedLightBrake()
+        {
+            var (mu, brakes) = Opponents.SpeedProfile.Grip(car.Spec, car.State.SurfaceKind, car.Winter, car.Tyres);
+            return math.max(LevelCrossings.Brake, LearnerLights.Grip * mu * CarSim.Gravity * math.min(1f, brakes));
+        }
+
+        /// <summary>LEARNER stops at red lights (<see cref="LearnerLights"/>), along the road ahead it read for the bends, or straight on where it reads none (at walking pace); infinite with none ahead.</summary>
+        float LightsCap(float dt)
+        {
+            lightsPull = 0f;
+            if (!learner || car == null || trafficSignals == null || !car.Guide.Armed || car.Guide.Out || car.State.VF < -0.1f || flow.Phase != Phase.Racing) { redStops.Reset(); return float.PositiveInfinity; }
+            ref var s = ref car.State; var u = FloatingOrigin.ToUtm(s.Pos); var at = new double2(u.E, u.N); var way = (double2)CarSim.Forward(s.Yaw); bool waited = redStops.Waiting;
+            lightPlants.Clear(); trafficSignals.PlantsNear(at, 220, lightPlants); lightPlants.RemoveAll(p => p.Use == RoadworksSite.Use);   // (WorksCap)
+            lightPath.Clear(); lightPath.Add(at);
+            for (int i = 1; i < roadAhead.Count; i++) { var q = FloatingOrigin.ToUtm(roadAhead.Line[i]); var p = new double2(q.E, q.N); if (lightPath.Count > 1 || math.dot(p - at, way) > 1) lightPath.Add(p); }
+            if (lightPath.Count == 1) lightPath.Add(at + way * 25);
+            // The lights stand by the roads on the ground (SignalPlacement): not those over the car's tunnel or under its bridge.
+            float cap = redStops.Cap(lightPlants, lightPath, s.Speed, RedLightBrake(), car.Pedal, trafficSignals.Clock(), dt, lightMine ??= OnMyLevel, out lightsPull);
+            if (redStops.Waiting && !waited) RallyLog.Info("learner: stands at a red light");
+            return cap;
+        }
+
+        bool OnMyLevel(StopLine line)
+        {
+            var xz = FloatingOrigin.ToWorldXZ(new Utm33(line.Point.x, line.Point.y)); float was = world.ReferenceY;
+            world.ReferenceY = car.State.Pos.y + LearnerClimb * math.min(30f, math.distance(xz, car.State.Pos.xz));
+            try { return !world.RoadUnder(xz, 8, out var h) || !h.Tunnel && !h.Bridge; }
+            finally { world.ReferenceY = was; }
         }
 
         /// <summary>LEARNER stays behind a car ahead in its lane and keeps to its own when one comes (27 Dec 2026: head-on into one at 178 km/h with the gas held).</summary>
