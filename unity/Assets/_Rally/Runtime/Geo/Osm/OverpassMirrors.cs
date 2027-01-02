@@ -80,7 +80,7 @@ namespace Rally.Geo
         readonly List<Mirror> mirrors = new List<Mirror>();
         public readonly CircuitBreaker Breaker;
         /// <summary>The wait before a hedge (a test steps it by hand).</summary>
-        public Func<double, CancellationToken, Task> Delay = (ms, ct) => Task.Delay(TimeSpan.FromMilliseconds(ms), ct);
+        public Func<double, CancellationToken, Task> Delay = (ms, ct) => Wait.For(ms, ct);
 
         sealed class Waiter
         {

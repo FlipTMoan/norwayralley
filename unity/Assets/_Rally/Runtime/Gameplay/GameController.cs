@@ -446,7 +446,7 @@ namespace Rally.Gameplay
                 // from the bundle and does not wait here (2026-12-22: Kartverket answered HTTP 500 and the start hung with every coarse
                 // tile's data in); one that needs Kartverket after all (abroad) waits in PausedDem.
                 // Nor does a 1 m tile of the bundle's fine ground.
-                while (key.Kind == TileKind.Fine && breakers.Dtm.IsOpen && !(dem is BundleDem own && await own.HasFine(key.Bounds))) await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(1000, breakers.Dtm.RemainingMs)), ct);
+                while (key.Kind == TileKind.Fine && breakers.Dtm.IsOpen && !(dem is BundleDem own && await own.HasFine(key.Bounds))) await Wait.For(Math.Max(1000, breakers.Dtm.RemainingMs), ct);
                 HeightGrid grid;
                 var demKind = key.Kind == TileKind.Coarse ? StreamRates.Kind.Coarse : StreamRates.Kind.Fine;
                 double demAsked = Time.realtimeSinceStartupAsDouble;
@@ -3235,7 +3235,7 @@ namespace Rally.Gameplay
         {
             if (session == null || session.IsHost) return;
             double delay = localAtMs - GameFlow.CountdownSeconds * 1000 - PeerBridge.NowMs;
-            if (delay > 0) await Task.Delay(TimeSpan.FromMilliseconds(delay));
+            if (delay > 0) await Wait.For(delay);
             if (session == null || session.Closed || car == null) return;
             Restart();
         }

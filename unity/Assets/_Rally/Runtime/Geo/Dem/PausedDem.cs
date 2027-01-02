@@ -19,7 +19,7 @@ namespace Rally.Geo
 
         public async Task<HeightGrid> Fetch(Bounds25833 bounds, float cellM, CancellationToken ct, ProgressCallback progress = null)
         {
-            for (double ms = pausedMs(); ms > 0; ms = pausedMs()) await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(100, ms)), ct);
+            for (double ms = pausedMs(); ms > 0; ms = pausedMs()) await Wait.For(Math.Max(100, ms), ct);
             return await inner.Fetch(bounds, cellM, ct, progress);
         }
     }

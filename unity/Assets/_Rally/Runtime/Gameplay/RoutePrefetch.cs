@@ -144,7 +144,7 @@ namespace Rally.Gameplay
         public Func<IGeoCache, PrefetchSources> Make;
         public Func<ServiceBreakers> Breakers;
         public Func<bool> Busy = () => false;
-        public Func<double, CancellationToken, Task> Delay = (ms, ct) => Task.Delay(TimeSpan.FromMilliseconds(ms), ct);
+        public Func<double, CancellationToken, Task> Delay = (ms, ct) => Wait.For(ms, ct);
         public int MaxInFlight = 2;
         public int MaxFailures = 3;
         public double YieldMs = 5000;

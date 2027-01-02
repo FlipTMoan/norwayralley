@@ -101,7 +101,7 @@ namespace Rally.Gameplay
         public Func<Bounds25833, CancellationToken, Task<SignalSet>> Signals;                 // optional
         public ServiceBreakers Breakers = new ServiceBreakers();
         /// <summary>The wait before asking again (a test steps it by hand).</summary>
-        public Func<double, CancellationToken, Task> Delay = (ms, ct) => Task.Delay(TimeSpan.FromMilliseconds(ms), ct);
+        public Func<double, CancellationToken, Task> Delay = (ms, ct) => Wait.For(ms, ct);
         public double RetryMs = CircuitBreaker.RetryMs;
         CancellationTokenSource wake = new CancellationTokenSource();
 
