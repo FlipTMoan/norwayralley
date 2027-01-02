@@ -198,6 +198,7 @@ namespace Rally.Gameplay
 
         bool MyOverlayTurn(TileKey key)
         {
+            if (car != null && key.Equals(TileKey.At(TileKind.Coarse, CarOrStart))) return true;   // the road under the car waits for nobody
             int open = 0;
             foreach (var d in overlays.Values) if (d.Open && Time.realtimeSinceStartup - d.AskedAt < OverlayTurnWait && ++open >= NearOverlaysOpen) return false;
             var at = CarOrStart; var ahead = CarAhead();

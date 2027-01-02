@@ -42,6 +42,11 @@ namespace Rally.Gameplay
         public List<RoadPolyline> FarRuns;
         /// <summary>An overlay for the tile is queued or stepping (new data joins it).</summary>
         public bool Queued;
+        /// <summary>So often a step of its building threw (GameController.LostRoads.cs).</summary>
+        public int Failed;
+        /// <summary>Everything that has landed, whether applied or not.</summary>
+        public OverlayData Landed => (Roads != null ? OverlayData.Roads : 0) | (Features != null ? OverlayData.Features : 0) | (Cover != null ? OverlayData.Cover : 0) | (Surfaces != null && Surfaces != Used ? OverlayData.Surfaces : 0)
+            | (Signs != null ? OverlayData.Signs : 0) | (Lights != null ? OverlayData.Lights : 0) | (Signals != null ? OverlayData.Signals : 0);
         /// <summary>The last sign placement (GameController.PlaceSigns): done, plates drawn, plates dropped away from every drawn road.</summary>
         public bool SignsDone;
         public int SignsPlaced, SignsOffRoad;

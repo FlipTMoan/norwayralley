@@ -269,6 +269,7 @@ namespace Rally.Gameplay
             bench = query.Contains("bench");
             benchToFinish = query.Contains("benchfinish");
             GcPace.Begin(query);
+            loseSquares = query.Contains("losesquares");   // GameController.LostRoads.cs
             memLog = query.Contains("memlog");   // GameController.MemLog.cs
             // &noareas / &nopaths: car parks and squares, paths and railway beds left out (A/B of their cost, tasks/road_types_20261211.md).
             noAreas = query.Contains("noareas"); noPaths = query.Contains("nopaths");
@@ -568,7 +569,10 @@ namespace Rally.Gameplay
                 }
                 // One step per call (roads, ribbon, bridges, signs, splat, water, houses, their collider, carve): the queue
                 // runs more of them in the same frame while the streaming budget lasts, else next frame.
-                if (steps.MoveNext()) { overlay.Waiting = steps.Current == WaitingForData; return false; }
+                bool more;
+                try { more = steps.MoveNext(); if (loseSquares && d.Failed == 0) throw new Exception("lost on purpose (&losesquares)"); }
+                catch (Exception e) { OverlayFailed(key, d, e); return true; }   // it ended the steps for good, and the square stayed without roads (GameController.LostRoads.cs)
+                if (more) { overlay.Waiting = steps.Current == WaitingForData; return false; }
                 d.Queued = false;
                 QueueOverlay(key, d);   // the houses and fields it left for after the other tiles' roads
                 return true;
@@ -2015,6 +2019,7 @@ namespace Rally.Gameplay
             ResumeTick();            // GameController.Resume.cs: the drive saved for a reload after the phone dropped the tab
             PhoneRingTick();         // GameController.PhoneBudget.cs
             FarRoadsTick();
+            LostRoadsTick();         // GameController.LostRoads.cs: no square stays without its roads
             MemLogTick();            // GameController.MemLog.cs: &memlog, the heap and live objects every 10 s
             HouseCheckTick();
             WebHeap.Tell();

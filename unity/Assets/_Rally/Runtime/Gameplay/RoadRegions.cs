@@ -123,6 +123,13 @@ namespace Rally.Gameplay
             catch (Exception e) { RallyLog.Info($"overlay: road regions for {t}: {e.Message}"); }
         }
 
+        /// <summary>The requests round the tile that have not ended are given up: the next to ask asks anew (a request that never ends held every square that shares it).</summary>
+        public void Forget(TileKey t)
+        {
+            foreach (var k in Around(t))
+                if (regions.TryGetValue(k, out var r) && !r.IsCompleted) { regions.Remove(k); lastUse.Remove(k); }
+        }
+
         /// <summary>Is the road data of the tile and its 8 neighbours in (no request needed)?</summary>
         public bool Ready(TileKey t)
         {
