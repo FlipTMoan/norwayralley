@@ -1872,13 +1872,13 @@ The clipmap draws the ground in seven rings (cells 2 … 128 m). Their origins m
 rings draw at any point, for what must lie on the ground. Users: streams and rivers (Rally/Water, `_Flow`), the map's waterfalls (Rally/Waterfall). Not the boulders (too dear on phones) nor the trees. CPU twins:
 `Clipmap.Morph`, `Clipmap.DrawnAt`; survey `-previewFalls`. The outermost ring goes over to the far terrain's 256 m triangles (`FarSurface`). Cost: the outside ring is worked out in full (13 to 25 samples a vertex) only on the ring's edge, by a road and in the 2 m ring, elsewhere
 with 2 samples, 4 more for the normal. The shadow pass must draw the same ground (with edges only it may leave them out past 256 m): with plain heights far off, slopes by roads lay in shadows that are not there (2026-12-25).
+From the 16 m triangles on, a point on a road's own band looks half way to its neighbours for a lower road beside it (`Clipmap.BandGives`); `&farbands=0` in a link leaves only these look-ups out, to compare the frame time.
 Only the near ground's clipmap may say which rings there are (`Clipmap.ShareView`).
 **Streams**: `Water.BuildMeshes` still lays the ribbons on the tile's base heights (bounds, triggers); the vertex shader sets the height again: flat across, but no higher than the ground on the downhill side, never over
 its cap under a road (the vertex normal carries the way from the middle and the cap). Drawn to 1.3 km (rivers from 5 m wide: 3.5 km). Where it is steeper than ~20° the water turns white. A 16 m cell of a sloped river area
 that falls more than 24° is drawn with the streams (`SteepCell`). Only where water runs into it from above (`Water.FallingWater`): the map's outline laps up
 the rock beside a river too; and none that is joined to a named fall's bed (`NatureSites.SameFallM`).
 **Waterfalls**: `SightRules.FallLine` finds the line (the mapped way, the nearest stream within 30 m, or the baked bearing), downhill, from the lip to the pool; under 3 m of drop there is none.
-From the 16 m triangles on, a point on a road's own band looks half way to its neighbours for a lower road beside it (`Clipmap.BandGives`); `&farbands=0` in a link leaves only these look-ups out, to compare the frame time.
 
 ### Flagpoles and flag days (2026-12-12, `tasks/plan_20261212_flagpoles.md`)
 About one detached house, farmhouse or cabin in ten has a flagpole in the yard; on Norway's official flag days the flag flies.
