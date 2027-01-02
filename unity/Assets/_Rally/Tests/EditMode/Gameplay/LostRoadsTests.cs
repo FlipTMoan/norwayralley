@@ -2,7 +2,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Rally.Gameplay;
+using Rally.Core;
 using Rally.Geo;
+using Rally.Tests.Geo;
 using Rally.World;
 
 namespace Rally.Tests.Gameplay

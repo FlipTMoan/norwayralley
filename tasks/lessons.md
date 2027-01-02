@@ -1,5 +1,9 @@
 # Lessons
 
+## 2027-01-02 — The quick compile does not cover the tests
+
+- A missing `using` in a new test stopped an urgent web build after two random editor crashes (7 minutes lost): `qca.py` compiles the runtime only. After it run `qct.py` (same arguments), which compiles the edit tests and the editor code against its output.
+
 ## 2026-11-13 — browser checks of the game loop
 - The Claude-in-Chrome tab reports `document.visibilityState === 'hidden'`, so
   `requestAnimationFrame` only fires when a screenshot forces a paint. Static
