@@ -4,7 +4,10 @@ _Updated 2026-12-31 (Unity: roads at bridges and tunnels; ruins, Kongsvinger fes
 
 ## 2027-01-01 — Unity: no cones of earth between an open road and the tunnel beside it
 
-Not published yet.
+**Published 2027-01-02**: the game (release `unity-web`, build 2e1bccbc), live 14:32 UTC, with all entries that were not out yet; the map data is unchanged (surfaces-data). Rollback: build e75c7b15.
+Full suite on this build: 3,349 tests, 3,341 passed, 0 failed, 8 skipped. Site 938 MB of 1,000.
+Frame time at phone size, quiet PC (GTX 1060): Fetsund, three rounds, 33.9 ms against 33.2 for e75c7b15, start 26.1 against 25.8 s; 12.5 km in Oslo, one drive each, 35.3 against 35.2 ms, collector 17 stops a minute against 33. RAM on that drive, the page itself, bare: peak 949 MB, mean 831 (e75c7b15: 917 and 839); whole browser with an empty Chrome's 280 MB taken off: peak 1,366 (1,363).
+Known: about 2 % more time a frame at Fetsund, and slower for a while in parts of Oslo where the next map squares are fetched earlier (59.95218, 10.76102); the distant scenery may be drawn in there for a while on phones; a road hangs over the lane without an underside where a tunnel's mouth was moved in under it (59.93615, 10.78930; 22 places counted in three cities); 22 km of road edge in the air in 16 map squares; LEARNER runs wide in very small roundabouts (59.90172, 10.76039) and does not stop at ordinary red lights; 0.7 s stop when QUALITY AUTO turns the shadows off; a 3 m step where the slip roads meet at Kværner (59.90345, 10.78325). Not tried on a real phone.
 
 - Where one carriageway runs open in a cutting and the other in a tunnel beside it, the hill over the tunnel stood on the open road's edge, up to 11 m high, and leaned over the lane where the ground is drawn coarser (Ring 3 at Storo, 59.93615, 10.78930).
   The ground that lies nearer to a tunnel's line than to the road's went back to the hill, also on the road's own width. That width stays free now (`CarveJob`, `Carve.compute`); the rest of the hill over the tunnel is as it was.
@@ -12,16 +15,12 @@ Not published yet.
 
 ## 2027-01-01 — Unity: half as many stops for the collector of the game's memory
 
-Not published yet.
-
 - On the web the collector goes through the whole heap in one stop, 50–130 ms on the PC, after every 16 MB given out: about 33 times a minute through Oslo, the largest single cause of frames over 0.1 s. Once the car stands on the road
   it waits for 32 MB on phones (DETAIL RANGE: NEAR) and 48 MB elsewhere (`GcPace`): 17 stops a minute with 32 MB, 11 with 48. The page's peak on the long road, measured bare, side by side: 889 MB before, 909 with 32, 940 with 48.
   `&gcwait=` MB in the link to compare, 0 as before.
 - New line once a minute in the LOG and the debug text: "collector: 17 stops a minute, longest 97 ms, 1.2 s in all | 236 of 365 MB of the game's heap in use". Test: `GcPaceTests`.
 
 ## 2027-01-01 — Unity: a road's side reaches down to a ramp beside it; no central barrier in the air
-
-Not published yet.
 
 - Where the two carriageways differ by more than 1 m the barrier stands beside the higher one, outside its lane and shoulder, at its height; on one level in the middle of the strip between them, as since this morning
   (`MedianBarrier.Between`, `SplitLevel`).
@@ -37,8 +36,6 @@ Not published yet.
 
 ## 2027-01-01 — Unity: no shelves dug into the slopes above small roads
 
-Not published yet.
-
 - On the 8 m map squares a road's level band is 12 m wider than the road, so that no grass comes through it. In a steep slope that dug a shelf 16 m wide and 4 to 8 m deep above small roads, with a wall of earth behind it, houses on foundations a storey
   high and here and there a closed pit (59.97443, 10.64687; 59.96403, 10.65864). Above the road there is its own cut face now, lowered only as far as a cell lifts the drawn ground at the road's edge (`CarveSegment.CoarseCut`). Below the road and at
   tunnel mouths nothing changes. Counted offline on 16 map squares, 912 km of road: holes 48 to 13 (34 before the road edges were cured), road edges in the air 22.9 to 22.3 km, ground over a lane 826 to 845 m. In the game's own audit round Ring 3 in Oslo: holes 38 to 13 (22 before),
@@ -46,13 +43,9 @@ Not published yet.
 
 ## 2027-01-01 — Unity: the central barrier stands between the carriageways, not in the wider one's lane
 
-Not published yet.
-
 - The barrier between two carriageways stood midway between their centre lines. Where one is wider it stood in that one's lane, up to 1.1 m (59.91047, 10.79343). It stands in the middle of the strip between them now (`MedianBarrier.Across`).
 
 ## 2027-01-01 — Unity: the speed held is taken up again after a bend or a red light
-
-Not published yet.
 
 - HOLD (two taps on GAS, `X`) let go when the car was under half the speed held for 1.5 s, also where LEARNER braked for a bend: the car then stood on the road (Skar in Maridalen). Where the game itself slows the car (LEARNER before a bend, a
   closed level crossing, red lights at roadworks, a road not drawn yet), or its roadside takes the speed in a tight roundabout (59.90172, 10.76039), the speed stays held and is taken up again. Gas, brake, handbrake, a hit, leaving
@@ -60,7 +53,7 @@ Not published yet.
 
 ## 2027-01-01 — Unity: no sea in a road's cutting, paths lie level beside the road
 
-Not published yet. Both faults came out in the trial of the road heights worked out as one network (`height-model`, off); the rules are general and hold without it.
+Both faults came out in the trial of the road heights worked out as one network (`height-model`, off); the rules are general and hold without it.
 
 - The sea is one flat plane. It is left out now where an open road lies under its level in dry ground, as it is in tunnels (ramp to Bjørvikatunnelen, 59.90597, 10.74419, 4 m under the sea): `DryTubes.Cuttings`, the car's water depth
   `TileWorld.WaterAt` (switch `DryCuttings`). Real sea stays: ground near 0 m and at least 14 m wide.
@@ -72,8 +65,6 @@ Not published yet. Both faults came out in the trial of the road heights worked 
 
 ## 2027-01-01 — Unity: shorter hitches from lakes, rivers and the kept picture of the drive
 
-Not published yet.
-
 - Owner's phone (Rv 27): single frames of 112 and 127 ms with 75–80 ms in "lakes and rivers", and 104 ms with 72 ms in "buttons, texts and maps". The water of a map square was made in one step: outlines, cuts under roads, meshes, lake beds.
   It is made in steps of about 8 ms now, also when a neighbour's roads are drawn (`Water.BuildSteps`, `TileWorld.RoadsDrawnSteps`, `BedSteps`), and the lake beds look at each edge of a shore only where it passes (`Water.LowerBeds`).
   Rivers had a trigger box for every second point, for one ring when the car drives in; the car's water depth tells that now. On the long road on the busy PC, two drives each, the longest such frame went from 209 and 171 ms to 63 and 91 ms (the meshes are still one step).
@@ -83,16 +74,12 @@ Not published yet.
 
 ## 2027-01-01 — Unity: no craters round railway tunnels' mouths
 
-Not published yet.
-
 - A railway's cutting went round its end at a tunnel's mouth and dug a crater into the hill over and beside it, up to 10 m deep (Oslo, 59.90873, 10.79450 and 59.90640, 10.79472). A railway tunnel now holds the ground behind its mouth, as a
   road tunnel does (`RailTracks.Claims`).
 - By a road tunnel's mouth a fin of rock stood between the steep rock cut and the soil slope further out, several metres high (Fløyfjelltunnelen, 60.41472, 5.32285). The cuts there are joined now (`RoadBody.Mouth`, both carves and the car's ground).
 - On the coarse ground paths and railways dig no wider than they must, and a house's level ground gives way only on a line's own band (`CarveSegment.Fit`, both carves).
 
 ## 2027-01-01 — Unity: no road edges in the sky, no grass across the lanes seen from before a tunnel
-
-Not published yet.
 
 - A road up on a bank hung in the air where a lower road runs 5 to 16 m beside it (the roundabout at Økern, 59.92715, 10.80000: a strip of concrete in the sky). Since 27 December a lower road keeps the ground down over its own width, and on the
   8 m map squares that width was the one widened by 12 m for another purpose. Now it is the road's own (`CarveSegment.Widened`), and a cell beside it goes down only as far as it lifts the drawn ground at the lower road's edge (`WideCap`).
