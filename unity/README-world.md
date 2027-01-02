@@ -1878,6 +1878,7 @@ its cap under a road (the vertex normal carries the way from the middle and the 
 that falls more than 24° is drawn with the streams (`SteepCell`). Only where water runs into it from above (`Water.FallingWater`): the map's outline laps up
 the rock beside a river too; and none that is joined to a named fall's bed (`NatureSites.SameFallM`).
 **Waterfalls**: `SightRules.FallLine` finds the line (the mapped way, the nearest stream within 30 m, or the baked bearing), downhill, from the lip to the pool; under 3 m of drop there is none.
+From the 16 m triangles on, a point on a road's own band looks half way to its neighbours for a lower road beside it (`Clipmap.BandGives`); `&farbands=0` in a link leaves only these look-ups out, to compare the frame time.
 
 ### Flagpoles and flag days (2026-12-12, `tasks/plan_20261212_flagpoles.md`)
 About one detached house, farmhouse or cabin in ten has a flagpole in the yard; on Norway's official flag days the flag flies.
