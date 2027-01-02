@@ -37,7 +37,7 @@ namespace Rally.Gameplay
         /// <summary>Every frame with a car: the speed sign (5× a second), the stage progress and road heading RECOVER uses, the stuck hint.</summary>
         void UpdateAssist(ref CarState s, in Rally.Track.RouteQuery q, float dt)
         {
-            if (deadEnd.Update(dt, learner && flow.Phase == Phase.Racing && !gpsOn, s.Speed, car.LastInput.Throttle, car.LastInput.Brake, math.abs(car.LastInput.Steer - car.Guide.Bias) > LearnerGuide.LetGo, roadGoesOn ??= () => !car.Guide.Out && !BarredAhead() && LearnerRoad(car.State.Pos.xz, CarSim.Forward(car.State.Yaw) * 5f, out _, out _)))
+            if (deadEnd.Update(dt, learner && flow.Phase == Phase.Racing && !gpsOn && !redStops.Waiting, s.Speed, car.LastInput.Throttle, car.LastInput.Brake, math.abs(car.LastInput.Steer - car.Guide.Bias) > LearnerGuide.LetGo, roadGoesOn ??= () => !car.Guide.Out && !BarredAhead() && LearnerRoad(car.State.Pos.xz, CarSim.Forward(car.State.Yaw) * 5f, out _, out _)))
             {
                 if (car.Guide.Out || !BarredAhead() || !TurnAtWall()) TryRecover(true);
             }

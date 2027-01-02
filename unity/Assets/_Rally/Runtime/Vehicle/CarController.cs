@@ -82,6 +82,8 @@ namespace Rally.Vehicle
         CarInput lastInput;
         public ref CarState State => ref state;
         public CarInput LastInput => lastInput;
+        /// <summary>The driver's own foot is on the gas (not the speed held by <see cref="Hold"/>).</summary>
+        public bool Pedal { get; private set; }
         public float Speed => state.Speed;
         public float SpeedKmh => state.SpeedKmh;
         public float Rpm => state.Rpm;
@@ -318,6 +320,7 @@ namespace Rally.Vehicle
             input.Frozen = Frozen;
             if (Driver != null) Engine.Reset();
             else if (Engine.Step(ref input, state.Speed, Frozen || state.Tumbling, dt)) { Hold.Off(); EngineSwitched?.Invoke(Engine.Off); }
+            Pedal = Driver == null && input.Throttle > (Pedal ? 0.1f : 0.3f);
             if (Driver == null && !Engine.Off) input = Hold.Apply(state, input, holdTaps || holdKey, holdKey, dt);
             if (Override != null) { input = Override(state, input); input.Frozen = Frozen; }
             input.GripMode = learner ? SlideMode.Minimal : Driver != null ? Driver.GripMode : GripMode;
