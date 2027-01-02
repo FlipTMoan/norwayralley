@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Rally.Core;
+using Rally.Geo;
 using Rally.World;
 using UnityEngine;
 
@@ -24,7 +25,7 @@ namespace Rally.Gameplay
 
         /// <param name="d">The square's data, null: never asked for.</param>
         /// <param name="waitsItsTurn">It waits for its turn to ask (<see cref="OverlayTurn"/>).</param>
-        /// <param name="paused">The roads' service is paused: its lane asks again by itself.</param>
+        /// <param name="paused">The roads' service is paused, or one of our own files for the roads is being asked for again (FileAsks): its lane goes on by itself.</param>
         public static LostRoads LostRoadsOf(TileOverlay d, bool waitsItsTurn, bool paused, float now)
         {
             if (waitsItsTurn) return LostRoads.None;
@@ -50,7 +51,7 @@ namespace Rally.Gameplay
             foreach (var key in lostScratch)
             {
                 overlays.TryGetValue(key, out var d);
-                var what = LostRoadsOf(d, overlayTurns.Contains(key), breakers?.Overpass.IsOpen ?? false, now);
+                var what = LostRoadsOf(d, overlayTurns.Contains(key), (breakers?.Overpass.IsOpen ?? false) || bundle?.Asks.Longest(FileAsks.ForRoads) > 0, now);
                 if (what == LostRoads.None) { lostSince.Remove(key); continue; }
                 if (!lostSince.TryGetValue(key, out float since)) { lostSince[key] = now; continue; }
                 if (now - since < LostAfter) continue;

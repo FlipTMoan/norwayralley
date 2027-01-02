@@ -2867,3 +2867,8 @@ remote source in its breaker; test each live service blocked (Chrome `--host-res
 ## 2027-01-01 — green tests, white screen: look at both graphics paths before anything is called ready
 - `band-fine` passed 3,347 tests twice and no log had an error; its first web build was black on WebGL 2, its repaired one washed out white on WebGPU (59.93615, 10.78930). The pairs had been driven on WebGL 2 only. Any change to the carve, the
   heights or a shader is looked at in the browser on BOTH: `gl=webgl2` at phone size and `gl=webgpu` on the desktop (the canvas read in the frame that drew it), before it is merged, not after.
+
+## 2027-01-02 — A failure that was kept as an answer
+- `BundleSource.Cached` kept the task of a file, also when it had failed; the log said so as information, not as a warning, and the debug text showed nothing. Whatever is remembered after an `await` (a task in a dictionary, a `??=`) drops a failed one,
+  and a fallback to another service is a warning with the file's name.
+- The place told it: the square's edge was the edge of the data files. Where one square alone fails, look first at what it is the first to need.

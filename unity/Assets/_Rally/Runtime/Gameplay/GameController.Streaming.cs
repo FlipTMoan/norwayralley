@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Rally.Core;
+using Rally.Geo;
 using Rally.Vehicle;
 using Rally.World;
 using Unity.Mathematics;
@@ -253,8 +254,13 @@ namespace Rally.Gameplay
         /// <summary>The stage's seed for the governor's faults: the same for everyone on the stage (a friends room).</summary>
         int StageSeed() => (int)(math.floor(anchor.E) * 31 + math.floor(anchor.N));
 
+        /// <summary>The truth instead of a passing car fault (owner's phone, 2 Jan 2027) where a file the roads are made from has been on its way this long (s).</summary>
+        const double SayWaitAfter = 5;
+        public const string MapDataWait = "WAITING FOR MAP DATA - WEAK CONNECTION";
+        bool WaitsForFiles() => bundle != null && bundle.Asks.Longest(FileAsks.ForRoads) > SayWaitAfter;
+
         /// <summary>The HUD's line while the cap limits the car ("ENGINE HOT - EASING OFF - MAX 70 KM/H"), else null.</summary>
-        string GovernorReason() => capOn && car != null && car.State.Governor > 0f ? (earlyOn ? StartBuffer.EarlyReason(car.State.Governor) : StreamGovernor.Reason(capFault, car.State.Governor)) : null;
+        string GovernorReason() => capOn && car != null && car.State.Governor > 0f ? WaitsForFiles() ? MapDataWait : (earlyOn ? StartBuffer.EarlyReason(car.State.Governor) : StreamGovernor.Reason(capFault, car.State.Governor)) : null;
 
         /// <summary>At the car's placement: a short start (less than the full buffer ready) turns the early cap on.</summary>
         void BeginEarlyCap()
